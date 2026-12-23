@@ -1,16 +1,8 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig, repoRoot } from '../config.mjs';
-import { liveOptions } from '../web.mjs';
+import { liveOptions, writeAtomic } from '../web.mjs';
 import { formatAgainst, totals } from './accuracy.mjs';
 import { tocMetadata } from './extract/lib.mjs';
 import { badLines } from './lib/jsonl.mjs';
@@ -66,11 +58,6 @@ export const NO_FACTS = Object.freeze([
 
 const readJson = (path, fallback) =>
   existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
-function writeAtomic(path, text) {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(`${path}.tmp`, text);
-  renameSync(`${path}.tmp`, path);
-}
 
 /** { <folder>: { version, curse } } of every addon under `addonsDir` by its TOC (the Forever one first). */
 export function installedAddons(addonsDir) {
@@ -100,14 +87,13 @@ const isRead = (folder) =>
 
 /** { added, removed, updated: ['<folder> <was> -> <now>'], unread: folders nothing says what they hold }. */
 export function addonChanges(was, now) {
+  const before = was ?? now;
   return {
-    added: was ? Object.keys(now).filter((f) => !was[f]) : [],
-    removed: was ? Object.keys(was).filter((f) => !now[f]) : [],
-    updated: was
-      ? Object.keys(now)
-          .filter((f) => was[f] && was[f].version !== now[f].version)
-          .map((f) => `${f} ${was[f].version} -> ${now[f].version}`)
-      : [],
+    added: Object.keys(now).filter((f) => !before[f]),
+    removed: Object.keys(before).filter((f) => !now[f]),
+    updated: Object.keys(now)
+      .filter((f) => before[f] && before[f].version !== now[f].version)
+      .map((f) => `${f} ${before[f].version} -> ${now[f].version}`),
     unread: Object.keys(now).filter((f) => !isRead(f)),
   };
 }
@@ -133,6 +119,23 @@ function hashesIn(path) {
       }
     });
   return { hashes, bad };
+}
+
+/** { added, removed, changed, ids: the first five } between two hashesIn maps, or null when nothing differs. */
+function diffHashes(old, hashes) {
+  const added = [...hashes.keys()].filter((id) => !old.has(id));
+  const changed = [...hashes]
+    .filter(([id, h]) => old.has(id) && old.get(id) !== h)
+    .map(([id]) => id);
+  const removed = [...old.keys()].filter((id) => !hashes.has(id));
+  const ids = [...added, ...changed, ...removed];
+  if (!ids.length) return null;
+  return {
+    added: added.length,
+    removed: removed.length,
+    changed: changed.length,
+    ids: ids.slice(0, 5).map(Number),
+  };
 }
 
 /**
@@ -188,19 +191,8 @@ export function sourceChanges({ root, failed = {}, now = () => new Date() }) {
           : null;
       entry.files[type] = { size, mtimeMs, records: hashes.size };
       if (old) {
-        const added = [...hashes.keys()].filter((id) => !old.has(id));
-        const changed = [...hashes]
-          .filter(([id, h]) => old.has(id) && old.get(id) !== h)
-          .map(([id]) => id);
-        const removed = [...old.keys()].filter((id) => !hashes.has(id));
-        if (added.length + changed.length + removed.length) {
-          change[type] = {
-            added: added.length,
-            removed: removed.length,
-            changed: changed.length,
-            ids: [...added, ...changed, ...removed].slice(0, 5).map(Number),
-          };
-        }
+        const diff = diffHashes(old, hashes);
+        if (diff) change[type] = diff;
       } else if (was) change[type] = { added: hashes.size, removed: 0, changed: 0, ids: [] };
       writeAtomic(hashPath, [...hashes].map(([id, h]) => `${id} ${h}\n`).join(''));
     }

@@ -19,8 +19,7 @@
 // makes no request and keeps its last record (or, without one, its cached body); an id the list now shows changed,
 // and an id never read (new, or failed before), is fetched. The done line counts skipped-unchanged, checked (known ids
 // re-checked) and new. Takes the shared run lock (lib/runlock.mjs); a blocked run logs that and exits 0.
-import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, repoRoot } from '../config.mjs';
@@ -29,6 +28,7 @@ import { fetchPage, hostLimits, liveOptions, rawBody } from '../web.mjs';
 import { clientBuild } from './build.mjs';
 import { withRunLock } from './lib/runlock.mjs';
 import { SOURCE, TYPES, toRecord, tooltipUrl, withBackoff } from './lib/tooltip.mjs';
+import { jsonlText, missingOf, readJson, readJsonl, writeAtomic } from './lib/wowhead.mjs';
 
 export const STATE_EVERY = 50;
 /** Least ms between two mid-run state writes. */
@@ -36,25 +36,15 @@ export const STATE_MIN_MS = 10000;
 /** Days a full re-check stays good for a gated run. */
 export const FULL_DAYS = 7;
 export const PROGRESS_EVERY = 500;
-const MISSING_CAP = 1000;
 const HOST = 'nether.wowhead.com';
 const VIA = ['reused', 'cache', 'not-modified', 'plain'];
 const DAY_MS = 86400000;
 
-const readJson = (path, fallback) =>
-  existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
-
-function writeAtomic(path, text) {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
-  writeFileSync(tmp, text);
-  try {
-    renameSync(tmp, path);
-  } catch (error) {
-    rmSync(tmp, { force: true });
-    throw error;
-  }
-}
+/** The tools/web.mjs cache folders of this source under data/forever. */
+export const tooltipCache = (forever) => ({
+  cacheRoot: join(forever, 'raw', SOURCE),
+  rawCacheRoot: join(forever, 'raw', SOURCE, '.raw'),
+});
 
 /** `a-b` (or one id) -> [a, b]. */
 export function parseRange(arg) {
@@ -107,18 +97,6 @@ const viaLine = (via) =>
     .join(',') || 'none';
 const failureCode = (error) =>
   error.code === 'RECENTLY_FAILED' ? (error.failure?.code ?? 'RECENTLY_FAILED') : error.code;
-
-/** The records of a previous output file by id, or an empty Map. */
-function previousRecords(path) {
-  const out = new Map();
-  if (!existsSync(path)) return out;
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
-    if (!line.trim()) continue;
-    const r = JSON.parse(line);
-    out.set(r.id, r);
-  }
-  return out;
-}
 
 /** 'full' or 'gated' for one type; see the header. prev: the type's state. */
 export function checkMode({ prev, build, full = false, now, fullDays = FULL_DAYS }) {
@@ -215,7 +193,7 @@ export async function runTooltips({
     state.types[type] = st;
     const listHashes = input.listHashes ?? new Map();
     const listKey = (id) => listHashes.get(id)?.slice(0, 16) ?? null;
-    const prior = mode === 'gated' ? previousRecords(join(outDir, `${type}.jsonl`)) : new Map();
+    const prior = mode === 'gated' ? readJsonl(join(outDir, `${type}.jsonl`)) : new Map();
     const tally = { skippedUnchanged: 0, checked: 0, new: 0 };
     const touched = [];
     const recheckAll = mode === 'full' && Boolean(build);
@@ -242,20 +220,21 @@ export async function runTooltips({
         if (kept && kept.hash === st.hashes[id]) {
           via.reused = (via.reused ?? 0) + 1;
           records.set(id, kept);
-          return undefined;
+          return;
         }
-      } else if (known) tally.checked += 1;
-      else tally.new += 1;
-      if (!unchanged) touched.push(id);
-      const changedList = known && mode === 'gated' && !unchanged;
-      const age =
-        unchanged || id <= resumeMark ? Infinity : changedList || recheckAll ? -1 : maxAgeDays;
+      } else {
+        tally[known ? 'checked' : 'new'] += 1;
+        touched.push(id);
+      }
+      const recheck = recheckAll || (known && mode === 'gated');
+      const age = unchanged || id <= resumeMark ? Infinity : recheck ? -1 : maxAgeDays;
       let page;
       try {
         page = await fetch(url, { ...opts, maxAgeDays: age });
       } catch (error) {
         if (!error.code) throw error;
-        return failed.set(id, failureCode(error));
+        failed.set(id, failureCode(error));
+        return;
       }
       via[page.via] = (via[page.via] ?? 0) + 1;
       try {
@@ -263,14 +242,14 @@ export async function runTooltips({
       } catch (error) {
         if (!(error instanceof ParseError)) throw error;
         log(`parse failed type=${type} id=${id} reason="${error.message}"`);
-        return failed.set(id, 'PARSE');
+        failed.set(id, 'PARSE');
+        return;
       }
       if (st.hashes[id] !== page.hash) changed += 1;
       st.hashes[id] = page.hash;
       const key = listKey(id);
       if (key) st.lists[id] = key;
       else delete st.lists[id];
-      return undefined;
     };
 
     let next = 0;
@@ -294,19 +273,15 @@ export async function runTooltips({
     if (st.complete && mode === 'full') Object.assign(st, { fullAt: now().toISOString(), build });
     saveState();
 
-    const body = [...records.keys()]
-      .sort((a, b) => a - b)
-      .map((id) => `${JSON.stringify(records.get(id))}\n`)
-      .join('');
-    writeAtomic(join(outDir, `${type}.jsonl`), body);
+    const { text, hash } = jsonlText(records.values());
+    writeAtomic(join(outDir, `${type}.jsonl`), text);
     const failedIds = [...failed.keys()].sort((a, b) => a - b);
     manifest.types[type] = {
       expected: input.ids.length,
       collected: records.size,
-      missing: failedIds.slice(0, MISSING_CAP),
-      missingCount: failedIds.length,
+      ...missingOf(failedIds),
       failed: failedIds.map((id) => ({ id, code: failed.get(id) })),
-      hash: createHash('sha256').update(body).digest('hex'),
+      hash,
       from: input.from,
       complete: st.complete,
     };
@@ -378,11 +353,7 @@ async function main() {
     full: Boolean(cli.full),
     types,
     idsArg: cli.ids,
-    web: {
-      ...live,
-      cacheRoot: join(forever, 'raw', SOURCE),
-      rawCacheRoot: join(forever, 'raw', SOURCE, '.raw'),
-    },
+    web: { ...live, ...tooltipCache(forever) },
     outRoot,
     statePath: join(forever, 'state', `${SOURCE}.json`),
     areas: loadAreas(cli, config, console.log),

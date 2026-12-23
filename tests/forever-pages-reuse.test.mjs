@@ -73,3 +73,29 @@ test('list rows handed in replace the list file', async (t) => {
     ['https://www.wowhead.com/forever/npc=157'],
   );
 });
+
+test('a spent limit is logged once and its pages are missing, as an uncached one is; any other error is a failure', async (t) => {
+  const s = setup(t);
+  const lines = [];
+  const codes = { 2: 'BUDGET', 3: 'FLOOR', 4: 'CACHE_MISS', 5: 'HTTP_500' };
+  const fetchEntity = async (url) => {
+    const code = codes[url.split('=').pop()];
+    if (code) throw Object.assign(new Error(`no ${code}`), { code });
+    return { html, via: url.endsWith('=157') ? 'cache' : 'firecrawl', hash: 'p' };
+  };
+  const ids = [1, 2, 3, 4, 5, 157];
+  const { stopped, types } = await s.run({
+    parser: 'v1',
+    fetchEntity,
+    concurrency: 1,
+    log: (line) => lines.push(line),
+    inputs: { lists: { npc: new Map(ids.map((id) => [id, row(id)])) } },
+  });
+  assert.equal(stopped, 'BUDGET');
+  assert.deepEqual(types.npc.missing, [2, 3, 4]);
+  assert.deepEqual(lines, [
+    'stopped npc code=BUDGET reason="no BUDGET" (cached pages are still read)',
+    'failed npc id=5 code=HTTP_500 reason="no HTTP_500"',
+    'done npc expected=6 collected=2 missing=3 via=firecrawl:1,cache:1 failed=1 credits=0',
+  ]);
+});

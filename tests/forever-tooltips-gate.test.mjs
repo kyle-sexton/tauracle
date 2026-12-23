@@ -163,3 +163,20 @@ test('without a known build every run is a full re-check (the old behaviour)', a
   await s.run({ inputs: inputs({ 1: 'a', 2: 'b', 3: 'c', 4: 'd' }) });
   assert.equal(s.calls.length, 8);
 });
+
+test('an unchanged id whose record is lost comes from the cache; a tooltip that does not parse is a failure', async (t) => {
+  const s = sandbox(t, [1, 2]);
+  const first = await s.run({ inputs: inputs({ 1: 'a' }), build: 'B1' });
+  assert.deepEqual(first.counts.npc.touched, [1]);
+  const [kept] = s.records();
+  await s.run({ inputs: inputs({}), build: 'B1' });
+  s.pages[`${NETHER}/npc/2`] = '{}';
+  s.advanceDays(1);
+  const next = await s.run({ inputs: inputs({ 1: 'a', 2: 'b' }), build: 'B1' });
+  assert.equal(s.calls.length, 2, 'only the new id is asked for');
+  assert.deepEqual(s.records(), [kept]);
+  assert.deepEqual(next.types.npc.failed, [{ id: 2, code: 'PARSE' }]);
+  assert.deepEqual([next.types.npc.missing, next.types.npc.missingCount], [[2], 1]);
+  assert.deepEqual(next.counts.npc.touched, [2]);
+  assert.match(s.lines.at(-1), /via=cache:1,plain:1 .*skipped-unchanged=1 checked=0 new=1/);
+});

@@ -14,7 +14,9 @@ import { join } from 'node:path';
 import { RETRY_DAYS } from '../consensus.mjs';
 import { LIMITS, cacheRecord, failureClass } from '../web.mjs';
 import { tooltipUrl } from './lib/tooltip.mjs';
+import { readJsonl } from './lib/wowhead.mjs';
 import { pageUrl } from './pages.mjs';
+import { tooltipCache } from './tooltips.mjs';
 
 const DAY_MS = 86400000;
 const readJson = (path, fallback) => {
@@ -24,13 +26,13 @@ const readJson = (path, fallback) => {
     return fallback;
   }
 };
-const readLines = (path) =>
-  existsSync(path)
-    ? readFileSync(path, 'utf8')
-        .split('\n')
-        .filter((l) => l.trim())
-        .map((l) => JSON.parse(l))
-    : [];
+
+/** A manifest's failures, each with what the cache record of its url says of it. */
+const recordedFailures = (failed, urlOf, cache) =>
+  failed.map(({ id, code }) => {
+    const { reason, at, transient } = cacheRecord(urlOf(id), cache)?.failure ?? {};
+    return { code, reason, at, transient };
+  });
 
 /** { transient: { count }, permanent: { count, from, to, nextRun } } from [{ at, code, reason }] and the retry window in days. */
 function byClass(failures, days) {
@@ -70,10 +72,6 @@ export function staleOf({ root, overridesDir, lists = {}, limits = LIMITS }) {
   const pageManifest = readJson(join(out, 'wowhead-page', 'manifest.json'), { types: {} });
   const listState = readJson(join(root, 'state', 'wowhead-list.json'), { types: {} });
   const listManifest = readJson(join(out, 'wowhead-list', 'manifest.json'), { types: {} });
-  const tooltipCache = {
-    cacheRoot: join(root, 'raw', 'wowhead-tooltip'),
-    rawCacheRoot: join(root, 'raw', 'wowhead-tooltip', '.raw'),
-  };
   const pageCache = { rawCacheRoot: join(root, 'raw', 'wowhead-page'), raw: true };
   const types = [
     ...new Set([
@@ -85,31 +83,22 @@ export function staleOf({ root, overridesDir, lists = {}, limits = LIMITS }) {
   ].sort();
   const result = { types: {} };
   for (const type of types) {
-    const listed =
-      lists[type] ??
-      new Map(readLines(join(out, 'wowhead-list', `${type}.jsonl`)).map((r) => [r.id, r]));
-    const ids = listed.size
-      ? [...listed.keys()]
-      : readLines(join(out, 'db2', `${type}.jsonl`)).map((r) => r.id);
+    const listed = lists[type] ?? readJsonl(join(out, 'wowhead-list', `${type}.jsonl`));
+    const named = listed.size ? listed : readJsonl(join(out, 'db2', `${type}.jsonl`));
+    const ids = [...named.keys()];
     const entry = {};
     const tst = tooltipState.types?.[type];
     const tfailed = tooltipManifest.types?.[type]?.failed ?? [];
     if (tst || tfailed.length) {
       const failedIds = new Set(tfailed.map((f) => f.id));
       const hashes = tst?.hashes ?? {};
-      const failures = tfailed.map((f) => {
-        const failure = cacheRecord(tooltipUrl(type, f.id), tooltipCache)?.failure;
-        return {
-          code: f.code,
-          reason: failure?.reason,
-          at: failure?.at,
-          transient: failure?.transient,
-        };
-      });
       entry.tooltip = {
         listed: ids.length,
         neverFetched: ids.filter((id) => hashes[id] === undefined && !failedIds.has(id)).length,
-        failed: byClass(failures, days),
+        failed: byClass(
+          recordedFailures(tfailed, (id) => tooltipUrl(type, id), tooltipCache(root)),
+          days,
+        ),
         lastFull: tst?.fullAt ?? null,
         build: tst?.build ?? null,
       };
@@ -123,15 +112,7 @@ export function staleOf({ root, overridesDir, lists = {}, limits = LIMITS }) {
         candidates: candidates.length,
         neverFetched: candidates.filter((r) => !seen?.[r.id] && !failedIds.has(r.id)).length,
         failed: byClass(
-          pfailed.map((f) => {
-            const failure = cacheRecord(pageUrl(type, f.id), pageCache)?.failure;
-            return {
-              code: f.code,
-              reason: failure?.reason,
-              at: failure?.at,
-              transient: failure?.transient,
-            };
-          }),
+          recordedFailures(pfailed, (id) => pageUrl(type, id), pageCache),
           days,
         ),
       };

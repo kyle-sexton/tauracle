@@ -16,6 +16,8 @@
 // Arrays not in SET_FIELDS keep their order. Values whose normal forms are of different kinds (Wowhead's slot label
 // "Main Hand" against db2's inventory type 21) are different encodings and are not compared at all.
 
+import { canonical } from './lib/jsonl.mjs';
+
 /** Fields whose text is case-insensitive prose or a display name. */
 export const TEXT_FIELDS = new Set([
   'name',
@@ -104,18 +106,6 @@ function precisionOf(value) {
   return undefined;
 }
 
-/** A canonical string for any normal form: object keys sorted. */
-const key = (v) =>
-  JSON.stringify(v, (_k, x) =>
-    x && typeof x === 'object' && !Array.isArray(x)
-      ? Object.fromEntries(
-          Object.keys(x)
-            .sort()
-            .map((k) => [k, x[k]]),
-        )
-      : x,
-  );
-
 /** The normal form of one value of `field`; `places` is the decimals points are rounded to (undefined: as given). */
 export function normalForm(field, value, places) {
   const name = leaf(field);
@@ -136,7 +126,7 @@ export function normalForm(field, value, places) {
     const items = value.map((v) => normalForm(name, v, places));
     return SET_FIELDS.has(name)
       ? items
-          .map((v) => [key(v), v])
+          .map((v) => [canonical(v), v])
           .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
           .map(([, v]) => v)
       : items;
@@ -159,10 +149,11 @@ export function normalForm(field, value, places) {
  * 41.8 agrees with one that gives 41.84 and not with one that gives 41.9.
  */
 export function compareKeys(field, values) {
-  const precisions = values.map(precisionOf).filter((p) => p !== undefined);
+  const precisions =
+    values.length > 1 ? values.map(precisionOf).filter((p) => p !== undefined) : [];
   const places = precisions.length > 1 ? Math.min(...precisions) : undefined;
   const forms = values.map((v) => normalForm(field, v, places));
-  return { kinds: forms.map(kindOf), keys: forms.map(key) };
+  return { kinds: forms.map(kindOf), keys: forms.map(canonical) };
 }
 
 /** True when two values of `field` differ only in formatting (or not at all). */
