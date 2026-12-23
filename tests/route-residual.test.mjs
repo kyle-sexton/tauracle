@@ -51,13 +51,10 @@ const storeRecord = (kind, id) => {
 };
 let questieNpcs;
 const questieNpc = (id) => {
-  if (!questieNpcs) {
-    questieNpcs = new Map();
-    for (const faction of ['Alliance', 'Horde'])
-      for (const rows of readQuestData(questDir, faction))
-        for (const n of rows.npcs ?? []) if (!questieNpcs.has(n.id)) questieNpcs.set(n.id, n);
-  }
-  return questieNpcs.get(id) ?? null;
+  questieNpcs ??= ['Alliance', 'Horde'].flatMap((faction) =>
+    readQuestData(questDir, faction).flatMap((rows) => rows.npcs ?? []),
+  );
+  return questieNpcs.find((n) => n.id === id) ?? null;
 };
 const storeMaps = (kind, id) => [
   ...new Set((storeRecord(kind, id)?.fields.spawns ?? []).map((s) => s.uiMapId)),
@@ -98,8 +95,8 @@ test(
       ],
     ];
     for (const [guide, variant, npcId, what] of cases) {
-      const questie = questieMaps(npcId),
-        stored = storeMaps('npc', npcId);
+      const questie = questieMaps(npcId);
+      const stored = storeMaps('npc', npcId);
       const both = questie.filter((m) => stored.includes(m));
       assert.equal(
         both.length,

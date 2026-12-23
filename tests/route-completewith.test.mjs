@@ -89,8 +89,8 @@ for (const c of CASES) {
 }
 
 test('the route gives each character the completewith and label RXPGuides reads for it (GuideLoader.lua parseLine: a filtered tag line is read only where its filter applies; the first read wins)', async () => {
-  const got = {},
-    want = {};
+  const got = {};
+  const want = {};
   const lua = await createEngine();
   try {
     await loadAddon(lua, PORT_FILES);
