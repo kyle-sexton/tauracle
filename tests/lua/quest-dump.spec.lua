@@ -17,6 +17,7 @@
 -- loads: addon/Tauracle/Sources/QuestieDB/Adapter.lua
 -- loads: addon/Tauracle/Features/Quests/Dump.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
+-- loads: tests/lua/support/QuestieDb.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -34,13 +35,7 @@ local npcs = {
   [301] = { name = "Horde guard", minLevel = 55, maxLevel = 55, rank = 1, friendlyToFaction = "H", spawns = { [215] = { { 45, 45 } } } },
   [302] = { name = "Ghost", rank = 0 },
 }
-local function entity(rows)
-  return {
-    Get = function(id, key) return rows[id] and rows[id][key] end,
-    GetAllIds = function() local ids = {} for id in pairs(rows) do ids[#ids + 1] = id end table.sort(ids) return ids end,
-  }
-end
-TauracleQuestieDB = { Quest = entity(quests), Npc = entity(npcs), Object = entity({}), Item = entity({}) }
+TauracleQuestieDB = ns.TestQuestieDb(quests, npcs, {}, {})
 api.Global = function(name) return _G[name] end
 TauracleData = { zones = { [215] = { 1412 }, [17] = { 1413 }, [1] = { 0 } } }
 

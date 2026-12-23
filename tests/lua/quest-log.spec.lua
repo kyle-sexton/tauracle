@@ -26,6 +26,7 @@
 -- loads: addon/Tauracle/Features/Quests/Nameplates.lua
 -- loads: addon/Tauracle/Features/Quests/Breadcrumbs.lua
 -- loads: addon/Tauracle/Features/Quests/Townsfolk.lua
+-- loads: tests/lua/support/Journal.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
@@ -63,17 +64,22 @@ ns.MapPins.renderer = {
 }
 
 local P = function(x, y) return { uiMapId = 1413, x = x, y = y } end
+local function questRow(id, name, fields)
+  local q = { id = id, name = name, level = 12, requiredLevel = 10, starts = {}, ends = {}, objectives = {}, extraObjectives = {} }
+  for key, value in pairs(fields or {}) do q[key] = value end
+  return q
+end
 local quests = {
-  [50] = { id = 50, name = "Raptor Hunt", level = 12, requiredLevel = 10, starts = {}, ends = {},
+  [50] = questRow(50, "Raptor Hunt", {
     objectives = {
       { kind = "creature", id = 300, name = "Sunscale Raptor", points = { P(0.3, 0.3), { uiMapId = 1412, x = 0.1, y = 0.1 } }, npcs = { 300 } },
       { kind = "item", id = 400, name = "Raptor Claw", points = { P(0.4, 0.4) }, npcs = { 301 } },
     },
-    extraObjectives = { { kind = "extra", text = "Light the signal fire", index = 2, points = { P(0.6, 0.6) } } } },
-  [51] = { id = 51, name = "Follow-up", level = 12, requiredLevel = 10, starts = {}, ends = {}, objectives = {}, extraObjectives = {} },
-  [52] = { id = 52, name = "Breadcrumb", level = 10, requiredLevel = 8, starts = {}, ends = {}, objectives = {}, extraObjectives = {} },
-  [53] = { id = 53, name = "Help the Camp", level = 11, requiredLevel = 9, starts = {}, ends = {}, objectives = {}, extraObjectives = {} },
-  [54] = { id = 54, name = "Alliance Breadcrumb", level = 10, requiredLevel = 8, races = 1, starts = {}, ends = {}, objectives = {}, extraObjectives = {} },
+    extraObjectives = { { kind = "extra", text = "Light the signal fire", index = 2, points = { P(0.6, 0.6) } } } }),
+  [51] = questRow(51, "Follow-up"),
+  [52] = questRow(52, "Breadcrumb", { level = 10, requiredLevel = 8 }),
+  [53] = questRow(53, "Help the Camp", { level = 11, requiredLevel = 9 }),
+  [54] = questRow(54, "Alliance Breadcrumb", { level = 10, requiredLevel = 8, races = 1 }),
 }
 local rules = { [51] = { breadcrumbs = { 52, 54 } } }
 local npcs = {
@@ -106,6 +112,8 @@ registry:Register({ id = "Snapshot", trust = "verified", probe = function() retu
 registry:Load()
 ns.Sources = registry
 ns.QuestiePolicy = { supplies = { food = { 4540, 4542 }, drink = {} } }
+
+local function pinEntries() return ns.TestJournal.Entries("objective-pins") end
 
 describe("Objective pins", function()
   it("marks each open objective's spots on the player's map, extra objectives too, on the minimap as well", function()
@@ -202,21 +210,16 @@ describe("Objective pins", function()
     ns.QuestObjectives:Refresh()
     local shown, real = 0, ns.MapPins.Shown
     ns.MapPins.Shown = function(_, layer) return layer == "objectives" and shown or 0 end
-    local function entries()
-      local out = {}
-      for _, e in ipairs(TauracleJournal.entries) do if e.kind == "objective-pins" then out[#out + 1] = e end end
-      return out
-    end
-    local before = #entries()
+    local before = #pinEntries()
     shown = 3
     ns.QuestObjectives:CheckShown(1412)
-    local otherMap = #entries()
+    local otherMap = #pinEntries()
     ns.QuestObjectives:CheckShown(1413)
-    local opened = entries()
+    local opened = pinEntries()
     ns.QuestObjectives:CheckShown(1413)
-    local again = #entries()
+    local again = #pinEntries()
     ns.QuestObjectives:CheckShown(nil)
-    local closed = #entries()
+    local closed = #pinEntries()
     ns.MapPins.Shown = real
     expect({ otherMap, #opened, again, closed }).to_equal({ before, before + 1, before + 1, before + 1 })
     expect({ opened[#opened].subject, opened[#opened].data.shown, opened[#opened].data.uiMapId }).to_equal({ "map:1413", 3, 1413 })
@@ -226,9 +229,8 @@ describe("Objective pins", function()
   it("keeps the objective pins' sources in the journal", function()
     ns.QuestObjectives.count = nil
     ns.QuestObjectives:Refresh()
-    local entry
-    for _, e in ipairs(TauracleJournal.entries) do if e.kind == "objective-pins" then entry = e end end
-    expect(entry.data.sources).to_equal("Snapshot")
+    local all = pinEntries()
+    expect(all[#all].data.sources).to_equal("Snapshot")
   end)
 
   it("drops an objective's pins once the game marks it done", function()
@@ -259,8 +261,8 @@ describe("Objective pins", function()
     local pack = {}
     for i = 0, 24 do pack[#pack + 1] = P(0.2 + (i % 5) * 0.005, 0.7 + math.floor(i / 5) * 0.005) end
     pack[#pack + 1] = P(0.9, 0.1)
-    quests[57] = { id = 57, name = "Plainstrider Menace", level = 12, requiredLevel = 10, starts = {}, ends = {}, extraObjectives = {},
-      objectives = { { kind = "creature", id = 302, name = "Plainstrider", points = pack, npcs = { 302 } } } }
+    quests[57] = questRow(57, "Plainstrider Menace", {
+      objectives = { { kind = "creature", id = 302, name = "Plainstrider", points = pack, npcs = { 302 } } } })
     log[57] = true
     local pins = {}
     for _, pin in ipairs(ns.QuestObjectives:PinsFor(1413)) do if pin.title == "Plainstrider Menace" then pins[#pins + 1] = pin end end
@@ -273,10 +275,10 @@ describe("Objective pins", function()
   end)
 
   describe("with a route", function()
-    quests[55] = { id = 55, name = "Off Route", level = 12, requiredLevel = 10, starts = {}, ends = {}, extraObjectives = {},
-      objectives = { { kind = "creature", id = 302, name = "Zhevra", points = { P(0.8, 0.8), P(0.95, 0.95) }, npcs = { 302 } } } }
-    quests[56] = { id = 56, name = "Next Step", level = 12, requiredLevel = 10, starts = {}, ends = {}, extraObjectives = {},
-      objectives = { { kind = "object", id = 303, name = "Water Pool", points = { P(0.302, 0.3) }, npcs = {} } } }
+    quests[55] = questRow(55, "Off Route", {
+      objectives = { { kind = "creature", id = 302, name = "Zhevra", points = { P(0.8, 0.8), P(0.95, 0.95) }, npcs = { 302 } } } })
+    quests[56] = questRow(56, "Next Step", {
+      objectives = { { kind = "object", id = 303, name = "Water Pool", points = { P(0.302, 0.3) }, npcs = {} } } })
     local window
     local function withRoute(fn)
       log[55], log[56] = true, true
@@ -287,12 +289,7 @@ describe("Objective pins", function()
       ns.Facade.Route, log[55], log[56] = nil, nil, nil
       ns.QuestObjectives:Refresh()
     end
-    local function last()
-      for i = #TauracleJournal.entries, 1, -1 do
-        local entry = TauracleJournal.entries[i]
-        if entry.kind == "objective-pins" then return entry end
-      end
-    end
+    local function last() return ns.TestJournal.Last("objective-pins") end
 
     local function routeOnly(fn)
       ns.Features:Set("questObjectivesAll", false)
@@ -324,8 +321,8 @@ describe("Objective pins", function()
     end)
 
     it("puts route quests' pins first, so a merged pin holding a route quest's spot draws in full color", function()
-      quests[49] = { id = 49, name = "Early Off Route", level = 12, requiredLevel = 10, starts = {}, ends = {}, extraObjectives = {},
-        objectives = { { kind = "creature", id = 302, name = "Zhevra", points = { P(0.401, 0.4) }, npcs = { 302 } } } }
+      quests[49] = questRow(49, "Early Off Route", {
+        objectives = { { kind = "creature", id = 302, name = "Zhevra", points = { P(0.401, 0.4) }, npcs = { 302 } } } })
       withRoute(function()
         log[49] = true
         ns.QuestObjectives:Refresh()
@@ -341,9 +338,9 @@ describe("Objective pins", function()
     end)
 
     it("journals no more dimmed pins than pins when two of an off-route quest's pins share a spot", function()
-      quests[58] = { id = 58, name = "Doubled", level = 12, requiredLevel = 10, starts = {}, ends = {},
+      quests[58] = questRow(58, "Doubled", {
         objectives = { { kind = "creature", id = 302, name = "Zhevra", points = { P(0.7, 0.2) }, npcs = { 302 } } },
-        extraObjectives = { { kind = "extra", text = "Find the den", index = 1, points = { P(0.7, 0.2) } } } }
+        extraObjectives = { { kind = "extra", text = "Find the den", index = 1, points = { P(0.7, 0.2) } } } })
       withRoute(function()
         log[58] = true
         ns.QuestObjectives:Refresh()

@@ -1,17 +1,14 @@
 -- loads: addon/Tauracle/Core/Boot.lua
 -- loads: addon/Tauracle/Core/ClientApi/Base.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua
+-- loads: tests/lua/support/Journal.lua
 
 -- D43: route steps, route mark moves and level-ups outlive the shared cap, each up to its own count, so the route audit
 -- can be repeated from the Journal.
 local ns = __addon_ns
 ns.ClientApi.Now = function() return 1 end
 
-local function count(kind)
-  local n = 0
-  for _, e in ipairs(TauracleJournal.entries) do if e.kind == kind then n = n + 1 end end
-  return n
-end
+local function count(kind) return #ns.TestJournal.Entries(kind) end
 
 describe("Journal kept kinds", function()
   it("keeps a route step past the cap while other kinds fill it, and drops only the oldest others", function()
