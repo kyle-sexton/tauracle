@@ -47,7 +47,7 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { localConfig, repoRoot } from './config.mjs';
+import { repoRoot } from './config.mjs';
 import { textHash } from './guide-text.mjs';
 import { runProcess } from './process.mjs';
 
@@ -580,10 +580,12 @@ if (import.meta.main) {
     const i = rest.indexOf(name);
     return i >= 0 ? rest[i + 1] : undefined;
   };
+  const configPath = join(repoRoot, 'tauracle.config.json');
+  const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
   const maxAge = flag('--max-age');
   try {
     const page = await fetchPage(url, {
-      ...liveOptions(localConfig()),
+      ...liveOptions(config),
       maxAgeDays: maxAge === undefined ? undefined : Number(maxAge),
       budget: flag('--budget') ?? 'daily',
       raw: rest.includes('--raw'),
