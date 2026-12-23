@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { addonRoot } from '../tools/config.mjs';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
 import { aggregateGuides, auditFaction, defaultFrames } from '../tools/route-audit.mjs';
+import { loadAddon, loadRoute, PORT_FILES } from './route-lua.mjs';
 import { skipIf } from './skip-if.mjs';
 
 const aggregate = (faction) => join(addonRoot, `Tauracle_Route${faction}`, 'Aggregate.lua');
@@ -26,6 +27,9 @@ const ELITE_STEP = 2478;
 const DREADSTEED_CHAIN = [7623, 7624, 7625, 7629, 7630, 7631];
 const DREADSTEED = 7631;
 
+let horde;
+const hordeGuides = () => (horde ??= aggregateGuides('Horde'));
+
 const stepsOf = (guides, questId) =>
   guides
     .flatMap((g) => g.steps.map((s, i) => ({ ...s, id: `${g.name}#${i + 1}`, first: g.from })))
@@ -36,7 +40,7 @@ test(
   'on real data, the Horde aggregate routes the rogue Poisons chain (2478 elite, then 2479, 2480) for rogues only, untagged, its elite step left to the threat check',
   skipIf(noData),
   async () => {
-    const guides = await aggregateGuides('Horde');
+    const guides = await hordeGuides();
     for (const q of POISONS_CHAIN) {
       const steps = stepsOf(guides, q);
       const kinds = new Set(
@@ -116,7 +120,7 @@ test(
   'on real data, the warlock Dreadsteed chain (7623-7631) is on the Horde aggregate tagged group: Port hides it with Group quests on the route off and shows it on, and names it on the Later: line while off',
   skipIf(noData),
   async () => {
-    const guides = await aggregateGuides('Horde');
+    const guides = await hordeGuides();
     for (const q of DREADSTEED_CHAIN) {
       const steps = stepsOf(guides, q);
       assert.ok(
@@ -131,14 +135,12 @@ test(
     }
     const lua = await createEngine();
     try {
-      await lua.doString('__addon_ns = {}');
-      for (const f of ['Core/Boot.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua']) {
-        lua.global.set('__src', readFileSync(join(addonRoot, 'Tauracle', f), 'utf8'));
-        await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
-      }
-      lua.global.set('__src', readFileSync(aggregate('Horde'), 'utf8'));
-      await lua.doString(
-        'local s = {}; assert(load(__src, "@Aggregate.lua"))("x", s); __guides = s.GeneratedAggregate.factions.Horde; __src = nil',
+      await loadAddon(lua, PORT_FILES);
+      await loadRoute(
+        lua,
+        readFileSync(aggregate('Horde'), 'utf8'),
+        '__guides',
+        'GeneratedAggregate.factions.Horde',
       );
       const shown = async (c) => {
         await lua.doString(

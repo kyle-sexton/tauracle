@@ -4,10 +4,10 @@
 // Standings follow RXPGuides DB/shared.lua repStandingID (friendly 5, honored 6, revered 7).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compileGuideText, compileRoutes } from '../tools/route.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const step = (line) => {
   const { guide, report } = compileGuideText(
@@ -199,8 +199,7 @@ for (const c of FORMS) {
 const register = (lines) => ['RXPGuides.RegisterGuide([[', ...lines, ']])', ''].join('\n');
 
 test('a guide RestedXP tags with #guideKind (an endgame gear-set guide) stays off the leveling route, its directives unread', (t) => {
-  const rxp = mkdtempSync(join(tmpdir(), 'taur-rxp-kind-'));
-  t.after(() => rmSync(rxp, { recursive: true, force: true }));
+  const rxp = tempDir(t, 'taur-rxp-kind-');
   mkdirSync(join(rxp, 'Guides', 'forever'), { recursive: true });
   writeFileSync(join(rxp, 'RXPGuides.toc'), '## Version: v4.11.42\n');
   writeFileSync(

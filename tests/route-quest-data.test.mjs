@@ -71,7 +71,6 @@ async function read(faction, { questIds = [], npcIds = [], before = ENDPOINTS } 
     );
     lua.global.set('__questIds', questIds);
     lua.global.set('__npcIds', npcIds);
-    lua.global.set('__faction', faction);
     await lua.doString(READ);
     return await globalAsJson(lua, '__out');
   } finally {

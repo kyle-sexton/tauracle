@@ -8,9 +8,11 @@
 // QuestieLib GetQuestGreyLevel: 26 - floor(26 / 10) - 5); a quest's prerequisites are done when it is in the log.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { toLua } from '../tools/route-audit.mjs';
+import { loadAddon, loadRoute, PORT_FILES, questsById } from './route-lua.mjs';
 import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
@@ -26,34 +28,19 @@ const ABANDONED = [97003, 97005, 880, 6461, 1093, 6393];
 const GRAY_BELOW = 19,
   FULL_FROM = 21;
 
-const toLua = (v) => {
-  if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object')
-    return `{${Object.entries(v)
-      .map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`)
-      .join(',')}}`;
-  return v === null || v === undefined
-    ? 'nil'
-    : typeof v === 'string'
-      ? JSON.stringify(v)
-      : String(v);
-};
-
-function quests() {
-  const out = {};
-  for (const f of readdirSync(questDir).filter((x) => x.endsWith('.json'))) {
-    for (const q of JSON.parse(readFileSync(join(questDir, f), 'utf8')).quests ?? []) {
-      out[q.id] ??= {
+const quests = () =>
+  Object.fromEntries(
+    Object.entries(questsById('Horde')).map(([id, q]) => [
+      id,
+      {
         level: q.level,
         name: q.name,
         single: q.preQuestSingle ?? [],
         group: q.preQuestGroup ?? [],
         exclusive: q.exclusiveTo ?? [],
-      };
-    }
-  }
-  return out;
-}
+      },
+    ]),
+  );
 
 const WALK = String.raw`
 local ns, Port = __addon_ns, __addon_ns.RoutePort
@@ -122,15 +109,8 @@ test(
     const lua = await createEngine();
     let result;
     try {
-      await lua.doString('__addon_ns = {}');
-      for (const f of ['Core/Boot.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua']) {
-        lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-        await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
-      }
-      lua.global.set('__src', readFileSync(routeFile, 'utf8'));
-      await lua.doString(
-        'local s = {}; assert(load(__src, "@Route.lua"))("Tauracle_RouteHorde", s); __route = s.GeneratedRoute; __src = nil',
-      );
+      await loadAddon(lua, PORT_FILES);
+      await loadRoute(lua, readFileSync(routeFile, 'utf8'));
       await lua.doString(`__quests = ${toLua(quests())}`);
       await lua.doString(`__log = ${toLua(log.map((q) => ({ id: q.id, complete: q.complete })))}`);
       await lua.doString(

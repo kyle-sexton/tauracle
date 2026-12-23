@@ -12,6 +12,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { toLua } from '../tools/route-audit.mjs';
+import { loadAddon, loadRoute, PORT_FILES } from './route-lua.mjs';
 import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
@@ -49,15 +51,6 @@ for _, c in ipairs(__cases) do
 end
 `;
 
-const toLua = (v) => {
-  if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object')
-    return `{${Object.entries(v)
-      .map(([k, x]) => `[${JSON.stringify(k)}]=${toLua(x)}`)
-      .join(',')}}`;
-  return typeof v === 'string' ? JSON.stringify(v) : String(v);
-};
-
 test(
   "route Next list: the route's own steps in route order, for every Horde race and class",
   skipIf(existsSync(routeFile) ? false : `missing ${routeFile}`),
@@ -66,15 +59,8 @@ test(
     const lua = await createEngine();
     let out;
     try {
-      await lua.doString('__addon_ns = { ClientApi = {} }');
-      for (const f of ['Core/Boot.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua']) {
-        lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-        await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
-      }
-      lua.global.set('__src', readFileSync(routeFile, 'utf8'));
-      await lua.doString(
-        'local s = {}; assert(load(__src, "@Route.lua"))("R", s); __route = s.GeneratedRoute; __src = nil',
-      );
+      await loadAddon(lua, PORT_FILES, '{ ClientApi = {} }');
+      await loadRoute(lua, readFileSync(routeFile, 'utf8'));
       await lua.doString(`__cases = ${toLua(CASES)}; __hillsbrad = ${JSON.stringify(HILLSBRAD)}`);
       await lua.doString(WALK);
       out = await globalAsJson(lua, '__out');
