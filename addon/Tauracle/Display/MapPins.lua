@@ -18,11 +18,8 @@ local _, ns = ...
 local api = ns.ClientApi
 local PINS_LIB = "HereBeDragonsTauracle-Pins-2.0"
 local ICON = "Interface\\GossipFrame\\AvailableQuestIcon"
--- A round alpha mask the game ships. A vertex color on it came out near black in game (its color channels are not
--- white), so it serves only as the black rim; a dot is a plain color texture cut round by MASK, as EllesmereUI
--- (interface 16001) cuts its round icons.
-local RIM = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMaskSmall"
-local MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local UNTINTABLE_BLACK_RIM = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMaskSmall"
+local ROUND_CUT_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local ICON_SIZE, DOT_WORLD, DOT_MINIMAP, GLOW = 16, 10, 8, 44 / 16
 local DIM = 0.6
 local ZONE_ONLY, CONTINENT = 0, 2
@@ -101,7 +98,7 @@ local hbdRenderer = { frames = {}, used = {}, minimap = {} }
 
 local function round(frame, texture)
   local mask = frame:CreateMaskTexture()
-  mask:SetTexture(MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+  mask:SetTexture(ROUND_CUT_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
   mask:SetAllPoints(texture)
   texture:AddMaskTexture(mask)
 end
@@ -112,7 +109,7 @@ local function acquire(self)
   frame = api.CreateFrame("Frame", nil, api.Global("UIParent"))
   frame:SetSize(ICON_SIZE, ICON_SIZE)
   frame.ring = frame:CreateTexture(nil, "BACKGROUND")
-  frame.ring:SetTexture(RIM)
+  frame.ring:SetTexture(UNTINTABLE_BLACK_RIM)
   frame.ring:SetVertexColor(0, 0, 0, 0.8)
   frame.ring:SetPoint("CENTER")
   frame.dot = frame:CreateTexture(nil, "ARTWORK")
