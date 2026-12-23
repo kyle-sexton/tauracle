@@ -6,8 +6,8 @@ Registers or removes the Windows scheduled task tauracle-refresh, which runs `no
 The task runs for the current user (no elevation, no stored password: it runs while that user is logged on),
 daily at -At (default 5:00 AM local, when the owner is unlikely to play), waking a sleeping computer for it, as soon as
 possible after a missed start, only when a network is available, one instance at a time. The run keeps the computer
-awake until it ends. Its working directory is this repository. It opens no window: conhost.exe --headless starts node, so
-the task's last result is 0 whatever the run returned; data/refresh-run.log says how it went.
+awake until it ends. Its working directory is this repository. It opens no window: conhost.exe --headless starts node,
+so the task's last result is 0 whatever the run returned; data/refresh-run.log says how it went.
 -WhatIf prints what would change and changes nothing.
 
 .EXAMPLE
@@ -48,6 +48,8 @@ if ($Unregister) {
     return
 }
 
+if (-not $Register) { return }
+
 if (-not $Node) { $Node = Resolve-NodePath }
 if (-not (Test-Path $Node)) { throw "node not found: $Node" }
 $time = [datetime]::Parse($At)
@@ -56,13 +58,29 @@ $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
 $action = New-ScheduledTaskAction -Execute $conhost -Argument "--headless `"$Node`" `"$runner`"" -WorkingDirectory $repo
 $trigger = New-ScheduledTaskTrigger -Daily -At $time
-$settings = New-ScheduledTaskSettingsSet -WakeToRun -StartWhenAvailable -RunOnlyIfNetworkAvailable -MultipleInstances IgnoreNew `
-    -ExecutionTimeLimit (New-TimeSpan -Hours 12) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+$runRules = @{
+    WakeToRun                  = $true
+    StartWhenAvailable         = $true
+    RunOnlyIfNetworkAvailable  = $true
+    MultipleInstances          = 'IgnoreNew'
+    ExecutionTimeLimit         = New-TimeSpan -Hours 12
+    AllowStartIfOnBatteries    = $true
+    DontStopIfGoingOnBatteries = $true
+}
+$settings = New-ScheduledTaskSettingsSet @runRules
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 
 $what = "task=$TaskName user=$user daily=$($time.ToString('h:mm tt')) node=$Node args=`"$runner`" cwd=$repo"
 if ($PSCmdlet.ShouldProcess($what, 'Register-ScheduledTask')) {
-    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal `
-        -Description 'Tauracle daily refresh: node tools/refresh-run.mjs (log: data/refresh-run.log)' -Force | Out-Null
+    $task = @{
+        TaskName    = $TaskName
+        Action      = $action
+        Trigger     = $trigger
+        Settings    = $settings
+        Principal   = $principal
+        Description = 'Tauracle daily refresh: node tools/refresh-run.mjs (log: data/refresh-run.log)'
+        Force       = $true
+    }
+    Register-ScheduledTask @task | Out-Null
     Write-Output "registered $what"
 }

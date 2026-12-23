@@ -270,8 +270,9 @@ test(
   skipIf(skip),
   async () => {
     const vendors = [];
-    for await (const r of readJsonl(join(repoRoot, 'data', 'forever', 'store', 'item.jsonl')))
+    for await (const r of readJsonl(join(repoRoot, 'data', 'forever', 'store', 'item.jsonl'))) {
       if (r.id === 6529 || r.id === 6530) vendors.push(...(r.fields?.extra?.vendors ?? []));
+    }
     const out = await read('Alliance', { questIds: [95065], npcIds: vendors });
     const items = out.quests['95065'].objectives.filter((o) => o.kind === 'item');
     assert.deepEqual(items.map((o) => o.id).sort(), [6529, 6530]);

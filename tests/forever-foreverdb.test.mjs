@@ -20,7 +20,7 @@ const root = join(import.meta.dirname, '..');
 const FIXTURE = JSON.parse(
   readFileSync(join(import.meta.dirname, 'fixtures', 'forever', 'foreverdb', 'api.json'), 'utf8'),
 );
-const KEY = 'fdb_SECRET_7c41e2d0';
+const KEY = 'fdb_SECRET_test';
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
 /**

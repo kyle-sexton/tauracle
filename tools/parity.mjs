@@ -54,13 +54,11 @@ export function readLedgers(dir = PARITY_DIR) {
     .map((f) => readLedger(f.slice(0, -5), dir));
 }
 
-/** { ok, gate, todo }: `todo` lists the high and medium rows still to port; ok unless a gating ledger has one. */
 export function checkLedger(ledger) {
   const todo = ledger.rows.filter(gating);
   return { ok: !ledger.gate || todo.length === 0, gate: ledger.gate, todo };
 }
 
-/** Counts for --report: rows by value and status, `todo` (high and medium still to port), and `unphased` rows. */
 export function summarize(ledger) {
   const count = (key, v) => ledger.rows.filter((r) => r[key] === v).length;
   const todo = ledger.rows.filter(gating);

@@ -20,7 +20,7 @@ import { TABLE_MAP, TYPES, runDb2 } from '../tools/forever/db2.mjs';
 const FIXTURES = join(import.meta.dirname, 'fixtures', 'forever', 'db2');
 const fixture = (table) =>
   readFileSync(join(FIXTURES, `${table}.csv`), 'utf8').replace(/^--[^\n]*\n/, '');
-const KEY = '7a16decda3672d84db0d34d0784fda98';
+const KEY = '11111111222222223333333344444444';
 const buildInfo = (version, key = KEY) =>
   `Branch!STRING:0|Active!DEC:1|Build Key!HEX:16|Version!STRING:0|Product!STRING:0\nus|1|${key}|${version}|wowf\n`;
 const BUILDS = {
