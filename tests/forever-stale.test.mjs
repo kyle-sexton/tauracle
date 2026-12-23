@@ -138,3 +138,21 @@ test('node tools/forever.mjs --report prints the stale section and exits 0, with
   );
   assert.equal(json.stale.types.npc.tooltip.neverFetched, 1);
 });
+
+test('without a Wowhead list the DB2 ids are listed, and a page failure waits out the window its cache record starts', (t) => {
+  const { root, overridesDir } = world(t);
+  write(join(root, 'out', 'db2', 'spell.jsonl'), '{"id":7}\n{"id":8}\n');
+  write(join(root, 'state', 'wowhead-tooltip.json'), { types: { spell: { hashes: { 7: 'a' } } } });
+  const { host, name } = slug('https://www.wowhead.com/forever/npc=4', 'html');
+  write(join(root, 'raw', 'wowhead-page', '.index', host, `${name}.json`), {
+    failure: { at: '2026-12-02T00:00:00.000Z', code: 'FIRECRAWL', reason: 'HTTP 404' },
+  });
+  const { types } = staleOf({ root, overridesDir, limits: { failureRetryDays: 7 } });
+  assert.deepEqual([types.spell.tooltip.listed, types.spell.tooltip.neverFetched], [2, 1]);
+  assert.deepEqual(types.npc.page.failed.permanent, {
+    count: 1,
+    from: '2026-12-09T00:00:00.000Z',
+    to: '2026-12-09T00:00:00.000Z',
+    nextRun: 0,
+  });
+});

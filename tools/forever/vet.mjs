@@ -193,7 +193,6 @@ export function decide(rule, candidates, compare) {
   };
   let winner = ranked[0];
   let basis = null;
-  let unresolved = false;
   const topTier = ranked.filter((s) => tierOf(s) === tierOf(winner));
   if (topTier.some((s) => s !== winner && compare(winner, s) === true)) {
     if (rule.agreement) {
@@ -204,10 +203,9 @@ export function decide(rule, candidates, compare) {
       const best = Math.max(...scored.map(([, n]) => n));
       const leaders = scored.filter(([, n]) => n === best).map(([s]) => s);
       winner = leaders[0];
-      if (leaders.length === 1) basis = 'agreement';
-      else if (leaders.some((s) => compare(leaders[0], s) === true)) unresolved = true;
-      else basis = 'agreement';
-    } else unresolved = true;
+      const tied = leaders.length > 1 && leaders.some((s) => compare(winner, s) === true);
+      basis = tied ? 'preference' : 'agreement';
+    } else basis = 'preference';
   }
   let tieBreak = null;
   for (const t of rule.tiebreak) {
@@ -221,16 +219,21 @@ export function decide(rule, candidates, compare) {
       winner = t.prefer;
       tieBreak = t.label;
       basis = 'tiebreak';
-      unresolved = false;
       break;
     }
   }
   const disagree = ranked.filter((s) => s !== winner && compare(winner, s) === true);
-  if (unresolved) basis = 'preference';
-  else if (!basis)
-    basis = ranked.length === 1 ? 'single' : disagree.length ? 'authority' : 'unanimous';
+  basis ??= ranked.length === 1 ? 'single' : disagree.length ? 'authority' : 'unanimous';
   const base = rule.baseline;
   const changesBaseline =
     base !== null && winner !== base && (!(base in candidates) || compare(winner, base) === true);
-  return { winner, ranked, disagree, tieBreak, basis, unresolved, changesBaseline };
+  return {
+    winner,
+    ranked,
+    disagree,
+    tieBreak,
+    basis,
+    unresolved: basis === 'preference',
+    changesBaseline,
+  };
 }

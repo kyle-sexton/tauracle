@@ -261,3 +261,12 @@ test('a source whose manifest or reading failed says so at its old version, and 
   assert.equal(lineOf(lines, 'pawn'), '  pawn 1.0: quest +0 -0 ~1 (1)');
   assert.ok(sourceReport(root).includes('  rxp 1.0: could not be read (no taxi nodes)'));
 });
+
+test('the first look at the addons compares with nothing', () => {
+  assert.deepEqual(addonChanges(undefined, { Pawn: { version: '2' } }), {
+    added: [],
+    removed: [],
+    updated: [],
+    unread: [],
+  });
+});

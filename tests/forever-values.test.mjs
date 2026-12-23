@@ -284,3 +284,29 @@ test('mergeEntity: a real disagreement still conflicts, naming every source valu
   ]);
   assert.deepEqual(formatOnlyFields, []);
 });
+
+test('compareKeys: a key is JSON with every object key sorted, arrays in order and null kept', () => {
+  assert.deepEqual(
+    compareKeys('extra.data', [
+      { b: { d: 1, c: null }, a: [2, { z: 1, y: 'q' }] },
+      { a: [2, { y: 'q', z: 1 }], b: { c: null, d: 1 } },
+      null,
+    ]),
+    {
+      kinds: ['object', 'object', 'null'],
+      keys: [
+        '{"a":[2,{"y":"q","z":1}],"b":{"c":null,"d":1}}',
+        '{"a":[2,{"y":"q","z":1}],"b":{"c":null,"d":1}}',
+        'null',
+      ],
+    },
+  );
+});
+
+test('compareKeys: a value alone is not rounded, beside a coarser one it is', () => {
+  assert.deepEqual(compareKeys('spawns', [[{ x: 1.25, y: 2 }]]).keys, ['[{"x":1.25,"y":2}]']);
+  assert.deepEqual(compareKeys('spawns', [[{ x: 1.25, y: 2 }], [{ x: 1.3, y: 2 }]]).keys, [
+    '[{"x":1.3,"y":2}]',
+    '[{"x":1.3,"y":2}]',
+  ]);
+});

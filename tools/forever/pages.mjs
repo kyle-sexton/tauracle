@@ -17,7 +17,7 @@
 // pipeline hands in the list rows and tooltip hashes it already holds (`inputs`), so their files are not read again.
 // Takes the shared run lock (lib/runlock.mjs); a blocked run logs that and exits 0.
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -50,6 +50,10 @@ const STOPS = new Set(['BUDGET', 'FLOOR', 'DAILY_CAP', 'RESEARCH_BUDGET', 'CREDI
 
 const typed = (code, message) => Object.assign(new Error(message), { code });
 const CACHED = new Set(['cache', 'shared-cache']);
+const viaLine = (via) =>
+  Object.entries(via)
+    .map(([k, v]) => `${k}:${v}`)
+    .join(',');
 
 /** Whether a page's canonical link names this entity; a page without one is taken as asked. */
 export function isPageOf(type, id, html) {
@@ -207,13 +211,14 @@ export async function runPages({
           };
         else if (tooltipHash && !entry.tooltipHash) entry.tooltipHash = tooltipHash;
       } catch (error) {
-        if (STOPS.has(error.code) || error.code === 'CACHE_MISS') {
-          if (!stopped && error.code !== 'CACHE_MISS') {
-            stopped = error.code;
-            log(
-              `stopped ${type} code=${error.code} reason="${error.message}" (cached pages are still read)`,
-            );
-          }
+        const stop = STOPS.has(error.code);
+        if (stop && !stopped) {
+          stopped = error.code;
+          log(
+            `stopped ${type} code=${error.code} reason="${error.message}" (cached pages are still read)`,
+          );
+        }
+        if (stop || error.code === 'CACHE_MISS') {
           if (!records.has(id)) missing.push(id);
         } else {
           failed.push({ id, code: error.code ?? 'PARSE' });
@@ -224,9 +229,7 @@ export async function runPages({
       if (done % CHECKPOINT_EVERY === 0) saveState();
       if (done % PROGRESS_EVERY === 0)
         log(
-          `progress ${type} done=${done}/${candidates.length} via=${Object.entries(via)
-            .map(([k, v]) => `${k}:${v}`)
-            .join(',')} failed=${failed.length}`,
+          `progress ${type} done=${done}/${candidates.length} via=${viaLine(via)} failed=${failed.length}`,
         );
     };
     let next = 0;
@@ -237,11 +240,7 @@ export async function runPages({
     const collected = candidates.filter((r) => records.has(r.id)).length;
     const credits = fetchEntity.spent?.firecrawl ?? 0;
     log(
-      `done ${type} expected=${candidates.length} collected=${collected} missing=${missing.length} via=${Object.entries(
-        via,
-      )
-        .map(([k, v]) => `${k}:${v}`)
-        .join(',')} failed=${failed.length} credits=${credits}`,
+      `done ${type} expected=${candidates.length} collected=${collected} missing=${missing.length} via=${viaLine(via)} failed=${failed.length} credits=${credits}`,
     );
     summary[type] = { expected: candidates.length, collected, via, failed, missing, credits };
     if (dryRun) continue;
@@ -274,8 +273,7 @@ if (import.meta.main) {
         out: { type: 'string' },
       },
     });
-    const configPath = values.config ?? join(repoRoot, 'tauracle.config.json');
-    const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
+    const config = readJson(values.config ?? join(repoRoot, 'tauracle.config.json'), {});
     const outDir = values.out ?? join(repoRoot, 'data', 'forever');
     const types = values.type ? [values.type] : PAGE_TYPES;
     for (const t of types)
