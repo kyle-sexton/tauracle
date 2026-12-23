@@ -167,6 +167,12 @@ local function look(extra)
   return l
 end
 
+local function whereAt(extra)
+  local where = { look = look(), player = { x = 0, y = 0, inst = 1 }, ctx = ctx, killSeconds = 30 }
+  for k, v in pairs(extra or {}) do where[k] = v end
+  return where
+end
+
 local function accept(q) return { elements = { { kind = "accept", questId = q } }, guards = {} } end
 local GUIDES = {
   { from = 28, to = 29, uiMapId = 1, steps = { accept(1), accept(4), accept(5), accept(6), accept(7) } },
@@ -208,7 +214,7 @@ describe("Quests that fill a grind step, by experience per minute (7 yd/s on foo
   it("weighs no quest that only an item starts, unless it is in the log", function()
     local quest = { id = 1, name = "The Harvester", starts = { at(1, 0) }, ends = { at(2, 0) }, objectives = {} }
     local drop = { id = 1, name = "The Harvester", starts = { at(1, 0) }, ends = { at(2, 0) }, objectives = {}, startItem = { id = 5138, name = "Harvester's Head" } }
-    local where = { look = look(), player = { x = 0, y = 0, inst = 1 }, ctx = ctx, killSeconds = 30 }
+    local where = whereAt()
     expect(Fill.Candidate(1, "accept", quest, where) ~= nil).to_equal(true)
     expect(Fill.Candidate(1, "accept", drop, where)).to_be_nil()
     expect(Fill.Candidate(1, "complete", drop, where) ~= nil).to_equal(true)
@@ -222,12 +228,12 @@ describe("Quests that fill a grind step, by experience per minute (7 yd/s on foo
   end)
 end)
 
-describe("An accept priced on its objective's amount", function()
-  local quest = { name = "Two Kills", starts = { at(0.007, 0) }, ends = { at(0.007, 0) },
-    objectives = { { kind = "creature", npcs = { 100 }, required = 2, points = { at(0.014, 0) } } } }
+local TWO_KILLS = { name = "Two Kills", starts = { at(0.007, 0) }, ends = { at(0.007, 0) },
+  objectives = { { kind = "creature", npcs = { 100 }, required = 2, points = { at(0.014, 0) } } } }
 
+describe("An accept priced on its objective's amount", function()
   it("kills the 2 the store requires, not a guessed 8: 1 s, 60 at the giver, 1, 2 * 30 s, 1, 60 at the giver", function()
-    local c = Fill.Candidate(1, "accept", quest, { look = look(), player = { x = 0, y = 0, inst = 1 }, ctx = ctx, killSeconds = 30 })
+    local c = Fill.Candidate(1, "accept", TWO_KILLS, whereAt())
     expect({ c.seconds, c.xp }).to_equal({ 183, 1000 + 2 * 185 })
   end)
 end)
@@ -249,10 +255,8 @@ describe("Quests against grinding while rested", function()
 end)
 
 describe("A quest's kills while rested", function()
-  local quest = { name = "Two Kills", starts = { at(0.007, 0) }, ends = { at(0.007, 0) },
-    objectives = { { kind = "creature", npcs = { 100 }, required = 2, points = { at(0.014, 0) } } } }
   local function xp(rested)
-    return Fill.Candidate(1, "accept", quest, { look = look(), player = { x = 0, y = 0, inst = 1 }, ctx = ctx, killSeconds = 30, rested = rested }).xp
+    return Fill.Candidate(1, "accept", TWO_KILLS, whereAt({ rested = rested })).xp
   end
 
   it("pay twice up to the pool, the quest's own experience once", function()
@@ -295,8 +299,7 @@ describe("A quest object and the pull standing over it (map 1000 yards square, 3
       return out
     end
     function source:Mob(id) return GUARDS[id] end
-    return { look = look({ source = source, size = function() return 1000, 1000 end }), player = { x = 0, y = 0, inst = 1 }, ctx = ctx,
-      killSeconds = 30 }
+    return whereAt({ look = look({ source = source, size = function() return 1000, 1000 end }) })
   end
   local function by(npcId, yards) return { npcId = npcId, x = 0.5 + yards / 1000, y = 0.5 } end
   local box = { kind = "object", points = { at(0.5, 0.5) } }
@@ -446,16 +449,8 @@ describe("The step frame on a filled grind step", function()
   end)
 
   it("grinds on mobs near the player's level before mobs three levels higher that pay a little more each", function()
-    local spawns = {}
-    for i = 1, 40 do
-      spawns[#spawns + 1] = { npcId = 1, x = 0.2 + i / 10000, y = 0.2 }
-      spawns[#spawns + 1] = { npcId = 2, x = 0.2 + i / 10000, y = 0.4 }
-    end
-    local mobs = { { name = "Even", minLevel = 33, maxLevel = 33, rank = "normal", react = { Horde = "hostile" } },
-      { name = "Higher", minLevel = 36, maxLevel = 36, rank = "normal", react = { Horde = "hostile" } } }
-    local camp = Fill.GrindCamp({ source = { Near = function() return spawns end, Mob = function(_, id) return mobs[id] end },
-      size = function() return 4000, 3000 end, uiMapId = 1, x = 0.2, y = 0.3, level = 33, faction = "Horde", killSeconds = 30, toGo = 50000,
-      risky = function() return false end })
+    local camp = campOf({ { name = "Even", minLevel = 33, maxLevel = 33 }, { name = "Higher", minLevel = 36, maxLevel = 36 } },
+      { { n = 40, x = 0.2, y = 0.2 }, { n = 40, x = 0.2, y = 0.4 } }, 33)
     expect(camp.name).to_equal("Even")
   end)
 end)

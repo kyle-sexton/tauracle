@@ -23,6 +23,9 @@ local function stateWith(log, complete, held)
 end
 
 local function el(kind, q) return { kind = kind, questId = q } end
+local function step(id, uiMapId, element)
+  return { id = id, guide = "g", point = uiMapId and { uiMapId = uiMapId, x = 0.5, y = 0.5 } or nil, elements = { element }, guards = {}, warnings = {} }
+end
 
 describe("A quest the threat check holds (Survival Threat.Quest)", function()
   local CASES = {
@@ -43,13 +46,13 @@ describe("A quest the threat check holds (Survival Threat.Quest)", function()
 
   it("the walk passes the held step and its waiting turn-in, naming them threat, and stops at the next open step", function()
     local steps = {
-      { id = "g#1", guide = "g", elements = { el("complete", HELD) }, guards = {}, warnings = {} },
-      { id = "g#2", guide = "g", elements = { el("turnin", HELD) }, guards = {}, warnings = {} },
-      { id = "g#3", guide = "g", elements = { el("complete", SAFE) }, guards = {}, warnings = {} },
+      step("g#1", nil, el("complete", HELD)),
+      step("g#2", nil, el("turnin", HELD)),
+      step("g#3", nil, el("complete", SAFE)),
     }
     local st = stateWith({ [HELD] = true, [SAFE] = true }, {}, { [HELD] = 32 })
-    local step, position, _, skipped = Port.Current(steps, ctx, st)
-    expect({ step.id, position }).to_equal({ "g#3", 3 })
+    local at, position, _, skipped = Port.Current(steps, ctx, st)
+    expect({ at.id, position }).to_equal({ "g#3", 3 })
     expect(skipped).to_equal({ { position = 1, id = "g#1", why = "threat" }, { position = 2, id = "g#2", why = "threat" } })
     local unheld = stateWith({ [HELD] = true, [SAFE] = true }, {}, {})
     expect((Port.Current(steps, ctx, unheld)).id).to_equal("g#1")
@@ -57,16 +60,17 @@ describe("A quest the threat check holds (Survival Threat.Quest)", function()
 
   local function route(nextMap)
     return {
-      { id = "g#1", guide = "g", point = { uiMapId = 1441, x = 0.46, y = 0.5 }, elements = { el("accept", HELD) }, guards = {}, warnings = {} },
-      { id = "g#2", guide = "g", point = { uiMapId = nextMap, x = 0.5, y = 0.5 }, elements = { el("accept", SAFE) }, guards = {}, warnings = {} },
+      step("g#1", 1441, el("accept", HELD)),
+      step("g#2", nextMap, el("accept", SAFE)),
     }
   end
   local HOLDS = { [HELD] = 32 }
+  local function current(steps) return Port.Current(steps, ctx, stateWith({}, {}, HOLDS)) end
 
   it("the walk makes no trip for a held accept alone, and keeps it to come back to", function()
     local steps, st = route(1413), stateWith({}, {}, HOLDS)
-    local step, position, _, skipped = Port.Current(steps, ctx, st)
-    expect({ step.id, position }).to_equal({ "g#2", 2 })
+    local at, position, _, skipped = Port.Current(steps, ctx, st)
+    expect({ at.id, position }).to_equal({ "g#2", 2 })
     expect(skipped).to_equal({ { position = 1, id = "g#1", why = "threat" } })
     expect(Port.Passed(steps, 1, 2, ctx, st)).to_equal({ [HELD] = "held" })
     expect(Port.Passed(steps, 1, 2, ctx, stateWith({}, {}, {}))).to_equal({})
@@ -81,7 +85,7 @@ describe("A quest the threat check holds (Survival Threat.Quest)", function()
   it("the walk leads to a step with an accept no threat holds, in any zone", function()
     local steps = route(1413)
     steps[1].elements[2] = el("accept", 1133)
-    expect((Port.Current(steps, ctx, stateWith({}, {}, HOLDS))).id).to_equal("g#1")
+    expect(current(steps).id).to_equal("g#1")
   end)
 
   it("the walk takes a held accept in the zone the player is in, not one in another", function()
@@ -96,18 +100,18 @@ describe("A quest the threat check holds (Survival Threat.Quest)", function()
   it("a grind step in the zone is no reason for the trip", function()
     local steps = route(1441)
     steps[2].elements = { { kind = "xp", level = 30 } }
-    expect((Port.Current(steps, ctx, stateWith({}, {}, HOLDS))).id).to_equal("g#2")
+    expect(current(steps).id).to_equal("g#2")
   end)
 
   it("a held accept before a grind step stays when the quest step after the grind is in its zone", function()
     local steps = route(1441)
-    table.insert(steps, 2, { id = "g#x", guide = "g", point = { uiMapId = 1440, x = 0.5, y = 0.5 }, elements = { { kind = "xp", level = 30 } }, guards = {}, warnings = {} })
-    expect((Port.Current(steps, ctx, stateWith({}, {}, HOLDS))).id).to_equal("g#1")
+    table.insert(steps, 2, step("g#x", 1440, { kind = "xp", level = 30 }))
+    expect(current(steps).id).to_equal("g#1")
     steps[2].elements[1].level = 32
-    expect((Port.Current(steps, ctx, stateWith({}, {}, HOLDS))).id).to_equal("g#x")
+    expect(current(steps).id).to_equal("g#x")
     steps[2].elements[1].level = 30
     steps[3].point.uiMapId = 1413
-    expect((Port.Current(steps, ctx, stateWith({}, {}, HOLDS))).id).to_equal("g#x")
+    expect(current(steps).id).to_equal("g#x")
   end)
 
   it("the mark waits at a step left for its zone until the walk is past the step shown after it", function()
@@ -128,26 +132,27 @@ describe("A quest the threat check holds (Survival Threat.Quest)", function()
   it("a guide with only held accepts left has no step", function()
     local steps = route(1413)
     steps[2] = nil
-    expect(Port.Current(steps, ctx, stateWith({}, {}, HOLDS))).to_be_nil()
+    expect(current(steps)).to_be_nil()
   end)
 end)
 
 describe("A guide step that only learns a flight path", function()
   local NEEDLES, FERALAS, BARRENS, BLUFF = 1441, 1444, 1413, 1456
-  local function lead(playerMap, nextMap, hint, mark, guards, later)
+  local function lead(playerMap, nextMap, o)
+    o = o or {}
     local steps = {
-      { id = "g#1", guide = "g", point = { uiMapId = NEEDLES, x = 0.2, y = 0.3 }, elements = { el("turnin", HELD) }, guards = {}, warnings = {} },
-      { id = "g#2", guide = "g", point = { uiMapId = FERALAS, x = 0.75, y = 0.44 }, elements = { { kind = "fp", location = "Mojache" } }, guards = {}, warnings = {} },
-      { id = "g#3", guide = "g", point = { uiMapId = nextMap, x = 0.5, y = 0.5 }, elements = { el("accept", SAFE) }, guards = {}, warnings = {} },
+      step("g#1", NEEDLES, el("turnin", HELD)),
+      step("g#2", FERALAS, { kind = "fp", location = "Mojache" }),
+      step("g#3", nextMap, el("accept", SAFE)),
     }
     local st = stateWith({}, {}, {})
     st.KnowsFlight = function() return false end
-    if later then st.ZoneFrom = function() return st:Level() + later end end
+    if o.later then st.ZoneFrom = function() return st:Level() + o.later end end
     st.Done = function(_, q) return q == HELD end
-    if hint then table.insert(steps, 2, { id = "g#h", guide = "g", point = { uiMapId = FERALAS, x = 0.7, y = 0.4 }, elements = { { kind = "note", noCount = true } }, guards = {}, warnings = {} }) end
+    if o.hint then table.insert(steps, 2, step("g#h", FERALAS, { kind = "note", noCount = true })) end
     st.MapId = function() return playerMap end
-    steps[1].guards = guards or {}
-    local c = { mark = mark }
+    steps[1].guards = o.guards or {}
+    local c = { mark = o.mark }
     for k, v in pairs(ctx) do c[k] = v end
     return (Port.Current(steps, c, st)).id
   end
@@ -161,21 +166,21 @@ describe("A guide step that only learns a flight path", function()
   end)
 
   it("is left out when the route first goes to its zone more than three levels later", function()
-    expect({ lead(NEEDLES, BARRENS, false, nil, nil, 13), lead(NEEDLES, BARRENS, false, nil, nil, 2), lead(FERALAS, BARRENS, false, nil, nil, 13) })
+    expect({ lead(NEEDLES, BARRENS, { later = 13 }), lead(NEEDLES, BARRENS, { later = 2 }), lead(FERALAS, BARRENS, { later = 13 }) })
       .to_equal({ "g#3", "g#2", "g#2" })
   end)
 
   it("stays in the guide's zone before it when only a hint lies between", function()
-    expect(lead(NEEDLES, BARRENS, true)).to_equal("g#2")
+    expect(lead(NEEDLES, BARRENS, { hint = true })).to_equal("g#2")
   end)
 
   it("stays from any zone once the route led there, until the path is learned", function()
-    expect(lead(BLUFF, NEEDLES, false, { id = "g#1", led = "g#2" })).to_equal("g#2")
-    expect(lead(BLUFF, NEEDLES, false, { id = "g#1", led = "g#1" })).to_equal("g#3")
+    expect(lead(BLUFF, NEEDLES, { mark = { id = "g#1", led = "g#2" } })).to_equal("g#2")
+    expect(lead(BLUFF, NEEDLES, { mark = { id = "g#1", led = "g#1" } })).to_equal("g#3")
   end)
 
   it("stays in the guide's zone before it when the step there is done and wanted its quest in the log", function()
-    expect(lead(NEEDLES, BARRENS, false, nil, { { kind = "isOnQuest", questId = HELD } })).to_equal("g#2")
+    expect(lead(NEEDLES, BARRENS, { guards = { { kind = "isOnQuest", questId = HELD } } })).to_equal("g#2")
   end)
 
   it("stays when the next open step is in its zone, or the player's zone is unknown", function()

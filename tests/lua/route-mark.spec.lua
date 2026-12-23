@@ -87,6 +87,11 @@ ns.Sources = registry
 
 local Route = ns.Facade.Route
 
+local function standAt(id, extra)
+  TauracleCharacter.route = { mark = { standard = { id = id } } }
+  for k, v in pairs(extra or {}) do TauracleCharacter.route[k] = v end
+end
+
 local function marks()
   local out = {}
   for _, e in ipairs(TauracleJournal.entries) do
@@ -130,7 +135,7 @@ describe("Route mark", function()
 
   it("keeps a quest in the log on the route from its steps behind the mark, and only while it is in the log", function()
     reset()
-    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#12" } } }
+    standAt("1-6 Mulgore#12")
     game.log[747] = true
     expect(Route:Current().value.id).to_equal("1-6 Mulgore#12")
     local behind = {}
@@ -149,7 +154,7 @@ describe("Route realign", function()
   it("previews a forward move, applies it, and undoes it back to the saved mark", function()
     reset()
     game.log[753] = true
-    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
+    standAt("1-6 Mulgore#2")
     local plan = Route:Realignment()
     expect(plan.id).to_equal("1-6 Mulgore#8")
     expect(plan.line).to_equal("Realign: move from 1-6 Mulgore #2 to 1-6 Mulgore #8 — Loot the Water Pitcher (a quest in your log)")
@@ -170,7 +175,7 @@ describe("Route realign", function()
   it("keeps a quest it passes that waits on an earlier one, as walking past it does", function()
     reset()
     game.log[753] = true
-    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
+    standAt("1-6 Mulgore#2")
     local passed = ns.RoutePort.Passed
     ns.RoutePort.Passed = function() return { [1151] = "waits", [1152] = "held", [1153] = "open" } end
     Route:Realign("button")
@@ -181,7 +186,7 @@ describe("Route realign", function()
 
   it("never moves the mark back to a step before it (D43): from #12, #7's quest work is behind", function()
     reset(7)
-    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#12" } } }
+    standAt("1-6 Mulgore#12")
     Route:Refresh()
     expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#12")
     expect(Route:Realignment()).to_be_nil()
@@ -201,7 +206,7 @@ describe("Route mark on a fresh login", function()
     later = {}
     api.After = function(seconds, fn) if seconds >= 1 then later[#later + 1] = fn end end
     game.listed, game.complete = {}, {}
-    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#9" } }, aside = { 753 } }
+    standAt("1-6 Mulgore#9", { aside = { 753 } })
     ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
   end
   local function loggedIds()
@@ -256,7 +261,7 @@ describe("Route mark on a fresh login", function()
     withLog(function()
       login()
       later[1]()
-      TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#9" } } }
+      standAt("1-6 Mulgore#9")
       ns.Events:Dispatch("PLAYER_ENTERING_WORLD", false, true)
       Route:Refresh()
       expect(Route:Mark("standard").id == "1-6 Mulgore#9").to_equal(false)
