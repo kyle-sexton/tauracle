@@ -6,6 +6,10 @@ export const repoRoot = join(import.meta.dirname, '..');
 export const addonRoot = join(repoRoot, 'addon');
 const configPath = join(repoRoot, 'tauracle.config.json');
 
+/** tauracle.config.json, or {} when it is absent. */
+export const localConfig = () =>
+  existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
+
 /** Reads tauracle.config.json; `wowRoot` is the game flavor folder (the one holding Interface/ and WTF/). */
 export function loadConfig() {
   if (!existsSync(configPath)) {

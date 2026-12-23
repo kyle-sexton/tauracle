@@ -10,14 +10,17 @@ export const CLIENT_API_DIR = 'Tauracle/Core/ClientApi/';
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const named = (api) => [
-  { name: api, match: api, re: new RegExp(`(?<![.:]\\s*)(?<!\\w)${escapeRegex(api)}(?!\\w)`, 'g') },
+  { name: api, match: api, re: new RegExp(`(?<![.:]\\s*)(?<!\\w)${escapeRegex(api)}(?!\\w)`) },
   {
     name: api,
     match: `_G.${api}`,
-    re: new RegExp(`(?<![\\w.:])_G\\s*\\.\\s*${escapeRegex(api)}(?!\\w)`, 'g'),
+    re: new RegExp(`(?<![\\w.:])_G\\s*\\.\\s*${escapeRegex(api)}(?!\\w)`),
   },
 ];
+/** Matches any line that holds one of the names: a line it misses cannot match a pattern of `named`. */
+const anyOf = (apis) => new RegExp(apis.map(escapeRegex).join('|'));
 const ACTING = ACTING_APIS.flatMap(named);
+const ANY_ACTING = anyOf(ACTING_APIS);
 const QUOTED = new Set(ACTING_APIS.flatMap((api) => [api, api.split('.').at(-1)]));
 const MEMBER = new RegExp(
   `[.:]\\s*(${[...new Set(ACTING_APIS.map((api) => api.split('.').at(-1)))].map(escapeRegex).join('|')})(?!\\w)`,
@@ -71,15 +74,16 @@ export const SETUP_APIS = [
   'C_SpellBook.IsSpellKnown',
 ];
 const SETUP = SETUP_APIS.flatMap(named);
+const ANY_SETUP = anyOf(SETUP_APIS);
 
 const LUA52 = [
-  { name: '//', re: /\/\//g },
-  { name: 'goto', re: /(?<![\w.:])goto(?!\w)/g },
-  { name: '::label::', re: /::\w+::/g },
-  { name: 'bitwise operator', re: /&|\||<<|>>|~(?!=)/g },
-  { name: 'utf8 library', re: /(?<![\w.:])utf8\./g },
-  { name: 'table.unpack', re: /(?<![\w.:])table\.unpack(?!\w)/g },
-  { name: 'attribute', re: /<\s*(const|close)\s*>/g },
+  { name: '//', re: /\/\// },
+  { name: 'goto', re: /(?<![\w.:])goto(?!\w)/ },
+  { name: '::label::', re: /::\w+::/ },
+  { name: 'bitwise operator', re: /&|\||<<|>>|~(?!=)/ },
+  { name: 'utf8 library', re: /(?<![\w.:])utf8\./ },
+  { name: 'table.unpack', re: /(?<![\w.:])table\.unpack(?!\w)/ },
+  { name: 'attribute', re: /<\s*(const|close)\s*>/ },
 ].map((p) => ({ ...p, match: p.name }));
 
 function stripXmlComments(xml) {
@@ -178,9 +182,6 @@ export function tokenizeLua(src) {
   return { code, strings };
 }
 
-/** Blanks Lua comments and string contents, keeping line breaks, so patterns see only code. */
-export const stripLua = (src) => tokenizeLua(src).code;
-
 function addonDirs(root) {
   return readdirSync(root)
     .map((d) => join(root, d))
@@ -190,15 +191,15 @@ function addonDirs(root) {
     );
 }
 
-function scan(root, patterns, quoted) {
+function scan(root, patterns, { prefilter, quoted } = {}) {
   const hits = [];
   for (const dir of addonDirs(root)) {
     for (const file of loadedFiles(dir).filter((f) => f.toLowerCase().endsWith('.lua'))) {
       const rel = relative(root, file).replaceAll('\\', '/');
       const { code, strings } = tokenizeLua(readFileSync(file, 'utf8'));
       code.split('\n').forEach((text, idx) => {
+        if (prefilter && !prefilter.test(text)) return;
         for (const { name, match, re } of patterns) {
-          re.lastIndex = 0;
           if (re.test(text))
             hits.push({
               file: rel,
@@ -229,7 +230,8 @@ function scan(root, patterns, quoted) {
 }
 
 /** Calls or references to any game function that acts for the player, bare, through _G or another table, or by quoted name. */
-export const scanActingCalls = (root) => scan(root, ACTING, QUOTED);
+export const scanActingCalls = (root) =>
+  scan(root, ACTING, { prefilter: ANY_ACTING, quoted: QUOTED });
 
 /** The hits AC10 forbids: every acting hit except an allowed automation called bare from its own ClientApi file. */
 export const forbiddenActingCalls = (hits) =>
@@ -239,4 +241,4 @@ export const forbiddenActingCalls = (hits) =>
 export const scanLua52Features = (root) => scan(root, LUA52);
 
 /** Raw calls or references to the macro, bar, binding, CVar and combo-point game functions. */
-export const scanSetupCalls = (root) => scan(root, SETUP);
+export const scanSetupCalls = (root) => scan(root, SETUP, { prefilter: ANY_SETUP });

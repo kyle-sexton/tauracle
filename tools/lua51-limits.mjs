@@ -100,8 +100,7 @@ export async function checkSource(lua, src, name) {
 
 /** Checks every Lua file an addon folder's TOC loads. */
 export async function checkAddon(addonDir) {
-  const lua = await createEngine();
-  await lua.doString(READER);
+  const lua = await createChecker();
   try {
     const results = [];
     for (const file of loadedFiles(addonDir).filter((f) => f.toLowerCase().endsWith('.lua'))) {

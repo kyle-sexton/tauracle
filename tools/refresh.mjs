@@ -11,7 +11,7 @@
 import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { loadConfig, repoRoot } from './config.mjs';
+import { loadConfig, localConfig, repoRoot } from './config.mjs';
 import { textHash } from './guide-text.mjs';
 import { pickResearch } from './plan.mjs';
 import { guideHash } from './route.mjs';
@@ -42,6 +42,15 @@ export function readLedger(path) {
   }
 }
 
+/** Merges `change` (an object, or a function of the ledger returning one) into the ledger; undefined drops a key. */
+export const updateLedger = (ctx, change) =>
+  withLock(ctx.ledgerPath, async () => {
+    const ledger = readLedger(ctx.ledgerPath);
+    const next = { ...ledger, ...(typeof change === 'function' ? change(ledger) : change) };
+    writeAtomic(ctx.ledgerPath, `${JSON.stringify(next, null, 2)}\n`);
+    return next;
+  });
+
 const today = (now) => now().toISOString().slice(0, 10);
 const specKey = (s) => `${s.classId}:${s.specId}`;
 const specs = (ctx) => JSON.parse(readFileSync(ctx.specsPath, 'utf8')).specs;
@@ -71,6 +80,7 @@ export function checkDue(ctx) {
     if (recorded.get(s.id) !== s.version)
       lines.push(`source=${s.id} recorded=${recorded.get(s.id) ?? 'none'} installed=${s.version}`);
   }
+  const sourcesDue = lines.length > 0;
   const rxp = guideHash(join(ctx.addonsDir, 'RXPGuides'));
   const routeDue = ledger.rxp?.version !== rxp.version || ledger.rxp?.hash !== rxp.hash;
   if (routeDue)
@@ -83,7 +93,7 @@ export function checkDue(ctx) {
       `research=${basename(s.spec.research)} asOf=${s.picked.research.asOf} from=${s.picked.from}`,
     );
   const due = [
-    lines.some((l) => l.startsWith('source=')) && 'sources',
+    sourcesDue && 'sources',
     routeDue && 'route',
     research.length > 0 && 'research',
   ].filter(Boolean);
@@ -102,8 +112,7 @@ export function formatCheck({ due, stale, lines }) {
  *  old gets today's lastAttempt, so its research is tried once a day. Keeps the credit ledger (`web`).
  *  `installed: false` keeps the recorded sources and guide hash, so sources and route stay due (the game ran). */
 export async function record(ctx, { installed = true } = {}) {
-  return withLock(ctx.ledgerPath, async () => {
-    const ledger = readLedger(ctx.ledgerPath);
+  return updateLedger(ctx, (ledger) => {
     const states = specStates(ctx, ledger).map((s) => ({
       classId: s.spec.classId,
       specId: s.spec.specId,
@@ -120,9 +129,7 @@ export async function record(ctx, { installed = true } = {}) {
           rxp: guideHash(join(ctx.addonsDir, 'RXPGuides')),
         }
       : {};
-    const next = { ...ledger, lastRun: ctx.now().toISOString(), ...seen, specs: states };
-    writeAtomic(ctx.ledgerPath, `${JSON.stringify(next, null, 2)}\n`);
-    return next;
+    return { lastRun: ctx.now().toISOString(), ...seen, specs: states };
   });
 }
 
@@ -135,8 +142,8 @@ export function promote(ctx) {
     const tracked = join(ctx.repo, s.research);
     if (!existsSync(live)) continue;
     const [a, b] = [readFileSync(live, 'utf8'), readFileSync(tracked, 'utf8')];
-    if (a !== b && Date.parse(JSON.parse(a).asOf) < Date.parse(JSON.parse(b).asOf)) continue;
     if (a !== b) {
+      if (Date.parse(JSON.parse(a).asOf) < Date.parse(JSON.parse(b).asOf)) continue;
       copyFileSync(live, tracked);
       out.push(s.research);
     }
@@ -169,12 +176,9 @@ function cacheEntry(ctx, url) {
 function firecrawlHost(ctx, host, memo) {
   if (!memo.has(host)) {
     const dir = join(ctx.cacheRoot, host);
-    const vias = existsSync(dir)
-      ? readdirSync(dir)
-          .filter((f) => f.endsWith('.md'))
-          .map((f) => /^via: (.+)$/m.exec(readFileSync(join(dir, f), 'utf8'))?.[1])
-      : [];
-    memo.set(host, vias.length > 0 && vias.every((v) => v === 'firecrawl'));
+    const pages = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.md')) : [];
+    const viaOf = (f) => /^via: (.+)$/m.exec(readFileSync(join(dir, f), 'utf8'))?.[1];
+    memo.set(host, pages.length > 0 && pages.every((f) => viaOf(f) === 'firecrawl'));
   }
   return memo.get(host);
 }
@@ -227,9 +231,9 @@ const NO_CREDIT = new Set(['FLOOR', 'DAILY_CAP', 'RESEARCH_BUDGET', 'CREDIT_CHEC
  *  A page that fails leaves the others to be read; only a refused credit stops the rotation. A dry run lists the targets without fetching. */
 export async function refreshResearch(
   ctx,
-  { fetchPage = webFetch, fetchOptions = {}, dryRun = false } = {},
+  { fetchPage = webFetch, fetchOptions = {}, dryRun = false, targets = researchTargets(ctx) } = {},
 ) {
-  const { plain, rotation } = researchTargets(ctx);
+  const { plain, rotation } = targets;
   const results = [];
   for (const [kind, list] of [
     ['plain', plain],
@@ -261,12 +265,6 @@ export async function refreshResearch(
     }
   }
   return results;
-}
-
-/** tauracle.config.json, or {} when it is absent. */
-export function localConfig() {
-  const path = join(repoRoot, 'tauracle.config.json');
-  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
 }
 
 /** The live context; --addons, --ledger and --specs point --check, --record and --research at fixtures. */
@@ -309,10 +307,11 @@ if (import.meta.main) {
     );
   } else if (v.research) {
     const ctx = liveContext(v);
-    const { deferred } = researchTargets(ctx);
+    const targets = researchTargets(ctx);
     const results = await refreshResearch(ctx, {
       fetchOptions: liveOptions(localConfig()),
       dryRun: v['dry-run'] === true,
+      targets,
     });
     for (const r of results) {
       const page =
@@ -324,7 +323,7 @@ if (import.meta.main) {
       );
     }
     console.log(
-      `pages=${results.length} changed=${results.filter((r) => r.changed).length} deferred=${deferred}`,
+      `pages=${results.length} changed=${results.filter((r) => r.changed).length} deferred=${targets.deferred}`,
     );
   } else if (v.check) {
     for (const line of formatCheck(checkDue(liveContext(v)))) console.log(line);
