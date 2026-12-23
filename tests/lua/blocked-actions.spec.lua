@@ -122,8 +122,8 @@ local GUARDED = {
 
 local function world()
   calls = {}
-  for _, name in ipairs({ "CreateMacro", "EditMacro", "DeleteMacro", "PickupAction", "PlaceAction", "ClearCursor",
-    "PickupMacro", "SetBindingMacro", "SetBinding", "SaveBindings", "NotifyInspect" }) do stub(name) end
+  for _, name in ipairs({ "CreateMacro", "EditMacro", "DeleteMacro", "SetBindingMacro", "SetBinding", "SaveBindings",
+    "NotifyInspect" }) do stub(name) end
   local slots = { [1] = true }
   HasAction = function(slot) return slots[slot] == true end
   PickupAction = function(slot) calls[#calls + 1] = "PickupAction"; slots[slot] = nil end

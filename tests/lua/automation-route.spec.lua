@@ -28,15 +28,14 @@
 -- loads: addon/Tauracle/Features/Automation/Service.lua
 -- loads: addon/Tauracle/Features/Automation/Route.lua
 -- loads: addon/Tauracle/Features/Automation/Helpers.lua
+-- loads: tests/lua/support/RouteWorld.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
 
-local function s(t)
-  t.elements, t.guards, t.warnings = t.elements or {}, t.guards or {}, t.warnings or {}
-  return t
-end
+local RouteWorld = ns.RouteWorld
+local s = RouteWorld.Step
 ns.GeneratedRoute = {
   rxp = { version = "spec", hash = "0" },
   guides = { { name = "1-10 Mulgore", faction = "Horde", variant = "standard", defaultfor = "Tauren", steps = {
@@ -61,23 +60,8 @@ local function reset()
   ns.Facade.Automation.latched = false
 end
 reset()
-api.Now = function() return 1 end
+RouteWorld.Stub()
 api.InCombat = function() return game.combat end
-api.After = function() end
-api.PlayerClass = function() return "DRUID" end
-api.PlayerRaceFile = function() return "Tauren" end
-api.PlayerFaction = function() return "Horde" end
-api.PlayerGender = function() return "MALE" end
-api.Locale = function() return "enUS" end
-api.PlayerLevel = function() return 5 end
-api.PlayerXP = function() return 0, 1000 end
-api.PlayerMapPosition = function() return 1412, 0.5, 0.5 end
-api.MapPosFromWorld = function() return nil end
-api.IsQuestCompleted = function(q) return q == 100 end
-api.IsQuestInLog = function() return false end
-api.IsQuestComplete = function() return false end
-api.QuestObjectiveDone = function() return false end
-api.BoundAt = function() return false end
 api.ModifierHeld = function() return game.ctrl end
 api.QuestId = function() return game.questId end
 api.TalkingNpcId = function() return game.npcId, false end
@@ -129,12 +113,7 @@ api.CreateFrame = function()
   return setmetatable(f, mt)
 end
 
-TauracleCharacter, TauracleJournal = { mode = "fast" }, nil
-ns.Journal:Init()
-local registry = ns.SourceRegistry.New()
-registry:Register(ns.SourceAdapters.RestedXP)
-registry:Load()
-ns.Sources = registry
+RouteWorld.Start()
 local E = ns.Events
 local Helpers = ns.Facade.Helpers
 local function current() return ns.GeneratedRoute.guides[1].steps[4] end
@@ -324,59 +303,49 @@ describe("Binding the hearth only at the inn the step names", function()
 end)
 
 describe("Ctrl and the switches on the route automations", function()
-  it("skip the flight while Ctrl is held or routeFlight is off", function()
+  local function skipsUntilOn(feature, setup, act, want)
     reset()
     local errors = api.ErrorCount()
-    table.insert(ns.GeneratedRoute.guides[1].steps[3].elements, { kind = "fly", location = "Thunder Bluff" })
-    game.nodes = { { index = 2, name = "Thunder Bluff, Mulgore", kind = "REACHABLE" } }
+    setup()
     game.ctrl = true
-    E:Dispatch("TAXIMAP_OPENED")
+    act()
     game.ctrl = false
-    ns.Features:Set("routeFlight", false)
-    E:Dispatch("TAXIMAP_OPENED")
+    ns.Features:Set(feature, false)
+    act()
     expect(did).to_equal({})
-    ns.Features:Set("routeFlight", true)
-    E:Dispatch("TAXIMAP_OPENED")
-    expect(did).to_equal({ "fly:2" })
+    ns.Features:Set(feature, true)
+    act()
+    expect(did).to_equal(want)
     expect(api.ErrorCount()).to_equal(errors)
+  end
+
+  it("skip the flight while Ctrl is held or routeFlight is off", function()
+    skipsUntilOn("routeFlight", function()
+      table.insert(ns.GeneratedRoute.guides[1].steps[3].elements, { kind = "fly", location = "Thunder Bluff" })
+      game.nodes = { { index = 2, name = "Thunder Bluff, Mulgore", kind = "REACHABLE" } }
+    end, function()
+      E:Dispatch("TAXIMAP_OPENED")
+    end, { "fly:2" })
   end)
 
   it("skip the named gossip option while Ctrl is held or routeGossip is off", function()
-    reset()
-    local errors = api.ErrorCount()
-    table.insert(current().elements, { kind = "gossip", options = { 777 } })
-    game.options = { { id = 777, order = 0, name = "Tell me more" } }
-    game.ctrl = true
-    E:Dispatch("GOSSIP_SHOW")
-    game.ctrl = false
-    ns.Features:Set("routeGossip", false)
-    E:Dispatch("GOSSIP_SHOW")
-    expect(did).to_equal({})
-    ns.Features:Set("routeGossip", true)
-    E:Dispatch("GOSSIP_SHOW")
-    expect(did).to_equal({ "option:777" })
-    expect(api.ErrorCount()).to_equal(errors)
+    skipsUntilOn("routeGossip", function()
+      table.insert(current().elements, { kind = "gossip", options = { 777 } })
+      game.options = { { id = 777, order = 0, name = "Tell me more" } }
+    end, function()
+      E:Dispatch("GOSSIP_SHOW")
+    end, { "option:777" })
   end)
 
   it("skip the bind option and its confirm while Ctrl is held or routeHearth is off", function()
-    reset()
-    local errors = api.ErrorCount()
-    table.insert(current().elements, { kind = "home", areaId = 17, text = "Set your Hearthstone to Camp Taurajo" })
-    game.options = { { id = 8, order = 0, name = "Make this inn your home.", kind = "binder" } }
-    game.ctrl = true
-    E:Dispatch("GOSSIP_SHOW")
-    E:Dispatch("CONFIRM_BINDER")
-    game.ctrl = false
-    ns.Features:Set("routeHearth", false)
-    E:Dispatch("GOSSIP_SHOW")
-    E:Dispatch("CONFIRM_BINDER")
-    expect(did).to_equal({})
-    ns.Features:Set("routeHearth", true)
-    E:Dispatch("GOSSIP_SHOW")
-    E:Dispatch("CONFIRM_BINDER")
-    expect(did).to_equal({ "option:8", "bind" })
+    skipsUntilOn("routeHearth", function()
+      table.insert(current().elements, { kind = "home", areaId = 17, text = "Set your Hearthstone to Camp Taurajo" })
+      game.options = { { id = 8, order = 0, name = "Make this inn your home.", kind = "binder" } }
+    end, function()
+      E:Dispatch("GOSSIP_SHOW")
+      E:Dispatch("CONFIRM_BINDER")
+    end, { "option:8", "bind" })
     expect(autos()[#autos()]).to_equal("bind:17")
-    expect(api.ErrorCount()).to_equal(errors)
   end)
 end)
 

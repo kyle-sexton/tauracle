@@ -28,6 +28,7 @@
 -- loads: addon/Tauracle/Features/Automation/Service.lua
 -- loads: addon/Tauracle/Features/Automation/Route.lua
 -- loads: addon/Tauracle/Features/Automation/Helpers.lua
+-- loads: tests/lua/support/RouteWorld.lua
 
 -- The flight automation flies only where the guide's own `.fly` names (RestedXP's), never for a stop Tauracle put
 -- ahead of the guide nor for a planned travel leg (owner, 2026-12-03: "this auto flight path shit is annoying").
@@ -36,10 +37,8 @@ local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
 
-local function s(t)
-  t.elements, t.guards, t.warnings = t.elements or {}, t.guards or {}, t.warnings or {}
-  return t
-end
+local RouteWorld = ns.RouteWorld
+local s = RouteWorld.Step
 local hint
 local function route()
   if hint then
@@ -60,33 +59,13 @@ end
 route()
 
 local game, did = {}, {}
-api.Now = function() return 1 end
+RouteWorld.Stub()
 api.InCombat = function() return false end
-api.After = function() end
-api.PlayerClass = function() return "DRUID" end
-api.PlayerRaceFile = function() return "Tauren" end
-api.PlayerFaction = function() return "Horde" end
-api.PlayerGender = function() return "MALE" end
-api.Locale = function() return "enUS" end
-api.PlayerLevel = function() return 5 end
-api.PlayerXP = function() return 0, 1000 end
-api.PlayerMapPosition = function() return 1412, 0.5, 0.5 end
-api.MapPosFromWorld = function() return nil end
-api.IsQuestCompleted = function(q) return q == 100 end
-api.IsQuestInLog = function() return false end
-api.IsQuestComplete = function() return false end
-api.QuestObjectiveDone = function() return false end
-api.BoundAt = function() return false end
 api.ModifierHeld = function() return game.ctrl == true end
 api.TaxiNodes = function() return game.nodes end
 api.FlyToNode = function(i) did[#did + 1] = "fly:" .. i return true end
 
-TauracleCharacter, TauracleJournal = { mode = "fast" }, nil
-ns.Journal:Init()
-local registry = ns.SourceRegistry.New()
-registry:Register(ns.SourceAdapters.RestedXP)
-registry:Load()
-ns.Sources = registry
+RouteWorld.Start()
 local E = ns.Events
 local Route = ns.Facade.Route
 local prioritize, note = Route.Prioritize, Route.FlightNote
@@ -127,11 +106,18 @@ local CASES = {
   { "turnin", false, "reachable", {}, { "none:inserted" }, {} },
 }
 
+local function start(withFly, state)
+  route()
+  if withFly then table.insert(ns.GeneratedRoute.guides[1].steps[2].elements, { kind = "fly", location = "Thunder Bluff" }) end
+  did, notes, game = {}, {}, state
+  TauracleJournal = nil
+  ns.Journal:Init()
+end
+
 describe("Flight automation: only the guide's own .fly", function()
   for _, case in ipairs(CASES) do
     it(string.format("%s step, .fly %s, node %s", case[1], case[2] and "present" or "absent", case[3]), function()
-      route()
-      if case[2] then table.insert(ns.GeneratedRoute.guides[1].steps[2].elements, { kind = "fly", location = "Thunder Bluff" }) end
+      start(case[2], { nodes = NODES[case[3]] })
       local stop = KINDS[case[1]]
       Route.Prioritize = function(_, current)
         if stop then
@@ -143,21 +129,14 @@ describe("Flight automation: only the guide's own .fly", function()
         return current
       end
       Route.plan = { kind = "flight", to = "Thunder Bluff, Mulgore" }
-      did, notes, game = {}, {}, { nodes = NODES[case[3]] }
-      TauracleJournal = nil
-      ns.Journal:Init()
       E:Dispatch("TAXIMAP_OPENED")
       expect({ did, flies(), notes }).to_equal({ case[4], case[5], case[6] })
     end)
   end
 
   it("skips the guide's flight while Ctrl is held, journalling nothing, and takes it once Ctrl is let go", function()
-    route()
-    table.insert(ns.GeneratedRoute.guides[1].steps[2].elements, { kind = "fly", location = "Thunder Bluff" })
+    start(true, { nodes = NODES.reachable, ctrl = true })
     Route.Prioritize = function(_, current) return current end
-    did, notes, game = {}, {}, { nodes = NODES.reachable, ctrl = true }
-    TauracleJournal = nil
-    ns.Journal:Init()
     E:Dispatch("TAXIMAP_OPENED")
     expect({ did, flies() }).to_equal({ {}, {} })
     game.ctrl = false

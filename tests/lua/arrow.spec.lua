@@ -42,6 +42,10 @@ api.WorldVector = function(uiMapId, x, y)
 end
 
 local Arrow = ns.Arrow
+local ARROW = "Interface\\AddOns\\Tauracle\\Vendor\\Textures\\arrow"
+local CHECK = "Interface\\Buttons\\UI-CheckBox-Check"
+
+local function tick(seconds) Arrow.frame.OnUpdate(Arrow.frame, seconds or 0.2) end
 
 describe("Route arrow", function()
   it("points at the target, turned by the player's facing, with the distance in yards", function()
@@ -56,19 +60,19 @@ describe("Route arrow", function()
 
   it("redraws on its timer, not every frame", function()
     vector = { rotation = 0.5, yards = 80 }
-    Arrow.frame.OnUpdate(Arrow.frame, 0.05)
+    tick(0.05)
     expect(Arrow.frame.arrow.rotation).to_equal(1.5)
-    Arrow.frame.OnUpdate(Arrow.frame, 0.06)
+    tick(0.06)
     expect(Arrow.frame.arrow.rotation).to_equal(0.5)
     expect(Arrow.frame.text.text).to_equal("80 yd")
   end)
 
   it("fades out when the game gives no direction (another continent, an instance)", function()
     vector = nil
-    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    tick()
     expect(Arrow.frame.alpha).to_equal(0)
     vector = { rotation = 0, yards = 5 }
-    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    tick()
     expect(Arrow.frame.alpha).to_equal(1)
   end)
 
@@ -76,10 +80,10 @@ describe("Route arrow", function()
     local onTaxi = true
     api.OnTaxi = function() return onTaxi end
     vector = { rotation = 0, yards = 190 }
-    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    tick()
     expect(Arrow.frame.alpha).to_equal(0)
     onTaxi = false
-    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    tick()
     expect(Arrow.frame.alpha).to_equal(1)
     api.OnTaxi = nil
   end)
@@ -87,21 +91,21 @@ describe("Route arrow", function()
   it("is labeled with the step the step frame shows, and shows a check mark and here within 10 yards", function()
     Arrow.stepLabel = "Step 107"
     vector = { rotation = 2, yards = 88.4 }
-    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    tick()
     expect(Arrow.frame.text.text).to_equal("Step 107 \194\183 88 yd")
-    expect(Arrow.frame.arrow.texture).to_equal("Interface\\AddOns\\Tauracle\\Vendor\\Textures\\arrow")
+    expect(Arrow.frame.arrow.texture).to_equal(ARROW)
     vector = { rotation = 2, yards = 9.5 }
-    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    tick()
     expect(Arrow.frame.text.text).to_equal("Step 107 \194\183 here")
-    expect({ Arrow.frame.arrow.texture, Arrow.frame.arrow.rotation }).to_equal({ "Interface\\Buttons\\UI-CheckBox-Check", 0 })
+    expect({ Arrow.frame.arrow.texture, Arrow.frame.arrow.rotation }).to_equal({ CHECK, 0 })
     vector = { rotation = 2, yards = 30 }
-    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
-    expect({ Arrow.frame.arrow.texture, Arrow.frame.arrow.rotation }).to_equal({ "Interface\\AddOns\\Tauracle\\Vendor\\Textures\\arrow", 2 })
+    tick()
+    expect({ Arrow.frame.arrow.texture, Arrow.frame.arrow.rotation }).to_equal({ ARROW, 2 })
   end)
 
   it("drops the step from the label while the player is a ghost (it points at the corpse or a healer)", function()
     api.PlayerGhost = function() return true end
-    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    tick()
     expect(Arrow.frame.text.text).to_equal("30 yd")
     api.PlayerGhost = nil
     Arrow.stepLabel = nil
@@ -122,7 +126,7 @@ describe("Route arrow", function()
     Arrow:Cover(true, window)
     expect(Arrow.frame.alpha).to_equal(0)
     window.shown = false
-    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    tick()
     expect(Arrow.frame.alpha).to_equal(1)
     expect(Arrow.covered).to_equal(false)
   end)
@@ -153,13 +157,13 @@ describe("Route arrow", function()
     Arrow:SetTarget({ uiMapId = 1413, x = 0.4, y = 0.7 })
     local set = Arrow.frame.arrow.SetTexture
     Arrow.frame.arrow.SetTexture = function(self, t)
-      if t == "Interface\\Buttons\\UI-CheckBox-Check" then return false end
+      if t == CHECK then return false end
       self.texture = t
       return true
     end
     vector = { rotation = 1, yards = 3 }
-    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
-    expect({ Arrow.frame.arrow.texture, Arrow.frame.alpha, Arrow.frame.text.text }).to_equal({ "Interface\\AddOns\\Tauracle\\Vendor\\Textures\\arrow", 1, "here" })
+    tick()
+    expect({ Arrow.frame.arrow.texture, Arrow.frame.alpha, Arrow.frame.text.text }).to_equal({ ARROW, 1, "here" })
     Arrow.frame.arrow.SetTexture = set
   end)
 
@@ -167,9 +171,9 @@ describe("Route arrow", function()
     local asked = 0
     Arrow.follow = function() asked = asked + 1 end
     Arrow.followed = 0
-    for _ = 1, 9 do Arrow.frame.OnUpdate(Arrow.frame, 0.105) end
+    for _ = 1, 9 do tick(0.105) end
     expect(asked).to_equal(0)
-    Arrow.frame.OnUpdate(Arrow.frame, 0.105)
+    tick(0.105)
     expect(asked).to_equal(1)
     Arrow.follow = nil
   end)
@@ -185,7 +189,6 @@ describe("Route arrow", function()
       { kind = "corpse", far = "Corpse \194\183 300 yd", near = "Corpse \194\183 40 yd", at = "Corpse \194\183 5 yd" },
       { kind = "healer", far = "Spirit healer \194\183 300 yd", near = "Spirit healer \194\183 40 yd", at = "Spirit healer \194\183 5 yd" },
     }
-    local CHECK = "Interface\\Buttons\\UI-CheckBox-Check"
     Arrow.stepLabel = "Turn in"
     for _, l in ipairs(legs) do
       local seen = {}

@@ -43,6 +43,10 @@ local book = { { name = "Attack", id = 6603 }, { name = "Cat Form", id = 768 }, 
   { name = "Healing Touch", id = 5187 }, { name = "War Stomp", id = 20549 } }
 local slots = { [1] = { kind = "macro", name = "TAUR_Attack" }, [73] = { kind = "macro", name = "TAUR_Attack" },
   [5] = { kind = "spell", id = 5185, name = "Healing Touch" } }
+local function clearBars()
+  for slot = 1, 120 do slots[slot] = nil end
+  slots[1], slots[73] = { kind = "macro", name = "TAUR_Attack" }, { kind = "macro", name = "TAUR_Attack" }
+end
 local writes = 0
 api.Now = function() return 100 end
 api.After = function(_, fn) fn() end
@@ -78,18 +82,20 @@ local function last(kind)
   for i = #entries, 1, -1 do if entries[i].kind == kind then return entries[i] end end
 end
 
+local function contains(text, s) return string.find(text, s, 1, true) ~= nil end
+
 describe("Bar layout preview in the game", function()
   it("shows the layout for the spec in use, the dual spec named, the highest rank known, and journals the whole slot map; writes nothing", function()
     ns.Facade.BarLayout:Preview()
-    expect(string.find(shown, "spec 2 of 2, Feral Combat (11 points)", 1, true) ~= nil).to_equal(true)
-    expect(string.find(shown, "Healing Touch (Rank 1) -> Healing Touch (Rank 3) (highest rank)", 1, true) ~= nil).to_equal(true)
-    expect(string.find(shown, "Healing Touch: also on Side mouse button 4 inside TAUR_Heal.", 1, true) ~= nil).to_equal(true)
-    expect(string.find(shown, "inside TAUR_Panic", 1, true)).to_equal(nil)
+    expect(contains(shown, "spec 2 of 2, Feral Combat (11 points)")).to_equal(true)
+    expect(contains(shown, "Healing Touch (Rank 1) -> Healing Touch (Rank 3) (highest rank)")).to_equal(true)
+    expect(contains(shown, "Healing Touch: also on Side mouse button 4 inside TAUR_Heal.")).to_equal(true)
+    expect(contains(shown, "inside TAUR_Panic")).to_equal(false)
     local e = last("bar-layout-preview")
     expect(e.data.spec).to_equal("spec 2 of 2, Feral Combat (11 points)")
-    expect(string.find(e.data.slots, "78=spell:Claw:1082", 1, true) ~= nil).to_equal(true)
-    expect(string.find(e.data.slots, "5=spell:Healing Touch:5187", 1, true) ~= nil).to_equal(true)
-    expect(string.find(e.data.slots, "Hearthstone", 1, true)).to_equal(nil)
+    expect(contains(e.data.slots, "78=spell:Claw:1082")).to_equal(true)
+    expect(contains(e.data.slots, "5=spell:Healing Touch:5187")).to_equal(true)
+    expect(contains(e.data.slots, "Hearthstone")).to_equal(false)
     expect(writes).to_equal(0)
   end)
 
@@ -121,7 +127,7 @@ describe("Bar layout preview in the game", function()
     shown = nil
     offers[1].open()
     expect(string.match(shown, "\n([^\n]*)")).to_equal("New since last layout: Cower")
-    expect(string.find(shown, "Cat Form bar 7: empty -> Cower", 1, true) ~= nil).to_equal(true)
+    expect(contains(shown, "Cat Form bar 7: empty -> Cower")).to_equal(true)
     expect(writes).to_equal(0)
     book[#book + 1] = { name = "Challenging Roar", id = 5209 }
     ns.Events:Dispatch("PLAYER_LEVEL_UP", 28)
@@ -137,10 +143,10 @@ describe("Bar layout preview in the game", function()
     api.BindingAction = function(key) return bindings[key] or "" end
     ns.Settings:Set("macroKeyTAUR_Heal", "BUTTON3")
     ns.Facade.BarLayout:Preview()
-    expect(string.find(shown, "Healing Touch: also on Middle mouse button inside TAUR_Heal.", 1, true) ~= nil).to_equal(true)
+    expect(contains(shown, "Healing Touch: also on Middle mouse button inside TAUR_Heal.")).to_equal(true)
     ns.Settings:Set("macroKeyTAUR_Heal", "none")
     ns.Facade.BarLayout:Preview()
-    expect(string.find(shown, "inside TAUR_Heal", 1, true)).to_equal(nil)
+    expect(contains(shown, "inside TAUR_Heal")).to_equal(false)
   end)
 
   it("steps the play profile with the preview's Profile button and shows the preview again for it, writing nothing", function()
@@ -151,14 +157,14 @@ describe("Bar layout preview in the game", function()
     ns.Facade.BarLayout:NextProfile()
     expect(ns.Settings:Get("playProfile")).to_equal("tank")
     expect(ns.Plan:Profile()).to_equal("tank")
-    expect(string.find(shown, "Play profile: Tank. Change it with the Profile button or in Settings, Combat.", 1, true) ~= nil).to_equal(true)
+    expect(contains(shown, "Play profile: Tank. Change it with the Profile button or in Settings, Combat.")).to_equal(true)
     expect(last("bar-layout").data.profile).to_equal("tank")
     ns.Facade.BarLayout:NextProfile()
     expect(ns.Settings:Get("playProfile")).to_equal("healer")
     ns.Facade.BarLayout:NextProfile()
     expect(ns.Settings:Get("playProfile")).to_equal("auto")
     expect(ns.Plan:Profile()).to_equal(nil)
-    expect(string.find(shown, "Play profile: Auto (solo or group).", 1, true) ~= nil).to_equal(true)
+    expect(contains(shown, "Play profile: Auto (solo or group).")).to_equal(true)
     expect(writes).to_equal(before)
   end)
 
@@ -175,7 +181,7 @@ describe("Bar layout preview in the game", function()
     inForm = true
     local sections = ns.Facade.BarLayout:FormSections()
     expect(sections[1].title).to_equal("Form")
-    expect(string.find(sections[1].lines[1], "Leave a form: Ctrl with key 1 (TAUR_Attack)", 1, true) ~= nil).to_equal(true)
+    expect(contains(sections[1].lines[1], "Leave a form: Ctrl with key 1 (TAUR_Attack)")).to_equal(true)
   end)
 
   it("says in the Tools tab when the plan has no bar roles", function()
@@ -244,7 +250,7 @@ describe("Bar layout apply and undo in the game", function()
     shown = nil
     Layout:Apply()
     expect(unchanged(before)).to_equal("unchanged")
-    expect(string.find(reported[1], "nothing changed", 1, true) ~= nil).to_equal(true)
+    expect(contains(reported[1], "nothing changed")).to_equal(true)
     expect(shown ~= nil).to_equal(true)
     slots[75] = nil
   end)
@@ -270,14 +276,13 @@ describe("Bar layout apply and undo in the game", function()
     expect(e.subject).to_equal("apply")
     expect(e.data.changes).to_equal(#result.changes)
     expect(e.data.failed).to_equal("")
-    expect(string.find(e.data.placed, "78=Claw", 1, true) ~= nil).to_equal(true)
+    expect(contains(e.data.placed, "78=Claw")).to_equal(true)
     expect(#Layout.Propose(Layout:Read()).changes).to_equal(0)
   end)
 
   it("Undo puts every slot back and forgets the apply", function()
     local applied = character.barLayout.undo
-    local before = {}
-    for slot = 1, 120 do before[slot] = slots[slot] end
+    local before = bars()
     for _, slot in ipairs(applied.slots) do before[slot] = applied.before[slot] end
     Layout:Undo()
     expect(unchanged(before)).to_equal("unchanged")
@@ -306,9 +311,8 @@ describe("Bar layout apply and undo in the game", function()
   end
 
   it("Undo after a second apply puts the bars back as they were before the first", function()
-    for slot = 1, 120 do slots[slot] = nil end
-    slots[1], slots[73], slots[5] = { kind = "macro", name = "TAUR_Attack" }, { kind = "macro", name = "TAUR_Attack" },
-      { kind = "spell", id = 5185, name = "Healing Touch" }
+    clearBars()
+    slots[5] = { kind = "spell", id = 5185, name = "Healing Touch" }
     local first = bars()
     Layout:Preview()
     Layout:Apply()
@@ -347,8 +351,7 @@ describe("Bar layout apply and undo in the game", function()
   end)
 
   it("a write that throws stops the apply, is reported, and the journal counts no write as taken", function()
-    for slot = 1, 120 do slots[slot] = nil end
-    slots[1], slots[73] = { kind = "macro", name = "TAUR_Attack" }, { kind = "macro", name = "TAUR_Attack" }
+    clearBars()
     Layout:Preview()
     local saved = { api.MoveAction, api.ClearAction, api.PlaceSaved, api.OnError }
     local errors = {}
@@ -365,8 +368,7 @@ end)
 describe("Bar layout side-bar items in the game", function()
   local Layout = ns.Facade.BarLayout
   local function reset()
-    for slot = 1, 120 do slots[slot] = nil end
-    slots[1], slots[73] = { kind = "macro", name = "TAUR_Attack" }, { kind = "macro", name = "TAUR_Attack" }
+    clearBars()
     bag[1] = { id = 6948, name = "Hearthstone", minLevel = 0 }
     bag[2] = { id = 1251, name = "Linen Bandage", minLevel = 0 }
     bag[3] = { id = 13446, name = "Major Healing Potion", minLevel = 45 }
@@ -377,11 +379,11 @@ describe("Bar layout side-bar items in the game", function()
   it("previews each item on an empty side-bar slot, the potion left to TAUR_Panic, and Apply places them", function()
     reset()
     Layout:Preview()
-    expect(string.find(shown, "  Bar 4 button 1: empty -> Hearthstone (item)", 1, true) ~= nil).to_equal(true)
-    expect(string.find(shown, "  Bar 4 button 2: empty -> Gray Kodo (mount)", 1, true) ~= nil).to_equal(true)
-    expect(string.find(shown, "  Bar 3 button 1: empty -> Linen Bandage (item)", 1, true) ~= nil).to_equal(true)
-    expect(string.find(shown, "Left to the TAUR macro that uses it: Lesser Healing Potion (TAUR_Panic)", 1, true) ~= nil).to_equal(true)
-    expect(string.find(shown, "Major Healing Potion", 1, true)).to_equal(nil)
+    expect(contains(shown, "  Bar 4 button 1: empty -> Hearthstone (item)")).to_equal(true)
+    expect(contains(shown, "  Bar 4 button 2: empty -> Gray Kodo (mount)")).to_equal(true)
+    expect(contains(shown, "  Bar 3 button 1: empty -> Linen Bandage (item)")).to_equal(true)
+    expect(contains(shown, "Left to the TAUR macro that uses it: Lesser Healing Potion (TAUR_Panic)")).to_equal(true)
+    expect(contains(shown, "Major Healing Potion")).to_equal(false)
     Layout:Apply()
     expect(slots[25]).to_equal({ kind = "item", id = 6948, name = "Hearthstone" })
     expect(slots[26]).to_equal({ kind = "summonmount", id = 71, name = "Gray Kodo" })
@@ -399,13 +401,12 @@ describe("Bar layout side-bar items in the game", function()
     reset()
     ns.Settings:Set("barLayoutItems", false)
     Layout:Preview()
-    expect(string.find(shown, "(item)", 1, true)).to_equal(nil)
-    expect(string.find(shown, "(mount)", 1, true)).to_equal(nil)
+    expect(contains(shown, "(item)")).to_equal(false)
+    expect(contains(shown, "(mount)")).to_equal(false)
     ns.Settings:Set("barLayoutItems", true)
   end)
   it("catches up a known spell no button of its page shows, but never offers again one an Apply placed and the player took off", function()
-    for slot = 1, 120 do slots[slot] = nil end
-    slots[1], slots[73] = { kind = "macro", name = "TAUR_Attack" }, { kind = "macro", name = "TAUR_Attack" }
+    clearBars()
     book[#book + 1] = { name = "Tiger's Fury", id = 1312152 }
     local function furySlots(result)
       local list = {}
