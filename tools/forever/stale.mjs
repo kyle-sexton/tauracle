@@ -14,7 +14,6 @@ import { join } from 'node:path';
 import { RETRY_DAYS } from '../consensus.mjs';
 import { LIMITS, cacheRecord, failureClass } from '../web.mjs';
 import { tooltipUrl } from './lib/tooltip.mjs';
-import { readJsonl } from './lib/wowhead.mjs';
 import { pageUrl } from './pages.mjs';
 import { tooltipCache } from './tooltips.mjs';
 
@@ -26,6 +25,13 @@ const readJson = (path, fallback) => {
     return fallback;
   }
 };
+const readLines = (path) =>
+  existsSync(path)
+    ? readFileSync(path, 'utf8')
+        .split('\n')
+        .filter((l) => l.trim())
+        .map((l) => JSON.parse(l))
+    : [];
 
 /** A manifest's failures, each with what the cache record of its url says of it. */
 const recordedFailures = (failed, urlOf, cache) =>
@@ -83,9 +89,12 @@ export function staleOf({ root, overridesDir, lists = {}, limits = LIMITS }) {
   ].sort();
   const result = { types: {} };
   for (const type of types) {
-    const listed = lists[type] ?? readJsonl(join(out, 'wowhead-list', `${type}.jsonl`));
-    const named = listed.size ? listed : readJsonl(join(out, 'db2', `${type}.jsonl`));
-    const ids = [...named.keys()];
+    const listed =
+      lists[type] ??
+      new Map(readLines(join(out, 'wowhead-list', `${type}.jsonl`)).map((r) => [r.id, r]));
+    const ids = listed.size
+      ? [...listed.keys()]
+      : readLines(join(out, 'db2', `${type}.jsonl`)).map((r) => r.id);
     const entry = {};
     const tst = tooltipState.types?.[type];
     const tfailed = tooltipManifest.types?.[type]?.failed ?? [];
