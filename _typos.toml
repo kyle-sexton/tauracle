@@ -1,5 +1,5 @@
 [files]
-extend-exclude = ["data/overrides/*.json"]
+extend-exclude = ["data/overrides/*.json", "data/research/**", "tests/fixtures/vendor/**"]
 
 [default]
 extend-ignore-re = [
@@ -12,6 +12,7 @@ extend-ignore-re = [
   "<!--ue-->",
   "Amongst the Ruins",
   "['\"`|#{] ?licence\\b['\"`:]",
+  "-- licence: ",
   "\"grey\"",
   "\\w=grey\\b",
   "\\{ grey = (counts\\.grey|\\d+), ",
