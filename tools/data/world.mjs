@@ -13,6 +13,7 @@ import { dangersToForever, installedFrames, share, withoutEraCopies } from '../f
 import { readJsonl } from '../forever/lib/jsonl.mjs';
 import { repoRoot } from '../config.mjs';
 import { HEADER, luaLiteral } from './literal.mjs';
+import { SIDE_FACTION } from './quests.mjs';
 
 const rxpForever = (addonsDir) => join(addonsDir, 'RXPGuides', 'DB', 'forever');
 const rxpLicense = (addonsDir) => join(addonsDir, 'RXPGuides', 'LICENSE');
@@ -104,8 +105,6 @@ export async function readTravel(addonsDir) {
   return { flights, zones, healers, masters, licenses: [rxpLicense(addonsDir)] };
 }
 
-const SIDES = { A: 'Alliance', H: 'Horde' };
-
 /**
  * `flights` with the store's time for each flight between two masters the guide knows and does not time, from the taxi
  * records' singleSource (tools/forever/flights.mjs): { flights, filled }.
@@ -116,9 +115,9 @@ export function withStoreFlights(flights, masters, taxi) {
   for (const { id, fields, singleSource } of taxi) {
     for (const bySide of Object.values(singleSource?.['extra.flightSeconds'] ?? {})) {
       for (const [side, stops] of Object.entries(bySide)) {
-        const names = masters[SIDES[side]] ?? {};
+        const names = masters[SIDE_FACTION[side]] ?? {};
         for (const to of names[id] ? stops : []) {
-          const times = out[SIDES[side]][names[id]];
+          const times = out[SIDE_FACTION[side]][names[id]];
           if (!names[to] || times[names[to]]) continue;
           times[names[to]] = fields.extra.flightSeconds[side][to];
           filled += 1;
@@ -196,11 +195,12 @@ export function boats(records, areaNames) {
 async function buildTravel({ addonsDir, storeDir, zoneRows = [] }) {
   const input = addonsDir && (await readTravel(addonsDir));
   if (!input) return null;
-  const path = join(storeDir, 'taxi.jsonl');
-  const taxi = existsSync(path) ? await Array.fromAsync(readJsonl(path)) : [];
-  const ways = existsSync(join(storeDir, 'travel.jsonl'))
-    ? await Array.fromAsync(readJsonl(join(storeDir, 'travel.jsonl')))
-    : [];
+  const records = async (type) => {
+    const path = join(storeDir, `${type}.jsonl`);
+    return existsSync(path) ? Array.fromAsync(readJsonl(path)) : [];
+  };
+  const taxi = await records('taxi');
+  const ways = await records('travel');
   const { flights, filled } = withStoreFlights(input.flights, input.masters, taxi);
   return {
     ...compileTravel({
@@ -331,13 +331,15 @@ async function buildGather({ addonsDir, storeDir, redrawn = new Map() }) {
 }
 
 /** The mobs data/overrides/mobs.json lists as walking about a ground (`wanders`), as danger rows on every faction's list. */
-function withWanderers(dangers, path = join(repoRoot, 'data', 'overrides', 'mobs.json')) {
-  const { wanders } = JSON.parse(readFileSync(path, 'utf8'));
+function withWanderers(dangers) {
+  const { wanders } = JSON.parse(
+    readFileSync(join(repoRoot, 'data', 'overrides', 'mobs.json'), 'utf8'),
+  );
   return Object.fromEntries(
     Object.entries(dangers).map(([faction, byMap]) => {
       const out = { ...byMap };
-      for (const { uiMapId, row, path: walk } of wanders) {
-        const points = walk.map(([x, y]) => [share(x), share(y)]);
+      for (const { uiMapId, row, path } of wanders) {
+        const points = path.map(([x, y]) => [share(x), share(y)]);
         out[uiMapId] = [
           ...(out[uiMapId] ?? []),
           { ...row, x: points[0][0], y: points[0][1], patrol: true, path: points },

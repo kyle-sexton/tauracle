@@ -11,6 +11,7 @@ import { globalAsJson } from '../lua.mjs';
 import { repoRoot } from '../config.mjs';
 import { readJsonl } from '../forever/lib/jsonl.mjs';
 import { RACES, factionRaces, hasBit } from '../races.mjs';
+import { luaString } from './literal.mjs';
 
 export const FIELDS = {
   quest: [
@@ -132,6 +133,11 @@ const list = (v) =>
     .filter(([k]) => typeof k === 'number')
     .sort((a, b) => a[0] - b[0])
     .map(([, x]) => x);
+/** A Lua point list's numeric [x, y] pairs from its JSON form, other entries dropped. */
+const pointsOf = (v) =>
+  list(v)
+    .map((p) => [at(p, 1), at(p, 2)])
+    .filter(([x, y]) => typeof x === 'number' && typeof y === 'number');
 
 /** QuestieDB loaded headlessly as `faction` under `addonsDir`: { quest, npc, object, item (id -> { field: value }), first, npcFlags, xp, drops }. */
 export async function readQuestieFaction(addonsDir, faction) {
@@ -179,11 +185,7 @@ export function onMaps(byArea, areaToMap, entrances = new Map()) {
       continue;
     }
     out[uiMapId] ??= [];
-    out[uiMapId].push(
-      ...list(points)
-        .map((p) => [at(p, 1), at(p, 2)])
-        .filter(([x, y]) => typeof x === 'number' && typeof y === 'number'),
-    );
+    out[uiMapId].push(...pointsOf(points));
   }
   return out;
 }
@@ -200,9 +202,7 @@ const packedPaths = (byArea, areaToMap) => {
     const uiMapId = areaToMap.get(Number(area));
     if (!uiMapId) continue;
     for (const path of list(paths)) {
-      const points = list(path)
-        .map((p) => [at(p, 1), at(p, 2)])
-        .filter(([x, y]) => typeof x === 'number' && typeof y === 'number');
+      const points = pointsOf(path);
       if (points.length > 1) {
         out[uiMapId] ??= [];
         out[uiMapId].push(packPoints(points));
@@ -221,13 +221,18 @@ export function questItemObjects(record, objectDrops) {
   return kept.length && kept.length < objectDrops.length ? kept : undefined;
 }
 
+const valueAt = (fields, path) =>
+  path.split('.').reduce((v, k) => (v == null ? undefined : v[k]), fields);
+
 export function storeWinner(record, path) {
   if (!record || (record.unresolved && Object.hasOwn(record.unresolved, path))) return undefined;
   const source = record.sources?.[path];
   if (!source || source === 'questie') return undefined;
-  return path.split('.').reduce((v, k) => (v == null ? undefined : v[k]), record.fields);
+  return valueAt(record.fields, path);
 }
 
+const conflictValues = (record, field) => record?.conflicts?.find((c) => c.field === field)?.values;
+const text = (v) => (typeof v === 'string' ? v : undefined);
 const positive = (v) => (typeof v === 'number' && v > 0 ? v : undefined);
 const placed = (s) =>
   typeof s?.uiMapId === 'number' &&
@@ -264,7 +269,7 @@ export function homeSpawn(record, row, byMap) {
     gives.some((id) => takes.includes(id))
   )
     return undefined;
-  const values = record?.conflicts?.find((c) => c.field === 'spawns')?.values ?? {};
+  const values = conflictValues(record, 'spawns') ?? {};
   const [x, y] = points[0];
   const borneOut = HOME_SOURCES.some((s) =>
     (values[s] ?? []).some(
@@ -286,7 +291,7 @@ export function questLevelOf(record, field) {
     .find(Boolean);
   if (line) return Number(line[1]);
   const shipped = storeWinner(record, field);
-  const values = record?.conflicts?.find((c) => c.field === field)?.values;
+  const values = conflictValues(record, field);
   if (!values) return shipped;
   const wowhead = [...new Set(WOWHEAD.map((s) => values[s]).filter((v) => v !== undefined))];
   const votes = [
@@ -313,7 +318,7 @@ const nameKey = (s) => (typeof s === 'string' ? s.trim().toLowerCase() : '');
 
 /** The store record's required amount per objective name ({ name: count }), the game's own record before Wowhead's tooltip, which lists an amount of one with no number. */
 export function requiredByName(record) {
-  const conflict = record?.conflicts?.find((c) => c.field === 'objectives')?.values;
+  const conflict = conflictValues(record, 'objectives');
   const lists = conflict
     ? COUNT_SOURCES.map((s) => conflict[s])
     : COUNT_SOURCES.includes(record?.sources?.objectives)
@@ -390,12 +395,7 @@ function factionRows(
         at(o, 4),
       ]);
     }
-    r.name =
-      win(
-        'quest',
-        'name',
-        typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined,
-      ) ?? r.name;
+    r.name = win('quest', 'name', text(storeWinner(s, 'name'))) ?? r.name;
     r.questLevel = win('quest', 'questLevel', positive(questLevelOf(s, 'level'))) ?? r.questLevel;
     r.requiredLevel =
       win('quest', 'requiredLevel', positive(questLevelOf(s, 'minLevel'))) ?? r.requiredLevel;
@@ -413,12 +413,7 @@ function factionRows(
     const id = Number(key);
     const s = store.npc?.get(id);
     const r = { ...row };
-    const name =
-      win(
-        'npc',
-        'name',
-        typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined,
-      ) ?? r.name;
+    const name = win('npc', 'name', text(storeWinner(s, 'name'))) ?? r.name;
     r.name = cleanNames ? shownName(name) : name;
     r.minLevel = win('npc', 'minLevel', positive(storeWinner(s, 'minLevel'))) ?? r.minLevel;
     r.maxLevel = win('npc', 'maxLevel', positive(storeWinner(s, 'level'))) ?? r.maxLevel;
@@ -440,12 +435,7 @@ function factionRows(
     const id = Number(key);
     const s = store.object?.get(id);
     const r = { ...row };
-    r.name =
-      win(
-        'object',
-        'name',
-        typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined,
-      ) ?? r.name;
+    r.name = win('object', 'name', text(storeWinner(s, 'name'))) ?? r.name;
     r.spawns = packedSpawns(
       win('object', 'spawns', storeSpawns(s)) ?? onMaps(r.spawns, areaToMap, entrances),
     );
@@ -456,12 +446,7 @@ function factionRows(
     const s = store.item?.get(id);
     const r = {
       ...row,
-      name:
-        win(
-          'item',
-          'name',
-          typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined,
-        ) ?? row.name,
+      name: win('item', 'name', text(storeWinner(s, 'name'))) ?? row.name,
     };
     const listed = questItemObjects(s, list(r.objectDrops));
     if (listed) r.objectDrops = win('item', 'objectDrops', listed);
@@ -528,11 +513,11 @@ export function foreverMaps(record, row) {
   const shipped = Object.keys(row?.spawns ?? {}).map(Number);
   const source = record?.sources?.spawns;
   if (!source || source === 'questie') return new Set(shipped);
-  const values = record.conflicts?.find((c) => c.field === 'spawns')?.values ?? {};
+  const values = conflictValues(record, 'spawns') ?? {};
   const lists = [
     values.foreverdb,
     values.questie,
-    ['foreverdb'].includes(source) ? record.fields?.spawns : undefined,
+    source === 'foreverdb' ? record.fields?.spawns : undefined,
   ];
   return new Set(
     lists
@@ -671,7 +656,7 @@ function keptIds(rows, extraObjectIds) {
   };
 }
 
-const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const same = (a, b) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /**
  * QuestieDB's rows for each faction (readQuestieFaction) and the vetted store (`store`: kind -> Map<id, record>) as the
@@ -718,8 +703,8 @@ export function compileQuests({
         .filter((id) => names.some((f) => perFaction[f][kind].has(id))),
     );
     for (const id of [...ids].sort((a, b) => a - b)) {
-      const rows = names.map((f) =>
-        kept[names.indexOf(f)][kind].has(id) ? perFaction[f][kind].get(id) : undefined,
+      const rows = names.map((f, i) =>
+        kept[i][kind].has(id) ? perFaction[f][kind].get(id) : undefined,
       );
       if (rows.every(Boolean)) {
         const row = {};
@@ -756,9 +741,7 @@ export function compileQuests({
     }
   }
   return {
-    rows: [...base.quest.keys(), ...names.flatMap((f) => [...delta[f].quest.keys()])].filter(
-      (id, i, a) => a.indexOf(id) === i,
-    ),
+    rows: [...new Set([...base.quest.keys(), ...names.flatMap((f) => [...delta[f].quest.keys()])])],
     skipped: 0,
     base,
     factions: delta,
@@ -772,8 +755,6 @@ export function compileQuests({
 
 const luaKey = (k) =>
   typeof k === 'number' ? `[${k}]` : /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) ? k : `[${luaString(k)}]`;
-const luaString = (s) =>
-  `"${s.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n').replace(/\r/g, '\\r')}"`;
 
 /** A JSON-shaped value as a Lua literal: an array with its holes as nil, an object with numeric-looking keys as numbers. */
 export function luaValue(v) {
@@ -867,7 +848,7 @@ export async function storeRecords(storeDir, type) {
       sources = {},
       unresolved = {};
     for (const p of STORE_PATHS) {
-      const value = p.split('.').reduce((v, k) => (v == null ? undefined : v[k]), r.fields);
+      const value = valueAt(r.fields, p);
       if (value !== undefined) {
         const parts = p.split('.');
         let target = fields;

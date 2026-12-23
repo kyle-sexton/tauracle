@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { addonRoot, loadConfig } from '../config.mjs';
 import { globalAsJson } from '../lua.mjs';
-import { compileQuests, FLIGHT_MASTER_TITLE, renderQuestsLua } from './quests.mjs';
+import { compileQuests, FLIGHT_MASTER_TITLE, gatherQuestie, renderQuestsLua } from './quests.mjs';
 
 const DRIVER = String.raw`
 local ns = __tauracle
@@ -106,7 +106,6 @@ export async function questParity({
   quests = null,
 }) {
   const { loadQuestieDB, loadAdapter, run } = await import('../questie.mjs');
-  const { gatherQuestie } = await import('./quests.mjs');
   const zoneRows = [];
   for (const m of readFileSync(zones, 'utf8').matchAll(/^\[(\d+)\]=\{(\d+),/gm))
     zoneRows.push([Number(m[1]), Number(m[2])]);
