@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { addonRoot, loadConfig, repoRoot } from './config.mjs';
+import { addonRoot, defaultStoreDir, loadConfig, repoRoot } from './config.mjs';
 import { readTracking, savePath } from './journal.mjs';
 import { createEngine, readGlobals } from './lua.mjs';
 import { defaultFrames } from './route-audit.mjs';
@@ -153,7 +153,7 @@ export function againstRun(played, run) {
   };
 }
 
-export function mobLevelsByName(store = join(repoRoot, 'data', 'forever', 'store')) {
+export function mobLevelsByName(store = defaultStoreDir) {
   const file = join(store, 'npc.jsonl');
   const byName = new Map();
   if (!existsSync(file)) return () => null;

@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compileGuideText, routeQuestIds } from '../tools/route.mjs';
-import { questIdArg } from '../tools/consensus.mjs';
+import { maxPagesArg, questIdArg } from '../tools/consensus-args.mjs';
 
 const guide = (lines) =>
   compileGuideText(['#name 1-6 Test', 'step', ...lines.map((l) => `    ${l}`)].join('\n')).guide;
@@ -92,6 +92,12 @@ for (const [value] of ARGS.filter(([, id]) => id === null)) {
     );
   });
 }
+
+test('--max-pages is a whole number, no limit when absent, and refused otherwise', () => {
+  assert.deepEqual([undefined, '0', '25'].map(maxPagesArg), [Number.POSITIVE_INFINITY, 0, 25]);
+  for (const value of ['abc', '', '-1', '1.5', 'NaN'])
+    assert.throws(() => maxPagesArg(value), /--max-pages needs a whole number/);
+});
 
 const TURNINS = [
   {

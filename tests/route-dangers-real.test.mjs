@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { addonRoot } from '../tools/config.mjs';
+import { addonRoot, defaultStoreDir } from '../tools/config.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
 import { auditFaction, defaultFrames, toLua } from '../tools/route-audit.mjs';
-import { defaultStoreDir, readAbsentMobs, readGroupedMobs } from '../tools/data.mjs';
+import { readAbsentMobs, readGroupedMobs } from '../tools/data.mjs';
 import { skipIf } from './skip-if.mjs';
 
 const frames = defaultFrames();

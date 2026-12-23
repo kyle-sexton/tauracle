@@ -20,7 +20,14 @@
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { checkKnobs, repoRoot } from '../config.mjs';
-import { createLimiter, fetchPage, liveOptions, rawBody, writeAtomic } from '../web.mjs';
+import {
+  createLimiter,
+  fetchPage,
+  liveOptions,
+  rawBody,
+  retryAfterMs,
+  writeAtomic,
+} from '../web.mjs';
 import { foreverRoot } from './build.mjs';
 import { readJson, sha256 } from './lib/jsonl.mjs';
 
@@ -564,14 +571,6 @@ class Stop extends Error {
   }
 }
 
-function retryAfterMs(value, now) {
-  if (value == null) return undefined;
-  const s = String(value).trim();
-  if (/^\d+$/.test(s)) return Number(s) * 1000;
-  const at = Date.parse(s);
-  return Number.isNaN(at) ? undefined : Math.max(0, at - now.getTime());
-}
-
 /** Merges b into a: scalars keep a's value, arrays are unioned, extra is merged key by key. */
 function merge(a, b) {
   const fields = { ...a.fields };
@@ -695,7 +694,7 @@ export async function collect(opts) {
         saveState();
         if (error.code === 'HTTP_429') {
           if (attempt >= settings.maxRetries) throw new Stop('rate-limited');
-          const wait = retryAfterMs(run.retryAfter, now()) ?? settings.retryAfterSeconds * 1000;
+          const wait = retryAfterMs(run.retryAfter, now) ?? settings.retryAfterSeconds * 1000;
           log(`retry source=${SOURCE} status=429 waitMs=${wait} attempt=${attempt + 1}`);
           await sleep(wait);
           continue;
@@ -831,7 +830,7 @@ export async function collect(opts) {
           if (e.child) children.push(...rows.map(e.child.key).filter((k) => k !== undefined));
         });
         if (!result.ok) clean = false;
-        if (e.expects) expected[e.expects] = (expected[e.expects] ?? 0) + result.total;
+        if (e.expects) expected[e.expects] = result.total;
         for (const k of children) {
           if (ids && typeof k === 'number' && (k < ids.from || k > ids.to)) continue;
           const map = e.child.map?.(k);

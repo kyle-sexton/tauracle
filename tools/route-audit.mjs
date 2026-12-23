@@ -16,7 +16,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { addonRoot, repoRoot } from './config.mjs';
+import { addonRoot, defaultStoreDir, repoRoot } from './config.mjs';
+import { luaString } from './data/literal.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { installedFrames } from './forever/frames.mjs';
 import {
@@ -89,13 +90,9 @@ export const toLua = (v) => {
   if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
   if (v && typeof v === 'object')
     return `{${Object.entries(v)
-      .map(([k, x]) => `[${/^-?\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`)
+      .map(([k, x]) => `[${/^-?\d+$/.test(k) ? k : luaString(k)}]=${toLua(x)}`)
       .join(',')}}`;
-  return v === null || v === undefined
-    ? 'nil'
-    : typeof v === 'string'
-      ? JSON.stringify(v)
-      : String(v);
+  return v === null || v === undefined ? 'nil' : typeof v === 'string' ? luaString(v) : String(v);
 };
 
 export const defaultFrames = () => installedFrames();
@@ -205,11 +202,7 @@ export function settle(findings, questie, frames) {
  */
 export async function aggregateInputs(
   faction,
-  {
-    addons = addonRoot,
-    store = join(repoRoot, 'data', 'forever', 'store'),
-    reputation = true,
-  } = {},
+  { addons = addonRoot, store = defaultStoreDir, reputation = true } = {},
 ) {
   return {
     maps: { [faction]: await readArrowQuestData(join(addons, 'Tauracle_Data'), faction) },
@@ -223,7 +216,7 @@ export async function aggregateInputs(
 /** The Aggregate.lua tools/route.mjs --aggregate would write for `faction` now, from the same inputs. */
 export async function rebuiltAggregate(
   faction,
-  { addons = addonRoot, store = join(repoRoot, 'data', 'forever', 'store') } = {},
+  { addons = addonRoot, store = defaultStoreDir } = {},
 ) {
   const built = buildAggregate({
     ...(await aggregateInputs(faction, { addons, store })),
@@ -447,7 +440,7 @@ async function main() {
     const { findings, stats } = await auditFaction(faction, { addons, frames });
     findings.push(...(await staleness(faction, { addons })));
     const aggregate = await aggregateGuides(faction, addons);
-    facts ??= await readForeverFacts(join(repoRoot, 'data', 'forever', 'store'));
+    facts ??= await readForeverFacts(defaultStoreDir);
     findings.push(
       ...[...questChoice(aggregate, faction, facts), ...questOrder(aggregate)].map((r) => ({
         ...r,

@@ -105,7 +105,7 @@ const typed = (code, message, extra = {}) =>
   );
 
 /** Milliseconds a Retry-After value (seconds or an HTTP date) asks for, or undefined. */
-function retryAfterMs(value, now) {
+export function retryAfterMs(value, now) {
   if (value == null) return undefined;
   const s = String(value).trim();
   if (/^\d+$/.test(s)) return Number(s) * 1000;
@@ -477,7 +477,10 @@ export async function fetchPage(url, opts) {
           continue;
         }
         await recordFailure(scrapeFailure);
-        throw typed('FIRECRAWL', error.message, { cause: error });
+        throw typed('FIRECRAWL', error.message, {
+          cause: error,
+          ...(reached ? {} : { transient: true }),
+        });
       }
     }
   }

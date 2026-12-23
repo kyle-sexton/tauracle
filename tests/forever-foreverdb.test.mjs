@@ -516,6 +516,22 @@ test('a page still failing with 5xx after maxRetries retries is recorded as fail
   );
 });
 
+test('a list that gives no total and stops on a failed page has no expected count and none missing', async (t) => {
+  const s = sandbox(t);
+  s.api.state.reply = (url) => {
+    if (!url.includes('/items?')) return null;
+    return url.includes('offset=0')
+      ? {
+          status: 200,
+          text: JSON.stringify({ data: [{ id: 25 }, { id: 2070 }], meta: { next: 2 } }),
+        }
+      : { status: 404, text: '{}' };
+  };
+  await s.run();
+  const { expected, collected, missingCount, failed } = s.manifest().types.item;
+  assert.deepEqual([expected, collected, missingCount, failed.length], [null, 2, 0, 1]);
+});
+
 test('a 402 (subscription_required) marks the day spent and stops', async (t) => {
   const s = sandbox(t);
   s.api.state.reply = (url) =>

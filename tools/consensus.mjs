@@ -35,10 +35,11 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, repoRoot } from './config.mjs';
+import { maxPagesArg, questIdArg } from './consensus-args.mjs';
 import { compileInstalled, readQuestData, routeQuestIds } from './route.mjs';
 import { failureClass, fetchPage, liveOptions, rawBody, slug } from './web.mjs';
 import { objectivePlaces } from './forever/eglink.mjs';
-import { loadEvidence } from './forever/evidence.mjs';
+import { loadEvidence, placedBySources } from './forever/evidence.mjs';
 import { installedRedrawn, share, withoutEraCopies } from './forever/frames.mjs';
 import { questAnswers } from './forever/foreverdb.mjs';
 import { withRunLock } from './forever/lib/runlock.mjs';
@@ -1140,7 +1141,7 @@ export function decideQuest({
   for (const [key, o] of [...keyed].sort(([a], [b]) => a.localeCompare(b))) {
     const spot = wowhead?.spots?.[key];
     const isItem = o.kind === 'item';
-    const item = wowhead?.items?.[o.id];
+    const item = isItem ? wowhead?.items?.[o.id] : undefined;
     const sold = isItem && q?.vendorItems.includes(o.id);
     const sourced = isItem && (item?.sources?.length > 0 || q?.itemSources[o.id]?.length > 0);
     const made =
@@ -1356,6 +1357,7 @@ export async function runConsensus(deps) {
           at: now(),
           reason: portableReason(error.message),
           ...(error.code && { code: error.code }),
+          ...(error.transient && { transient: true }),
           ...quest.inputs,
         };
         failedNow.set(url, record);
@@ -1580,14 +1582,6 @@ export const allQuestIds = ({ questie, route, observed }) =>
     (a, b) => a - b,
   );
 
-/** The --quest value as a quest id; throws unless it is a positive integer. */
-export function questIdArg(value) {
-  const id = /^\d+$/.test(value) ? Number(value) : NaN;
-  if (!(id > 0))
-    throw new Error(`--quest needs a positive integer quest id, got ${JSON.stringify(value)}`);
-  return id;
-}
-
 const readJson = (path, fallback) =>
   existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
 
@@ -1710,9 +1704,11 @@ async function consensusMain(cli) {
     db2Dir: join(foreverRoot, 'out', 'db2'),
     rawCacheRoot: live.rawCacheRoot,
   });
+  const collected = cli.players ? dirname(cli.players) : join(foreverRoot, 'out');
+  const placed = placedBySources(collected);
   const evidence = {
-    ...loadEvidence(cli.players && dirname(cli.players)),
-    redrawn: installedRedrawn(cli.players && dirname(dirname(cli.players)), live),
+    ...loadEvidence(collected, undefined, placed),
+    redrawn: installedRedrawn(dirname(collected), live, placed),
   };
   if (!evidence.redrawn.size)
     console.log(
@@ -1744,7 +1740,7 @@ async function consensusMain(cli) {
     merge: true,
     progress: (line) => console.log(line),
     checkpoint: dryRun ? null : write,
-    maxPages: cli['max-pages'] === undefined ? Infinity : Number(cli['max-pages']),
+    maxPages: maxPagesArg(cli['max-pages']),
     now: () => new Date().toISOString(),
     tooltipMaxAgeDays: cli['tooltip-max-age'] === undefined ? 1 : Number(cli['tooltip-max-age']),
     tooltipFresh: cli['tooltip-fresh'] ? new Set(readJson(cli['tooltip-fresh'], [])) : null,

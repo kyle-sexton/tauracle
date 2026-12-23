@@ -6,6 +6,7 @@ import { CLASS_IDS } from './forever/extract/whatstraining.mjs';
 import { savePath } from './journal.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { buildPlan, pickResearch, renderPlanLua } from './plan.mjs';
+import { toLua } from './route-audit.mjs';
 
 const FILES = [
   'Core/Boot.lua',
@@ -46,19 +47,6 @@ const FILES = [
   'Features/Context/Options.lua',
   'Features/Context/Live.lua',
 ];
-
-const toLua = (v) => {
-  if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object')
-    return `{${Object.entries(v)
-      .map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`)
-      .join(',')}}`;
-  return v === null || v === undefined
-    ? 'nil'
-    : typeof v === 'string'
-      ? JSON.stringify(v)
-      : String(v);
-};
 
 /** [{ name, body }] of a macros-cache.txt: `VER 3 <id> "<name>" "<icon>"`, the body, then `END`. */
 export function parseMacrosCache(text) {
@@ -170,8 +158,14 @@ export async function readCharacter(
       `${character}'s journal lacks a bars, bar-layout-preview or macro-branch entry: log in, open the preview, /reload`,
     );
   const level = Number(
-    trainer?.data?.level ?? String(trainer?.subject ?? '').match(/level:(\d+)/)?.[1],
+    trainer?.data?.level ??
+      String(trainer?.subject ?? '').match(/level:(\d+)/)?.[1] ??
+      saved.leveling?.snap?.level,
   );
+  if (!(level > 0))
+    throw new Error(
+      `${character}'s journal lacks a trainer entry and the save has no level: turn on the leveling tracker or visit a trainer, /reload`,
+    );
   const spells = readForeverSpells(foreverDir);
   const ids = new Map(
     Object.values(parseSlots(preview.data.slots))

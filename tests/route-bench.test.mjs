@@ -14,6 +14,7 @@ import {
   benchFaction,
   dropped,
   formatRules,
+  formatRuns,
   MODEL,
   questChoice,
   RULES,
@@ -69,6 +70,17 @@ test('a band sums its levels: hours, experience an hour, turn-ins a stop, and th
   );
   assert.deepEqual([mid.hours, mid.zones, mid.grindShare], [1, 2, 1]);
   assert.deepEqual([all.band, all.hours, all.xpPerHour, all.turnins], ['1-29', 1.5, 1900 / 1.5, 3]);
+});
+
+test('a run from below 30 to beyond it prints the levels from 30 as a band of their own', () => {
+  const levels = { 12: level({ seconds: 3600 }), 35: level({ seconds: 7200 }) };
+  const bands = (to) =>
+    formatRuns('Horde', [{ ...run(levels), race: 'Orc', class: 'WARRIOR', to }])
+      .split('\n')
+      .map((l) => /^Orc WARRIOR \| (\d+-\d+) \| route \| (\S+)/.exec(l)?.slice(1).join(' '))
+      .filter(Boolean);
+  assert.deepEqual(bands(40), ['1-9 0.0', '10-19 1.0', '20-29 0.0', '30-39 2.0', '1-39 3.0']);
+  assert.deepEqual(bands(30), ['1-9 0.0', '10-19 1.0', '20-29 0.0', '1-29 1.0']);
 });
 
 test("quests one route turns in and the other does not are ranked by experience an hour against the aggregate's median", () => {

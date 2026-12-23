@@ -45,11 +45,11 @@ export const installedFrames = (root = foreverRoot, { rawCacheRoot } = liveOptio
   loadUiMapFrames({ db2Dir: join(root, 'out', 'db2'), rawCacheRoot });
 
 /** redrawnMaps of the client tables tools/forever/db2.mjs last fetched and the sources' places under `root`. */
-export function installedRedrawn(root = foreverRoot, options = undefined) {
+export function installedRedrawn(root = foreverRoot, options = undefined, placed = undefined) {
   const frames = installedFrames(root, options);
   return redrawnMaps(
     frames,
-    frames ? placedBySources(join(root, 'out')).flatMap((r) => r.points) : [],
+    frames ? (placed ?? placedBySources(join(root, 'out'))).flatMap((r) => r.points) : [],
   );
 }
 

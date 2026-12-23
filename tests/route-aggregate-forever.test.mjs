@@ -240,6 +240,54 @@ test('a city quest whose item drops on both continents tells no zone of its own:
     );
 });
 
+test("a reward's step names the container only on the side whose quest data has it", () => {
+  const spot = [at(1424)];
+  const trapped = quest(20, 30, spot, spot, [], {
+    objectives: [
+      {
+        kind: 'item',
+        id: 501,
+        name: 'Shellfish',
+        elite: false,
+        points: spot,
+        objects: [{ id: 9, name: 'Shellfish Trap', points: spot }],
+      },
+    ],
+  });
+  const stew = quest(21, 30, spot, spot, [], {
+    objectives: [{ kind: 'item', id: 500, name: 'Stew', elite: false, points: spot }],
+  });
+  const { factions } = buildAggregate({
+    maps: {
+      Horde: [{ uiMapId: 0, quests: [trapped, stew], npcs: [] }],
+      Alliance: [{ uiMapId: 0, quests: [stew], npcs: [] }],
+    },
+    leveling: {
+      ...leveling,
+      factions: { Horde: leveling.factions.Horde, Alliance: leveling.factions.Horde },
+    },
+    zones,
+    xp,
+    forever: {
+      continents,
+      rewards: new Map([
+        [500, { questId: 20, name: 'Quest 20', asks: [{ text: 'Shellfish', count: 10 }] }],
+      ]),
+    },
+  });
+  const text = (faction) =>
+    factions[faction]
+      .flatMap((g) => g.steps)
+      .find((s) => s.elements[0].kind === 'complete' && s.elements[0].questId === 21).text;
+  assert.deepEqual(
+    [text('Horde'), text('Alliance')],
+    [
+      'Collect Stew: the reward of Quest 20 (bring 10 Shellfish, in Shellfish Trap)',
+      'Collect Stew: the reward of Quest 20 (bring 10 Shellfish)',
+    ],
+  );
+});
+
 test('an object comes after the items its quest lists before it, however near it stands: the key opens the cage (2994)', () => {
   const part = (kind, id, x) => ({
     kind,

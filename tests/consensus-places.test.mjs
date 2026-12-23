@@ -247,6 +247,36 @@ test('a page objective place on the old map is written on the new one (item 4702
   );
 });
 
+test("a mob's places do not go by the holders of the quest's item that shares its id", () => {
+  const spot = { points: [at(1412, 0.31, 0.492)], url: 'u', checkedAt: 't' };
+  const wowhead = {
+    url: 'u',
+    checkedAt: 't',
+    objectives: [
+      { kind: 'npc', id: 4702, name: 'Miner', count: 1 },
+      { kind: 'item', id: 4702, name: 'Pick', count: 1 },
+    ],
+    start: null,
+    end: null,
+    spots: { 'npc:4702': spot },
+    items: {
+      4702: { sources: [{ kind: 'npc', id: 2989, name: 'Digger' }], url: 'i', checkedAt: 't' },
+    },
+    spawnless: [],
+  };
+  const evidence = {
+    ...collected({
+      placesOf: (kind, id) =>
+        kind === 'npc' && id === 2989 ? [{ uiMapId: 1412, x: 60, y: 60 }] : [],
+    }),
+    redrawn: new Map([[1412, [0.8348, 7.0075, 0.8349, 13.1539]]]),
+  };
+  assert.deepEqual(
+    decideQuest({ questId: 1, wowhead, evidence }).overrides['location:npc:4702'].value,
+    spot.points,
+  );
+});
+
 test('a page giver on the old map is written on the new one (quest 8836, NPC 15766, Stormwind)', () => {
   const officer = {
     kind: 'npc',

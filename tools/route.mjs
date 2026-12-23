@@ -21,7 +21,7 @@ import {
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { addonRoot, loadConfig, repoRoot, tocInterface } from './config.mjs';
+import { addonRoot, defaultStoreDir, loadConfig, repoRoot, tocInterface } from './config.mjs';
 import { readJsonl } from './forever/lib/jsonl.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { installedFrames } from './forever/frames.mjs';
@@ -1377,7 +1377,7 @@ export function placeSticky(steps) {
 export function compileInstalled(
   addons,
   maps,
-  { frames = installedFrames(), store = join(repoRoot, 'data', 'forever', 'store') } = {},
+  { frames = installedFrames(), store = defaultStoreDir } = {},
 ) {
   const zones = zoneIds(
     readFileSync(
@@ -2185,7 +2185,7 @@ function routableQuests(maps, { overrides, xp, routable, facts, areas, faction }
       });
   }
   for (const r of facts.rewards.values())
-    r.holder ??= quests
+    r.holder = quests
       .get(r.questId)
       ?.objectives?.flatMap((o) => o.objects ?? [])
       .find((o) => o.name)?.name;
@@ -3308,7 +3308,7 @@ export async function aggregateTables(addons = addonRoot) {
 /** buildAggregate's inputs as `node tools/route.mjs --aggregate` reads them, without the worth model and map frames. */
 export async function aggregateInputs({
   dataAddon = join(addonRoot, 'Tauracle_Data'),
-  store = join(repoRoot, 'data', 'forever', 'store'),
+  store = defaultStoreDir,
 } = {}) {
   const maps = {};
   for (const faction of FACTIONS) maps[faction] = await readArrowQuestData(dataAddon, faction);
@@ -3386,7 +3386,7 @@ if (import.meta.main && cli.aggregate) {
     out: cli.out ?? addonRoot,
     listUnroutable: cli.unroutable,
     listLeft: cli.left,
-    store: cli.store ?? join(repoRoot, 'data', 'forever', 'store'),
+    store: cli.store ?? defaultStoreDir,
   }).catch((error) => {
     console.error(error.code === 'NO_DATA' ? error.message : error);
     process.exitCode = 1;
