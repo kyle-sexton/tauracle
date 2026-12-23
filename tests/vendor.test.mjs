@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { questiePolicy, vendorFiles, vendorLibs } from '../tools/vendor.mjs';
+import { questiePolicy, readRXPTrainerList, vendorFiles, vendorLibs } from '../tools/vendor.mjs';
 import { laterPhaseQuests } from '../tools/questie-phases.mjs';
 
 const addonsDir = join(import.meta.dirname, 'fixtures', 'vendor', 'AddOns');
@@ -106,6 +106,18 @@ test("Ace3's license travels with the Ace copies, and a missing one is refused",
   cpSync(addonsDir, dir, { recursive: true });
   rmSync(join(dir, 'GatherLite', 'scripts', 'libraries', 'Ace3-LICENSE.txt'));
   assert.throws(() => vendorLibs(dir, join(dir, 'out')), /Ace3-LICENSE\.txt is missing/);
+});
+
+test('an RXPGuides trainer list with another header is refused with what to update', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tauracle-vendor-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  cpSync(join(addonsDir, 'RXPGuides'), dir, { recursive: true });
+  const file = join(dir, 'DB', 'forever', 'spells.lua');
+  writeFileSync(
+    file,
+    readFileSync(file, 'utf8').replace('local _, addon = ...', 'local name, addon = ...'),
+  );
+  await assert.rejects(readRXPTrainerList(dir), /spells\.lua .*update tools\/vendor\.mjs/);
 });
 
 test('a quest of a Forever content phase after the active one, or of an event that is off, is blacklisted', async () => {

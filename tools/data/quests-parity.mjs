@@ -1,8 +1,4 @@
 /**
- * The QuestSource of Tauracle_Data (Sources/TauracleData/Quests.lua) against the QuestieDB one it replaces, on the
- * installed QuestieDB loaded headlessly as one faction. The quests domain is compiled from that same load with no store
- * and no placement or naming rule (compileQuests `places`, `cleanNames`), the flight masters QuestieDB leaves unflagged set aside
- * (so the answers can only differ by how the data is shipped), then both ports answer every method for a sample.
  * Usage: node tools/data/quests-parity.mjs [--faction Horde|Alliance] [--every <n>] [--addons <AddOns>] [--quests <Quests.lua>]
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -18,7 +14,7 @@ local ns = __tauracle
 local a = ns.SourceAdapters.QuestieDB.provides.QuestSource
 local b = ns.SourceAdapters.TauracleData.provides.QuestSource
 local function both(method, ...) return { a = a[method](a, ...), b = b[method](b, ...) } end
-__out = { quests = {}, npcs = {}, items = {}, drops = {}, maps = {} }
+__out = { quests = {}, npcs = {}, items = {}, maps = {} }
 local npcIds, itemIds = {}, {}
 for i, id in ipairs(TauracleQuestieDB.Quest.GetAllIds()) do
   if i % __every == 0 then
@@ -109,8 +105,8 @@ export async function questParity({
   const zoneRows = [];
   for (const m of readFileSync(zones, 'utf8').matchAll(/^\[(\d+)\]=\{(\d+),/gm))
     zoneRows.push([Number(m[1]), Number(m[2])]);
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-parity-'));
   const { lua } = await loadQuestieDB(addonsDir, { faction });
+  const dir = mkdtempSync(join(tmpdir(), 'tauracle-parity-'));
   try {
     const compiled = quests
       ? null
@@ -146,8 +142,8 @@ export async function questParity({
     );
     const differences = [];
     let compared = 0;
-    for (const kind of ['quests', 'npcs', 'items', 'drops', 'flags']) {
-      const rows = kind === 'drops' || kind === 'flags' ? { '': out[kind] } : out[kind];
+    for (const kind of ['quests', 'npcs', 'items', 'flags']) {
+      const rows = kind === 'flags' ? { '': out[kind] } : out[kind];
       for (const [id, methods] of Object.entries(rows ?? {})) {
         for (const [method, { a, b }] of Object.entries(methods ?? {})) {
           compared += 1;

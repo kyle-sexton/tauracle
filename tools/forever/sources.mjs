@@ -1,16 +1,8 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig, repoRoot } from '../config.mjs';
-import { liveOptions } from '../web.mjs';
+import { liveOptions, writeAtomic } from '../web.mjs';
 import { formatAgainst, totals } from './accuracy.mjs';
 import { tocMetadata } from './extract/lib.mjs';
 import { badLines } from './lib/jsonl.mjs';
@@ -66,11 +58,6 @@ export const NO_FACTS = Object.freeze([
 
 const readJson = (path, fallback) =>
   existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
-function writeAtomic(path, text) {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(`${path}.tmp`, text);
-  renameSync(`${path}.tmp`, path);
-}
 
 /** { <folder>: { version, curse } } of every addon under `addonsDir` by its TOC (the Forever one first). */
 export function installedAddons(addonsDir) {
@@ -250,7 +237,11 @@ export function sourceChanges({ root, failed = {}, now = () => new Date() }) {
 
 const RELEASES = (project) =>
   `https://www.curseforge.com/api/v1/mods/${project}/files?pageIndex=0&pageSize=20&sort=dateCreated&sortDescending=true&removeAlphas=true`;
-const bare = (v) => String(v).replace(/^[v#]/i, '').toLowerCase();
+const wholeVersion = (version) =>
+  new RegExp(
+    `(?<!\\d|\\d\\.)${RegExp.escape(String(version).replace(/^[v#]/i, ''))}(?![\\da-z]|\\.\\d)`,
+    'i',
+  );
 
 /**
  * The newest public release of each installed addon whose TOC names its project: { <folder>: { installed, newest, date,
@@ -270,10 +261,8 @@ export async function newestReleases({ plain, addons, game = '1.60' }) {
         (f) => f.releaseType === 1 && f.gameVersions?.some((v) => v.startsWith(game)),
       );
       if (!files.length) throw new Error(`no release for ${game}`);
-      const at = files.findIndex(
-        (f) =>
-          bare(f.displayName).includes(bare(version)) || bare(f.fileName).includes(bare(version)),
-      );
+      const whole = wholeVersion(version);
+      const at = files.findIndex((f) => whole.test(f.displayName) || whole.test(f.fileName));
       out[folder] = {
         installed: version,
         newest: files[0].displayName,

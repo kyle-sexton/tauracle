@@ -12,7 +12,8 @@ const SIDES = { Alliance: 1, Horde: 2 };
 const PET_CATEGORY = -3;
 const BEAST_TRAINING = 261;
 
-function field(record, path) {
+/** The record's value at a dotted store field (`extra.uiMapId`), or undefined when the store left it unresolved. */
+export function field(record, path) {
   if (record.unresolved && Object.hasOwn(record.unresolved, path)) return undefined;
   return path.split('.').reduce((v, k) => (v == null ? undefined : v[k]), record.fields);
 }

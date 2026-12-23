@@ -206,6 +206,7 @@ export async function collectType(
  * network fetch; at most `max` of those run (then BUDGET). dryRun reads the cache only (CACHE_MISS).
  */
 export function listFetcher(opts, { max = Infinity, dryRun = false } = {}) {
+  if (!(max >= 0)) throw new Error('--max takes the number of network fetches allowed');
   const spent = { network: 0, firecrawl: 0 };
   const fetchList = async (url) => {
     const page = await fetchPage(url, { ...opts, raw: true, cacheOnly: true }).catch((e) =>

@@ -49,6 +49,7 @@ import {
   publish,
 } from './refresh-main.mjs';
 import { runProcess } from './process.mjs';
+import { commitTree } from './commit-tree.mjs';
 import { liveOptions, retryBusy, writeAtomic } from './web.mjs';
 import { blockedLine, takeSharedLock } from './forever/lib/runlock.mjs';
 
@@ -612,13 +613,7 @@ export async function runRefresh(deps = {}) {
   const mergeOnto = (base, tip) =>
     git(['merge-tree', '--write-tree', `--merge-base=${base}`, upstream, tip]);
   const commitOnto = (merged, ...messages) =>
-    git([
-      'commit-tree',
-      merged.stdout.split(/\r?\n/)[0].trim(),
-      '-p',
-      upstream,
-      ...messages.flatMap((m) => ['-m', m]),
-    ]);
+    commitTree(git, merged.stdout.split(/\r?\n/)[0].trim(), upstream, messages);
   const failTail = (r) => {
     for (const l of tail(`${r.stdout}\n${r.stderr}`)) say(`  ${l}`);
   };
