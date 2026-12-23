@@ -242,9 +242,10 @@ ns.Notices = { Say = function(_, text) __tauracle_said[#__tauracle_said + 1] = t
 ns.Events = { On = function() end }
 `;
 
-const SOURCES = String.raw`
+const questSources = (adapter, setup = '') => String.raw`
 local ns = __tauracle
-local port = ns.SourceAdapters.QuestieDB.provides.QuestSource
+${setup}
+local port = ns.SourceAdapters.${adapter}.provides.QuestSource
 __tauracle_quests = port
 ns.Sources = { Ask = function(_, portName, method, ...)
   if portName ~= "QuestSource" then return nil end
@@ -252,6 +253,22 @@ ns.Sources = { Ask = function(_, portName, method, ...)
   return value ~= nil and { value = value } or nil
 end }
 `;
+
+/** Boots Tauracle's core with the host stubs, then the `plan`, the data addon's `dataFiles` and Tauracle's `sourceFiles`. */
+async function loadTauracle(lua, { plan, dataAddon, dataFiles, sourceFiles, tauracleDir }) {
+  const runTauracle = async (files) => {
+    for (const file of files)
+      await run(lua, join(tauracleDir, file), `Tauracle/${file}`, '"Tauracle"', '__tauracle');
+  };
+  await lua.doString('__tauracle = {}');
+  await runTauracle(TAURACLE_FILES);
+  await lua.doString(HOST);
+  if (plan) await run(lua, plan, 'Tauracle/Generated/Plan.lua', '"Tauracle"', '__tauracle');
+  if (dataAddon)
+    for (const file of dataFiles)
+      await run(lua, join(dataAddon, file), `Tauracle_Data/${file}`, '"Tauracle_Data"', '{}');
+  await runTauracle(sourceFiles);
+}
 
 /**
  * Loads Tauracle's QuestieDB adapter and quest dump into an engine from loadQuestieDB, as the game loads them:
@@ -263,17 +280,14 @@ export async function loadAdapter(
   lua,
   { plan = null, dataAddon = null, tauracleDir = join(addonRoot, 'Tauracle') } = {},
 ) {
-  await lua.doString('__tauracle = {}');
-  for (const file of TAURACLE_FILES)
-    await run(lua, join(tauracleDir, file), `Tauracle/${file}`, '"Tauracle"', '__tauracle');
-  await lua.doString(HOST);
-  if (plan) await run(lua, plan, 'Tauracle/Generated/Plan.lua', '"Tauracle"', '__tauracle');
-  if (dataAddon)
-    for (const file of ['Begin.lua', 'Zones.lua', 'End.lua'])
-      await run(lua, join(dataAddon, file), `Tauracle_Data/${file}`, '"Tauracle_Data"', '{}');
-  for (const file of SOURCE_FILES)
-    await run(lua, join(tauracleDir, file), `Tauracle/${file}`, '"Tauracle"', '__tauracle');
-  await lua.doString(SOURCES);
+  await loadTauracle(lua, {
+    plan,
+    dataAddon,
+    dataFiles: ['Begin.lua', 'Zones.lua', 'End.lua'],
+    sourceFiles: SOURCE_FILES,
+    tauracleDir,
+  });
+  await lua.doString(questSources('QuestieDB'));
 }
 
 const DRIVER = String.raw`
@@ -313,18 +327,6 @@ export async function headlessDump({
     lua.global.close();
   }
 }
-
-const DATA_SOURCES = String.raw`
-local ns = __tauracle
-ns.ClientApi.PlayerFaction = function() return __faction end
-local port = ns.SourceAdapters.TauracleData.provides.QuestSource
-__tauracle_quests = port
-ns.Sources = { Ask = function(_, portName, method, ...)
-  if portName ~= "QuestSource" then return nil end
-  local value = port[method](port, ...)
-  return value ~= nil and { value = value } or nil
-end }
-`;
 
 const GIVERS = String.raw`
 local dump, port = TauracleDump, __tauracle_quests
@@ -399,22 +401,21 @@ export async function tauracleDataRows({
     throw Object.assign(new Error(`no ${plan}: run node tools/plan.mjs`), { code: 'NO_DATA' });
   const lua = await stubEngine({ faction });
   try {
-    await lua.doString('__tauracle = {}');
-    for (const file of TAURACLE_FILES)
-      await run(lua, join(tauracleDir, file), `Tauracle/${file}`, '"Tauracle"', '__tauracle');
-    await lua.doString(HOST);
-    await run(lua, plan, 'Tauracle/Generated/Plan.lua', '"Tauracle"', '__tauracle');
-    for (const file of ['Begin.lua', 'Zones.lua', 'Quests.lua', 'End.lua'])
-      await run(lua, join(dataAddon, file), `Tauracle_Data/${file}`, '"Tauracle_Data"', '{}');
-    for (const file of [
-      'Sources/Quests/Port.lua',
-      'Sources/TauracleData/Adapter.lua',
-      'Sources/TauracleData/Quests.lua',
-      'Features/Quests/Dump.lua',
-    ]) {
-      await run(lua, join(tauracleDir, file), `Tauracle/${file}`, '"Tauracle"', '__tauracle');
-    }
-    await lua.doString(DATA_SOURCES);
+    await loadTauracle(lua, {
+      plan,
+      dataAddon,
+      dataFiles: ['Begin.lua', 'Zones.lua', 'Quests.lua', 'End.lua'],
+      sourceFiles: [
+        'Sources/Quests/Port.lua',
+        'Sources/TauracleData/Adapter.lua',
+        'Sources/TauracleData/Quests.lua',
+        'Features/Quests/Dump.lua',
+      ],
+      tauracleDir,
+    });
+    await lua.doString(
+      questSources('TauracleData', 'ns.ClientApi.PlayerFaction = function() return __faction end'),
+    );
     await lua.doString(DRIVER);
     await lua.doString(GIVERS);
     const dump = await globalAsJson(lua, 'TauracleDump');

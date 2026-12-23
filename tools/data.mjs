@@ -16,6 +16,7 @@ import { FACTIONS, readQuestData } from './route.mjs';
 import { mobName } from './forever/extract/rxp.mjs';
 import { dangersToForever, installedRedrawn, installedSizes } from './forever/frames.mjs';
 import { gear } from './data/gear.mjs';
+import { luaString } from './data/literal.mjs';
 import { policy } from './data/policy.mjs';
 import { gather, survival, travel } from './data/world.mjs';
 import { buildQuests, renderQuestsLua } from './data/quests.mjs';
@@ -39,9 +40,6 @@ const END_LUA = [
 ].join('\n');
 
 const log = (line) => console.error(`[data] ${line}`);
-
-const luaString = (s) =>
-  `"${s.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n').replace(/\r/g, '\\r')}"`;
 
 /** The record's value at a dotted store field (`extra.uiMapId`), or undefined when the store left it unresolved. */
 function field(record, path) {
@@ -103,6 +101,7 @@ export const DIGITS = Array.from({ length: 92 }, (_, i) => String.fromCharCode(3
   .filter((c) => c !== '\\')
   .slice(0, 90)
   .join('');
+const digit2 = (n) => DIGITS[Math.floor(n / DIGITS.length)] + DIGITS[n % DIGITS.length];
 export const CELL = 5;
 const CELLS_PER_SIDE = 100 / CELL + 1;
 const REACT_CODE = { '-1': 1, 0: 2, 1: 3 };
@@ -353,6 +352,12 @@ export function compileMobs(
   const notStanding = [];
   const patrolPoints = [];
   const byMap = new Map();
+  const pointsOn = (uiMapId, id) => {
+    if (!byMap.has(uiMapId)) byMap.set(uiMapId, new Map());
+    const points = byMap.get(uiMapId);
+    if (!points.has(id)) points.set(id, new Set());
+    return points.get(id);
+  };
   const pathsByMap = new Map();
   for (const r of [...records].sort((a, b) => a.id - b.id)) {
     if (r.unresolved && MOB_FIELDS.some((f) => Object.hasOwn(r.unresolved, f))) {
@@ -371,27 +376,27 @@ export function compileMobs(
           : unwitnessed(r, quested) && !patrols.get(r.id)?.length
             ? 'unwitnessed'
             : null;
-    const standing = !rule;
     if (
       !Array.isArray(react) ||
       !(react[0] === -1 || react[1] === -1 || (react.includes(0) && !react.includes(1)))
     )
       continue;
-    const paths = standing ? (patrols.get(r.id) ?? []) : [];
+    const paths = patrols.get(r.id) ?? [];
     const sightings = field(r, 'spawns') ?? [];
+    if (rule) {
+      if (sightings.length || paths.length) notStanding.push([r.id, rule]);
+      continue;
+    }
     const walked =
-      standing &&
-      (oversighted(r, sightings) ||
-        (paths.length > 0 &&
-          Array.isArray(questiePoints(r)) &&
-          questiePoints(r).length < sightings.length));
+      oversighted(r, sightings) ||
+      (paths.length > 0 &&
+        Array.isArray(questiePoints(r)) &&
+        questiePoints(r).length < sightings.length);
     if (walked) patrolPoints.push(r.id);
-    const spawns = !standing
-      ? []
-      : walked && !alone.has(r.id)
+    const spawns =
+      walked && !alone.has(r.id)
         ? witnessedSpawns(r, sightings, paths, yards)
         : standingPoints(r, sightings, { grouped, alone, yards });
-    if (rule && (sightings.length || patrols.get(r.id)?.length)) notStanding.push([r.id, rule]);
     if (typeof level !== 'number' || level <= 0 || (spawns.length === 0 && paths.length === 0))
       continue;
     const cls = field(r, 'extra.classification');
@@ -402,20 +407,16 @@ export function compileMobs(
       CLASSIFICATIONS.has(cls) ? cls : 0,
       reactCode(react[0]) * 4 + reactCode(react[1]),
       familyOf(r),
-      field(r, 'name') ?? '',
+      name,
       ...(grouped.has(r.id) ? [grouped.get(r.id)] : []),
     ]);
     for (const s of spawns) {
       if (typeof s.uiMapId !== 'number' || typeof s.x !== 'number' || typeof s.y !== 'number')
         continue;
-      if (!byMap.has(s.uiMapId)) byMap.set(s.uiMapId, new Map());
-      const points = byMap.get(s.uiMapId);
-      if (!points.has(r.id)) points.set(r.id, new Set());
-      points.get(r.id).add(`${Math.round(s.x * 10)},${Math.round(s.y * 10)}`);
+      pointsOn(s.uiMapId, r.id).add(`${Math.round(s.x * 10)},${Math.round(s.y * 10)}`);
     }
     for (const p of paths) {
-      if (!byMap.has(p.uiMapId)) byMap.set(p.uiMapId, new Map());
-      if (!byMap.get(p.uiMapId).has(r.id)) byMap.get(p.uiMapId).set(r.id, new Set());
+      pointsOn(p.uiMapId, r.id);
       (pathsByMap.get(p.uiMapId) ?? pathsByMap.set(p.uiMapId, []).get(p.uiMapId)).push({
         id: r.id,
         points: p.points,
@@ -435,11 +436,7 @@ export function compileMobs(
         const cx = Math.floor(tx / (CELL * 10)),
           cy = Math.floor(ty / (CELL * 10));
         const key = cx * CELLS_PER_SIDE + cy;
-        const packed =
-          DIGITS[Math.floor(index / DIGITS.length)] +
-          DIGITS[index % DIGITS.length] +
-          DIGITS[tx - cx * CELL * 10] +
-          DIGITS[ty - cy * CELL * 10];
+        const packed = digit2(index) + DIGITS[tx - cx * CELL * 10] + DIGITS[ty - cy * CELL * 10];
         if (!cells.has(key)) cells.set(key, []);
         cells.get(key).push({ index, tx, ty, packed });
       }
@@ -452,7 +449,6 @@ export function compileMobs(
         .map((p) => p.packed)
         .join('');
     }
-    const digit2 = (n) => DIGITS[Math.floor(n / DIGITS.length)] + DIGITS[n % DIGITS.length];
     const packedPaths = [];
     for (const { id, points } of (pathsByMap.get(uiMapId) ?? []).sort((a, b) => a.id - b.id)) {
       const tenths = [];
@@ -512,6 +508,7 @@ const DOMAINS = [
     name: 'mobs',
     type: 'npc',
     file: 'Mobs.lua',
+    options: mobOptions,
     compile: compileMobs,
     render: renderMobsLua,
     optional: true,
@@ -558,12 +555,8 @@ export function overrideObjectIds(overrides) {
   return [...out].sort((a, b) => a - b);
 }
 
-function buildQuestsDomain({
-  storeDir,
-  addonsDir,
-  zoneRows,
-  overridesPath = join(repoRoot, 'data', 'overrides', 'quests.json'),
-}) {
+function buildQuestsDomain({ storeDir, addonsDir, zoneRows }) {
+  const overridesPath = join(repoRoot, 'data', 'overrides', 'quests.json');
   const extraObjectIds = existsSync(overridesPath)
     ? overrideObjectIds(JSON.parse(readFileSync(overridesPath, 'utf8')))
     : [];
@@ -587,28 +580,21 @@ export function summonNames(spells) {
   return out;
 }
 
-const mobOverride = (list, path) =>
-  new Set(
-    existsSync(path)
-      ? JSON.parse(readFileSync(path, 'utf8'))[list].flatMap((group) => group.ids)
-      : [],
-  );
+const mobGroups = (list, path) =>
+  existsSync(path) ? JSON.parse(readFileSync(path, 'utf8'))[list] : [];
+const mobIds = (list, path) => new Set(mobGroups(list, path).flatMap((group) => group.ids));
 const MOB_OVERRIDES = join(repoRoot, 'data', 'overrides', 'mobs.json');
 
-export const readAbsentMobs = (path = MOB_OVERRIDES) => mobOverride('absent', path);
+export const readAbsentMobs = (path = MOB_OVERRIDES) => mobIds('absent', path);
 
 /** The mobs that come several at a time though the quest database lists one spawn: id -> how many, true when no source says. */
 export const readGroupedMobs = (path = MOB_OVERRIDES) =>
   new Map(
-    existsSync(path)
-      ? JSON.parse(readFileSync(path, 'utf8')).grouped.flatMap(({ ids, size }) =>
-          ids.map((id) => [id, size ?? true]),
-        )
-      : [],
+    mobGroups('grouped', path).flatMap(({ ids, size }) => ids.map((id) => [id, size ?? true])),
   );
 
 /** The mobs that are one creature though every source lists many points. */
-export const readLoneMobs = (path = MOB_OVERRIDES) => mobOverride('alone', path);
+export const readLoneMobs = (path = MOB_OVERRIDES) => mobIds('alone', path);
 
 /** The mobs an objective of the quest rows (tools/route.mjs readQuestData) asks for. */
 const questMobs = (rows) =>
@@ -668,6 +654,29 @@ export async function readPatrols(addonsDir, { zoneRows, records, redrawn = new 
   });
 }
 
+/** compileMobs' options for the npc `records`, from what buildData was given. */
+async function mobOptions(
+  records,
+  { storeDir, addonsDir, zoneRows, redrawn, patrols, sizeOf, questRows },
+) {
+  const found =
+    patrols ??
+    (addonsDir ? await readPatrols(addonsDir, { zoneRows, records, redrawn }) : new Map());
+  log(`patrols mobs=${found.size} paths=${[...found.values()].reduce((n, l) => n + l.length, 0)}`);
+  const summons = existsSync(join(storeDir, 'spell.jsonl'))
+    ? summonNames(await readType(storeDir, 'spell'))
+    : new Set();
+  return {
+    patrols: found,
+    summons,
+    absent: readAbsentMobs(),
+    grouped: readGroupedMobs(),
+    alone: readLoneMobs(),
+    sizeOf,
+    quested: questRows.length ? questMobs(questRows) : undefined,
+  };
+}
+
 /**
  * Writes addon/Tauracle_Data under `outRoot` from `storeDir`; returns { domains: { <name>: { rows, skipped, bytes,
  * disagreements? } } }. Mob patrols come from `patrols` (patrolsFrom), else from the addons under `addonsDir`
@@ -707,27 +716,17 @@ export async function buildData({
     const records = d.read
       ? await d.read(storeDir, { extractRoot, addonsDir })
       : await readType(storeDir, d.type);
-    let options = {};
-    if (d.name === 'mobs') {
-      const found =
-        patrols ??
-        (addonsDir ? await readPatrols(addonsDir, { zoneRows, records, redrawn }) : new Map());
-      log(
-        `patrols mobs=${found.size} paths=${[...found.values()].reduce((n, l) => n + l.length, 0)}`,
-      );
-      const summons = existsSync(join(storeDir, 'spell.jsonl'))
-        ? summonNames(await readType(storeDir, 'spell'))
-        : new Set();
-      options = {
-        patrols: found,
-        summons,
-        absent: readAbsentMobs(),
-        grouped: readGroupedMobs(),
-        alone: readLoneMobs(),
-        sizeOf,
-        quested: questRows.length ? questMobs(questRows) : undefined,
-      };
-    }
+    const options = d.options
+      ? await d.options(records, {
+          storeDir,
+          addonsDir,
+          zoneRows,
+          redrawn,
+          patrols,
+          sizeOf,
+          questRows,
+        })
+      : {};
     const result = d.compile(records, options);
     if (d.name === 'zones') zoneRows = result.rows;
     compiled.push({ d, ...result });

@@ -6,8 +6,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig, repoRoot } from './config.mjs';
-import { savePath } from './journal.mjs';
-import { readGlobals } from './lua.mjs';
+import { requireSavePath, savePath } from './journal.mjs';
+import { luaValues, readGlobals } from './lua.mjs';
 
 /** <wtf>/Account/<account>/SavedVariables/Tauracle.lua of the account the character is on, or null. */
 export function accountSaveFor(wtfDir, character) {
@@ -18,14 +18,12 @@ export function accountSaveFor(wtfDir, character) {
   return existsSync(file) ? file : null;
 }
 
-const list = (value) => (Array.isArray(value) ? value : Object.values(value ?? {}));
-
 /** One record in the file's shape, its keys in a fixed order. */
 function normalize(record) {
   const poi = record.poi;
   return {
     questId: record.questId,
-    objectives: list(record.objectives).map((o) => ({
+    objectives: luaValues(record.objectives).map((o) => ({
       type: o.type ?? null,
       text: o.text ?? '',
       numRequired: o.numRequired ?? 0,
@@ -40,7 +38,7 @@ export async function readObserved(file) {
   const { TauracleAccountSettings } = await readGlobals(readFileSync(file, 'utf8'), [
     'TauracleAccountSettings',
   ]);
-  return list(TauracleAccountSettings?.global?._observedQuests)
+  return luaValues(TauracleAccountSettings?.global?._observedQuests)
     .filter((r) => r && Number.isInteger(r.questId))
     .map(normalize);
 }
@@ -59,11 +57,7 @@ export function mergeObserved(existing, records) {
 
 /** Reads the character's account save and writes `outFile`; returns { quests in the file, read from the save }. */
 export async function writeObserved({ wtfDir, character, outFile }) {
-  const file = accountSaveFor(wtfDir, character);
-  if (!file)
-    throw new Error(
-      `no Tauracle save file for ${character} under ${wtfDir}: log in with Tauracle enabled, then /reload`,
-    );
+  const file = requireSavePath(wtfDir, character, accountSaveFor);
   const records = await readObserved(file);
   const existing = existsSync(outFile) ? JSON.parse(readFileSync(outFile, 'utf8')) : {};
   const merged = mergeObserved(existing, records);

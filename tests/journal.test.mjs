@@ -18,6 +18,10 @@ test('readJournal fails clearly when the character has no save file', async () =
   await assert.rejects(readJournal(wtfDir, 'Nobody', {}), /no Tauracle save file for Nobody/);
 });
 
+test('readBoot fails clearly when the character has no save file', async () => {
+  await assert.rejects(readBoot(wtfDir, 'Nobody'), /no Tauracle save file for Nobody/);
+});
+
 test('formatEntry prints the subject then flattened key=value pairs', async () => {
   const [entry] = await readJournal(wtfDir, 'Turok', { kind: 'source-status' });
   assert.equal(

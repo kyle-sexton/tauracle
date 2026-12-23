@@ -98,6 +98,8 @@ const pairs = (o) =>
     .map(([k, v]) => `${k}=${v}`)
     .join(' ') || '-';
 
+const byCount = (o) => pairs(Object.fromEntries(Object.entries(o).sort(([, a], [, b]) => b - a)));
+
 /** The report as text: a summary line per type and indented detail lines. */
 export function formatReport(report) {
   const lines = [];
@@ -109,14 +111,9 @@ export function formatReport(report) {
     lines.push(`  expected by source: ${pairs(t.expectedBy)}`);
     lines.push(`  collected by source: ${pairs(t.bySource)}`);
     lines.push(`  single-source by source: ${pairs(t.singleSourceBy)}`);
-    if (conflicts)
-      lines.push(
-        `  conflicts by field: ${pairs(Object.fromEntries(Object.entries(t.conflicts).sort(([, a], [, b]) => b - a)))}`,
-      );
+    if (conflicts) lines.push(`  conflicts by field: ${byCount(t.conflicts)}`);
     if (Object.keys(t.formatOnly).length)
-      lines.push(
-        `  formatting only by field (not conflicts): ${pairs(Object.fromEntries(Object.entries(t.formatOnly).sort(([, a], [, b]) => b - a)))}`,
-      );
+      lines.push(`  formatting only by field (not conflicts): ${byCount(t.formatOnly)}`);
     if (t.missingCount) {
       const named = t.missing.map((m) => `${m.id} (${m.reasons.join('; ')})`).join(', ');
       lines.push(
@@ -136,6 +133,18 @@ export function readReport(outRoot) {
   return existsSync(path) ? reportOf(JSON.parse(readFileSync(path, 'utf8'))) : null;
 }
 
+/** Makes the log's folder, git-ignored when it is .work; the function returned logs a line and adds it, dated, to the file. */
+function openRunLog(logPath, { log = console.log, now = () => new Date() } = {}) {
+  const dir = dirname(logPath);
+  mkdirSync(dir, { recursive: true });
+  if (basename(dir) === '.work' && !existsSync(join(dir, '.gitignore')))
+    writeFileSync(join(dir, '.gitignore'), '*\n');
+  return (line) => {
+    appendFileSync(logPath, `${now().toISOString()} ${line}\n`);
+    log(line);
+  };
+}
+
 /**
  * Runs STEPS, then normalize, then report. deps: { exec(step) -> exit code, normalize(log), report(log), logPath, log }.
  * Returns the exit code: 1 when any step failed.
@@ -148,14 +157,7 @@ export async function runForever({
   log = console.log,
   now = () => new Date(),
 }) {
-  const dir = dirname(logPath);
-  mkdirSync(dir, { recursive: true });
-  if (basename(dir) === '.work' && !existsSync(join(dir, '.gitignore')))
-    writeFileSync(join(dir, '.gitignore'), '*\n');
-  const write = (line) => {
-    appendFileSync(logPath, `${now().toISOString()} ${line}\n`);
-    log(line);
-  };
+  const write = openRunLog(logPath, { log, now });
   const failed = [];
   const step = async (name, fn) => {
     const started = Date.now();
@@ -233,13 +235,7 @@ if (import.meta.main) {
     values.json ? `${JSON.stringify(report, null, 2)}\n` : formatReport(report);
   if (values.daily) {
     const logPath = join(repoRoot, '.work', 'forever-daily.log');
-    mkdirSync(dirname(logPath), { recursive: true });
-    if (!existsSync(join(dirname(logPath), '.gitignore')))
-      writeFileSync(join(dirname(logPath), '.gitignore'), '*\n');
-    const log = (line) => {
-      appendFileSync(logPath, `${new Date().toISOString()} ${line}\n`);
-      console.log(line);
-    };
+    const log = openRunLog(logPath);
     process.exitCode = await withRunLock(
       async () => {
         const config = readConfigFile(values.config ?? join(repoRoot, 'tauracle.config.json'));

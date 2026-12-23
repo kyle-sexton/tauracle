@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig } from './config.mjs';
 import { readGlobals } from './lua.mjs';
@@ -28,6 +28,23 @@ export function savePath(wtfDir, character) {
   );
 }
 
+/** The save file `find` (savePath or a like function) gives for the character; throws when there is none. */
+export function requireSavePath(wtfDir, character, find = savePath) {
+  const file = find(wtfDir, character);
+  if (!file)
+    throw new Error(
+      `no Tauracle save file for ${character} under ${wtfDir}: log in with Tauracle enabled, then /reload`,
+    );
+  return file;
+}
+
+/** RestedXP's tracking table from the RXPGuides.lua beside a character's save, or null without that file. */
+export async function readTracking(saveFile) {
+  const file = join(dirname(saveFile), 'RXPGuides.lua');
+  if (!existsSync(file)) return null;
+  return (await readGlobals(readFileSync(file, 'utf8'), ['RXPCTrackingData'])).RXPCTrackingData;
+}
+
 /** The Journal entries in one save file, oldest first. */
 export async function readJournalFile(file) {
   const { TauracleJournal } = await readGlobals(readFileSync(file, 'utf8'), ['TauracleJournal']);
@@ -46,22 +63,14 @@ function safeDirs(dir) {
 
 /** The character's Journal entries, oldest first, optionally only those of one kind. */
 export async function readJournal(wtfDir, character, { kind } = {}) {
-  const file = savePath(wtfDir, character);
-  if (!file)
-    throw new Error(
-      `no Tauracle save file for ${character} under ${wtfDir}: log in with Tauracle enabled, then /reload`,
-    );
+  const file = requireSavePath(wtfDir, character);
   const entries = await readJournalFile(file);
   return kind ? entries.filter((e) => e.kind === kind) : entries;
 }
 
 /** The last boot trace saved for the character (TauracleCharacter.boot) and the boot count. */
 export async function readBoot(wtfDir, character) {
-  const file = savePath(wtfDir, character);
-  if (!file)
-    throw new Error(
-      `no Tauracle save file for ${character} under ${wtfDir}: log in with Tauracle enabled, then /reload`,
-    );
+  const file = requireSavePath(wtfDir, character);
   const { TauracleCharacter } = await readGlobals(readFileSync(file, 'utf8'), [
     'TauracleCharacter',
   ]);

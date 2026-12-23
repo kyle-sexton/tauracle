@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, loadConfig, repoRoot } from './config.mjs';
-import { savePath } from './journal.mjs';
+import { readTracking, savePath } from './journal.mjs';
 import { createEngine, readGlobals } from './lua.mjs';
 import { defaultFrames } from './route-audit.mjs';
 import { XP_TO_LEVEL } from './route-model.mjs';
@@ -202,8 +202,8 @@ async function main() {
       character: { type: 'string' },
       out: { type: 'string' },
       bench: { type: 'string' },
-      start: { type: 'string' },
-      source: { type: 'string' },
+      start: { type: 'string', default: '' },
+      source: { type: 'string', default: 'route' },
     },
   });
   if (!values.character) throw new Error('--character is required');
@@ -224,20 +224,14 @@ async function main() {
     kills: kills(entries, { ...(await routeModel()), mobLevels: mobLevelsByName() }),
     levels: c?.leveling?.levels ?? {},
   };
-  const guide = join(dirname(file), 'RXPGuides.lua');
-  const tracking = existsSync(guide)
-    ? (await readGlobals(readFileSync(guide, 'utf8'), ['RXPCTrackingData'])).RXPCTrackingData
-    : null;
-  result.played = playedLevels(tracking, c?.leveling);
+  result.played = playedLevels(await readTracking(file), c?.leveling);
   if (values.bench) {
-    const [race, cls] = (values.start ?? '').split(' ');
+    const [race, cls] = values.start.split(' ');
     const run = JSON.parse(readFileSync(values.bench, 'utf8')).find(
-      (r) => r.race === race && r.class === cls && r.source === (values.source ?? 'route'),
+      (r) => r.race === race && r.class === cls && r.source === values.source,
     );
     if (!run)
-      throw new Error(
-        `no ${values.source ?? 'route'} run for --start "${values.start ?? ''}" in ${values.bench}`,
-      );
+      throw new Error(`no ${values.source} run for --start "${values.start}" in ${values.bench}`);
     result.against = againstRun(result.played, run);
   }
   const outDir = values.out ?? join(repoRoot, '.work', 'calibrate');
@@ -255,8 +249,9 @@ async function main() {
     `kills n=${result.kills.n} xp/Fill.MobXp n=${result.kills.xpRatio.n} median=${f1(result.kills.xpRatio.median)}; seconds an even mob n=${result.kills.chainedSeconds.n} median=${f1(result.kills.chainedSeconds.median)}, in a group n=${result.kills.groupSeconds.n} median=${f1(result.kills.groupSeconds.median)}`,
   );
   const hours = (v) => (v / 3600).toFixed(1);
+  const span = (r) => (r.from === r.to ? r.to : `${r.from}-${r.to}`);
   console.log(
-    `played levels n=${result.played.length}: ${result.played.map((p) => `${p.from === p.to ? p.to : `${p.from}-${p.to}`}=${hours(p.seconds)}h`).join(' ')}; deaths=${result.played.reduce((n, p) => n + p.deaths, 0)}`,
+    `played levels n=${result.played.length}: ${result.played.map((p) => `${span(p)}=${hours(p.seconds)}h`).join(' ')}; deaths=${result.played.reduce((n, p) => n + p.deaths, 0)}`,
   );
   const a = result.against;
   if (a) {
@@ -265,7 +260,7 @@ async function main() {
     );
     for (const r of a.rows)
       console.log(
-        `  ${r.from === r.to ? r.to : `${r.from}-${r.to}`}: played ${hours(r.seconds)} h, modeled ${hours(r.model)} h; died ${r.deaths}, expected ${f1(r.expected)}`,
+        `  ${span(r)}: played ${hours(r.seconds)} h, modeled ${hours(r.model)} h; died ${r.deaths}, expected ${f1(r.expected)}`,
       );
   }
 }

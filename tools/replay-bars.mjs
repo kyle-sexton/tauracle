@@ -2,21 +2,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig, repoRoot } from './config.mjs';
+import { CLASS_IDS } from './forever/extract/whatstraining.mjs';
 import { savePath } from './journal.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { buildPlan, pickResearch, renderPlanLua } from './plan.mjs';
-
-const CLASS_IDS = {
-  WARRIOR: 1,
-  PALADIN: 2,
-  HUNTER: 3,
-  ROGUE: 4,
-  PRIEST: 5,
-  SHAMAN: 7,
-  MAGE: 8,
-  WARLOCK: 9,
-  DRUID: 11,
-};
 
 const FILES = [
   'Core/Boot.lua',

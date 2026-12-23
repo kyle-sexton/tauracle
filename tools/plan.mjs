@@ -9,6 +9,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, repoRoot } from './config.mjs';
+import { KEYWORDS } from './data/literal.mjs';
+import { readJson as readJsonIf } from './forever/lib/jsonl.mjs';
 import { readGlobals } from './lua.mjs';
 
 const WEAPON_SUBCLASS = {
@@ -251,30 +253,6 @@ export function buildPlan(character, research, shared, items) {
   return plan;
 }
 
-const LUA_KEYWORDS = new Set([
-  'and',
-  'break',
-  'do',
-  'else',
-  'elseif',
-  'end',
-  'false',
-  'for',
-  'function',
-  'if',
-  'in',
-  'local',
-  'nil',
-  'not',
-  'or',
-  'repeat',
-  'return',
-  'then',
-  'true',
-  'until',
-  'while',
-]);
-
 const lua = (v, indent = '') => {
   if (Array.isArray(v)) return `{ ${v.map((x) => lua(x, indent)).join(', ')} }`;
   if (v && typeof v === 'object') {
@@ -283,7 +261,7 @@ const lua = (v, indent = '') => {
     const key = (k) =>
       /^\d+$/.test(k)
         ? `[${k}]`
-        : /^[A-Za-z_]\w*$/.test(k) && !LUA_KEYWORDS.has(k)
+        : /^[A-Za-z_]\w*$/.test(k) && !KEYWORDS.has(k)
           ? k
           : `[${JSON.stringify(k)}]`;
     const body = Object.entries(v).map(([k, x]) => `${inner}${key(k)} = ${lua(x, inner)},`);
@@ -379,6 +357,25 @@ const CONTINENTS = new Set([1414, 1415]);
 const shareRace = (a, b) =>
   typeof a !== 'number' || typeof b !== 'number' || (BigInt(a) & BigInt(b)) !== 0n;
 
+/** A reader of the store's records by type, [] for a type it lacks; each file is parsed once per reader. */
+function storeRows(store) {
+  const read = new Map();
+  return (name) => {
+    if (!read.has(name)) {
+      const file = join(store, `${name}.jsonl`);
+      const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+      read.set(
+        name,
+        text
+          .split('\n')
+          .filter(Boolean)
+          .map((l) => JSON.parse(l)),
+      );
+    }
+    return read.get(name);
+  };
+}
+
 /**
  * compileQuestOverrides' `reject` from the store (data/forever/store): an itemSource winner that names fewer droppers
  * than QuestieDB does, all of them QuestieDB's, for an item the store ties only to other quests (`relatedQuests`) that
@@ -386,16 +383,7 @@ const shareRace = (a, b) =>
  * handed in and one of QuestieDB's does, such as Fire Tar (5026) for Call of Fire (1525, Horde): Wowhead names only
  * the Tunnel Rat Geomancer of the Dwarf quest 94466, QuestieDB the Razormane droppers in the Barrens too.
  */
-export function itemSourceForOthers(store) {
-  const rows = (name) => {
-    const file = join(store, `${name}.jsonl`);
-    return existsSync(file)
-      ? readFileSync(file, 'utf8')
-          .split('\n')
-          .filter(Boolean)
-          .map((l) => JSON.parse(l))
-      : [];
-  };
+export function itemSourceForOthers(store, rows = storeRows(store)) {
   const quest = new Map(rows('quest').map((r) => [r.id, r.fields ?? {}]));
   const related = new Map(
     rows('item')
@@ -464,16 +452,7 @@ const SURE_OBJECT = 50;
  * rubble; Vile Sting (5937), a rare elite of 35, drops one 2.5% of the time, and as a source it held the quest to 37. A
  * mob of any other rank stays, since it may stand guard at the object: Klaven Mortwake at his journal (2359).
  */
-export function withoutRareSpawns(store) {
-  const rows = (name) => {
-    const file = join(store, `${name}.jsonl`);
-    return existsSync(file)
-      ? readFileSync(file, 'utf8')
-          .split('\n')
-          .filter(Boolean)
-          .map((l) => JSON.parse(l))
-      : [];
-  };
+export function withoutRareSpawns(store, rows = storeRows(store)) {
   const rank = new Map(rows('npc').map((r) => [r.id, r.fields?.extra?.classification]));
   const sources = new Map(rows('item').map((r) => [r.id, r.fields?.sources ?? []]));
   return (field, value) => {
@@ -502,16 +481,7 @@ const anyOf =
  * Silithus. No player fights such an NPC, so its spawns are no place to loot the item. A boss is left out of the rule: a
  * boss marked friendly to both (Maws) is the data's error, not a guard.
  */
-export function itemPlacesOnFriendly(store) {
-  const rows = (name) => {
-    const file = join(store, `${name}.jsonl`);
-    return existsSync(file)
-      ? readFileSync(file, 'utf8')
-          .split('\n')
-          .filter(Boolean)
-          .map((l) => JSON.parse(l))
-      : [];
-  };
+export function itemPlacesOnFriendly(store, rows = storeRows(store)) {
   const key = (uiMapId, x, y) => `${uiMapId}:${Math.round(x * 10)}:${Math.round(y * 10)}`;
   const friendlyAt = new Map();
   for (const r of rows('npc')) {
@@ -667,27 +637,22 @@ export async function writePlan({
   overridesPath = join(repo, 'data', 'overrides', 'quests.json'),
   store = join(repo, 'data', 'forever', 'store'),
 } = {}) {
-  const sharedPath = join(repo, 'data', 'research', 'shared-macros.json');
-  const shared = existsSync(sharedPath) ? readJson(sharedPath) : undefined;
-  const rolesPath = join(repo, 'data', 'research', 'bar-roles.json');
-  const barRoles = existsSync(rolesPath) ? readJson(rolesPath) : undefined;
+  const shared = readJsonIf(join(repo, 'data', 'research', 'shared-macros.json'));
+  const barRoles = readJsonIf(join(repo, 'data', 'research', 'bar-roles.json'));
   const plans = readJson(specsPath).specs.map((s) => {
     const picked = pickResearch(s, { repo, liveDir });
     return { ...buildPlan(s, picked.research, shared, barRoles?.items), from: picked.from };
   });
-  const { quests, counts } = compileQuestOverrides(
-    existsSync(overridesPath) ? readJson(overridesPath) : {},
-    {
-      reject: anyOf(itemSourceForOthers(store), itemPlacesOnFriendly(store)),
-      amend: withoutRareSpawns(store),
-    },
-  );
+  const rows = storeRows(store);
+  const { quests, counts } = compileQuestOverrides(readJsonIf(overridesPath, {}), {
+    reject: anyOf(itemSourceForOthers(store, rows), itemPlacesOnFriendly(store, rows)),
+    amend: withoutRareSpawns(store, rows),
+  });
   const questSummary = { count: Object.keys(quests).length, counts };
   const refused = olderThanDisk(await readPlanFile(dest), plans);
   if (refused.length) return { plans, refused, quests: questSummary };
   mkdirSync(join(dest, '..'), { recursive: true });
-  const armorPath = join(repo, 'data', 'research', 'best-armor.json');
-  const bestArmor = existsSync(armorPath) ? readJson(armorPath) : undefined;
+  const bestArmor = readJsonIf(join(repo, 'data', 'research', 'best-armor.json'));
   writeFileSync(
     `${dest}.tmp`,
     renderPlanLua(
