@@ -39,13 +39,15 @@ describe("Pull score: damage taken killing the pull one at a time, an even norma
   end
 end)
 
+local function P(x, y) return { uiMapId = 9, x = x, y = y } end
+local HOSTILE = { Horde = "hostile", Alliance = "hostile" }
 local MOBS = {
-  [1] = { id = 1, name = "Steelsnap", minLevel = 30, maxLevel = 30, rank = "normal", family = "Hyena", react = { Horde = "hostile", Alliance = "hostile" } },
-  [2] = { id = 2, name = "Pesterhide Snarler", minLevel = 28, maxLevel = 29, rank = "normal", family = "Hyena", react = { Horde = "hostile", Alliance = "hostile" } },
-  [3] = { id = 3, name = "Galak Mauler", minLevel = 27, maxLevel = 27, rank = "normal", family = "Humanoid", react = { Horde = "hostile", Alliance = "hostile" } },
+  [1] = { id = 1, name = "Steelsnap", minLevel = 30, maxLevel = 30, rank = "normal", family = "Hyena", react = HOSTILE },
+  [2] = { id = 2, name = "Pesterhide Snarler", minLevel = 28, maxLevel = 29, rank = "normal", family = "Hyena", react = HOSTILE },
+  [3] = { id = 3, name = "Galak Mauler", minLevel = 27, maxLevel = 27, rank = "normal", family = "Humanoid", react = HOSTILE },
   [4] = { id = 4, name = "Freewind Brave", minLevel = 30, maxLevel = 30, rank = "elite", family = "Humanoid", react = { Horde = "friendly", Alliance = "hostile" } },
-  [5] = { id = 5, name = "Pesterhide Pup", minLevel = 10, maxLevel = 10, rank = "normal", family = "Hyena", react = { Horde = "hostile", Alliance = "hostile" } },
-  [6] = { id = 6, name = "Galak Scout", minLevel = 10, maxLevel = 10, rank = "normal", family = "Humanoid", react = { Horde = "hostile", Alliance = "hostile" } },
+  [5] = { id = 5, name = "Pesterhide Pup", minLevel = 10, maxLevel = 10, rank = "normal", family = "Hyena", react = HOSTILE },
+  [6] = { id = 6, name = "Galak Scout", minLevel = 10, maxLevel = 10, rank = "normal", family = "Humanoid", react = HOSTILE },
 }
 
 local MAP_YARDS = 1000
@@ -72,9 +74,19 @@ local function source(spawns, patrols)
   }
 end
 
-local function input(spawns, level, faction, unique)
-  return { target = 1, unique = unique ~= false, spot = { uiMapId = 9, x = 0.5, y = 0.5 }, width = MAP_YARDS, height = MAP_YARDS,
-    level = level, faction = faction or "Horde", source = source(spawns) }
+local function place(x, y, level, faction, src)
+  return { spot = P(x, y), width = MAP_YARDS, height = MAP_YARDS, level = level, faction = faction, source = src }
+end
+
+local function input(spawns, level, faction, unique, patrols)
+  local i = place(0.5, 0.5, level, faction or "Horde", source(spawns, patrols))
+  i.target, i.unique = 1, unique ~= false
+  return i
+end
+
+local function questCtx(level, spawns, patrols)
+  return { level = level, faction = "Horde", source = source(spawns, patrols),
+    size = function(uiMapId) if uiMapId == 9 then return MAP_YARDS, MAP_YARDS end end }
 end
 
 local function names(pull)
@@ -128,13 +140,11 @@ describe("The expected pull around the target", function()
 end)
 
 describe("A patrol counts in the pull when its path passes within its reach of the spot", function()
-  MOBS[8] = { id = 8, name = "Rok'Alim the Pounder", minLevel = 30, maxLevel = 30, rank = "normal", family = "Giant", react = { Horde = "hostile", Alliance = "hostile" } }
+  MOBS[8] = { id = 8, name = "Rok'Alim the Pounder", minLevel = 30, maxLevel = 30, rank = "normal", family = "Giant", react = HOSTILE }
   MOBS[9] = { id = 9, name = "Freewind Patrol", minLevel = 30, maxLevel = 30, rank = "normal", family = "Humanoid", react = { Horde = "friendly", Alliance = "hostile" } }
   local TARGET = { { 1, 0.5, 0.5 } }
   local function with(spawns, patrols, level)
-    local i = input(spawns, level or 28)
-    i.source = source(spawns, patrols)
-    return i
+    return input(spawns, level or 28, nil, nil, patrols)
   end
   local CASES = {
     { "a level 30 patrol walking 15 yards off: inside the 22 yards a +2 mob reaches at 28",
@@ -172,8 +182,7 @@ end)
 describe("The hostile mobs within reach of a spot count patrols too", function()
   it("a level 30 patrol 15 yards off is within reach at 28; 25 yards off it is not", function()
     local function around(y)
-      return T.Around({ spot = { uiMapId = 9, x = 0.5, y = 0.5 }, width = MAP_YARDS, height = MAP_YARDS, level = 28, faction = "Horde",
-        source = source({}, { { 8, 0.4, y, 0.6, y } }) }).text
+      return T.Around(place(0.5, 0.5, 28, "Horde", source({}, { { 8, 0.4, y, 0.6, y } }))).text
     end
     expect({ around(0.515), around(0.525) }).to_equal({ "1 hostile mob within reach: 1 Rok'Alim the Pounder (30)", "no hostile mob within reach" })
   end)
@@ -218,11 +227,9 @@ describe("A quest's threat: the median spot of each kill objective, the worst ob
     { 1, 0.8, 0.8 },
     { 3, 0.3, 0.7 },
   }
-  local function ctx(level)
-    return { level = level, faction = "Horde", source = source(SPOTS), size = function(uiMapId) if uiMapId == 9 then return MAP_YARDS, MAP_YARDS end end }
-  end
-  local STEELSNAP = { npcs = { 1 }, need = 1, points = { { uiMapId = 9, x = 0.2, y = 0.2 }, { uiMapId = 9, x = 0.5, y = 0.5 }, { uiMapId = 9, x = 0.8, y = 0.8 } } }
-  local GALAK = { npcs = { 3 }, need = 5, points = { { uiMapId = 9, x = 0.3, y = 0.7 } } }
+  local function ctx(level) return questCtx(level, SPOTS) end
+  local STEELSNAP = { npcs = { 1 }, need = 1, points = { P(0.2, 0.2), P(0.5, 0.5), P(0.8, 0.8) } }
+  local GALAK = { npcs = { 3 }, need = 5, points = { P(0.3, 0.7) } }
   local CASES = {
     { "two of three Steelsnap spots hold two Snarlers: held until 32", { STEELSNAP }, 28, 32, 3 },
     { "the Galak alone is no hold", { GALAK }, 28, 28, 1 },
@@ -240,9 +247,9 @@ describe("A quest's threat: the median spot of each kill objective, the worst ob
     local c = ctx(28)
     c.spawns = function(_, npcId)
       if npcId ~= 1 then return nil end
-      return { { uiMapId = 9, x = 0.2, y = 0.2 }, { uiMapId = 9, x = 0.5, y = 0.5 }, { uiMapId = 9, x = 0.8, y = 0.8 } }
+      return { P(0.2, 0.2), P(0.5, 0.5), P(0.8, 0.8) }
     end
-    local lone = { npcs = { 1 }, need = 1, points = { { uiMapId = 9, x = 0.8, y = 0.8 } } }
+    local lone = { npcs = { 1 }, need = 1, points = { P(0.8, 0.8) } }
     expect(T.Quest({ lone }, ctx(28)).back).to_equal(28)
     expect(T.Quest({ lone }, c).back).to_equal(32)
   end)
@@ -252,17 +259,17 @@ describe("A quest's threat: the median spot of each kill objective, the worst ob
     MOBS[11] = { id = 11, name = "Galak Brute", minLevel = 28, maxLevel = 28, rank = "elite", family = "Humanoid", react = { Horde = "hostile" } }
     MOBS[12] = { id = 12, name = "High Wyvern", minLevel = 31, maxLevel = 31, rank = "normal", family = "Wyvern", react = { Horde = "hostile" } }
     local spawns = { { 1, 0.25, 0.5 }, { 10, 0.253, 0.5 }, { 1, 0.5, 0.5 }, { 11, 0.516, 0.5 }, { 1, 0.75, 0.5 }, { 12, 0.7725, 0.5 } }
-    local o = { { npcs = { 1 }, need = 1, points = { { uiMapId = 9, x = 0.25, y = 0.5 }, { uiMapId = 9, x = 0.5, y = 0.5 }, { uiMapId = 9, x = 0.75, y = 0.5 } } } }
+    local o = { { npcs = { 1 }, need = 1, points = { P(0.25, 0.5), P(0.5, 0.5), P(0.75, 0.5) } } }
     local function at(level)
-      local q = T.Quest(o, { level = level, faction = "Horde", source = source(spawns), size = function() return MAP_YARDS, MAP_YARDS end })
+      local q = T.Quest(o, questCtx(level, spawns))
       return { q.held, q.back }
     end
     expect({ at(28), at(29), at(30) }).to_equal({ { true, 30 }, { true, 30 }, { false, 30 } })
   end)
 
   it("an item dropped by two mobs is assessed per dropper, each with its own spots", function()
-    local q = T.Quest({ { npcs = { 3, 1 }, need = 1, mobs = { { points = { { uiMapId = 9, x = 0.3, y = 0.7 } } },
-      { points = { { uiMapId = 9, x = 0.5, y = 0.5 } } } } } }, ctx(28))
+    local q = T.Quest({ { npcs = { 3, 1 }, need = 1, mobs = { { points = { P(0.3, 0.7) } },
+      { points = { P(0.5, 0.5) } } } } }, ctx(28))
     expect({ q.pull.target.name, q.back }).to_equal({ "Galak Mauler", 28 })
   end)
 end)
@@ -277,22 +284,20 @@ describe("The hostile mobs within reach of a spot, with no target (the death rec
   }
   for _, c in ipairs(CASES) do
     it(c[1], function()
-      local around = T.Around({ spot = { uiMapId = 9, x = 0.5, y = 0.5 }, width = MAP_YARDS, height = MAP_YARDS, level = c[2],
-        faction = c[3], source = source(SPOTS) })
+      local around = T.Around(place(0.5, 0.5, c[2], c[3], source(SPOTS)))
       expect(around.text).to_equal(c[4])
       if c[5] then expect(near(around.score, c[5])).to_equal(true) end
     end)
   end
 
   it("says so when none is near", function()
-    local around = T.Around({ spot = { uiMapId = 9, x = 0.1, y = 0.1 }, width = MAP_YARDS, height = MAP_YARDS, level = 28,
-      faction = "Horde", source = source(SPOTS) })
+    local around = T.Around(place(0.1, 0.1, 28, "Horde", source(SPOTS)))
     expect({ around.text, around.score }).to_equal({ "no hostile mob within reach", 0 })
   end)
 end)
 
 describe("An NPC whose data spans more than SCALED_SPAN levels takes the level of the mob it stands by", function()
-  MOBS[12] = { id = 12, name = "Imp Minion", minLevel = 10, maxLevel = 58, rank = "normal", family = "Demon", react = { Horde = "hostile", Alliance = "hostile" } }
+  MOBS[12] = { id = 12, name = "Imp Minion", minLevel = 10, maxLevel = 58, rank = "normal", family = "Demon", react = HOSTILE }
   local SPOT = { { 1, 0.5, 0.5 }, { 12, 0.51, 0.5 } }
 
   it("is clamped into its range, a narrow one keeps its top", function()
@@ -308,18 +313,17 @@ describe("An NPC whose data spans more than SCALED_SPAN levels takes the level o
   end)
 
   it("reads at the player's level in the danger text", function()
-    local around = T.Around({ spot = { uiMapId = 9, x = 0.51, y = 0.5 }, width = MAP_YARDS, height = MAP_YARDS, level = 28,
-      faction = "Horde", source = source({ { 12, 0.51, 0.5 } }) })
+    local around = T.Around(place(0.51, 0.5, 28, "Horde", source({ { 12, 0.51, 0.5 } })))
     expect(around.text).to_equal("1 hostile mob within reach: 1 Imp Minion (28)")
   end)
 end)
 
 describe("Who stands in the pull: no fight with a friend, no rare in waiting, one creature per spawn point", function()
   MOBS[20] = { id = 20, name = "Elder Windshaper", minLevel = 20, maxLevel = 20, rank = "normal", family = "Humanoid", react = { Horde = "friendly", Alliance = "hostile" } }
-  MOBS[21] = { id = 21, name = "Stormherald", minLevel = 30, maxLevel = 30, rank = "rare", family = "Humanoid", react = { Horde = "hostile", Alliance = "hostile" } }
-  MOBS[22] = { id = 22, name = "Razorsnout", minLevel = 30, maxLevel = 30, rank = "rareelite", family = "Humanoid", react = { Horde = "hostile", Alliance = "hostile" } }
-  MOBS[23] = { id = 23, name = "Drudger", minLevel = 26, maxLevel = 26, rank = "normal", family = "Humanoid", react = { Horde = "hostile", Alliance = "hostile" } }
-  MOBS[24] = { id = 24, name = "Foreman", minLevel = 29, maxLevel = 29, rank = "normal", family = "Humanoid", react = { Horde = "hostile", Alliance = "hostile" } }
+  MOBS[21] = { id = 21, name = "Stormherald", minLevel = 30, maxLevel = 30, rank = "rare", family = "Humanoid", react = HOSTILE }
+  MOBS[22] = { id = 22, name = "Razorsnout", minLevel = 30, maxLevel = 30, rank = "rareelite", family = "Humanoid", react = HOSTILE }
+  MOBS[23] = { id = 23, name = "Drudger", minLevel = 26, maxLevel = 26, rank = "normal", family = "Humanoid", react = HOSTILE }
+  MOBS[24] = { id = 24, name = "Foreman", minLevel = 29, maxLevel = 29, rank = "normal", family = "Humanoid", react = HOSTILE }
 
   it("a kill-credit target friendly to the player is no pull, hostile to the other faction it is", function()
     local i = input({ { 20, 0.5, 0.5 } }, 9)
@@ -337,14 +341,14 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
   end)
 
   it("a boss, or a mob whose level no source knows, listed at several points is no add beside a kill target; at its one point it is", function()
-    MOBS[25] = { id = 25, name = "Thane", minLevel = 63, maxLevel = 63, rank = "boss", family = "Undead", react = { Horde = "hostile", Alliance = "hostile" } }
-    MOBS[26] = { id = 26, name = "Nightmare", minLevel = 9999, maxLevel = 9999, rank = "elite", family = "Turtle", react = { Horde = "hostile", Alliance = "hostile" } }
+    MOBS[25] = { id = 25, name = "Thane", minLevel = 63, maxLevel = 63, rank = "boss", family = "Undead", react = HOSTILE }
+    MOBS[26] = { id = 26, name = "Nightmare", minLevel = 9999, maxLevel = 9999, rank = "elite", family = "Turtle", react = HOSTILE }
     local function pull(points)
       local spawns = { { 1, 0.5, 0.5 }, { 25, 0.51, 0.5 }, { 26, 0.5, 0.51 } }
       local i = input(spawns, 28)
       function i.source:Spawns(id)
         local out = {}
-        for n = 1, id == 1 and 1 or points do out[n] = { uiMapId = 9, x = 0.5, y = 0.5 } end
+        for n = 1, id == 1 and 1 or points do out[n] = P(0.5, 0.5) end
         return out
       end
       return names(T.Pull(i))
@@ -367,16 +371,16 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
 
   it("an objective any of several mobs fills is judged at the easiest one's typical spot", function()
     local spawns = { { 1, 0.2, 0.2 }, { 2, 0.205, 0.2 }, { 2, 0.2, 0.205 }, { 1, 0.5, 0.5 }, { 2, 0.505, 0.5 }, { 2, 0.5, 0.505 }, { 3, 0.7, 0.7 } }
-    local q = T.Quest({ { npcs = { 1, 3 }, need = 8, mobs = { { points = { { uiMapId = 9, x = 0.2, y = 0.2 }, { uiMapId = 9, x = 0.5, y = 0.5 } } },
-      { points = { { uiMapId = 9, x = 0.7, y = 0.7 } } } } } },
-      { level = 28, faction = "Horde", source = source(spawns), size = function() return MAP_YARDS, MAP_YARDS end })
+    local q = T.Quest({ { npcs = { 1, 3 }, need = 8, mobs = { { points = { P(0.2, 0.2), P(0.5, 0.5) } },
+      { points = { P(0.7, 0.7) } } } } },
+      questCtx(28, spawns))
     expect({ q.pull.target.name, q.held }).to_equal({ "Galak Mauler", false })
   end)
 
   describe("a drop is judged on the easiest mobs that together yield it, drop rate times how many stand", function()
     local CAMP = { { 1, 0.2, 0.2 }, { 2, 0.205, 0.2 }, { 2, 0.2, 0.205 }, { 1, 0.5, 0.5 }, { 2, 0.505, 0.5 }, { 2, 0.5, 0.505 }, { 3, 0.7, 0.7 }, { 3, 0.8, 0.8 } }
-    local POINTS = { { points = { { uiMapId = 9, x = 0.2, y = 0.2 }, { uiMapId = 9, x = 0.5, y = 0.5 } } },
-      { points = { { uiMapId = 9, x = 0.7, y = 0.7 }, { uiMapId = 9, x = 0.8, y = 0.8 } } } }
+    local POINTS = { { points = { P(0.2, 0.2), P(0.5, 0.5) } },
+      { points = { P(0.7, 0.7), P(0.8, 0.8) } } }
     local CASES = {
       { "the camp drops it 5 times as often", { 5, 1 }, "Steelsnap" },
       { "the loner drops it 5 times as often", { 1, 5 }, "Galak Mauler" },
@@ -387,7 +391,7 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
     for _, c in ipairs(CASES) do
       it(c[1], function()
         local q = T.Quest({ { npcs = { 1, 3 }, need = 1, mobs = POINTS, rates = c[2] } },
-          { level = 28, faction = "Horde", source = source(CAMP), size = function() return MAP_YARDS, MAP_YARDS end })
+          questCtx(28, CAMP))
         expect(q.pull.target.name).to_equal(c[3])
       end)
     end
@@ -396,19 +400,19 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
   it("several light droppers stand in for the best one, and the hardest of them is the pull", function()
     local spawns, npcs, mobs = { { 1, 0.2, 0.2 }, { 1, 0.205, 0.2 }, { 1, 0.2, 0.205 } }, { 1, 3, 6 }, {}
     for i, at in ipairs({ { 0.2, 0.2 }, { 0.7, 0.7 }, { 0.9, 0.9 } }) do
-      mobs[i] = { points = { { uiMapId = 9, x = at[1], y = at[2] } } }
+      mobs[i] = { points = { P(at[1], at[2]) } }
       if i > 1 then spawns[#spawns + 1] = { npcs[i], at[1], at[2] } end
     end
     local q = T.Quest({ { npcs = npcs, need = 8, mobs = mobs, rates = { 10, 4, 4 } } },
-      { level = 28, faction = "Horde", source = source(spawns), size = function() return MAP_YARDS, MAP_YARDS end })
+      questCtx(28, spawns))
     expect(q.pull.target.name).to_equal("Galak Mauler")
   end)
 
   it("a dropper far out of the player's reach sets no measure, however well it drops", function()
     MOBS[20] = { id = 20, name = "Town Skunk", minLevel = 60, maxLevel = 60, rank = "normal", family = "Beast", react = { Horde = "hostile" } }
-    local at = function(x) return { points = { { uiMapId = 9, x = x, y = x } } } end
+    local at = function(x) return { points = { P(x, x) } } end
     local q = T.Quest({ { npcs = { 3, 20 }, need = 8, mobs = { at(0.2), at(0.8) }, rates = { 5, 100 } } },
-      { level = 28, faction = "Horde", source = source({ { 3, 0.2, 0.2 }, { 20, 0.8, 0.8 } }), size = function() return MAP_YARDS, MAP_YARDS end })
+      questCtx(28, { { 3, 0.2, 0.2 }, { 20, 0.8, 0.8 } }))
     MOBS[20] = nil
     expect(q.pull.target.name).to_equal("Galak Mauler")
   end)
@@ -417,23 +421,23 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
     local function farmed(rates, stand)
       local npcs, mobs, spawns = { 3, 1 }, { { points = {} }, { points = {} } }, { { 2, 0.505, 0.5 }, { 2, 0.5, 0.505 } }
       for i, n in ipairs(stand) do
-        for _ = 1, n do mobs[i].points[#mobs[i].points + 1] = { uiMapId = 9, x = i == 1 and 0.1 or 0.5, y = i == 1 and 0.1 or 0.5 } end
+        for _ = 1, n do mobs[i].points[#mobs[i].points + 1] = P(i == 1 and 0.1 or 0.5, i == 1 and 0.1 or 0.5) end
       end
       return T.Quest({ { npcs = npcs, need = 8, mobs = mobs, rates = rates } },
-        { level = 28, faction = "Horde", source = source(spawns), size = function() return MAP_YARDS, MAP_YARDS end }).pull.target.name
+        questCtx(28, spawns)).pull.target.name
     end
     expect(farmed({ 10, 5 }, { 1, 4 })).to_equal("Steelsnap")
     expect(farmed({ 8, 10 }, { 1, 1 })).to_equal("Galak Mauler")
   end)
 
   describe("a quest is judged near its arrow too", function()
-    local POINTS = { { uiMapId = 9, x = 0.1, y = 0.1 }, { uiMapId = 9, x = 0.2, y = 0.1 }, { uiMapId = 9, x = 0.3, y = 0.1 }, { uiMapId = 9, x = 0.8, y = 0.8 } }
+    local POINTS = { P(0.1, 0.1), P(0.2, 0.1), P(0.3, 0.1), P(0.8, 0.8) }
     local PACK = { { 2, 0.805, 0.8 }, { 2, 0.8, 0.805 } }
     local function judged(arrows, points, spawns, level)
       return T.Quest({ { npcs = { 1 }, need = 8, points = points, arrows = arrows } },
-        { level = level or 28, faction = "Horde", source = source(spawns), size = function() return MAP_YARDS, MAP_YARDS end })
+        questCtx(level or 28, spawns))
     end
-    local function arrow(x, y) return { { uiMapId = 9, x = x, y = y } } end
+    local function arrow(x, y) return { P(x, y) } end
 
     it("without an arrow the typical pull decides", function()
       local q = judged(nil, POINTS, PACK)
@@ -458,15 +462,14 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
     end)
     it("an objective with no mob near the arrow still speaks with its typical pull", function()
       local q = T.Quest({ { npcs = { 1 }, need = 8, points = { POINTS[1] }, arrows = arrow(0.1, 0.1) }, { npcs = { 1 }, need = 8, points = { POINTS[4] }, arrows = arrow(0.1, 0.1) } },
-        { level = 33, faction = "Horde", source = source(PACK), size = function() return MAP_YARDS, MAP_YARDS end })
+        questCtx(33, PACK))
       expect({ q.held, #q.pull.adds }).to_equal({ false, 2 })
     end)
     it("droppers near the arrow are met together, each weighed by its drop rate", function()
-      local spawns = { { 2, 0.805, 0.8 }, { 2, 0.8, 0.805 } }
-      local mobs = { { points = { { uiMapId = 9, x = 0.8, y = 0.8 } } }, { points = { { uiMapId = 9, x = 0.7, y = 0.8 } } } }
+      local mobs = { { points = { P(0.8, 0.8) } }, { points = { P(0.7, 0.8) } } }
       local function told(rates)
         return T.Quest({ { npcs = { 1, 3 }, need = 8, mobs = mobs, rates = rates, arrows = arrow(0.75, 0.8) } },
-          { level = 33, faction = "Horde", source = source(spawns), size = function() return MAP_YARDS, MAP_YARDS end }).pull.target.name
+          questCtx(33, PACK)).pull.target.name
       end
       expect({ told({ 10, 9 }), told({ 9, 10 }) }).to_equal({ "Steelsnap", "Galak Mauler" })
     end)
@@ -480,7 +483,7 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
       local function held(level, spawns, patrols)
         MOBS[21] = { id = 21, name = "Passer-by", minLevel = level, maxLevel = level, rank = "normal", family = "Humanoid", react = { Horde = "hostile" } }
         local q = T.Quest({ { npcs = { 1 }, need = 8, mobs = { { points = POINTS } }, arrows = arrow(0.1, 0.14) } },
-          { level = 33, faction = "Horde", source = source(spawns, patrols), size = function() return MAP_YARDS, MAP_YARDS end })
+          questCtx(33, spawns, patrols))
         MOBS[21] = nil
         return q.held
       end
@@ -503,28 +506,31 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
   end)
 
   it("a mob spawned once walks one of its lines at a time", function()
-    local input = { target = 3, spot = { uiMapId = 9, x = 0.5, y = 0.5 }, width = MAP_YARDS, height = MAP_YARDS, level = 28, faction = "Horde",
-      source = source({ { 3, 0.5, 0.5 } }, { { 1, 0.51, 0.2, 0.51, 0.8 }, { 1, 0.505, 0.2, 0.505, 0.8 } }) }
+    local i = place(0.5, 0.5, 28, "Horde", source({ { 3, 0.5, 0.5 } }, { { 1, 0.51, 0.2, 0.51, 0.8 }, { 1, 0.505, 0.2, 0.505, 0.8 } }))
+    i.target = 3
     local count = 1
-    input.source.Spawns = function() local out = {} for i = 1, count do out[i] = { uiMapId = 9, x = 0.1, y = 0.1 } end return out end
-    local pull = T.Pull(input)
+    i.source.Spawns = function() local out = {} for n = 1, count do out[n] = P(0.1, 0.1) end return out end
+    local pull = T.Pull(i)
     expect({ #pull.adds, math.floor(pull.adds[1].yards + 0.5) }).to_equal({ 1, 5 })
-    input.source, count = setmetatable({}, { __index = input.source }), 2
-    expect(#T.Pull(input).adds).to_equal(2)
+    i.source, count = setmetatable({}, { __index = i.source }), 2
+    expect(#T.Pull(i).adds).to_equal(2)
   end)
 
   it("a neutral mob that comes in groups brings its own kin, one that does not comes alone", function()
     local neutral = { Horde = "neutral", Alliance = "neutral" }
     MOBS[40] = { id = 40, name = "Specter", minLevel = 28, maxLevel = 28, rank = "normal", family = "Undead", react = neutral, grouped = true }
     MOBS[41] = { id = 41, name = "Boar", minLevel = 28, maxLevel = 28, rank = "normal", family = "Boar", react = neutral }
-    local function at(id, other) return names(T.Pull({ target = id, spot = { uiMapId = 9, x = 0.5, y = 0.5 }, width = MAP_YARDS, height = MAP_YARDS, level = 28, faction = "Horde",
-      source = source({ { id, 0.5, 0.5 }, { id, 0.51, 0.5 }, { other, 0.5, 0.51 } }) })) end
+    local function at(id, other)
+      local i = place(0.5, 0.5, 28, "Horde", source({ { id, 0.5, 0.5 }, { id, 0.51, 0.5 }, { other, 0.5, 0.51 } }))
+      i.target = id
+      return names(T.Pull(i))
+    end
     expect({ at(40, 41), at(41, 40) }).to_equal({ { "Specter" }, {} })
   end)
 
   it("names the strongest hostile patrol within 60 yards of a place, and the others that walk there", function()
-    MOBS[42] = { id = 42, name = "Giant", minLevel = 38, maxLevel = 39, rank = "elite", family = "Giant", react = { Horde = "hostile", Alliance = "hostile" } }
-    local function at(x, patrols) return T.PatrolNear({ spot = { uiMapId = 9, x = x, y = 0.5 }, width = MAP_YARDS, height = MAP_YARDS, level = 30, faction = "Horde", source = source({}, patrols) }, 60) end
+    MOBS[42] = { id = 42, name = "Giant", minLevel = 38, maxLevel = 39, rank = "elite", family = "Giant", react = HOSTILE }
+    local function at(x, patrols) return T.PatrolNear(place(x, 0.5, 30, "Horde", source({}, patrols)), 60) end
     local WALKS = { { 1, 0.5, 0.2, 0.5, 0.8 }, { 42, 0.5, 0.2, 0.5, 0.8 }, { 4, 0.5, 0.2, 0.5, 0.8 } }
     local mob, yards, more = at(0.55, WALKS)
     expect({ mob.name, math.floor(yards + 0.5), #more, more[1].name }).to_equal({ "Giant", 50, 1, "Steelsnap" })
@@ -533,16 +539,15 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
 end)
 
 describe("What stands on a spot: the pull of the most dangerous mob that reaches it", function()
-  MOBS[30] = { id = 30, name = "Bloodfury Ripper", minLevel = 30, maxLevel = 30, rank = "elite", family = "Harpy", react = { Horde = "hostile", Alliance = "hostile" } }
-  MOBS[31] = { id = 31, name = "Windreaver", minLevel = 60, maxLevel = 60, rank = "rareelite", family = "Elemental", react = { Horde = "hostile", Alliance = "hostile" } }
-  MOBS[32] = { id = 32, name = "World Ender", minLevel = 63, maxLevel = 63, rank = "boss", family = "Demon", react = { Horde = "hostile", Alliance = "hostile" } }
-  MOBS[33] = { id = 33, name = "Nightmare Keeper", minLevel = 9999, maxLevel = 9999, rank = "elite", family = "Humanoid", react = { Horde = "hostile", Alliance = "hostile" } }
-  MOBS[34] = { id = 34, name = "Scaled Panther", minLevel = 20, maxLevel = 43, rank = "normal", family = "Cat", react = { Horde = "hostile", Alliance = "hostile" } }
+  MOBS[30] = { id = 30, name = "Bloodfury Ripper", minLevel = 30, maxLevel = 30, rank = "elite", family = "Harpy", react = HOSTILE }
+  MOBS[31] = { id = 31, name = "Windreaver", minLevel = 60, maxLevel = 60, rank = "rareelite", family = "Elemental", react = HOSTILE }
+  MOBS[32] = { id = 32, name = "World Ender", minLevel = 63, maxLevel = 63, rank = "boss", family = "Demon", react = HOSTILE }
+  MOBS[33] = { id = 33, name = "Nightmare Keeper", minLevel = 9999, maxLevel = 9999, rank = "elite", family = "Humanoid", react = HOSTILE }
+  MOBS[34] = { id = 34, name = "Scaled Panther", minLevel = 20, maxLevel = 43, rank = "normal", family = "Cat", react = HOSTILE }
   local function on(spawns, o)
     o = o or {}
-    local i = input(spawns, o.level or 28, o.faction)
+    local i = input(spawns, o.level or 28, o.faction, nil, o.patrols)
     i.target, i.unique, i.targets = nil, nil, o.targets
-    i.source = source(spawns, o.patrols)
     function i.source:Spawns(id)
       local out = {}
       for _, s in ipairs(spawns) do if s[1] == id then out[#out + 1] = { uiMapId = s[4] or 9, x = s[2], y = s[3] } end end

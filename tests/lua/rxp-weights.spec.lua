@@ -22,7 +22,9 @@ local class, level = "DRUID", 15
 api.PlayerClass = function() return class end
 api.PlayerLevel = function() return level end
 TauracleCharacter = nil
-ns.Plan:Use({ scale = { class = 11, spec = 2, name = "Feral (Damage)" } })
+local function useScale(classId, spec, name) ns.Plan:Use({ scale = { class = classId, spec = spec, name = name } }) end
+local function feral() useScale(11, 2, "Feral (Damage)") end
+feral()
 local V = ns.SourceAdapters.RestedXPWeights.provides.LevelingValue
 
 local sword = { equipLoc = "INVTYPE_2HWEAPON", stats = { ITEM_MOD_STRENGTH_SHORT = 5, ITEM_MOD_STAMINA_SHORT = 2, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 8 } }
@@ -52,9 +54,9 @@ describe("RestedXP leveling weights", function()
   end)
 
   it("answer nothing for a spec no set names, instead of another spec's weights", function()
-    ns.Plan:Use({ scale = { class = 11, spec = 4, name = "Restoration" } })
+    useScale(11, 4, "Restoration")
     local label, score = V:Label(), V:Score(sword)
-    ns.Plan:Use({ scale = { class = 11, spec = 2, name = "Feral (Damage)" } })
+    feral()
     expect(label).to_be_nil()
     expect(score).to_be_nil()
   end)
@@ -62,11 +64,11 @@ describe("RestedXP leveling weights", function()
   it("find either spec of a set that names two", function()
     class = "WARRIOR"
     for spec, name in ipairs({ "Arms", "Fury" }) do
-      ns.Plan:Use({ scale = { class = 1, spec = spec, name = name } })
+      useScale(1, spec, name)
       expect(V:Label()).to_equal("Warrior 10-19 Arms/Fury")
     end
     class = "DRUID"
-    ns.Plan:Use({ scale = { class = 11, spec = 2, name = "Feral (Damage)" } })
+    feral()
   end)
 
   it("match a spec by whole words: a name that only begins another spec's name is not that spec", function()
@@ -76,7 +78,7 @@ describe("RestedXP leveling weights", function()
       { class = "DRUID", spec = "Balanced Feral", kind = "Speedrun", min = 10, max = 19, title = "T", weights = {} },
     }
     local function label(name)
-      ns.Plan:Use({ scale = { class = 11, spec = 1, name = name } })
+      useScale(11, 1, name)
       return V:Label()
     end
     expect({ label("Beast Mastery"), label("Marksmanship") }).to_equal({ "T Beast Mastery/Marksmanship", "T Beast Mastery/Marksmanship" })
@@ -86,9 +88,9 @@ describe("RestedXP leveling weights", function()
   end)
 
   it("read spell damage reported as spell power", function()
-    ns.Plan:Use({ scale = { class = 11, spec = 1, name = "Balance" } })
+    useScale(11, 1, "Balance")
     expect(V:Score({ equipLoc = "INVTYPE_HEAD", stats = { ITEM_MOD_SPELL_POWER_SHORT = 6 } })).to_equal(12)
-    ns.Plan:Use({ scale = { class = 11, spec = 2, name = "Feral (Damage)" } })
+    feral()
   end)
 
   it("weigh a ranged weapon's DPS and speed with the ranged keys, and a class-wide set wins over spec names", function()
