@@ -2,6 +2,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../../tools/lua.mjs';
+import { toLua } from '../../tools/route-audit.mjs';
 import { clientMaps } from '../client-maps.mjs';
 
 const root = join(import.meta.dirname, '..', '..');
@@ -46,19 +47,6 @@ const FILES = [
 const DATA_FILES = ['Begin.lua', 'Zones.lua', 'Travel.lua', 'End.lua'].map(
   (f) => `addon/Tauracle_Data/${f}`,
 );
-
-const toLua = (v) => {
-  if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object')
-    return `{${Object.entries(v)
-      .map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`)
-      .join(',')}}`;
-  return v === null || v === undefined
-    ? 'nil'
-    : typeof v === 'string'
-      ? JSON.stringify(v)
-      : String(v);
-};
 
 const same = (a, b) =>
   a.uiMapId === b.uiMapId && Math.abs(a.x - b.x) < 0.001 && Math.abs(a.y - b.y) < 0.001;

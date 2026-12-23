@@ -161,17 +161,22 @@ local function prevPoint(id, variant)
   end
 end
 
-function H.probe(id, opts)
-  opts = opts or {}
-  H.class, H.race, H.level = opts.class or "DRUID", opts.race or "Tauren", opts.level or 30
+local function begin(id, class, race, level, variant)
+  H.class, H.race, H.level = class, race, level
   H.done, H.inLog, H.complete, H.objDone = {}, {}, {}, {}
-  local s = H.step(id, opts.variant)
+  local s = H.step(id, variant)
   for _, e in ipairs(s.elements) do
     if e.questId then
       if e.kind == "accept" then H.ready(e.questId) else H.inLog[e.questId] = true end
       if e.kind == "turnin" then H.complete[e.questId] = true end
     end
   end
+  return s
+end
+
+function H.probe(id, opts)
+  opts = opts or {}
+  local s = begin(id, opts.class or "DRUID", opts.race or "Tauren", opts.level or 30, opts.variant)
   local guide = H.point(s)
   local from = opts.from or (opts.atGuide and guide) or prevPoint(id, opts.variant)
   H.stand(from.uiMapId, from.x, from.y)
@@ -183,15 +188,7 @@ function H.probe(id, opts)
 end
 
 function H.train(id, opts)
-  H.class, H.race, H.level = "DRUID", "Tauren", opts.level or 28
-  H.done, H.inLog, H.complete, H.objDone = {}, {}, {}, {}
-  local s = H.step(id)
-  for _, e in ipairs(s.elements) do
-    if e.questId then
-      if e.kind == "accept" then H.ready(e.questId) else H.inLog[e.questId] = true end
-      if e.kind == "turnin" then H.complete[e.questId] = true end
-    end
-  end
+  local s = begin(id, "DRUID", "Tauren", opts.level or 28)
   local from = opts.from or H.point(s)
   H.stand(from.uiMapId, from.x, from.y)
   TauracleCharacter.flights = { seen = true, known = opts.known or {}, at = opts.at or {} }

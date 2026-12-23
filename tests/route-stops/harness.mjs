@@ -1,7 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../../tools/lua.mjs';
+import { toLua } from '../../tools/route-audit.mjs';
 import { clientMaps, MISSING_MAPS } from '../client-maps.mjs';
+
+export { toLua };
 
 const root = join(import.meta.dirname, '..', '..');
 const at = (...p) => join(root, ...p);
@@ -66,19 +69,6 @@ export const missing = [...DATA_FILES, ...ROUTE, 'addon/Tauracle/Generated/Plan.
   .map((f) => at(f))
   .filter((f) => !existsSync(f))
   .concat(MISSING_MAPS);
-
-export const toLua = (v) => {
-  if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object')
-    return `{${Object.entries(v)
-      .map(([k, x]) => `[${/^-?\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`)
-      .join(',')}}`;
-  return v === null || v === undefined
-    ? 'nil'
-    : typeof v === 'string'
-      ? JSON.stringify(v)
-      : String(v);
-};
 
 const fixture = (name) => JSON.parse(readFileSync(at('tests/fixtures/route', name), 'utf8'));
 
