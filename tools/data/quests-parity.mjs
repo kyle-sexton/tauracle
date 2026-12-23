@@ -1,7 +1,4 @@
 /**
- * The QuestSource of Tauracle_Data (Sources/TauracleData/Quests.lua) against the QuestieDB one it replaces, on the
- * installed QuestieDB loaded headlessly as one faction. The quests domain is compiled from that same load with no store
- * and no placement or naming rule (compileQuests `places`, `cleanNames`), the flight masters QuestieDB leaves unflagged set aside
  * Usage: node tools/data/quests-parity.mjs [--faction Horde|Alliance] [--every <n>] [--addons <AddOns>] [--quests <Quests.lua>]
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

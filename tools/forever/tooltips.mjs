@@ -282,16 +282,22 @@ export async function runTooltips({
 
     const { text, hash } = jsonlText(records.values());
     writeAtomic(join(outDir, `${type}.jsonl`), text);
+    const ran = {
+      collected: list.filter((id) => records.has(id)).length,
+      failed: failed.size,
+    };
     const recorded = idsArg ? manifest.types[type] : undefined;
     for (const { id, code } of recorded?.failed ?? []) if (!asked.has(id)) failed.set(id, code);
     const failedIds = [...failed.keys()].sort((a, b) => a - b);
+    const whole = idsArg ? inputIds({ type, outRoot }) : input;
+    const named = new Set([...(whole ?? input).ids, ...records.keys(), ...failedIds]).size;
     manifest.types[type] = {
-      expected: recorded?.expected ?? input.ids.length,
+      expected: whole ? named : Math.max(named, recorded?.expected ?? 0),
       collected: records.size,
       ...missingOf(failedIds),
       failed: failedIds.map((id) => ({ id, code: failed.get(id) })),
       hash,
-      from: recorded?.from ?? input.from,
+      from: whole?.from ?? recorded?.from ?? input.from,
       complete: idsArg ? (recorded?.complete ?? false) : st.complete,
     };
     if (!progress.complete)
@@ -304,7 +310,7 @@ export async function runTooltips({
       hashes: new Map([...records].map(([id, r]) => [id, r.hash])),
     };
     log(
-      `done ${type} expected=${input.ids.length} collected=${records.size} failed=${failed.size} via=${viaLine(via)} requests=${requests - before} changed=${changed} ms=${clock() - started} mode=${mode} skipped-unchanged=${tally.skippedUnchanged} checked=${tally.checked} new=${tally.new}`,
+      `done ${type} expected=${input.ids.length} collected=${ran.collected} failed=${ran.failed} via=${viaLine(via)} requests=${requests - before} changed=${changed} ms=${clock() - started} mode=${mode} skipped-unchanged=${tally.skippedUnchanged} checked=${tally.checked} new=${tally.new}`,
     );
   }
   if (!dryRun) writeAtomic(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);

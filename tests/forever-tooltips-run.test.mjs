@@ -312,3 +312,34 @@ test('--ids refreshes that range only: the other records, the last full re-check
   );
   assert.equal(readFileSync(s.out('npc.jsonl'), 'utf8'), records);
 });
+
+test('--ids runs keep the expected count of the whole file, and the done line describes the range alone', async (t) => {
+  const pages = Object.fromEntries([1, 3, 4, 5].map((id) => [`${NETHER}/npc/${id}`, npcBody(id)]));
+  const typeManifest = (s) => {
+    const { expected, collected, missing } = JSON.parse(
+      readFileSync(s.out('manifest.json'), 'utf8'),
+    ).types.npc;
+    return { expected, collected, missing };
+  };
+  const npc = { types: ['npc'] };
+
+  const unlisted = sandbox(t, { pages });
+  await unlisted.run({ ...npc, idsArg: '1-2' });
+  assert.deepEqual(typeManifest(unlisted), { expected: 2, collected: 1, missing: [2] });
+  await unlisted.run({ ...npc, idsArg: '3-6' });
+  assert.deepEqual(typeManifest(unlisted), { expected: 6, collected: 4, missing: [2, 6] });
+  assert.match(unlisted.lines.at(-1), /^done npc expected=4 collected=3 failed=1 /);
+
+  const listed = sandbox(t, { pages });
+  mkdirSync(join(listed.dir, 'out', 'wowhead-list'), { recursive: true });
+  writeFileSync(
+    join(listed.dir, 'out', 'wowhead-list', 'npc.jsonl'),
+    [1, 2, 3, 4, 5, 6].map((id) => `${JSON.stringify({ id, type: 'npc' })}\n`).join(''),
+  );
+  await listed.run({ ...npc, idsArg: '1-2' });
+  assert.deepEqual(typeManifest(listed), { expected: 6, collected: 1, missing: [2] });
+  await listed.run(npc);
+  await listed.run({ ...npc, idsArg: '1-2' });
+  assert.deepEqual(typeManifest(listed), { expected: 6, collected: 4, missing: [2, 6] });
+  assert.match(listed.lines.at(-1), /^done npc expected=2 collected=1 failed=1 /);
+});
