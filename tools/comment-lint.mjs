@@ -9,7 +9,7 @@ const EXCLUDED_PREFIXES = ['tests/fixtures/', 'node_modules/', '.work/'];
 const CODE_EXTENSIONS = new Set(['.lua', '.mjs', '.js']);
 
 const LUA_DIRECTIVE =
-  /^--\s*(loads|json|defer|cant-fail-ok|spellchecker|luacheck|stylua|remove-comments-ignore|---@)/;
+  /^--\s*(loads|json|defer|cant-fail-ok|spellchecker|luacheck|stylua|remove-comments-ignore|---@)|^--#?\s*selene:\s*(allow|warn|deny)\(\s*\w+(\s*,\s*\w+)*\s*\)/;
 const JS_DIRECTIVE = /\b(biome-ignore|spellchecker:|eslint-disable|@ts-|remove-comments-ignore)\b/;
 const URL_RE = /https?:\/\/\S+/;
 const LICENSE_RE = /\b(MIT|BSD|GPL(?:-\d+\.\d+)?|CC BY|LICENSE|THIRD-PARTY)\b/;

@@ -159,8 +159,16 @@ local function yards(a, b)
   return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
 end
 local function round(v) return v and math.floor(v + 0.5) or nil end
+local function band(a, b)
+  local shared, place = 0, 1
+  while a > 0 and b > 0 do
+    if a % 2 == 1 and b % 2 == 1 then shared = shared + place end
+    a, b, place = math.floor(a / 2), math.floor(b / 2), place * 2
+  end
+  return shared
+end
 if __envOnly then
-  __env = { log = log, info = info, npcInfo = npcInfo, worldOf = worldOf, yards = yards, standAt = standAt, holds = holds, prerequisites = realPre,
+  __env = { log = log, info = info, npcInfo = npcInfo, worldOf = worldOf, yards = yards, standAt = standAt, holds = holds, prerequisites = realPre, band = band,
     setClass = function(class) currentClass = class end }
   return
 end
@@ -303,7 +311,7 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
         row.questName = q.name
         level = level or (tonumber(q.level) and tonumber(q.level) > 0 and tonumber(q.level)) or nil
         local races = q.races or 0
-        if races ~= 0 and (races & __knownRaces) == races and (races & __factionRaces) == 0 then
+        if races ~= 0 and band(races, __knownRaces) == races and band(races, __factionRaces) == 0 then
           flag("quest-other-faction", row, { races = races })
         end
         if e.kind == "accept" or e.kind == "turnin" then
