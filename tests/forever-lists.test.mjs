@@ -94,6 +94,16 @@ test('a shown total the slices do not reach is recorded as a gap, not hidden', a
   assert.equal(result.gap, 1);
 });
 
+test('a capped list with no id filter keeps the rows it shows and records the failure', async () => {
+  const site = (url) => fakeWowhead(UNIVERSE)(url).replace('"id":"npcs"', '"id":"zones"');
+  const result = await collectType('zone', { fetchList: direct(site), log: () => {} });
+  assert.deepEqual(
+    result.failed.map((f) => f.code),
+    ['NO_ID_FILTER'],
+  );
+  assert.deepEqual([result.leaves.length, result.rows.size, result.gap], [1, 1000, 1600]);
+});
+
 test('a site that ignores the id filter stops the type instead of collecting the same rows again', async () => {
   await assert.rejects(
     collectType('npc', {

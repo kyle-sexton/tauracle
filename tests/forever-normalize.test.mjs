@@ -321,6 +321,44 @@ test('mergeEntity: a source the table does not list ranks after every listed one
   assert.deepEqual([record.fields.name, record.sources.name], ['A', 'wowhead-list']);
 });
 
+test('mergeEntity: a field one source supplies is taken as given, with no conflict', () => {
+  const fields = {
+    name: 'A',
+    spawns: [{ uiMapId: 1411, x: 41.84, y: 6 }],
+    extra: {
+      loot: [
+        { itemId: 25, chance: 1.5 },
+        { itemId: 25, chance: 1.5 },
+      ],
+      note: '',
+    },
+  };
+  const merged = mergeEntity('npc', 7, { 'wowhead-page': fields });
+  assert.deepEqual(merged.record, {
+    id: 7,
+    type: 'npc',
+    fields,
+    sources: {
+      name: 'wowhead-page',
+      spawns: 'wowhead-page',
+      'extra.loot': 'wowhead-page',
+      'extra.note': 'wowhead-page',
+    },
+    conflicts: [],
+  });
+  assert.deepEqual([merged.formatOnlyFields, merged.unresolvedFields], [[], []]);
+});
+
+test('--force gives the manifest a first run gives', async (t) => {
+  const root = sandbox(t);
+  itemWorld(root);
+  const manifest = join(root, 'store', 'manifest.json');
+  await normalize({ inRoot: root, outRoot: root, log: () => {} });
+  const first = readFileSync(manifest, 'utf8');
+  await normalize({ inRoot: root, outRoot: root, force: true, log: () => {} });
+  assert.equal(readFileSync(manifest, 'utf8'), first);
+});
+
 test('the same inputs give byte-identical store files and manifest', async (t) => {
   const root = sandbox(t);
   itemWorld(root);

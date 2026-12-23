@@ -3,7 +3,12 @@ import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
-const typed = (code, message) => Object.assign(new Error(message), { code });
+/** An Error with a `code`. */
+export const typed = (code, message) => Object.assign(new Error(message), { code });
+
+/** A JSON file's value, or `fallback` without the file. */
+export const readJson = (path, fallback) =>
+  existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
 
 /**
  * Each record of a JSONL file (a path or a Readable), parsed one line at a time; blank lines are skipped. `hash`, when

@@ -18,16 +18,16 @@
 // One line per step: `step <name> gate=.. cost=.. exit=.. requests=<n> (<host>:<n>,..) credits=<n> skipped=<n> ms=..`
 // (or `skipped reason=".."`); the gates' memory is data/forever/state/daily.json.
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { repoRoot, tocInterface } from '../config.mjs';
 import { runAccuracy } from './accuracy.mjs';
-import { buildStatus, foreverRoot, interfaceOf, PRODUCT } from './build.mjs';
+import { buildStatus, foreverRoot, interfaceOf, PRODUCT, writeJsonAtomic } from './build.mjs';
 import { runDb2 } from './db2.mjs';
 import { collect as collectEglink } from './eglink.mjs';
 import { extractAll } from './extract.mjs';
 import { collect as collectForeverDb } from './foreverdb.mjs';
-import { listRecord } from './lib/wowhead.mjs';
+import { readJson } from './lib/jsonl.mjs';
 import { TYPES as LIST_TYPES, listFetcher, runLists } from './lists.mjs';
 import { normalize } from './normalize.mjs';
 import { PAGE_TYPES, pageFetcher, runPages } from './pages.mjs';
@@ -110,13 +110,7 @@ export const LIST_MAX_AGE_DAYS = 0.5;
 /** Quest tooltips consensus keeps on a gated day (the tooltip step re-reads the changed ones). */
 export const CONSENSUS_TOOLTIP_DAYS = 7;
 
-const readJson = (path, fallback) =>
-  existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
-function writeJson(path, value) {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(`${path}.tmp`, `${JSON.stringify(value, null, 2)}\n`);
-  renameSync(`${path}.tmp`, path);
-}
+const sum = (values) => values.reduce((a, b) => a + b, 0);
 
 /**
  * fetchPage options whose plain requests (per host) and Firecrawl scrapes are counted:
@@ -211,7 +205,7 @@ export async function runDaily(options) {
       for (const source of STEP_SOURCES[step.name] ?? [])
         ctx.unread[source] = out.note || `step ${step.name} failed`;
     Object.assign(ctx.unread, out.unread);
-    const d = delta(before, snapshot(counts));
+    const d = delta(before, counts);
     for (const [host, n] of Object.entries(out.requests ?? {}))
       d.requests[host] = (d.requests[host] ?? 0) + n;
     const r = {
@@ -223,7 +217,7 @@ export async function runDaily(options) {
       ms: clock() - started,
     };
     results[step.name] = r;
-    const total = Object.values(r.requests).reduce((a, b) => a + b, 0);
+    const total = sum(Object.values(r.requests));
     const hosts = Object.entries(r.requests)
       .map(([h, n]) => `${h}:${n}`)
       .join(',');
@@ -238,17 +232,15 @@ export async function runDaily(options) {
       requests: total,
       credits: r.credits,
     };
-    writeJson(statePath, state);
+    writeJsonAtomic(statePath, state);
   }
   const failed = Object.entries(results)
     .filter(([, r]) => r.code !== 0)
     .map(([n]) => n);
-  const total = Object.values(results).reduce(
-    (a, r) => a + Object.values(r.requests).reduce((x, y) => x + y, 0),
-    0,
-  );
+  const ran = Object.values(results);
+  const total = sum(ran.flatMap((r) => Object.values(r.requests)));
   log(
-    `daily done requests=${total} credits=${Object.values(results).reduce((a, r) => a + r.credits, 0)} failed=${failed.join(',') || 'none'}`,
+    `daily done requests=${total} credits=${sum(ran.map((r) => r.credits))} failed=${failed.join(',') || 'none'}`,
   );
   return { code: failed.length ? 1 : 0, steps: results };
 }
@@ -311,7 +303,7 @@ export function dailySteps({
     const gated = ctx.shared.tooltipModes?.quest === 'gated';
     if (gated) {
       const fresh = join(root, 'state', 'consensus-tooltip-fresh.json');
-      writeJson(fresh, ctx.shared.tooltipTouched?.quest ?? []);
+      writeJsonAtomic(fresh, ctx.shared.tooltipTouched?.quest ?? []);
       args.push('--tooltip-max-age', String(CONSENSUS_TOOLTIP_DAYS), '--tooltip-fresh', fresh);
     }
     const r = await spawn(args, { repo });
@@ -378,7 +370,7 @@ export function dailySteps({
       ctx.shared.lists = Object.fromEntries(
         Object.entries(r.types).map(([type, res]) => [
           type,
-          new Map([...res.rows.values()].map((row) => [row.id, listRecord(type, row)])),
+          new Map(res.records.map((r) => [r.id, r])),
         ]),
       );
       return { code: r.stopped ? 1 : 0, note: r.stopped ? `stopped=${r.stopped}` : '' };
@@ -415,11 +407,11 @@ export function dailySteps({
       ctx.shared.tooltipHashes = Object.fromEntries(counts.map(([type, c]) => [type, c.hashes]));
       ctx.shared.tooltipTouched = Object.fromEntries(counts.map(([type, c]) => [type, c.touched]));
       ctx.shared.tooltipModes = Object.fromEntries(counts.map(([type, c]) => [type, c.mode]));
-      const sum = (k) => counts.reduce((a, [, c]) => a + c[k], 0);
+      const total = (k) => sum(counts.map(([, c]) => c[k]));
       return {
         code: 0,
-        skipped: sum('skippedUnchanged'),
-        note: `checked=${sum('checked')} new=${sum('new')} modes=${counts.map(([t, c]) => `${t}:${c.mode}`).join(',')}`,
+        skipped: total('skippedUnchanged'),
+        note: `checked=${total('checked')} new=${total('new')} modes=${counts.map(([t, c]) => `${t}:${c.mode}`).join(',')}`,
       };
     },
     pages: async (ctx) => {
@@ -435,7 +427,7 @@ export function dailySteps({
         now: web.now,
         log,
       });
-      const reused = Object.values(r.types).reduce((a, t) => a + (t.via.reused ?? 0), 0);
+      const reused = sum(Object.values(r.types).map((t) => t.via.reused ?? 0));
       return {
         code: r.stopped ? 1 : 0,
         skipped: reused,
@@ -445,7 +437,7 @@ export function dailySteps({
     foreverdb: async () => {
       const r = await collectForeverDb({
         config,
-        transport: (url, init) => web.plain(url, init),
+        transport: web.plain,
         root,
         now: web.now,
         log,
@@ -470,7 +462,7 @@ export function dailySteps({
       return { code: Object.keys(failed).length ? 1 : 0, unread: failed };
     },
     questie: async () => {
-      if (!config.wowRoot || !existsSync(join(config.wowRoot, 'Interface', 'AddOns', 'QuestieDB')))
+      if (!addonsDir || !existsSync(join(addonsDir, 'QuestieDB')))
         return { code: 0, note: 'skipped: QuestieDB not installed' };
       const r = await spawn(['tools/questie.mjs', '--out', questsDir], { repo });
       tail(r);

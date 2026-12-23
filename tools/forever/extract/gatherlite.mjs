@@ -1,7 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readGatherNodes, readGatherObjects } from '../../vendor.mjs';
-import { luaList, spotOf } from './lib.mjs';
+import { luaList, spotOf, tocVersion } from './lib.mjs';
 
 export const SOURCE = 'gatherlite';
 
@@ -42,10 +42,7 @@ export function objectRecords(objects, nodes) {
 export async function extract(addonsDir) {
   const root = join(addonsDir, 'GatherLite');
   if (!existsSync(join(root, 'scripts', 'nodes.lua'))) return { build: null, byType: {} };
-  const toc = join(root, 'GatherLite.toc');
-  const build = existsSync(toc)
-    ? (/^## Version:\s*(\S+)/m.exec(readFileSync(toc, 'utf8'))?.[1] ?? null)
-    : null;
+  const build = tocVersion(join(root, 'GatherLite.toc'));
   const nodes = existsSync(join(root, 'plugins', 'database', 'data', 'forever.lua'))
     ? await readGatherNodes(root)
     : {};

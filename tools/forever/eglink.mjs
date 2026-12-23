@@ -1,10 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { repoRoot } from '../config.mjs';
-import { liveOptions } from '../web.mjs';
+import { liveOptions, writeAtomic } from '../web.mjs';
+import { foreverRoot } from './build.mjs';
 import { spotOf, writeSource } from './extract/lib.mjs';
-import { recordsIn } from './lib/jsonl.mjs';
+import { readJson, recordsIn, typed } from './lib/jsonl.mjs';
 
 export const SOURCE = 'eglink';
 const couldBeEnglish = (name) => /^[\x20-\x7e]+$/.test(name);
@@ -27,13 +27,6 @@ const MIN_PLAYERS = 2;
 const QUEST_CLASS = '"class":12';
 const MADE = /"craft"|"contained-in-item"/;
 
-const readJson = (path, fallback) =>
-  existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
-function writeAtomic(path, text) {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(`${path}.tmp`, text);
-  renameSync(`${path}.tmp`, path);
-}
 const buildOrder = (a, b) => Number(a.split('.').at(-1)) - Number(b.split('.').at(-1));
 const stampOf = (entry) => `${entry.records}/${entry.sources}@${entry.lastCollectedOn}`;
 
@@ -182,7 +175,7 @@ export function recordsOf(files) {
  * place is on one map: where an item is bought, put together or unpacked says nothing of where it is found. A place
  * fewer than MIN_PLAYERS players stood at is no evidence yet.
  */
-export function objectivePlaces(outDir = join(repoRoot, 'data', 'forever', 'out', SOURCE)) {
+export function objectivePlaces(outDir = join(foreverRoot, 'out', SOURCE)) {
   if (!existsSync(join(outDir, 'quest.jsonl'))) return null;
   const rows = (type) => recordsIn(join(outDir, `${type}.jsonl`));
   const spawns = new Map(
@@ -257,15 +250,14 @@ export function objectivePlaces(outDir = join(repoRoot, 'data', 'forever', 'out'
  */
 export async function collect({
   plain,
-  root = join(repoRoot, 'data', 'forever'),
+  root = foreverRoot,
   now = () => new Date(),
   log = console.log,
 }) {
   const statePath = join(root, 'state', 'eglink.json');
   const state = readJson(statePath, { files: {} });
   const answer = await plain(`${BASE}/index.json`);
-  if (answer.status !== 200)
-    throw Object.assign(new Error(`eglink index: HTTP ${answer.status}`), { code: 'EGLINK_INDEX' });
+  if (answer.status !== 200) throw typed('EGLINK_INDEX', `eglink index: HTTP ${answer.status}`);
   const files = wantedFiles(JSON.parse(answer.text));
   const changed = [];
   const failed = [];

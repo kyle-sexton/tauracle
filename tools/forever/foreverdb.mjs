@@ -17,11 +17,12 @@
 //
 // The docs show only the envelope ({data, meta}; meta: build, total, next page), paths and query names. Row field
 // names below are UNVERIFIED and read defensively: a field the answer lacks is left out.
-import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readFileSync, renameSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { checkKnobs, repoRoot } from '../config.mjs';
-import { createLimiter, fetchPage, liveOptions, rawBody } from '../web.mjs';
+import { createLimiter, fetchPage, liveOptions, rawBody, writeAtomic } from '../web.mjs';
+import { foreverRoot } from './build.mjs';
+import { readJson, sha256 } from './lib/jsonl.mjs';
 
 const SOURCE = 'foreverdb';
 /** The API host: calls to foreverdb.net itself pass a bot check that can block scripts. */
@@ -41,8 +42,6 @@ export const DEFAULTS = {
 };
 /** Server and network failures a later try can pass: retried after serverRetrySeconds, doubling each time. */
 const TRANSIENT = /^(HTTP_50[0234]|NETWORK)$/;
-
-const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
 const num = (v) => {
   if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
@@ -248,12 +247,12 @@ function mapQuest(row) {
   return records;
 }
 
-function mapZone(row) {
+const mapNamed = (type) => (row) => {
   const id = intId(row?.id);
   return id === undefined
     ? []
-    : [record('zone', id, { name: row.name }, { row, used: ['id', 'name'] })];
-}
+    : [record(type, id, { name: row.name }, { row, used: ['id', 'name'] })];
+};
 
 function mapVendor(row) {
   const id = intId(row?.id);
@@ -296,13 +295,6 @@ function mapVendor(row) {
       },
     ),
   ];
-}
-
-function mapItemset(row) {
-  const id = intId(row?.id);
-  return id === undefined
-    ? []
-    : [record('itemset', id, { name: row.name }, { row, used: ['id', 'name'] })];
 }
 
 /** Each boss as an encounter (and its npc when the answer names one), the trash loot as the dungeon's loot record. */
@@ -420,7 +412,14 @@ export const ENDPOINTS = [
     expects: 'quest',
     map: mapQuest,
   },
-  { name: 'zones', path: '/zones', paging: 'list', types: ['zone'], expects: 'zone', map: mapZone },
+  {
+    name: 'zones',
+    path: '/zones',
+    paging: 'list',
+    types: ['zone'],
+    expects: 'zone',
+    map: mapNamed('zone'),
+  },
   {
     name: 'vendors',
     path: '/vendors',
@@ -435,7 +434,7 @@ export const ENDPOINTS = [
     paging: 'list',
     types: ['itemset'],
     expects: 'itemset',
-    map: mapItemset,
+    map: mapNamed('itemset'),
   },
   {
     name: 'dungeons',
@@ -556,20 +555,7 @@ function moveLegacyCache(cacheRoot, log) {
   log(`moved source=${SOURCE} cache=${LEGACY_HOST} to=${host}`);
 }
 
-function rowsOf(data, rows) {
-  if (rows) return list(rows(data));
-  return Array.isArray(data) ? data : data == null ? [] : [data];
-}
-
-function writeAtomic(path, text) {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
-  writeFileSync(tmp, text);
-  renameSync(tmp, path);
-}
-
-const readJson = (path, fallback) =>
-  existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
+const rowsOf = (data, rows) => list(rows ? rows(data) : data);
 
 class Stop extends Error {
   constructor(reason) {
@@ -626,7 +612,7 @@ export async function collect(opts) {
     sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
     log = console.log,
   } = opts;
-  const root = opts.root ?? join(repoRoot, 'data', 'forever');
+  const root = opts.root ?? foreverRoot;
   const outDir = join(root, 'out', SOURCE);
   const statePath = join(root, 'state', `${SOURCE}.json`);
   const manifestPath = join(outDir, 'manifest.json');
@@ -714,13 +700,11 @@ export async function collect(opts) {
           await sleep(wait);
           continue;
         }
-        if (TRANSIENT.test(error.code ?? '')) {
-          if (attempt < settings.maxRetries) {
-            const wait = settings.serverRetrySeconds * 1000 * 2 ** attempt;
-            log(`retry source=${SOURCE} code=${error.code} waitMs=${wait} attempt=${attempt + 1}`);
-            await sleep(wait);
-            continue;
-          }
+        if (TRANSIENT.test(error.code ?? '') && attempt < settings.maxRetries) {
+          const wait = settings.serverRetrySeconds * 1000 * 2 ** attempt;
+          log(`retry source=${SOURCE} code=${error.code} waitMs=${wait} attempt=${attempt + 1}`);
+          await sleep(wait);
+          continue;
         }
         if (error.code === 'HTTP_402') {
           usage.requests = Math.max(usage.requests, settings.dailyLimit);
@@ -766,8 +750,7 @@ export async function collect(opts) {
     } else entry.data = data;
     const attribution = body?.meta?.attribution;
     if (attribution !== undefined) entry.attribution = attribution;
-    const sources =
-      pick(data && !Array.isArray(data) ? data : undefined, 'sources') ?? body?.meta?.sources;
+    const sources = pick(data, 'sources') ?? body?.meta?.sources;
     if (sources !== undefined) entry.sources = sources;
     entries.set(request, entry);
   };
@@ -777,7 +760,7 @@ export async function collect(opts) {
   let build = null;
   const changes = { new: 0, refreshed: 0, unrefreshable: 0 };
 
-  /** Reads one spec (a list paged to its total, or one answer), mapping each page's rows as it goes. */
+  /** Reads one spec (a list paged to its total, or one answer), mapping each page's rows as it goes; onRows ends it early by returning false. */
   const walk = async (label, path, spec, maxAgeDays, onRows, baseQuery = spec.query) => {
     const via = {};
     let done = 0;
@@ -802,7 +785,7 @@ export async function collect(opts) {
       total = spec.paging === 'list' ? pageTotal : page.length;
       done += page.length;
       if (spec.doc) keep(spec.doc, path, baseQuery, spec, answer.body);
-      await onRows(page);
+      if ((await onRows(page)) === false) return { total, ok: true };
       if (done - reported >= 500) {
         reported = done;
         progress();
@@ -875,65 +858,59 @@ export async function collect(opts) {
 
     if (state.pass.complete) {
       currentTypes = [];
-      const fresh = [];
+      const { seen } = state.changes;
+      const fresh = new Map();
       await walk(
         'changes',
         '/changes-seen',
         { paging: 'list' },
         settings.changesMaxAgeDays,
         async (rows) => {
+          let known = rows.length > 0;
           for (const entry of rows) {
             const fp = sha256(JSON.stringify(entry));
-            if (!state.changes.seen[fp] && !fresh.some((f) => f.fp === fp))
-              fresh.push({ fp, entry });
+            if (seen[fp]) continue;
+            known = false;
+            if (!fresh.has(fp)) fresh.set(fp, entry);
           }
-          if (
-            rows.length &&
-            rows.every((entry) => state.changes.seen[sha256(JSON.stringify(entry))])
-          )
-            throw new KnownPage();
+          return !known;
         },
-      ).catch((error) => {
-        if (!(error instanceof KnownPage)) throw error;
-      });
+      );
       if (!state.changes.baselined) {
-        for (const { fp } of fresh) state.changes.seen[fp] = true;
+        for (const fp of fresh.keys()) seen[fp] = true;
         state.changes.baselined = true;
         saveState();
       } else {
         const pending = [];
-        for (const { fp, entry } of fresh) {
+        for (const [fp, entry] of fresh) {
           changes.new += 1;
           const kind = pick(entry, 'kind', 'type');
           const target = REFRESH[kind];
           const id = intId(pick(entry, 'id', 'entityId', `${kind}Id`));
           if (!target || id === undefined) {
             changes.unrefreshable += 1;
-            state.changes.seen[fp] = true;
+            seen[fp] = true;
             continue;
           }
           if (opts.type && target.type !== opts.type) continue;
           pending.push({ fp, kind, id, target });
         }
-        /** Fetches one url for these entries and marks them handled; false when it failed. */
+        /** Fetches one url for these entries and marks them handled, unless it failed. */
         const refresh = async (url, group) => {
           currentTypes = [group[0].target.type];
-          if (!(await get(url, 0))) return false;
+          if (!(await get(url, 0))) return;
           for (const keyOf of new Set(group.map((p) => `${p.kind}:${p.id}`))) {
             state.refreshed[keyOf] = url;
             changes.refreshed += 1;
           }
-          for (const p of group) state.changes.seen[p.fp] = true;
+          for (const p of group) seen[p.fp] = true;
           saveState();
-          return true;
         };
         const singles = pending.filter((p) => !p.target.batch);
-        for (const keyOf of new Set(singles.map((p) => `${p.kind}:${p.id}`))) {
-          const group = singles.filter((p) => `${p.kind}:${p.id}` === keyOf);
+        for (const group of Map.groupBy(singles, (p) => `${p.kind}:${p.id}`).values())
           await refresh(urlOf(group[0].target.path(group[0].id)), group);
-        }
-        for (const kind of new Set(pending.filter((p) => p.target.batch).map((p) => p.kind))) {
-          const group = pending.filter((p) => p.kind === kind);
+        const batched = pending.filter((p) => p.target.batch);
+        for (const group of Map.groupBy(batched, (p) => p.kind).values()) {
           const batchIds = [...new Set(group.map((p) => p.id))].sort((a, b) => a - b);
           for (let i = 0; i < batchIds.length; i += VENDOR_BATCH) {
             const slice = new Set(batchIds.slice(i, i + VENDOR_BATCH));
@@ -1015,15 +992,13 @@ export async function collect(opts) {
   return { build, requests: run.requests, stopped, changes, types };
 }
 
-class KnownPage extends Error {}
-
 /**
  * The collected quests as tools/consensus.mjs reads them, with no request: (questId) -> the quest's list-row answer
  * text ({ data: { id, knownInForever, starts, ends } }, each start or end with its npc or object's first spawn as its
  * location, an item one its name from item.jsonl) or null when ForeverDB lists no such quest. Null when outDir holds
  * no quest.jsonl.
  */
-export function questAnswers(outDir = join(repoRoot, 'data', 'forever', 'out', SOURCE)) {
+export function questAnswers(outDir = join(foreverRoot, 'out', SOURCE)) {
   const questPath = join(outDir, 'quest.jsonl');
   if (!existsSync(questPath)) return null;
   const lines = (type) => {
@@ -1062,12 +1037,6 @@ export function questAnswers(outDir = join(repoRoot, 'data', 'forever', 'out', S
   };
 }
 
-/** The live transport: web.mjs's plain fetch (its User-Agent and Accept replaced by ours through the headers). */
-function liveTransport(config) {
-  const { plain } = liveOptions(config);
-  return (url, init) => plain(url, init);
-}
-
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const flag = (name) => {
@@ -1081,7 +1050,7 @@ if (import.meta.main) {
   try {
     await collect({
       config,
-      transport: liveTransport(config),
+      transport: liveOptions(config).plain,
       root: out ? resolve(out) : undefined,
       type: flag('--type'),
       ids: flag('--ids'),

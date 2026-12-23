@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readGlobals } from '../../lua.mjs';
+import { typed } from '../lib/jsonl.mjs';
 import { tocMetadata } from './lib.mjs';
 
 export const SOURCE = 'spoken';
@@ -46,11 +47,9 @@ export async function extract(addonsDir) {
     'SpokenQuestsCompendium',
   ]);
   if (!book?.quests)
-    throw Object.assign(
-      new Error(
-        'Spoken_Quests Data/Compendium.lua holds no quests table; update tools/forever/extract/spoken.mjs',
-      ),
-      { code: 'SPOKEN_SHAPE' },
+    throw typed(
+      'SPOKEN_SHAPE',
+      'Spoken_Quests Data/Compendium.lua holds no quests table; update tools/forever/extract/spoken.mjs',
     );
   return { build, byType: { quest: questRecords(book.quests) } };
 }

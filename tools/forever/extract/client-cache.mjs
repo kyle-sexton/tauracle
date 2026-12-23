@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { typed } from '../lib/jsonl.mjs';
 
 export const SOURCE = 'client-cache';
 
@@ -9,9 +10,9 @@ const HEADER = 24;
 export function wdbRecords(bytes, signature) {
   const found = bytes.length >= HEADER ? bytes.toString('latin1', 0, 4) : '';
   if (found !== signature)
-    throw Object.assign(
-      new Error(`client cache starts with ${JSON.stringify(found)}, expected ${signature}`),
-      { code: 'BAD_WDB' },
+    throw typed(
+      'BAD_WDB',
+      `client cache starts with ${JSON.stringify(found)}, expected ${signature}`,
     );
   const records = [];
   for (let at = HEADER; at + 8 <= bytes.length; ) {

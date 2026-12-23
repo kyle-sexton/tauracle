@@ -1,7 +1,8 @@
-import { existsSync, readdirSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { repoRoot } from '../config.mjs';
+import { writeAtomic } from '../web.mjs';
+import { foreverRoot } from './build.mjs';
 import { badLines, readJsonl } from './lib/jsonl.mjs';
 import { loadAuthority, orderOf, ruleFor } from './vet.mjs';
 import { textKey } from './values.mjs';
@@ -48,69 +49,51 @@ const span = (f) => {
   return f.level > 0 ? [f.minLevel > 0 ? f.minLevel : f.level, f.level] : undefined;
 };
 
+const NAME = {
+  of: (f) => f.name || undefined,
+  same: (a, b) => textKey(a) === textKey(b),
+  pattern: () => 'another name',
+};
+const levelIn = (field) => ({
+  of: (f) => (f[field] > 0 ? f[field] : undefined),
+  same: (a, b) => a === b,
+  pattern: (a, b) => (a > b ? 'too high' : 'too low'),
+});
+const peopleIn = (field) => ({
+  of: (f) => people(f[field] ?? f.extra?.seen?.[field]),
+  same: anyOf,
+  pattern: (a, b) => `${a[0].split(':')[0]} for ${b[0].split(':')[0]}`,
+});
+const PLACE = {
+  of: (f) => (f.spawns?.length ? f.spawns : f.extra?.seen?.at),
+  same: anyNear,
+  pattern: (a, b) =>
+    a.some((p) => b.some((q) => q.uiMapId === p.uiMapId))
+      ? 'elsewhere on the map'
+      : 'on another map',
+};
+
 /** field -> { of(fields): a source's claim or undefined, same(claim, truth), pattern(claim, truth) names how a wrong claim is wrong }. */
 export const FIELDS = Object.freeze({
-  'quest.name': {
-    of: (f) => f.name || undefined,
-    same: (a, b) => textKey(a) === textKey(b),
-    pattern: () => 'another name',
-  },
-  'quest.level': {
-    of: (f) => (f.level > 0 ? f.level : undefined),
-    same: (a, b) => a === b,
-    pattern: (a, b) => (a > b ? 'too high' : 'too low'),
-  },
-  'quest.minLevel': {
-    of: (f) => (f.minLevel > 0 ? f.minLevel : undefined),
-    same: (a, b) => a === b,
-    pattern: (a, b) => (a > b ? 'too high' : 'too low'),
-  },
+  'quest.name': NAME,
+  'quest.level': levelIn('level'),
+  'quest.minLevel': levelIn('minLevel'),
   'quest.side': {
     of: (f) => f.faction,
     same: (a, b) => a === b,
     pattern: (a, b) => `${a} for ${b}`,
   },
-  'quest.giver': {
-    of: (f) => people(f.starts ?? f.extra?.seen?.starts),
-    same: anyOf,
-    pattern: (a, b) => `${a[0].split(':')[0]} for ${b[0].split(':')[0]}`,
-  },
-  'quest.ender': {
-    of: (f) => people(f.ends ?? f.extra?.seen?.ends),
-    same: anyOf,
-    pattern: (a, b) => `${a[0].split(':')[0]} for ${b[0].split(':')[0]}`,
-  },
-  'npc.name': {
-    of: (f) => f.name || undefined,
-    same: (a, b) => textKey(a) === textKey(b),
-    pattern: () => 'another name',
-  },
+  'quest.giver': peopleIn('starts'),
+  'quest.ender': peopleIn('ends'),
+  'npc.name': NAME,
   'npc.level': {
     of: span,
     same: (a, b) => a[0] <= b[0] && a[1] >= b[1],
     pattern: (a, b) => (a[1] < b[1] ? 'too low' : 'too high'),
   },
-  'npc.place': {
-    of: (f) => (f.spawns?.length ? f.spawns : f.extra?.seen?.at),
-    same: anyNear,
-    pattern: (a, b) =>
-      a.some((p) => b.some((q) => q.uiMapId === p.uiMapId))
-        ? 'elsewhere on the map'
-        : 'on another map',
-  },
-  'object.name': {
-    of: (f) => f.name || undefined,
-    same: (a, b) => textKey(a) === textKey(b),
-    pattern: () => 'another name',
-  },
-  'object.place': {
-    of: (f) => (f.spawns?.length ? f.spawns : f.extra?.seen?.at),
-    same: anyNear,
-    pattern: (a, b) =>
-      a.some((p) => b.some((q) => q.uiMapId === p.uiMapId))
-        ? 'elsewhere on the map'
-        : 'on another map',
-  },
+  'npc.place': PLACE,
+  'object.name': NAME,
+  'object.place': PLACE,
 });
 
 /** Claims: { <field>: Map id -> { <source>: claim } }. `records`: async iterables of { source, type, id, fields }. */
@@ -277,17 +260,11 @@ async function* recordsUnder(outDir, unread) {
 }
 
 /** Measures the sources under `root` and writes <root>/state/accuracy.json; `unread` names what of a source was left out. */
-export async function runAccuracy({
-  root = join(repoRoot, 'data', 'forever'),
-  now = () => new Date(),
-} = {}) {
+export async function runAccuracy({ root = foreverRoot, now = () => new Date() } = {}) {
   const unread = {};
   const measured = measure(await claimsOf(recordsUnder(join(root, 'out'), unread)));
   const result = { measuredAt: now().toISOString(), ...measured, unread };
-  const path = join(root, 'state', 'accuracy.json');
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(`${path}.tmp`, `${JSON.stringify(result, null, 1)}\n`);
-  renameSync(`${path}.tmp`, path);
+  writeAtomic(join(root, 'state', 'accuracy.json'), `${JSON.stringify(result, null, 1)}\n`);
   return result;
 }
 

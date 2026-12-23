@@ -63,10 +63,7 @@ const num = (re, html) => {
 function compact(obj) {
   const out = Object.fromEntries(
     Object.entries(obj).filter(
-      ([, v]) =>
-        v !== undefined &&
-        !(Array.isArray(v) && !v.length) &&
-        !(v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length),
+      ([, v]) => v !== undefined && !(v && typeof v === 'object' && !Object.keys(v).length),
     ),
   );
   return Object.keys(out).length ? out : undefined;

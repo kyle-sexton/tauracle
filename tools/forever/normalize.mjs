@@ -42,19 +42,28 @@ import {
   renameSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { parseArgs } from 'node:util';
 import { repoRoot } from '../config.mjs';
-import { canonical, hashFile, hashJsonl, readJsonl, sha256, sortKeys } from './lib/jsonl.mjs';
+import { foreverRoot } from './build.mjs';
+import {
+  canonical,
+  hashFile,
+  hashJsonl,
+  readJson,
+  readJsonl,
+  sha256,
+  sortKeys,
+  typed,
+} from './lib/jsonl.mjs';
 import { compareKeys } from './values.mjs';
 import { mergeFlights } from './flights.mjs';
 import { bySourceRank, decide, loadAuthority, orderOf, ruleFor } from './vet.mjs';
 import { installedRedrawn, withoutEraCopies } from './frames.mjs';
 import { loadUiMapTypes, WIDE_ONLY, zonePositions } from './maps.mjs';
-import { liveOptions } from '../web.mjs';
+import { liveOptions, writeAtomic } from '../web.mjs';
 import { FACTIONS, questDataDir } from '../route.mjs';
 
 export const VERSION = 9;
@@ -64,7 +73,10 @@ export const UNRESOLVED_EXAMPLES = 5;
 const AUTHORITY = loadAuthority();
 const PROGRESS_EVERY = 10000;
 
-const typed = (code, message) => Object.assign(new Error(message), { code });
+const bump = (counts, key) => {
+  counts[key] = (counts[key] ?? 0) + 1;
+};
+const total = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
 
 /** The sources one field of one type lists, best first. */
 export const precedenceFor = (type, field, authority = AUTHORITY) =>
@@ -148,10 +160,13 @@ export function mergeEntity(type, id, bySource, options = {}) {
     const all = Object.keys(flat).filter((s) => name in flat[s]);
     const zoned = zonedValues(Object.fromEntries(all.map((s) => [s, flat[s][name]])), uiMaps);
     const given = zoned.values;
-    const { kinds, keys } = compareKeys(
-      name,
-      all.map((s) => given[s]),
-    );
+    const { kinds, keys } =
+      all.length === 1
+        ? { kinds: [''], keys: [''] }
+        : compareKeys(
+            name,
+            all.map((s) => given[s]),
+          );
     const at = Object.fromEntries(all.map((s, i) => [s, i]));
     const compare = (a, b) =>
       kinds[at[a]] !== kinds[at[b]] ? undefined : keys[at[a]] !== keys[at[b]];
@@ -173,7 +188,11 @@ export function mergeEntity(type, id, bySource, options = {}) {
         field: name,
         values: Object.fromEntries(comparable.map((s) => [s, given[s]])),
       });
-    } else if (new Set(comparable.map((s) => canonical(given[s]))).size > 1) formatOnly.push(name);
+    } else if (
+      comparable.length > 1 &&
+      new Set(comparable.map((s) => canonical(given[s]))).size > 1
+    )
+      formatOnly.push(name);
   }
   const flights = mergeFlights(flat, bySourceRank(ruleFor(authority, type, 'flightSeconds')));
   if (flights) {
@@ -295,7 +314,13 @@ export function factionFields(byFaction) {
   const factions = Object.keys(byFaction);
   const flats = factions.map((f) => flatFields(byFaction[f]));
   const names = [...new Set(flats.flatMap((x) => Object.keys(x)))];
-  const alike = (name) => flats.every((x) => canonical(x[name]) === canonical(flats[0][name]));
+  const shares = new Set(
+    names.filter((name) => {
+      const first = canonical(flats[0][name]);
+      return flats.every((x) => canonical(x[name]) === first);
+    }),
+  );
+  const alike = (name) => shares.has(name);
   const nest = (flat) => {
     const out = {};
     for (const [k, v] of Object.entries(flat)) {
@@ -346,8 +371,6 @@ async function questieHash(dir) {
   return hash.digest('hex');
 }
 
-const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
-
 /** { <type>: [<source>, ...] } of every <in>/out/<source>/<type>.jsonl, sources in the default rule's order. */
 export function discoverInputs(outDir, authority = AUTHORITY) {
   const types = {};
@@ -368,7 +391,7 @@ export function discoverInputs(outDir, authority = AUTHORITY) {
 function sourceManifest(outDir, source) {
   const path = join(outDir, source, 'manifest.json');
   try {
-    return existsSync(path) ? readJson(path) : null;
+    return readJson(path, null);
   } catch {
     return null;
   }
@@ -459,23 +482,24 @@ async function normalizeType({
   force,
   log,
   authority,
+  maps,
   uiMaps,
   redrawn,
 }) {
   const rules = authority.source;
   const manifests = Object.fromEntries(sources.map((s) => [s, sourceManifest(outDir, s)]));
+  const canSkip = !force && previous && existsSync(join(storeDir, `${type}.jsonl`));
   const inputs = {};
   for (const s of sources)
     inputs[s] = {
-      lines: await hashJsonl(join(outDir, s, `${type}.jsonl`)),
+      lines: canSkip ? await hashJsonl(join(outDir, s, `${type}.jsonl`)) : null,
       manifest: sha256(canonical(manifests[s]?.types?.[type] ?? null)),
     };
   const fileKey = (s) => (sources.includes(s) ? `${s}:file` : s);
-  if (observed) inputs[fileKey('observed')] = { lines: observed.hash };
-  if (questie) inputs[fileKey('questie')] = { lines: questie.hash };
-  const maps = mapsPrint(type, uiMaps, redrawn);
-  const inputHash = sha256(canonical({ VERSION, rules, maps, inputs }));
-  if (!force && previous?.inputHash === inputHash && existsSync(join(storeDir, `${type}.jsonl`))) {
+  if (observed) inputs[fileKey('observed')] = { lines: canSkip ? await observed.hash() : null };
+  if (questie) inputs[fileKey('questie')] = { lines: canSkip ? await questie.hash() : null };
+  const hashInputs = () => sha256(canonical({ VERSION, rules, maps, inputs }));
+  if (canSkip && previous.inputHash === hashInputs()) {
     log(`skip ${type} inputs unchanged (same content)`);
     return { entry: previous, skipped: true };
   }
@@ -513,22 +537,21 @@ async function normalizeType({
     for await (const { id, bySource } of mergeStreams(streams)) {
       const { record, conflictFields, formatOnlyFields, unresolvedFields, lowConfidenceFields } =
         mergeEntity(type, id, bySource, { authority, uiMaps, redrawn });
-      for (const f of lowConfidenceFields)
-        stats.lowConfidence[f] = (stats.lowConfidence[f] ?? 0) + 1;
+      for (const f of lowConfidenceFields) bump(stats.lowConfidence, f);
       if (!out.write(`${storeLine(record)}\n`)) await once(out, 'drain');
       const from = Object.keys(bySource);
       stats.collected += 1;
-      for (const s of from) stats.bySource[s] = (stats.bySource[s] ?? 0) + 1;
+      for (const s of from) bump(stats.bySource, s);
       if (from.length === 1) {
         stats.singleSource += 1;
-        stats.singleSourceBy[from[0]] = (stats.singleSourceBy[from[0]] ?? 0) + 1;
+        bump(stats.singleSourceBy, from[0]);
       }
       if (!from.includes('db2')) stats.notInClient += 1;
-      for (const f of conflictFields) stats.conflicts[f] = (stats.conflicts[f] ?? 0) + 1;
+      for (const f of conflictFields) bump(stats.conflicts, f);
       if (conflictFields.length) stats.conflictRecords += 1;
-      for (const f of formatOnlyFields) stats.formatOnly[f] = (stats.formatOnly[f] ?? 0) + 1;
+      for (const f of formatOnlyFields) bump(stats.formatOnly, f);
       for (const f of unresolvedFields) {
-        stats.unresolved[f] = (stats.unresolved[f] ?? 0) + 1;
+        bump(stats.unresolved, f);
         stats.unresolvedIds[f] ??= [];
         const ids = stats.unresolvedIds[f];
         if (ids.length < UNRESOLVED_EXAMPLES) ids.push(id);
@@ -557,7 +580,7 @@ async function normalizeType({
   const expected = Object.keys(expectedBy).length ? Math.max(...Object.values(expectedBy)) : null;
   const missingIds = [...want.keys()].sort((a, b) => a - b);
   const entry = {
-    inputHash: sha256(canonical({ VERSION, rules, maps, inputs })),
+    inputHash: hashInputs(),
     inputs,
     expected,
     expectedBy,
@@ -570,7 +593,7 @@ async function normalizeType({
     missingCount: Math.max(missingIds.length, expected === null ? 0 : expected - stats.collected),
   };
   log(
-    `done ${type} collected=${entry.collected} expected=${expected ?? '?'} missing=${entry.missingCount} single=${entry.singleSource} conflicts=${entry.conflictRecords} formatOnly=${Object.values(entry.formatOnly).reduce((a, b) => a + b, 0)} unresolved=${Object.values(entry.unresolved).reduce((a, b) => a + b, 0)} lowConfidence=${Object.values(entry.lowConfidence).reduce((a, b) => a + b, 0)}`,
+    `done ${type} collected=${entry.collected} expected=${expected ?? '?'} missing=${entry.missingCount} single=${entry.singleSource} conflicts=${entry.conflictRecords} formatOnly=${total(entry.formatOnly)} unresolved=${total(entry.unresolved)} lowConfidence=${total(entry.lowConfidence)}`,
   );
   return { entry, skipped: false };
 }
@@ -615,7 +638,7 @@ function inputFiles({ type, sources, outDir, observedFile, questieDir }) {
  * <inRoot>/out/db2's last run, read from `rawCacheRoot`; null leaves continent points, or points on an old map, standing.
  */
 export async function normalize({
-  inRoot = join(repoRoot, 'data', 'forever'),
+  inRoot = foreverRoot,
   outRoot = inRoot,
   observedPath,
   questsDir,
@@ -633,7 +656,7 @@ export async function normalize({
   const manifestPath = join(storeDir, 'manifest.json');
   const rules = authority.source;
   const fresh = () => ({ version: VERSION, authority: sha256(canonical(rules)), types: {} });
-  const manifest = existsSync(manifestPath) ? readJson(manifestPath) : fresh();
+  const manifest = readJson(manifestPath, fresh());
   if (manifest.version !== VERSION) Object.assign(manifest, fresh());
   manifest.authority = sha256(canonical(rules));
   const maps =
@@ -657,13 +680,14 @@ export async function normalize({
     .sort();
   const result = { types: {} };
   const statsPath = join(storeDir, 'input-stats.json');
-  const stats = existsSync(statsPath) ? readJson(statsPath) : {};
+  const stats = readJson(statsPath, {});
   for (const type of chosen) {
+    const mapsText = mapsPrint(type, maps, old);
     const print = sha256(
       canonical({
         VERSION,
         rules,
-        maps: mapsPrint(type, maps, old),
+        maps: mapsText,
         files: statPrint(
           inputFiles({ type, sources: found[type], outDir, observedFile, questieDir }),
         ),
@@ -684,11 +708,11 @@ export async function normalize({
     const quest = type === 'quest';
     const observed =
       quest && observedFile
-        ? { hash: await hashFile(observedFile), load: () => loadObserved(observedFile) }
+        ? { hash: () => hashFile(observedFile), load: () => loadObserved(observedFile) }
         : null;
     const questie =
       quest && questieDir
-        ? { hash: await questieHash(questieDir), load: () => loadQuestie(questieDir) }
+        ? { hash: () => questieHash(questieDir), load: () => loadQuestie(questieDir) }
         : null;
     const { entry, skipped } = await normalizeType({
       type,
@@ -701,6 +725,7 @@ export async function normalize({
       force,
       log,
       authority,
+      maps: mapsText,
       uiMaps: maps,
       redrawn: old,
     });
@@ -717,14 +742,8 @@ export async function normalize({
   return result;
 }
 
-function writeAtomic(path, text) {
-  const tmp = `${path}.tmp`;
-  writeFileSync(tmp, text);
-  renameSync(tmp, path);
-}
-
 export const defaultPaths = () => ({
-  inRoot: join(repoRoot, 'data', 'forever'),
+  inRoot: foreverRoot,
   observedPath: join(repoRoot, 'data', 'observed', 'quests.json'),
   questsDir: join(repoRoot, 'data', 'quests'),
 });

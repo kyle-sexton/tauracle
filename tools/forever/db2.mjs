@@ -7,10 +7,9 @@
 // build; --force revalidates each CSV with a conditional request. Writes <type>.jsonl (contract records, sorted by
 // id) and manifest.json: per table rows/via/hash/orphans, absent and failed tables, per type expected (ids in the
 // type's identity tables), collected, missing, failed and hiddenInClient (ids without a row in the type's name table).
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fetchPage, liveOptions, rawBody } from '../web.mjs';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { fetchPage, liveOptions, rawBody, writeAtomic } from '../web.mjs';
 import {
   buildChanged,
   currentBuild,
@@ -21,6 +20,7 @@ import {
   writeJsonAtomic,
 } from './build.mjs';
 import { parseCsv } from './lib/csv.mjs';
+import { readJson, sha256, typed } from './lib/jsonl.mjs';
 
 const SOURCE = 'db2';
 const MISSING_CAP = 1000;
@@ -306,15 +306,6 @@ export const TYPES = [...new Set(Object.values(TABLE_MAP).map((d) => d.type))];
 
 export const tableUrl = (table, version) => `https://wago.tools/db2/${table}/csv?build=${version}`;
 
-const sha256 = (s) => createHash('sha256').update(s).digest('hex');
-
-function writeTextAtomic(path, body) {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, body);
-  renameSync(tmp, path);
-}
-
 /** Removes undefined values (and an empty `extra`) so a field the source lacks is absent. */
 function clean(part) {
   const out = {};
@@ -407,10 +398,8 @@ function buildType(type, tables) {
       };
       let base;
       for (const [name, d] of present) {
-        let hit;
-        if (d.identity) hit = tables[name].index.get(id);
-        else if (d.via) hit = base ? tables[name].index.get(Number(base[d.via])) : undefined;
-        else hit = tables[name].index.get(id);
+        const key = d.via ? base && Number(base[d.via]) : id;
+        const hit = tables[name].index.get(key);
         if (!hit) continue;
         const rows = d.many ? hit : [hit];
         if (d.identity && !base) base = hit.values;
@@ -423,7 +412,6 @@ function buildType(type, tables) {
 }
 
 const outDirOf = (root, out) => out ?? join(root, 'out', SOURCE);
-const readJson = (path) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null);
 
 function countBy(values) {
   const counts = {};
@@ -465,7 +453,7 @@ export async function runDb2({
     for (const url of urls) log(`would fetch ${url}`);
     return { ok: true, skipped: false, urls };
   }
-  const previous = readJson(manifestPath);
+  const previous = readJson(manifestPath, null);
   const filtered = Boolean(ids || max);
   const finished = (type) => {
     const entry = previous?.types?.[type];
@@ -488,11 +476,9 @@ export async function runDb2({
 
   const build = await currentBuild({ wowRoot, product, web, force });
   if (!build.wago)
-    throw Object.assign(
-      new Error(
-        `wago.tools lists no ${product} build with key ${build.buildKey} (${build.version})`,
-      ),
-      { code: 'BUILD_NOT_ON_WAGO' },
+    throw typed(
+      'BUILD_NOT_ON_WAGO',
+      `wago.tools lists no ${product} build with key ${build.buildKey} (${build.version})`,
     );
   const vias = build.via === 'cache' ? [] : [build.via];
   const fetchOpts = {
@@ -579,9 +565,8 @@ export async function runDb2({
         );
     }
     const body = lines.length ? `${lines.join('\n')}\n` : '';
-    writeTextAtomic(join(outDir, `${type}.jsonl`), body);
-    const collectedSet = new Set(chosen);
-    const missing = inRange.filter((id) => !collectedSet.has(id));
+    writeAtomic(join(outDir, `${type}.jsonl`), body);
+    const missing = inRange.slice(chosen.length);
     manifest.types[type] = {
       expected: inRange.length,
       collected: chosen.length,
@@ -634,13 +619,10 @@ function parseArgs(argv) {
   const types = type ? type.split(',') : TYPES;
   const unknown = types.filter((t) => !TYPES.includes(t));
   if (unknown.length)
-    throw Object.assign(
-      new Error(`unknown --type ${unknown.join(',')}; db2 has ${TYPES.join(',')}`),
-      { code: 'USAGE' },
-    );
+    throw typed('USAGE', `unknown --type ${unknown.join(',')}; db2 has ${TYPES.join(',')}`);
   const ids = idRange ? idRange.split('-').map(Number) : undefined;
   if (ids && (ids.length !== 2 || ids.some((n) => !Number.isInteger(n))))
-    throw Object.assign(new Error('--ids takes a-b'), { code: 'USAGE' });
+    throw typed('USAGE', '--ids takes a-b');
   return {
     types,
     ids,

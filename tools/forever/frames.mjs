@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot } from '../config.mjs';
 import { liveOptions } from '../web.mjs';
+import { foreverRoot } from './build.mjs';
 import { placedBySources } from './evidence.mjs';
 import { loadUiMapFrames } from './maps.mjs';
 
@@ -40,13 +41,11 @@ export function redrawnMaps(frames, places = []) {
   return out;
 }
 
-/** redrawnMaps of the client tables tools/forever/db2.mjs last fetched and the sources' places under `root`. */
-const DATA = join(repoRoot, 'data', 'forever');
-
-export const installedFrames = (root = DATA, { rawCacheRoot } = liveOptions()) =>
+export const installedFrames = (root = foreverRoot, { rawCacheRoot } = liveOptions()) =>
   loadUiMapFrames({ db2Dir: join(root, 'out', 'db2'), rawCacheRoot });
 
-export function installedRedrawn(root = DATA, options = undefined) {
+/** redrawnMaps of the client tables tools/forever/db2.mjs last fetched and the sources' places under `root`. */
+export function installedRedrawn(root = foreverRoot, options = undefined) {
   const frames = installedFrames(root, options);
   return redrawnMaps(
     frames,
@@ -55,11 +54,8 @@ export function installedRedrawn(root = DATA, options = undefined) {
 }
 
 /** The yards across a zone map ({ width, height }) by those client tables, or null. */
-export function installedSizes(
-  root = join(repoRoot, 'data', 'forever'),
-  { rawCacheRoot } = liveOptions(),
-) {
-  const frames = loadUiMapFrames({ db2Dir: join(root, 'out', 'db2'), rawCacheRoot });
+export function installedSizes(root = foreverRoot, options = undefined) {
+  const frames = installedFrames(root, options);
   return (uiMapId) => frames?.size(uiMapId) ?? null;
 }
 
@@ -83,7 +79,11 @@ const nearest = (points, clean) =>
 /** Whether a clean place of anything on the map lies at `p`, as near as a page's one decimal tells. */
 const meets = ([, , , , spots = []], p) => {
   for (let i = 0; i < spots.length; i += 2)
-    if (Math.hypot(spots[i] - p.x, spots[i + 1] - p.y) <= ROUNDED) return true;
+    if (
+      Math.abs(spots[i] - p.x) <= ROUNDED &&
+      Math.hypot(spots[i] - p.x, spots[i + 1] - p.y) <= ROUNDED
+    )
+      return true;
   return false;
 };
 

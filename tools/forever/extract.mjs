@@ -7,10 +7,12 @@
  * Prints `done source=<s> build=<b> <type>=<n> ...` per source written, `skipped source=<s> reason=...` for a source
  * not installed, and `failed source=<s> code=<c>` (exit code 1) for one that could not be read.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { repoRoot } from '../config.mjs';
+import { foreverRoot } from './build.mjs';
+import { readJson, typed } from './lib/jsonl.mjs';
 import { writeSource } from './extract/lib.mjs';
 import * as clientCache from './extract/client-cache.mjs';
 import * as dungeonJournal from './extract/dungeon-journal.mjs';
@@ -47,7 +49,7 @@ export const EXTRACTORS = Object.freeze({
  */
 export async function extractAll({
   addonsDir,
-  out = join(repoRoot, 'data', 'forever'),
+  out = foreverRoot,
   sources = Object.keys(EXTRACTORS),
   log = console.log,
 } = {}) {
@@ -56,9 +58,9 @@ export async function extractAll({
   for (const name of sources) {
     const extractor = EXTRACTORS[name];
     if (!extractor)
-      throw Object.assign(
-        new Error(`unknown source ${name} (known: ${Object.keys(EXTRACTORS).join(', ')})`),
-        { code: 'BAD_SOURCE' },
+      throw typed(
+        'BAD_SOURCE',
+        `unknown source ${name} (known: ${Object.keys(EXTRACTORS).join(', ')})`,
       );
     try {
       const { build, byType } = await extractor.extract(addonsDir, { out });
@@ -92,7 +94,7 @@ if (import.meta.main) {
     },
   });
   const configPath = resolve(values.config ?? join(repoRoot, 'tauracle.config.json'));
-  const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
+  const config = readJson(configPath, {});
   const addonsDir =
     values.addons ?? (config.wowRoot ? join(config.wowRoot, 'Interface', 'AddOns') : null);
   if (!addonsDir || !existsSync(addonsDir)) {

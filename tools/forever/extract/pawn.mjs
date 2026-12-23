@@ -1,6 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readPawnScales } from '../../vendor.mjs';
+import { tocVersion } from './lib.mjs';
 
 export const SOURCE = 'pawn';
 
@@ -21,9 +22,6 @@ export const scaleRecords = (scales) =>
 export async function extract(addonsDir) {
   const root = join(addonsDir, 'Pawn');
   if (!existsSync(join(root, 'ClassicHawsJon.lua'))) return { build: null, byType: {} };
-  const toc = join(root, 'Pawn.toc');
-  const build = existsSync(toc)
-    ? (/^## Version:\s*(\S+)/m.exec(readFileSync(toc, 'utf8'))?.[1] ?? null)
-    : null;
+  const build = tocVersion(join(root, 'Pawn.toc'));
   return { build, byType: { scale: scaleRecords(await readPawnScales(addonsDir)) } };
 }
