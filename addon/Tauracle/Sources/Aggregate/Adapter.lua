@@ -161,21 +161,22 @@ local function grindRate(level)
   return F.MobXp(level, level, "normal") / F.KillSeconds(level, level, ns.RoutePace and ns.RoutePace:Kill())
 end
 
-local function paysTrip(o, zone, quests, level)
+local function paysTrip(o, zone, quests, level, pays)
+  if pays == nil then return true end
   local P, from, to = ns.RoutePort, world(o.zone, 0.5, 0.5), world(zone, 0.5, 0.5)
   local away = yards(from, to)
   local trip = away and math.min(away / ns.RouteFill.WALK_SPEED, P.REALIGN_FAR) or P.REALIGN_FAR
-  local pays = questPays(o.element.questId, level)
-  return pays == nil or pays >= grindRate(level) * (trip / (quests + 1) + 2 * P.REALIGN_WORK)
+  return pays >= grindRate(level) * (trip / (quests + 1) + 2 * P.REALIGN_WORK)
 end
 
 local function waits(o, guides, busy, st, here, level)
   if o.element.kind ~= "accept" or o.step.ability or o.step.mount then return false end
   if o.zone == here and st.Errand and st:Errand(o.element.questId) then return false end
-  if questPays(o.element.questId, level) == 0 then return true end
+  local pays = questPays(o.element.questId, level)
+  if pays == 0 then return true end
   local fading = st.GrayAt and st:GrayAt(o.element.questId, level + RouteSource.GRAY_SOON)
   for zone in pairs(zonesOf(guides, o.element.questId)) do
-    if zone ~= o.zone and (fading or not busy[zone] or not paysTrip(o, zone, busy[zone], level)) then return true end
+    if zone ~= o.zone and (fading or not busy[zone] or not paysTrip(o, zone, busy[zone], level, pays)) then return true end
   end
   return false
 end
@@ -395,6 +396,8 @@ local function checked(st, first, run)
   end
 end
 
+local function grindFirst(first, lists) return joined(first, { grind, lists[1], lists[2], lists[3], lists[4] }, {}) end
+
 local function meanwhile(before, lists, ctx, st)
   if not before.planned then return nil end
   local first = before.trip and { before.trip } or before.first
@@ -404,7 +407,7 @@ local function meanwhile(before, lists, ctx, st)
     if ns.RoutePort.Open(step, ctx, asked, ctx.level) then steps[#steps + 1] = step end
   end
   if first[1] and not steps[1] then return nil end
-  return joined(steps, { grind, lists[1], lists[2], lists[3], lists[4] }, {})
+  return grindFirst(steps, lists)
 end
 
 local function copied(guides)
@@ -442,7 +445,7 @@ end
 
 local function order(guides, ctx, st, lists, current)
   local first, waiting, stay = plan(guides, ctx, st, lists[1], current)
-  if stay then return { stay = true, first = {}, steps = joined({}, { grind, lists[1], lists[2], lists[3], lists[4] }, {}) } end
+  if stay then return { stay = true, first = {}, steps = grindFirst({}, lists) } end
   local lead = not first[1] and trip(guides, ctx, st, lists[1], joined(first, lists, waiting), waiting) or nil
   return { first = first, steps = joined(lead and { lead } or first, lists, waiting), trip = lead }
 end
@@ -451,6 +454,12 @@ local function savedLead(lists, key)
   for _, list in ipairs(key and lists or {}) do
     for _, step in ipairs(list) do if ns.RoutePort.LeadKey(step) == key then return step end end
   end
+end
+
+local function logKey()
+  local log = api.QuestLogIds()
+  table.sort(log)
+  return table.concat(log, ",")
 end
 
 function RouteSource:StepsFor(ctx)
@@ -469,11 +478,10 @@ function RouteSource:StepsFor(ctx)
   if before.planned and not ctx.uiMapId and before.level == ctx.level and not closed then return before.steps end
   local key = tostring(ctx.uiMapId) .. "|" .. tostring(ctx.level) .. "|" .. tostring(st.HoldLimit and st:HoldLimit())
     .. "|" .. begunAway(guides, ctx.uiMapId, ctx.level, st) .. "|" .. tostring(ctx.level ~= nil and longGrind(ctx.level, st))
-  local log = api.QuestLogIds()
-  table.sort(log)
-  log = table.concat(log, ",")
+  local log = before.stay and logKey()
   local same = before.key == key and (not before.stay or before.log == log)
   if same and not closed then return before.steps end
+  log = log or logKey()
   local lists = same and before.lists or byBand(guides, ctx, st)
   local result = { first = {}, steps = joined({}, lists, {}) }
   if planned then

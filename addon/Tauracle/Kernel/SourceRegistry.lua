@@ -36,13 +36,17 @@ local function candidates(self, portName, method)
   return out
 end
 
+local function answerOf(adapter, portName, method, ...)
+  local port = adapter.provides[portName]
+  local value = port[method](port, ...)
+  if value == nil then return nil end
+  return { value = value, provenance = ns.Provenance.New(adapter.id, adapter.trust, method) }
+end
+
 function SourceRegistry:Ask(portName, method, ...)
   for _, adapter in ipairs(candidates(self, portName, method)) do
-    local port = adapter.provides[portName]
-    local value = port[method](port, ...)
-    if value ~= nil then
-      return { value = value, provenance = ns.Provenance.New(adapter.id, adapter.trust, method) }
-    end
+    local answer = answerOf(adapter, portName, method, ...)
+    if answer then return answer end
   end
   return nil
 end
@@ -50,11 +54,7 @@ end
 function SourceRegistry:Answers(portName, method, ...)
   local out = {}
   for _, adapter in ipairs(candidates(self, portName, method)) do
-    local port = adapter.provides[portName]
-    local value = port[method](port, ...)
-    if value ~= nil then
-      out[#out + 1] = { value = value, provenance = ns.Provenance.New(adapter.id, adapter.trust, method) }
-    end
+    out[#out + 1] = answerOf(adapter, portName, method, ...)
   end
   return out
 end

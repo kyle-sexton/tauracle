@@ -2,14 +2,16 @@ local _, ns = ...
 
 local NodeSource = {}
 
+local function gathered() return type(TauracleCharacter) == "table" and TauracleCharacter.gathered or {} end
+
 function NodeSource:NodesOn(uiMapId)
-  local c = type(TauracleCharacter) == "table" and TauracleCharacter or {}
   local out = {}
-  for _, n in ipairs(c.gathered or {}) do
+  for _, n in ipairs(gathered()) do
     local object = ns.GatherObjects and ns.GatherObjects[n.objectId]
     if object and n.uiMapId == uiMapId then
-      out[#out + 1] = { objectId = n.objectId, kind = object.kind, name = object.name, label = object.label, minSkill = object.minSkill,
-        levels = object.levels, icon = object.icon, point = { uiMapId = uiMapId, x = n.x, y = n.y }, learned = true }
+      local node = ns.NewGatherNode(n.objectId, object, { uiMapId = uiMapId, x = n.x, y = n.y })
+      node.learned = true
+      out[#out + 1] = node
     end
   end
   if #out == 0 then return nil end
@@ -22,8 +24,7 @@ ns.SourceAdapters.Gathered = {
   trust = "verified",
   provides = { NodeSource = NodeSource },
   probe = function()
-    local c = type(TauracleCharacter) == "table" and TauracleCharacter or {}
-    return true, "learned=" .. #(c.gathered or {})
+    return true, "learned=" .. #gathered()
   end,
 }
 ns.Boot:Step("Sources\\Gathered\\Adapter.lua")

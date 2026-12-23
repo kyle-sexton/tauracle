@@ -65,6 +65,34 @@ describe("SourceRegistry", function()
     ns.Plan:Use(nil)
   end)
 
+  it("keeps the plan's order in every play mode, though a mode changes the plan's macros", function()
+    ns.Plan:Use({ sourcePriority = { QuestSource = { QuestName = { "Second", "First" } } },
+      macros = { { name = "A", body = "/cast [group] Heal; Wrath", modes = { tank = { body = "/cast Growl" } } } } })
+    local mode, saved = nil, ns.Settings
+    ns.Settings = { Option = function(_, key) return key == "playMode" end, Get = function() return mode end }
+    local orders = {}
+    for i, m in ipairs({ "auto", "solo", "group", "tank" }) do
+      mode = m
+      orders[i] = ns.Plan:SourceOrder("QuestSource", "QuestName")
+    end
+    ns.Settings = saved
+    ns.Plan:Use(nil)
+    local order = { "Second", "First" }
+    expect(orders).to_equal({ order, order, order, order })
+  end)
+
+  it("collects the answer of every up source that has one, in order, with provenance", function()
+    local registry = ns.SourceRegistry.New()
+    registry:Register(source("First", "verified", "From first"))
+    registry:Register(source("Empty", "verified", nil))
+    registry:Register(source("Second", "unverified", "From second"))
+    registry:Load()
+    expect(registry:Answers("QuestSource", "QuestName", 2)).to_equal({
+      { value = "From first", provenance = { sourceId = "First", trust = "verified", field = "QuestName" } },
+      { value = "From second", provenance = { sourceId = "Second", trust = "unverified", field = "QuestName" } },
+    })
+  end)
+
   it("skips a source that is down", function()
     local registry = ns.SourceRegistry.New()
     registry:Register(source("Down", "verified", "From down", function() return false, "empty" end))

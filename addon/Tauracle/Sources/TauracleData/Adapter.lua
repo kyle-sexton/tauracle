@@ -108,9 +108,14 @@ function MobSource:Near(uiMapId, x, y, dx, dy)
   return out
 end
 
+local spawned = setmetatable({}, { __mode = "k" })
+
 function MobSource:Spawns(npcId)
   local m = mobs()
   if not (m and m.npcs[npcId]) then return nil end
+  local lists = spawned[m] or {}
+  spawned[m] = lists
+  if lists[npcId] then return lists[npcId] end
   local values, side, cell, base = digitValues(m), 100 / m.cell + 1, m.cell, string.len(m.digits)
   local out = {}
   for uiMapId, map in pairs(m.maps) do
@@ -133,6 +138,7 @@ function MobSource:Spawns(npcId)
     if p.x ~= q.x then return p.x < q.x end
     return p.y < q.y
   end)
+  lists[npcId] = out
   return out
 end
 

@@ -26,11 +26,13 @@ local function withReport(report)
   return sections
 end
 
+local function stepText(view) return view.text .. (view.where and (" (" .. view.where .. ")") or "") end
+
 local function routeLines(view)
   local lines = {}
   for _, warning in ipairs(view.careful or {}) do lines[#lines + 1] = "Careful: " .. warning end
   if view.travel then lines[#lines + 1] = "First: " .. view.travel end
-  lines[#lines + 1] = view.text .. (view.where and (" (" .. view.where .. ")") or "")
+  lines[#lines + 1] = stepText(view)
   return lines
 end
 
@@ -46,7 +48,7 @@ function Models.Now(input)
   end
   local next = {}
   for i, view in ipairs(input.upcoming or {}) do
-    next[#next + 1] = i .. ". " .. view.text .. (view.where and (" (" .. view.where .. ")") or "")
+    next[#next + 1] = i .. ". " .. stepText(view)
     if view.careful then next[#next + 1] = "    Careful: " .. table.concat(view.careful, "; ") end
     if view.note then next[#next + 1] = "    Your note: " .. view.note end
   end
@@ -285,8 +287,9 @@ function Models.Log(entries, kind, clock)
   table.sort(names)
   for _, name in ipairs(names) do kinds[#kinds + 1] = { value = name, label = name } end
   for i = #entries, 1, -1 do
+    if #lines >= MAX_LOG then break end
     local e = entries[i]
-    if (not kind or kind == "all" or e.kind == kind) and #lines < MAX_LOG then lines[#lines + 1] = Models.LogLine(e, clock) end
+    if not kind or kind == "all" or e.kind == kind then lines[#lines + 1] = Models.LogLine(e, clock) end
   end
   if #lines == 0 then lines[1] = "No entries." end
   return { { title = "Journal, newest first (saved to disk on /reload)", lines = lines,

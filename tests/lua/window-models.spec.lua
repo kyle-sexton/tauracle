@@ -243,6 +243,14 @@ describe("Log tab", function()
     expect(s.choice.choices).to_equal({ { value = "all", label = "All kinds" }, { value = "load", label = "load" }, { value = "trainer", label = "trainer" } })
   end)
 
+  it("stops at the newest 60 entries, and still offers a kind found only in older ones", function()
+    local many = { { time = 0, kind = "old" } }
+    for i = 1, 70 do many[#many + 1] = { time = i, kind = "load" } end
+    local s = M.Log(many, "all", clock)[1]
+    expect({ #s.lines, s.lines[1], s.lines[60] }).to_equal({ 60, "t70 load ", "t11 load " })
+    expect(s.choice.choices[3]).to_equal({ value = "old", label = "old" })
+  end)
+
   it("shows one kind when chosen, and cuts a long value", function()
     expect(M.Log(entries, "trainer", clock)[1].lines).to_equal({ "t2 trainer level:12  count=2, spells=99,5232" })
     local long = string.rep("a", 50)
