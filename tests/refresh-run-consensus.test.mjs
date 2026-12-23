@@ -3,84 +3,33 @@
 // the work branch by the runner. Processes are stubbed as in refresh-run.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { runRefresh } from '../tools/refresh-run.mjs';
-
-const root = join(import.meta.dirname, '..');
-const SPEC = {
-  classId: 11,
-  specId: 2,
-  scaleName: 'Feral (Damage)',
-  research: 'data/research/druid-feral.json',
-  leveling: true,
-  tab: 2,
-  primaryForTab: true,
-};
-
-const write = (path, text) => {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, typeof text === 'string' ? text : `${JSON.stringify(text, null, 2)}\n`);
-};
+import { baseDeps, pick, refreshCheckout, stepName, write } from './refresh-sandbox.mjs';
 
 /** A checkout in a temp folder; `quests` writes data/quests (the QuestieDB dump consensus needs); `out` and `fail` map a step prefix to stdout and exit code. */
-function sandbox(t, { quests = true, out = {}, fail = {}, game = false } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-runc-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  cpSync(join(root, 'tests', 'fixtures', 'addons'), join(dir, 'AddOns'), { recursive: true });
-  write(join(dir, 'data', 'specs.json'), { specs: [SPEC] });
-  write(join(dir, SPEC.research), {
-    ...JSON.parse(readFileSync(join(root, SPEC.research), 'utf8')),
-    asOf: '2026-11-17',
-  });
+function sandbox(t, { quests = true, out = {}, fail = {} } = {}) {
+  const { dir, ctx } = refreshCheckout(t, 'tauracle-runc-');
   if (quests) write(join(dir, 'data', 'quests', '1450.json'), { uiMapId: 1450, quests: [] });
   const calls = [];
   const outs = {
-    ...out,
     'git rev-parse': 'abc1234\n',
-    'git symbolic-ref': out['git symbolic-ref'] ?? 'main\n',
-    'git status': out['git status'] ?? '',
-    'gh issue list': out['gh issue list'] ?? '[]',
+    'git symbolic-ref': 'main\n',
+    'git status': '',
+    'gh issue list': '[]',
     'git diff --name-only': 'data/overrides/quests.json\n',
     'git diff --raw': `:100644 100644 ${'0'.repeat(40)} ${'1'.repeat(40)} M\0data/overrides/quests.json\0`,
     'gh pr list': '',
     'gh pr create': 'https://github.example/pull/9\n',
     'gh run list': '7\n',
     'gh run view': 'success abc1234\n',
+    ...out,
   };
-  const pick = (map, step) => Object.entries(map).find(([k]) => step.startsWith(k))?.[1];
   const deps = {
-    ctx: {
-      addonsDir: join(dir, 'AddOns'),
-      ledgerPath: join(dir, 'data', 'refresh.json'),
-      specsPath: join(dir, 'data', 'specs.json'),
-      repo: dir,
-      liveDir: join(dir, 'data', 'live', 'research'),
-      cacheRoot: join(dir, 'data', 'web-cache'),
-      now: () => new Date('2026-12-04T05:00:00Z'),
-    },
-    repo: dir,
-    gameRunning: () => game,
-    waitForGame: async () => false,
+    ...baseDeps(ctx),
     findClaudePath: async () => 'C:/bin/claude.exe',
-    claudeExtra: [],
-    workBranch: 'main',
-    fetchOptions: () => ({}),
-    sleep: async () => {},
-    prepareWorktree: () => {},
-    research: async () => [],
     run: async (file, args, opts = {}) => {
-      const step =
-        file === process.execPath
-          ? basename(args[0])
-          : file === 'git'
-            ? `git ${args.slice(2).join(' ')}`
-            : file === 'npm'
-              ? 'npm test'
-              : file === 'gh'
-                ? `gh ${args.join(' ')}`
-                : 'claude';
+      const step = stepName(file, args);
       calls.push({ step, file, args, cwd: opts.cwd });
       const code = pick(fail, step) ?? 0;
       return { code, stdout: pick(outs, step) ?? `${step} ok`, stderr: code ? 'boom' : '' };
