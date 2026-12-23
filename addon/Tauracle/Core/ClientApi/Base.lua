@@ -74,6 +74,18 @@ function ClientApi.Milliseconds() return debugprofilestop and debugprofilestop()
 
 function ClientApi.After(seconds, fn) C_Timer.After(seconds, fn) end
 
+function ClientApi.Coalesced(seconds, fn)
+  local queued = false
+  return function()
+    if queued then return end
+    queued = true
+    ClientApi.After(seconds, function()
+      queued = false
+      fn()
+    end)
+  end
+end
+
 function ClientApi.Ticker(seconds, fn) return C_Timer.NewTicker(seconds, fn) end
 
 function ClientApi.InInstance() return plain(IsInInstance()) == true end

@@ -17,8 +17,6 @@ local function xpOf(id, level)
   return ns.Features:IsOn("questXp") and quests():Xp(id, level) or 0
 end
 
-local function suffix(tag) return string.match(ns.QuestRules.LevelTag(0, tag), "^%[0(.-)%]") or "" end
-
 local function nameOf(q) return q.name or ("quest " .. q.id) end
 
 local function questName(id)
@@ -84,7 +82,7 @@ function QuestPins:PinsFor(uiMapId)
     sample = sample or { id = q.id, level = q.level, xp = xpOf(q.id, level) }
     local spell = teaches[q.id] and (api.SpellName(teaches[q.id]) or "a class spell")
     local tag, xp = quests():Tag(q.id), xpOf(q.id, level)
-    local label = tostring(q.level or "?") .. suffix(tag) .. (xp > 0 and (" " .. xp .. "xp") or "")
+    local label = tostring(q.level or "?") .. ns.QuestRules.TagSuffix(tag) .. (xp > 0 and (" " .. xp .. "xp") or "")
     local starts, places = startsOn(q, uiMapId)
     local tip = lines(q, sourced.rules, xp, tag, spell and ("Teaches " .. spell) or places and ("The middle of " .. places .. " places it is seen"))
     for _, p in ipairs(starts) do
@@ -165,14 +163,7 @@ for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "QUES
 end
 for _, key in ipairs({ "questPins", "questXp", "questTrivial", "questRepeatable", "questGroup" }) do ns.Features:OnChange(key, refresh) end
 
-ns.Events:On("QUEST_LOG_UPDATE", function()
-  if QuestPins.turnInsQueued then return end
-  QuestPins.turnInsQueued = true
-  api.After(0.2, function()
-    QuestPins.turnInsQueued = false
-    refreshTurnIns()
-  end)
-end)
+ns.Events:On("QUEST_LOG_UPDATE", api.Coalesced(0.2, function() refreshTurnIns() end))
 
 if api.WatchWorldMap then
   ns.Events:On("PLAYER_LOGIN", function() api.WatchWorldMap(function(uiMapId) QuestPins:View(uiMapId) end) end)

@@ -53,14 +53,7 @@ end
 
 ns.Events:On("NAME_PLATE_UNIT_ADDED", api.Protect("nameplate icon", function(unit) Nameplates:Added(unit) end))
 ns.Events:On("NAME_PLATE_UNIT_REMOVED", function(unit) Nameplates:Removed(unit) end)
-ns.Events:On("QUEST_LOG_UPDATE", function()
-  if Nameplates.queued then return end
-  Nameplates.queued = true
-  api.After(0.6, function()
-    Nameplates.queued = false
-    Nameplates:Refresh()
-  end)
-end)
+ns.Events:On("QUEST_LOG_UPDATE", api.Coalesced(0.6, function() Nameplates:Refresh() end))
 ns.Features:OnChange("questNameplates", function() Nameplates:Refresh() end)
 
 ns.QuestNameplates = Nameplates

@@ -4,14 +4,8 @@ local api = ns.ClientApi
 
 local Learn = { seen = {}, sub = nil }
 
-local function here()
-  local x, y, inst = api.PlayerWorldPosition()
-  if not x then return nil end
-  return { x = x, y = y, inst = inst }
-end
-
 function Learn:Finished(questId, index)
-  local point = here()
+  local point = ns.QuestSpots.Here()
   if not point then return nil end
   local sub = api.SubZoneText()
   local spot = ns.QuestSpots:Record(questId, index, point, sub)
@@ -43,7 +37,7 @@ function Learn:SubZone()
   local was = self.sub
   self.sub = sub
   if was == nil or api.InInstance() or not ns.QuestSpots.IsCaveName(sub) or ns.QuestSpots.IsCaveName(was) then return end
-  local point = here()
+  local point = ns.QuestSpots.Here()
   if point and ns.QuestSpots:RecordEntrance(sub, point) then
     ns.Journal:Append("cave-learned", sub, { inst = point.inst, x = point.x, y = point.y })
   end

@@ -10,8 +10,8 @@ local function has(list, value)
 end
 
 function Context.TankOf(member, contexts, spec)
-  if member.role then return member.role == "TANK" and "tank" or "not" end
-  if spec and spec.role then return spec.role == "TANK" and "tank" or "not" end
+  local role = member.role or (spec and spec.role)
+  if role then return role == "TANK" and "tank" or "not" end
   local specs = contexts.tankSpecs and contexts.tankSpecs[member.class]
   if spec and spec.name then return has(specs, spec.name) and "tank" or "not" end
   return has(contexts.tankClasses, member.class) and "unknown" or "not"

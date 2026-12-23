@@ -13,21 +13,19 @@ for _, v in ipairs(View.VIEWS) do KNOWN[v.value] = true end
 
 function View.Known(view) return KNOWN[view] and view or View.DEFAULT end
 
+local function missingLast(x, y)
+  if not x then return false end
+  if not y then return true end
+  return x < y
+end
+
 local function byLevel(a, b)
-  if a.level ~= b.level then
-    if not a.level then return false end
-    if not b.level then return true end
-    return a.level < b.level
-  end
+  if a.level ~= b.level then return missingLast(a.level, b.level) end
   return a.id < b.id
 end
 
 local function byDistance(a, b)
-  if a.yards ~= b.yards then
-    if not a.yards then return false end
-    if not b.yards then return true end
-    return a.yards < b.yards
-  end
+  if a.yards ~= b.yards then return missingLast(a.yards, b.yards) end
   return byLevel(a, b)
 end
 
@@ -70,11 +68,7 @@ local function byZone(rows)
   end
   table.sort(list, function(a, b)
     if (a.name == View.NO_ZONE) ~= (b.name == View.NO_ZONE) then return b.name == View.NO_ZONE end
-    if a.yards ~= b.yards then
-      if not a.yards then return false end
-      if not b.yards then return true end
-      return a.yards < b.yards
-    end
+    if a.yards ~= b.yards then return missingLast(a.yards, b.yards) end
     return a.name < b.name
   end)
   local out = {}

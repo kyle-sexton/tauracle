@@ -18,6 +18,11 @@ end
 
 function Spots.Key(questId, index) return questId .. ":o" .. index end
 
+function Spots.Here()
+  local x, y, inst = api.PlayerWorldPosition()
+  return x and { x = x, y = y, inst = inst } or nil
+end
+
 function Spots.Distance2(a, b)
   if a.inst ~= b.inst then return nil end
   local dx, dy = a.x - b.x, a.y - b.y

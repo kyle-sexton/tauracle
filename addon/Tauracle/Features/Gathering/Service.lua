@@ -26,23 +26,28 @@ function Gathering:Requirement(node)
   return string.format("Requires %s (%d)", PROFESSION[node.kind], node.minSkill), color, tier
 end
 
-local function shown(node, ignored)
+local function stateOf(kind)
+  local switch, skill = SWITCH[kind], SKILL[kind]
+  if switch and ns.Features and not ns.Features:IsOn(switch) then return { off = true } end
+  return { level = skill and api.GatheringSkill(skill), hideGray = ns.Features and ns.Features:IsOn("gatheringHideGrey") }
+end
+
+local function shown(node, ignored, states)
   if ignored[node.name] then return false end
-  local switch = SWITCH[node.kind]
-  if switch and ns.Features and not ns.Features:IsOn(switch) then return false end
-  local skill = SKILL[node.kind]
-  if not skill then return true end
-  local level = api.GatheringSkill(skill)
-  if level <= 0 or (node.minSkill or 1) > level then return false end
-  return not (Gathering.Tier(node.levels, level) == "gray" and ns.Features and ns.Features:IsOn("gatheringHideGrey"))
+  local state = states[node.kind] or stateOf(node.kind)
+  states[node.kind] = state
+  if state.off then return false end
+  if not state.level then return true end
+  if state.level <= 0 or (node.minSkill or 1) > state.level then return false end
+  return not (state.hideGray and Gathering.Tier(node.levels, state.level) == "gray")
 end
 
 function Gathering:NodesOn(uiMapId)
   local ignored = ns.Settings and ns.Settings:Get("gathering.ignored") or {}
-  local out = {}
+  local out, states = {}, {}
   for _, answer in ipairs(ns.Sources:Answers("NodeSource", "NodesOn", uiMapId)) do
     for _, node in ipairs(answer.value) do
-      if shown(node, ignored) then
+      if shown(node, ignored, states) then
         node.provenance = answer.provenance
         out[#out + 1] = node
       end

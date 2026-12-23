@@ -47,17 +47,18 @@ end
 
 --- Records each quest in the log whose objective list is new or changed, once the game has loaded it.
 function Observed:Scan()
-  local store, uiMapId = self:Store(), nil
+  local store, uiMapId, wrote = self:Store(), nil, false
   for _, questId in ipairs(api.QuestLogIds()) do
     local objectives, old = Observed.Objectives(questId), store[questId]
     if settled(questId, objectives) and not (type(old) == "table" and same(old.objectives, objectives)) then
       uiMapId = uiMapId or api.PlayerMapId()
       local poi = api.QuestPoi(questId, uiMapId)
       store[questId] = { questId = questId, objectives = objectives, poi = poi, seenAt = api.Now() }
+      wrote = true
       ns.Journal:Append("quest-observed", tostring(questId), { objectives = #objectives, poi = poi ~= nil, changed = old ~= nil })
     end
   end
-  ns.QuestSpots.DropOldest(store, self.CAP, "seenAt")
+  if wrote then ns.QuestSpots.DropOldest(store, self.CAP, "seenAt") end
 end
 
 ns.Events:On("QUEST_LOG_UPDATE", api.Protect("quest record", function() Observed:Scan() end))

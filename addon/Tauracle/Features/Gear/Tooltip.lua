@@ -80,31 +80,29 @@ local function pawnKey(link, v, data)
   return table.concat({ "pawn-compare", ident(link, v.itemId), scored(v), data.status or "", data.reason or "" }, "|")
 end
 
-local function journalPawn(link, v, data, always)
-  local key = pawnKey(link, v, data)
-  if not always and ns.Journal:Logged(key) then return false end
+local function journalPawn(link, v, data)
   ns.Journal:Append("pawn-compare", "item:" .. v.itemId, data)
-  ns.Journal:MarkLogged(key)
-  return true
+  ns.Journal:MarkLogged(pawnKey(link, v, data))
 end
 
 local busy = false
 
-local function comparePawn(link, v, quiet)
-  if not ns.PawnLive then return nil end
+local function guarded(fn, ...)
   busy = true
-  local ok, data = pcall(ns.PawnLive.Compare, ns.PawnLive, link, v, quiet)
+  local ok, result = pcall(fn, ...)
   busy = false
-  if not ok then error(data, 0) end
-  return data
+  if not ok then error(result, 0) end
+  return result
+end
+
+local function comparePawn(link, v)
+  if not ns.PawnLive then return nil end
+  return guarded(ns.PawnLive.Compare, ns.PawnLive, link, v, true)
 end
 
 function GearTooltip.Handle(tooltip, link)
   if busy or not ns.Features:IsOn("gearVerdicts") then return end
-  busy = true
-  local ok, err = pcall(GearTooltip.Annotate, tooltip, link)
-  busy = false
-  if not ok then error(err, 0) end
+  guarded(GearTooltip.Annotate, tooltip, link)
 end
 
 function GearTooltip.Annotate(tooltip, link)
@@ -127,7 +125,7 @@ function GearTooltip.Annotate(tooltip, link)
     ns.Journal:MarkLogged(verdictKey)
   end
   local data = ns.PawnLive and ns.PawnLive:Compare(link, v, true)
-  if data then journalPawn(link, v, data) end
+  if data and not ns.Journal:Logged(pawnKey(link, v, data)) then journalPawn(link, v, data) end
 end
 
 ns.Events:On("PLAYER_LOGIN", function() api.OnItemTooltip(GearTooltip.Handle) end)
@@ -176,7 +174,7 @@ local function checkOne(run, link)
     run.waiting[#run.waiting + 1] = link
     return
   end
-  local data = comparePawn(link, v, true)
+  local data = comparePawn(link, v)
   local newStats = not (run.auto and ns.Journal:Logged(statsKey(link, v)))
   local newPawn = data and not (run.auto and ns.Journal:Logged(pawnKey(link, v, data)))
   if (newStats or newPawn) and run.entries + PER_ITEM > MAX_ENTRIES - 1 then run.capped = run.capped + 1 return end
@@ -186,13 +184,14 @@ local function checkOne(run, link)
   end
   if newStats and writeStats(v, link) then run.entries = run.entries + 1 end
   if not data then return tally(run, "no-pawn") end
-  if newPawn and journalPawn(link, v, data, true) then run.entries = run.entries + 1 end
+  if newPawn then
+    journalPawn(link, v, data)
+    run.entries = run.entries + 1
+  end
   if data.status ~= "compared" then return tally(run, data.reason or "?") end
-  run.compared = run.compared + 1
   if data.agree then
     run.agree = run.agree + 1
   else
-    run.disagree = run.disagree + 1
     run.disagreements[#run.disagreements + 1] = { link = link, tauracle = data.tauracle, pawn = data.pawn }
   end
 end
@@ -202,6 +201,8 @@ GearCheck.WHERE = { equipped = "worn", bags = "in your bags", merchant = "at the
 
 local function finish(run, counts)
   GearCheck.running = false
+  local disagree = #run.disagreements
+  local compared = run.agree + disagree
   local skipped = {}
   for reason, n in pairs(run.skipped) do skipped[#skipped + 1] = reason .. ":" .. n end
   table.sort(skipped)
@@ -209,16 +210,16 @@ local function finish(run, counts)
     ns.Journal:Append("gear-check", api.PlayerName() or "?", {
       equipped = counts.equipped, bags = counts.bags, merchant = counts.merchant, auction = counts.auction,
       loot = counts.loot, reward = counts.reward, source = run.source,
-      items = run.items, compared = run.compared, agree = run.agree, disagree = run.disagree,
+      items = run.items, compared = compared, agree = run.agree, disagree = disagree,
       unloaded = #run.waiting, notGear = run.notGear, capped = run.capped, skipped = table.concat(skipped, ","),
     })
   end
   local text = string.format("Tauracle: checked %d items (Pawn agrees on %d, disagrees on %d); /reload to save",
-    run.items, run.agree, run.disagree)
+    run.items, run.agree, disagree)
   if run.capped > 0 then text = text .. string.format("; %d more did not fit in the Journal", run.capped) end
   if #run.waiting > 0 then text = text .. string.format("; %d never loaded", #run.waiting) end
-  GearCheck.last = { time = api.Now(), source = run.source, counts = counts, items = run.items, compared = run.compared,
-    agree = run.agree, disagree = run.disagree, notGear = run.notGear, unloaded = #run.waiting, capped = run.capped,
+  GearCheck.last = { time = api.Now(), source = run.source, counts = counts, items = run.items, compared = compared,
+    agree = run.agree, disagree = disagree, notGear = run.notGear, unloaded = #run.waiting, capped = run.capped,
     skipped = run.skipped, upgrades = run.upgrades, disagreements = run.disagreements, summary = text }
   if not run.auto then return ns.Notices:Say(text) end
   for _, u in ipairs(run.upgrades) do
@@ -237,7 +238,7 @@ function GearCheck:Start(source, extra)
   end
   local queue, counts, from = gather(extra)
   self.running = true
-  local run = { items = 0, entries = 0, compared = 0, agree = 0, disagree = 0, notGear = 0, capped = 0, waiting = {},
+  local run = { items = 0, entries = 0, agree = 0, notGear = 0, capped = 0, waiting = {},
     upgrades = {}, disagreements = {}, skipped = {}, from = from, source = source, auto = source ~= "manual" }
   local one = api.Protect("gear-check", checkOne)
   local done, tries = 0, 0
