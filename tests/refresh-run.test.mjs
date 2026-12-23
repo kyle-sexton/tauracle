@@ -2422,7 +2422,7 @@ test('a commit made while the pull request waited is joined onto origin/main fro
   const at = ran.indexOf('git merge-tree --write-tree --merge-base=abc1234 origin/main fff9999');
   assert.ok(at > 0, ran.join('\n'));
   assert.match(
-    ran[at + 1],
+    ran[at + 2],
     /^git commit-tree ttt0000 -p origin\/main -m chore\(refresh\): nightly work since abc1234 -m Co-Authored-By: /,
   );
   assert.ok(ran.includes('git reset --soft ccc0000'), 'the same files: a soft reset');
