@@ -94,7 +94,7 @@ for (const [value] of ARGS.filter(([, id]) => id === null)) {
 }
 
 test('--max-pages is a whole number, no limit when absent, and refused otherwise', () => {
-  assert.deepEqual([undefined, '0', '25'].map(maxPagesArg), [Infinity, 0, 25]);
+  assert.deepEqual([undefined, '0', '25'].map(maxPagesArg), [Number.POSITIVE_INFINITY, 0, 25]);
   for (const value of ['abc', '', '-1', '1.5', 'NaN'])
     assert.throws(() => maxPagesArg(value), /--max-pages needs a whole number/);
 });

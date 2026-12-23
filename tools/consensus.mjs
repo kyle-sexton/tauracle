@@ -1707,7 +1707,7 @@ async function consensusMain(cli) {
   const collected = cli.players ? dirname(cli.players) : join(foreverRoot, 'out');
   const placed = placedBySources(collected);
   const evidence = {
-    ...loadEvidence(collected, console.error, placed),
+    ...loadEvidence(collected, undefined, placed),
     redrawn: installedRedrawn(dirname(collected), live, placed),
   };
   if (!evidence.redrawn.size)
