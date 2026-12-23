@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  appendFileSync,
   chmodSync,
   closeSync,
   constants,
@@ -10,12 +11,12 @@ import {
   openSync,
   readdirSync,
   readFileSync,
-  writeFileSync,
 } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, join } from 'node:path';
 import { runRefresh } from '../tools/refresh-run.mjs';
 import { runProcess } from '../tools/process.mjs';
 import { readLedger } from '../tools/refresh.mjs';
+import { write } from './refresh-sandbox.mjs';
 import { tempDir } from './temp-dir.mjs';
 import { skipIf } from './skip-if.mjs';
 
@@ -50,9 +51,23 @@ const failing = (name) => ({
 const HOOK =
   '#!/bin/sh\nif git diff --cached -U0 | grep -q "^+.*HOOK REFUSES"; then echo "hook: refused"; exit 1; fi\n';
 
-const write = (path, text) => {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, typeof text === 'string' ? text : `${JSON.stringify(text, null, 2)}\n`);
+const repairV1 = (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n');
+const repairable = (onMerged) => {
+  let fixed = false;
+  return {
+    npm: (main) => (main && !fixed ? failing('T one') : OK),
+    repair: repairV1,
+    onMerged: async () => {
+      fixed = true;
+      await onMerged?.();
+    },
+  };
+};
+const once = (does, hook, act) => {
+  does[hook] = async () => {
+    does[hook] = undefined;
+    await act();
+  };
 };
 
 /** main pushed to a bare origin, with a hook that refuses a staged line "HOOK REFUSES" and a build of "old" files.
@@ -69,22 +84,15 @@ async function checkout(t, does) {
   const git = (...args) => gitIn(repo, ...args);
   mkdirSync(repo);
   await gitIn(base, 'init', '-q', '--bare', origin);
-  for (const [k, v] of [
-    ['user.name', 't'],
-    ['user.email', 't@example.invalid'],
-  ])
-    await gitIn(origin, 'config', k, v);
+  const user = '[user]\n\tname = t\n\temail = t@example.invalid\n';
+  appendFileSync(`${origin}/config`, user);
   await git('init', '-q', '-b', W);
   write(`${base}/hooks/pre-commit`, HOOK);
   chmodSync(`${base}/hooks/pre-commit`, 0o755);
-  const settings = [
-    ['user.name', 't'],
-    ['user.email', 't@example.invalid'],
-    ['core.autocrlf', 'false'],
-    ['commit.gpgsign', 'false'],
-  ];
-  for (const [k, v] of [...settings, ['core.hooksPath', `${base}/hooks`]])
-    await git('config', k, v);
+  appendFileSync(
+    `${repo}/.git/config`,
+    `${user}[core]\n\tautocrlf = false\n\thooksPath = "${base}/hooks"\n[commit]\n\tgpgsign = false\n`,
+  );
   write(
     `${repo}/.gitignore`,
     'data/forever/\naddon/Tauracle_*/\naddon/*/Generated/\ndata/refresh.json*\ndata/refresh-prompt.md\ndata/live/\n.work/\nAddOns/\n',
@@ -292,11 +300,9 @@ async function checkout(t, does) {
     calls,
     ctx,
     night,
-    settings,
     head: () => git('rev-parse', 'HEAD'),
     pull,
     pulls,
-    onOrigin: (f) => gitIn(origin, 'show', `${W}:${f}`),
     onMain: (f) => gitIn(origin, 'show', `main:${f}`),
     build: () =>
       BUILT.map((f) =>
@@ -335,26 +341,29 @@ const onlyBranches = async (c) =>
 /** A person's commit on origin's main that writes `files`. */
 async function person(c, files) {
   const dir = `${c.base}/person`;
-  await c.gitIn(c.base, 'clone', '-q', '-c', 'core.autocrlf=false', '-b', 'main', c.origin, dir);
-  for (const [k, v] of c.settings) await c.gitIn(dir, 'config', k, v);
+  const settings = [
+    'user.name=t',
+    'user.email=t@example.invalid',
+    'core.autocrlf=false',
+    'commit.gpgsign=false',
+  ].flatMap((s) => ['-c', s]);
+  await c.gitIn(c.base, 'clone', '-q', ...settings, '-b', 'main', c.origin, dir);
   for (const [f, text] of Object.entries(files)) write(`${dir}/${f}`, text);
   await c.gitIn(dir, 'add', '-A');
   await c.gitIn(dir, 'commit', '-qm', 'person');
   await c.gitIn(dir, 'push', '-q');
 }
+const theirs = (c) => person(c, { 'tools/other.mjs': '// theirs\n' });
 
 test("a sound repair is squash-merged into origin's main once its checks pass; with the game started meanwhile, main here takes it at the next sync", async (t) => {
-  let [fixed, playing] = [false, false];
-  const does = {
-    npm: (main) => (main && !fixed ? failing('T one') : OK),
-    repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
-    onMerged: async () => {
-      fixed = true;
+  let playing = false;
+  const c = await checkout(
+    t,
+    repairable(() => {
       playing = true;
-    },
-  };
-  const c = await checkout(t, does);
-  await person(c, { 'tools/other.mjs': '// theirs\n' });
+    }),
+  );
+  await theirs(c);
   const { code, issue, log } = await c.night('2026-12-04', '05:00', { game: () => playing });
   assert.equal(code, 1, log);
   const [pr] = c.pulls;
@@ -404,15 +413,7 @@ test("a sound repair is squash-merged into origin's main once its checks pass; w
 });
 
 test("a repair merged with the game closed comes here in the same run, and the night's data, built and tested again, still reaches main", async (t) => {
-  let fixed = false;
-  const does = {
-    npm: (main) => (main && !fixed ? failing('T one') : OK),
-    repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
-    onMerged: async () => {
-      fixed = true;
-    },
-  };
-  const c = await checkout(t, does);
+  const c = await checkout(t, repairable());
   edited(c, '{"1":{}}\n');
   const { code, issue, log } = await c.night('2026-12-04');
   assert.equal(code, 0, log);
@@ -439,15 +440,12 @@ test("a repair merged with the game closed comes here in the same run, and the n
 const HELD = 'refresh/2026-12-04-data';
 
 test('outputs held for a merged repair stay on their branch when the rebuilt night cannot commit them', async (t) => {
-  let fixed = false;
-  const c = await checkout(t, {
-    npm: (main) => (main && !fixed ? failing('T one') : OK),
-    repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
-    onMerged: async () => {
-      fixed = true;
-      write(`${c.base}/hooks/pre-commit`, '#!/bin/sh\necho "hook: refused"\nexit 1\n');
-    },
-  });
+  const c = await checkout(
+    t,
+    repairable(() =>
+      write(`${c.base}/hooks/pre-commit`, '#!/bin/sh\necho "hook: refused"\nexit 1\n'),
+    ),
+  );
   edited(c, '{"1":{}}\n');
   const { issue, log } = await c.night('2026-12-04');
   assert.equal(await c.onMain(QUESTS), '{}', log);
@@ -459,7 +457,7 @@ test('a second failure after a merged repair holds its outputs on a new branch a
   let first;
   const c = await checkout(t, {
     npm: (main) => (main ? failing('T one') : OK),
-    repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
+    repair: repairV1,
     onMerged: async () => {
       first = await c.git('rev-parse', HELD);
     },
@@ -476,15 +474,13 @@ test('a second failure after a merged repair holds its outputs on a new branch a
 });
 
 test('outputs held when the game starts as the repair merges stay held and listed; the next night syncs, builds and publishes the data', async (t) => {
-  let [fixed, playing] = [false, false];
-  const c = await checkout(t, {
-    npm: (main) => (main && !fixed ? failing('T one') : OK),
-    repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
-    onMerged: async () => {
-      fixed = true;
+  let playing = false;
+  const c = await checkout(
+    t,
+    repairable(() => {
       playing = true;
-    },
-  });
+    }),
+  );
   const before = await c.head();
   edited(c, '{"1":{}}\n');
   const first = await c.night('2026-12-04', '05:00', { game: () => playing });
@@ -516,7 +512,7 @@ for (const [name, given, why] of [
   test(`a sound repair waits for review when ${name}: labeled needs-review, left open and named on the issue`, async (t) => {
     const does = {
       npm: (main) => (main ? failing('T one') : OK),
-      repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
+      repair: repairV1,
       ...given,
     };
     const c = await checkout(t, does);
@@ -623,7 +619,7 @@ test('research git does not take back out reaches neither the plan nor a push', 
   assert.match(issue, /still has a merge the run refused/, log);
   assert.equal(c.calls.filter((s) => s === 'plan.mjs').length, plans);
   assert.equal(readLedger(c.ctx.ledgerPath).pendingResearch.length, 1);
-  assert.doesNotMatch(await c.onOrigin(RESEARCH), /2026-12-04/);
+  assert.doesNotMatch(await c.onMain(RESEARCH), /2026-12-04/);
 });
 
 test('a program reading a file of the new build does not keep it from its place', async (t) => {
@@ -697,7 +693,7 @@ test('the repair sees the facts of the research and none of its page text, and i
     [['nightly-repair'], '// v1'],
     log,
   );
-  assert.match(await c.onOrigin(RESEARCH), /PAGE TEXT/);
+  assert.match(await c.onMain(RESEARCH), /PAGE TEXT/);
   assert.deepEqual((await c.git('worktree', 'list')).split('\n').length, 1, 'its worktree is gone');
 });
 
@@ -716,7 +712,7 @@ test('a repair committed past the hooks is committed again with them, and held w
   const c = await checkout(t, does);
   const { said, log } = await c.night('2026-12-04');
   assert.ok(said(/ repair failed: its change is not committed \(exit=1\) and stays in /), log);
-  assert.equal(await c.onOrigin('tools/route.mjs'), '// v0');
+  assert.equal(await c.onMain('tools/route.mjs'), '// v0');
 });
 
 test('a merge a cut-off run left unfinished is taken back, one of the owner stays', async (t) => {
@@ -754,13 +750,7 @@ test("origin's new commits merged with unpushed ones are pushed only after npm t
   await c.git('add', '-A');
   await c.git('commit', '-qm', 'not pushed yet');
   write(c.ctx.ledgerPath, { pendingPush: true, tested: await c.head() });
-  const person = `${c.base}/person`;
-  await c.gitIn(c.base, 'clone', '-q', '-b', W, c.origin, person);
-  for (const [k, v] of c.settings) await c.gitIn(person, 'config', k, v);
-  write(`${person}/tools/person.mjs`, '//\n');
-  await c.gitIn(person, 'add', '-A');
-  await c.gitIn(person, 'commit', '-qm', 'person');
-  await c.gitIn(person, 'push', '-q');
+  await person(c, { 'tools/person.mjs': '//\n' });
   does.npm = (main) => (main ? failing('T one') : OK);
   const first = await c.night('2026-12-04');
   assert.ok(first.said(/ sync 1 new commit\(s\) .*\(merge commit\)$/), first.log);
@@ -769,7 +759,7 @@ test("origin's new commits merged with unpushed ones are pushed only after npm t
   const second = await c.night('2026-12-05');
   assert.equal(second.code, 0, second.log);
   assert.ok(c.calls.findIndex((s) => s.startsWith('git push')) > c.calls.indexOf('npm test'));
-  assert.equal(await c.gitIn(c.origin, 'rev-parse', W), await c.head());
+  assert.equal(await mainHead(c), await c.head());
 });
 
 test('tested data reaches main by a squash-merged pull request, and main here becomes origin/main without a file touched', async (t) => {
@@ -842,10 +832,7 @@ test('main moved while the pull request waited: with the game running main here 
   const does = {};
   const c = await checkout(t, does);
   edited(c, '{"1":{}}\n');
-  does.onWatch = async () => {
-    does.onWatch = undefined;
-    await person(c, { 'tools/other.mjs': '// theirs\n' });
-  };
+  once(does, 'onWatch', () => theirs(c));
   const first = await c.night('2026-12-04', '05:00', { game: () => true });
   assert.equal(first.code, 0, first.log);
   assert.deepEqual(
@@ -874,13 +861,12 @@ test('a commit made here while the pull request waited is kept, and goes to main
   edited(c, '{"1":{}}\n');
   const MINE = 'data/overrides/mine.json';
   let mine;
-  does.onWatch = async () => {
-    does.onWatch = undefined;
+  once(does, 'onWatch', async () => {
     write(`${c.repo}/${MINE}`, '{"mine":1}\n');
     await c.git('add', '-A');
     await c.git('commit', '-qm', 'mine');
     mine = await c.head();
-  };
+  });
   const first = await c.night('2026-12-04');
   assert.equal(first.code, 0, first.log);
   assert.deepEqual(
@@ -952,10 +938,7 @@ test('commits made on a published one while main here could not join origin join
   const c = await checkout(t, does);
   const game = { game: () => true };
   edited(c, '{"1":{}}\n');
-  does.onWatch = async () => {
-    does.onWatch = undefined;
-    await person(c, { 'tools/other.mjs': '// theirs\n' });
-  };
+  once(does, 'onWatch', () => theirs(c));
   assert.equal((await c.night('2026-12-04', '05:00', game)).code, 0);
   edited(c, '{"2":{}}\n');
   const second = await c.night('2026-12-05', '05:00', game);
@@ -1076,7 +1059,7 @@ test("only the run's own data pull requests are closed, never a repair, one wait
 
 test('a pull request lists the files its commits change, not what main got since', async (t) => {
   const c = await checkout(t, {});
-  await person(c, { 'tools/other.mjs': '// theirs\n' });
+  await theirs(c);
   edited(c, '{"1":{}}\n');
   const { code, log } = await c.night('2026-12-04', '05:00', { game: () => true });
   assert.equal(code, 0, log);
@@ -1139,10 +1122,7 @@ test("commits made on a published one that conflict with origin's main are held 
   const does = {};
   const c = await checkout(t, does);
   edited(c, '{"1":{}}\n');
-  does.onMerged = async () => {
-    does.onMerged = undefined;
-    await person(c, { [QUESTS]: '{"theirs":1}\n' });
-  };
+  once(does, 'onMerged', () => person(c, { [QUESTS]: '{"theirs":1}\n' }));
   assert.equal((await c.night('2026-12-04', '05:00', { game: () => true })).code, 0);
   assert.ok(readLedger(c.ctx.ledgerPath).published);
   edited(c, '{"mine":1}\n');
@@ -1169,11 +1149,10 @@ test('a join that waits on an untracked file fails the run and says what to do w
   const does = {};
   const c = await checkout(t, does);
   edited(c, '{"1":{}}\n');
-  does.onWatch = async () => {
-    does.onWatch = undefined;
-    await person(c, { 'tools/other.mjs': '// theirs\n' });
+  once(does, 'onWatch', async () => {
+    await theirs(c);
     write(`${c.repo}/stray.txt`, 'mine\n');
-  };
+  });
   const { code, issue, log } = await c.night('2026-12-04');
   assert.equal(code, 1, log);
   assert.match(
@@ -1207,10 +1186,7 @@ test("a night whose publish only waited for the game is no refused publish: the 
   const c = await checkout(t, does);
   const game = { game: () => true };
   edited(c, '{"1":{}}\n');
-  does.onWatch = async () => {
-    does.onWatch = undefined;
-    await person(c, { 'tools/other.mjs': '// theirs\n' });
-  };
+  once(does, 'onWatch', () => theirs(c));
   await c.night('2026-12-04', '05:00', game);
   edited(c, '{"2":{}}\n');
   await c.night('2026-12-05', '05:00', game);

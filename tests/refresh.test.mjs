@@ -1,17 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   checkDue,
   formatCheck,
@@ -23,43 +14,17 @@ import {
 } from '../tools/refresh.mjs';
 import { pickResearch, readPlanFile, writePlan } from '../tools/plan.mjs';
 import { compileRoutes, guideHash } from '../tools/route.mjs';
-import { webLimits } from '../tools/web.mjs';
+import { slug, webLimits } from '../tools/web.mjs';
 import { textHash } from '../tools/guide-text.mjs';
+import { feral, liveFeral, refreshCheckout, SPEC, write } from './refresh-sandbox.mjs';
 
 const root = join(import.meta.dirname, '..');
-const feral = JSON.parse(readFileSync(join(root, 'data', 'research', 'druid-feral.json'), 'utf8'));
-const SPEC = {
-  classId: 11,
-  specId: 2,
-  scaleName: 'Feral (Damage)',
-  research: 'data/research/druid-feral.json',
-  leveling: true,
-  tab: 2,
-  primaryForTab: true,
-};
-
-const write = (path, text) => {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, typeof text === 'string' ? text : `${JSON.stringify(text, null, 2)}\n`);
-};
+const writeLive = (ctx, asOf, more) => write(liveFeral(ctx), { ...feral, asOf, ...more });
 
 /** A checkout in a temp folder: installed source addons, one spec's research, an empty ledger. */
 function sandbox(t, { asOf = '2026-11-19', now = '2026-11-19T12:00:00Z' } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-refresh-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  cpSync(join(root, 'tests', 'fixtures', 'addons'), join(dir, 'AddOns'), { recursive: true });
-  write(join(dir, 'data', 'specs.json'), { specs: [SPEC] });
-  write(join(dir, SPEC.research), { ...feral, asOf });
   const clock = { at: new Date(now) };
-  const ctx = {
-    addonsDir: join(dir, 'AddOns'),
-    ledgerPath: join(dir, 'data', 'refresh.json'),
-    specsPath: join(dir, 'data', 'specs.json'),
-    repo: dir,
-    liveDir: join(dir, 'data', 'live', 'research'),
-    cacheRoot: join(dir, 'data', 'web-cache'),
-    now: () => clock.at,
-  };
+  const { dir, ctx } = refreshCheckout(t, 'tauracle-refresh-', { asOf, now: () => clock.at });
   return { dir, ctx, clock };
 }
 
@@ -135,11 +100,11 @@ test('--record writes lastRun, the sources, the guide hash and each spec, and ke
 test('plan.mjs takes the live research when its asOf is newer or the same, and the tracked one when the live is older', (t) => {
   const { ctx } = sandbox(t, { asOf: '2026-11-19' });
   assert.equal(pickResearch(SPEC, ctx).from, 'tracked');
-  write(join(ctx.liveDir, 'druid-feral.json'), { ...feral, asOf: '2026-11-18' });
+  writeLive(ctx, '2026-11-18');
   assert.equal(pickResearch(SPEC, ctx).from, 'tracked');
-  write(join(ctx.liveDir, 'druid-feral.json'), { ...feral, asOf: '2026-11-19' });
+  writeLive(ctx, '2026-11-19');
   assert.equal(pickResearch(SPEC, ctx).from, 'live');
-  write(join(ctx.liveDir, 'druid-feral.json'), { ...feral, asOf: '2026-11-20' });
+  writeLive(ctx, '2026-11-20');
   const picked = pickResearch(SPEC, ctx);
   assert.equal(picked.from, 'live');
   assert.equal(picked.research.asOf, '2026-11-20');
@@ -148,13 +113,13 @@ test('plan.mjs takes the live research when its asOf is newer or the same, and t
 test('plan.mjs writes refreshedAt, and refuses a plan built from older research than the one on disk', async (t) => {
   const { ctx } = sandbox(t, { asOf: '2026-11-19' });
   const dest = join(ctx.repo, 'addon', 'Tauracle', 'Generated', 'Plan.lua');
-  write(join(ctx.liveDir, 'druid-feral.json'), { ...feral, asOf: '2026-11-20' });
+  writeLive(ctx, '2026-11-20');
   const first = await writePlan({ ...ctx, dest });
   assert.deepEqual(first.refused, []);
   const disk = await readPlanFile(dest);
   assert.equal(disk.refreshedAt, '2026-11-19T12:00:00.000Z');
   assert.deepEqual(disk.researchAsOf, { '11:2': '2026-11-20' });
-  rmSync(join(ctx.liveDir, 'druid-feral.json'));
+  rmSync(liveFeral(ctx));
   const before = readFileSync(dest, 'utf8');
   const second = await writePlan({ ...ctx, dest, now: () => new Date('2026-11-19T13:00:00Z') });
   assert.deepEqual(second.refused, ['class=11 spec=2 disk=2026-11-20 new=2026-11-19']);
@@ -165,13 +130,13 @@ test('plan.mjs writes refreshedAt, and refuses a plan built from older research 
 test('--promote copies live research newer than or changed from the tracked file, and nothing else', async (t) => {
   const { ctx } = sandbox(t, { asOf: '2026-11-19' });
   assert.deepEqual(promote(ctx), []);
-  write(join(ctx.liveDir, 'druid-feral.json'), { ...feral, asOf: '2026-11-18', talents: [] });
+  writeLive(ctx, '2026-11-18', { talents: [] });
   assert.deepEqual(promote(ctx), []);
-  write(join(ctx.liveDir, 'druid-feral.json'), { ...feral, asOf: '2026-11-20' });
+  writeLive(ctx, '2026-11-20');
   assert.deepEqual(promote(ctx), ['data/research/druid-feral.json']);
   assert.equal(JSON.parse(readFileSync(join(ctx.repo, SPEC.research), 'utf8')).asOf, '2026-11-20');
   assert.equal(
-    existsSync(join(ctx.liveDir, 'druid-feral.json')),
+    existsSync(liveFeral(ctx)),
     false,
     'the promoted live copy is moved, so it never shadows a later tracked edit',
   );
@@ -180,19 +145,18 @@ test('--promote copies live research newer than or changed from the tracked file
 
 test('--promote drops a live copy identical to the tracked file, and keeps an older one', async (t) => {
   const { ctx } = sandbox(t, { asOf: '2026-11-19' });
-  write(join(ctx.liveDir, 'druid-feral.json'), readFileSync(join(ctx.repo, SPEC.research), 'utf8'));
+  write(liveFeral(ctx), readFileSync(join(ctx.repo, SPEC.research), 'utf8'));
   assert.deepEqual(promote(ctx), []);
-  assert.equal(existsSync(join(ctx.liveDir, 'druid-feral.json')), false);
-  write(join(ctx.liveDir, 'druid-feral.json'), { ...feral, asOf: '2026-11-18' });
+  assert.equal(existsSync(liveFeral(ctx)), false);
+  writeLive(ctx, '2026-11-18');
   promote(ctx);
-  assert.equal(existsSync(join(ctx.liveDir, 'druid-feral.json')), true);
+  assert.equal(existsSync(liveFeral(ctx)), true);
 });
 
 const cached = (ctx, url, via, fetchedAt, body = 'old') => {
-  const u = new URL(url);
-  const name = `${(u.pathname + u.search).replace(/[^A-Za-z0-9=._-]+/g, '_').replace(/^_+|_+$/g, '') || 'index'}.md`;
+  const { host, name } = slug(url);
   write(
-    join(ctx.cacheRoot, u.hostname, name),
+    join(ctx.cacheRoot, host, name),
     `url: ${url}\nfetchedAt: ${fetchedAt}\nvia: ${via}\n\n${body}`,
   );
 };

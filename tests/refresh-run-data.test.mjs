@@ -1,81 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { runRefresh } from '../tools/refresh-run.mjs';
-
-const root = join(import.meta.dirname, '..');
-const SPEC = {
-  classId: 11,
-  specId: 2,
-  scaleName: 'Feral (Damage)',
-  research: 'data/research/druid-feral.json',
-  leveling: true,
-  tab: 2,
-  primaryForTab: true,
-};
-
-const write = (path, text) => {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, typeof text === 'string' ? text : `${JSON.stringify(text, null, 2)}\n`);
-};
+import { baseDeps, refreshCheckout, stepName, write } from './refresh-sandbox.mjs';
 
 function sandbox(
   t,
   { store = true, game = false, compileFails = false, testFails = false, old = true } = {},
 ) {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-rund-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  cpSync(join(root, 'tests', 'fixtures', 'addons'), join(dir, 'AddOns'), { recursive: true });
-  write(join(dir, 'data', 'specs.json'), { specs: [SPEC] });
-  write(join(dir, SPEC.research), {
-    ...JSON.parse(readFileSync(join(root, SPEC.research), 'utf8')),
-    asOf: '2026-11-17',
-  });
+  const { dir, ctx } = refreshCheckout(t, 'tauracle-rund-');
   if (store) write(join(dir, 'data', 'forever', 'store', 'zone.jsonl'), '');
   if (old) write(join(dir, 'addon', 'Tauracle_Data', 'Zones.lua'), 'old');
   if (old) write(join(dir, 'addon', 'Tauracle_Data', 'Quests.lua'), 'kept');
   const calls = [];
   const deps = {
-    ctx: {
-      addonsDir: join(dir, 'AddOns'),
-      ledgerPath: join(dir, 'data', 'refresh.json'),
-      specsPath: join(dir, 'data', 'specs.json'),
-      repo: dir,
-      liveDir: join(dir, 'data', 'live', 'research'),
-      cacheRoot: join(dir, 'data', 'web-cache'),
-      now: () => new Date('2026-12-04T05:00:00Z'),
-    },
-    repo: dir,
+    ...baseDeps(ctx),
     gameRunning: () => game,
-    waitForGame: async () => false,
     findClaudePath: async () => null,
-    claudeExtra: [],
-    workBranch: 'main',
-    fetchOptions: () => ({}),
-    sleep: async () => {},
-    prepareWorktree: () => {},
-    research: async () => [],
     run: async (file, args, opts = {}) => {
-      const step =
-        file === process.execPath
-          ? basename(args[0])
-          : file === 'git'
-            ? `git ${args.slice(2).join(' ')}`
-            : file === 'npm'
-              ? 'npm test'
-              : file === 'gh'
-                ? `gh ${args.join(' ')}`
-                : 'other';
+      const step = stepName(file, args);
       calls.push({ step, args, cwd: opts.cwd });
       if (step === 'data.mjs') {
         if (compileFails) return { code: 1, stdout: '', stderr: '[data] failed boom' };
