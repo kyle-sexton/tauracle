@@ -187,14 +187,10 @@ Guide.ON_PATH = 15
 
 function Guide.Patrol(input)
   local player = input.player
-  local function yards(w)
-    if not (player and w and w.inst == player.inst) then return math.huge end
-    return distance(player, w)
-  end
   local bestLine, bestAt, bestD = nil, nil, math.huge
   for li, line in ipairs(input.lines or {}) do
     for i, p in ipairs(line) do
-      local d = yards(p.world)
+      local d = Guide.Detour(player, p.world)
       if not bestLine or d < bestD then bestLine, bestAt, bestD = li, i, d end
     end
   end
@@ -224,7 +220,7 @@ function Guide.Patrol(input)
   end
   if input.sight then return result("sight", state.line, state.at, state) end
   for _ = 1, #line do
-    if yards(line[state.at].world) > Guide.LOOP_RADIUS then break end
+    if Guide.Detour(player, line[state.at].world) > Guide.LOOP_RADIUS then break end
     state.at, state.dir = step(state.at, state.dir)
   end
   return result("trail", state.line, state.at, state)
@@ -235,10 +231,6 @@ Guide.SAFER = 300
 function Guide.Aim(input)
   if input.lines then return Guide.Patrol(input) end
   local player, places = input.player, input.places or {}
-  local function yards(w)
-    if not (player and w and w.inst == player.inst) then return math.huge end
-    return distance(player, w)
-  end
   local function home(p)
     if not (input.zone and p.zone and p.zone ~= input.zone and p.world) then return p end
     local near, nearD = p, Guide.AREA
@@ -250,11 +242,11 @@ function Guide.Aim(input)
     end
     return near
   end
-  local function nearest(from)
+  local function nearest(from, zone)
     local best, bestD, least = nil, math.huge, math.huge
     for _, p in ipairs(places) do
-      local d = yards(p.world)
-      if d >= (from or 0) and d < least and (not from or p.zone == places.zone) then
+      local d = Guide.Detour(player, p.world)
+      if d >= (from or 0) and d < least and (not from or p.zone == zone) then
         local cost = d + (input.risky and input.risky(p) and Guide.SAFER or 0)
         if cost < least then best, bestD, least = p, d, cost end
       end
@@ -267,8 +259,7 @@ function Guide.Aim(input)
     best = home(best)
     local inside, beyond = bestD < Guide.AREA, nil
     if inside and input.kind == "area" and not input.hostile and not input.stay then
-      places.zone = best.zone
-      beyond = nearest(Guide.AREA)
+      beyond = nearest(Guide.AREA, best.zone)
     end
     if input.kind == "area" then
       local pick = beyond and home(beyond) or best
@@ -279,7 +270,7 @@ function Guide.Aim(input)
   local loop = input.loop
   if not (loop and #loop > 1) then return nil end
   local at = math.max(1, math.min(input.at or 1, #loop))
-  if yards(loop[at].world) <= Guide.LOOP_RADIUS then
+  if Guide.Detour(player, loop[at].world) <= Guide.LOOP_RADIUS then
     if at < #loop then at = at + 1 elseif input.wrap then at = 1 end
   end
   return { point = loop[at].point, mode = "loop", at = at, count = #loop }

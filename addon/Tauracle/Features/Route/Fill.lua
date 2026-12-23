@@ -186,27 +186,38 @@ local function raresBeside(input, point, w, h)
   return out
 end
 
+local function campMob(m, input)
+  local faction, level = input.faction, input.level
+  if not hostile(m, faction) then return false end
+  local worth = Fill.MobXp(mobLevel(m), level, m.rank)
+  if worth > 0 and grindable(m, faction, level) then return { mob = m, xp = worth, seconds = guardSeconds(m, level, input.killSeconds) } end
+  return { mob = m, xp = 0, deadly = not soloable(m, level) or (worth > 0 and (townsfolk(m, faction) or ELITE[m.rank])) }
+end
+
 function Fill.GrindCamp(input)
-  local source, uiMapId, level = input.source, input.uiMapId, input.level
+  local source, uiMapId = input.source, input.uiMapId
   local w, h = input.size(uiMapId)
-  local camps, list = {}, {}
+  local camps, list, mobs = {}, {}, {}
   for _, s in ipairs(w and h and source:Near(uiMapId, 0.5, 0.5, 0.5, 0.5) or {}) do
-    local m = source:Mob(s.npcId)
-    if hostile(m, input.faction) then
+    local known = mobs[s.npcId]
+    if known == nil then
+      known = campMob(source:Mob(s.npcId), input)
+      mobs[s.npcId] = known
+    end
+    if known then
+      local m = known.mob
       local key = math.floor(s.x * w / Fill.GRIND_YARDS) .. ":" .. math.floor(s.y * h / Fill.GRIND_YARDS)
       local c = camps[key]
       if not c then
         c = { xp = 0, seconds = 0, spots = {}, names = {} }
         camps[key], list[#list + 1] = c, c
       end
-      local worth = Fill.MobXp(mobLevel(m), level, m.rank)
-      local xp = grindable(m, input.faction, level) and worth or 0
-      if xp > 0 then
-        c.xp, c.seconds = c.xp + xp, c.seconds + guardSeconds(m, level, input.killSeconds)
+      if known.xp > 0 then
+        c.xp, c.seconds = c.xp + known.xp, c.seconds + known.seconds
         c.spots[#c.spots + 1] = s
         local n = c.names[m.name] or { name = m.name, n = 0, min = m.minLevel, max = m.maxLevel, spots = {} }
         c.names[m.name], n.n, n.spots[#n.spots + 1] = n, n.n + 1, s
-      elseif not soloable(m, level) or (worth > 0 and (townsfolk(m, input.faction) or ELITE[m.rank])) then
+      elseif known.deadly then
         c.deadly = true
       end
     end
@@ -295,16 +306,14 @@ local function nearest(points, from, look)
   return best, bestWorld, seconds
 end
 
-local function placesOf(o)
-  local out = {}
-  for _, p in ipairs(o.points or {}) do out[#out + 1] = p end
-  for _, list in ipairs({ o.mobs or {}, o.objects or {} }) do
-    for _, row in ipairs(list) do
-      for _, p in ipairs(row.points or {}) do out[#out + 1] = p end
-    end
+local function addPoints(out, rows)
+  for _, row in ipairs(rows or {}) do
+    for _, p in ipairs(row.points or {}) do out[#out + 1] = p end
   end
   return out
 end
+
+local function placesOf(o) return addPoints(addPoints(addPoints({}, { o }), o.mobs), o.objects) end
 
 local function bestDrop(o, look)
   local npc, best
@@ -318,11 +327,7 @@ end
 local function guardSpots(o)
   if o.kind == "object" then return o.points or {} end
   if o.kind ~= "item" or (o.npcs and #o.npcs > 0) or not o.objects then return {} end
-  local out = {}
-  for _, row in ipairs(o.objects) do
-    for _, p in ipairs(row.points or {}) do out[#out + 1] = p end
-  end
-  return out
+  return addPoints({}, o.objects)
 end
 
 local function guardAt(p, input)
@@ -424,15 +429,13 @@ end
 Fill.Candidate = candidate
 Fill.Work = work
 
-local KEY = { accept = "a", complete = "o", turnin = "t" }
-
 function Fill.Candidates(input)
   local ctx, state, look = input.ctx, input.state, input.look
   local level, out, seen = state:Level(), {}, {}
   local function add(q, kind)
     if seen[q] then return end
     seen[q] = true
-    if (ctx.skipped and ctx.skipped[q .. ":" .. KEY[kind]]) or look.held(q) then return end
+    if (ctx.skipped and ctx.skipped[ns.RoutePort.Key({ elements = { { kind = kind, questId = q } } })]) or look.held(q) then return end
     local info = look.quest(q)
     local c = info and candidate(q, kind, info, input)
     if c then out[#out + 1] = c end

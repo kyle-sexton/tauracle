@@ -76,12 +76,17 @@ end
 
 local logCache = {}
 
+local function cachedAnswer(id)
+  local answer = logCache[id] or ns.Sources:Ask("QuestSource", "Quest", id)
+  logCache[id] = answer
+  return answer
+end
+
 function Quests:InLog()
   local out = {}
   for _, id in ipairs(api.QuestLogIds()) do
     if not api.IsQuestComplete(id) then
-      local answer = logCache[id] or ns.Sources:Ask("QuestSource", "Quest", id)
-      logCache[id] = answer
+      local answer = cachedAnswer(id)
       if answer then out[#out + 1] = { value = answer.value, provenance = answer.provenance } end
     end
   end
@@ -91,8 +96,7 @@ end
 local AHEAD, DEPTH, POINTS = 8, 5, 60
 
 local function cached(id)
-  local answer = logCache[id] or ns.Sources:Ask("QuestSource", "Quest", id)
-  logCache[id] = answer
+  local answer = cachedAnswer(id)
   return answer and answer.value
 end
 
@@ -250,13 +254,9 @@ local BUCKETS = { "turnin", "elsewhere", "keep", "abandon" }
 
 function Quests:Triage()
   local route = ns.Facade.Route
-  local used, rank, current
-  if route then
-    local u, c, r = route:Uses()
-    used, rank, current = u, r, c
-  end
+  local used, current, rank
+  if route then used, current, rank = route:Uses() end
   local path = used and route:Path(AHEAD) or {}
-  local level = api.PlayerLevel() or 1
   local _, needed = api.PlayerXP()
   local who = self:Player()
   who.greenRange, who.needed = api.QuestGreenRange() or 5, needed
@@ -265,7 +265,6 @@ function Quests:Triage()
   local px, py, pinst = api.PlayerWorldPosition()
   who.player = px and { x = px, y = py, inst = pinst } or nil
   local out, marks = { turnin = {}, elsewhere = {}, keep = {}, abandon = {}, rows = {} }, {}
-  who.level = level
   who.keepAll = ns.RoutePort and ns.RoutePort.Goal(ns.Plan:Goal()).keepAll or nil
   if current and route.Worth then
     local ctx = route:Context()
@@ -286,7 +285,7 @@ function Quests:Triage()
       kept = q.kept and bucket == "keep" or nil, bucket = bucket, complete = q.complete or nil, done = q.done, of = q.of,
       zone = q.zone, yards = q.distance, uiMapId = q.map, rank = rank and rank[id] or nil,
       onTheWay = (bucket == "turnin" or ((q.near or q.endNear) and q.worth ~= false)) or nil,
-      difficulty = ns.QuestRules.Difficulty(id, q.level, level, who.greenRange) }
+      difficulty = ns.QuestRules.Difficulty(id, q.level, who.level, who.greenRange) }
     list[#list + 1] = row
     out.rows[#out.rows + 1] = row
     marks[#marks + 1] = id .. ":" .. bucket

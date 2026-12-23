@@ -115,18 +115,22 @@ end
 function Share.ResetRates() rates = {} end
 
 function Share.Prune(store, now)
-  local all = {}
+  local live = 0
   for key, bySender in pairs(store) do
     for sender, s in pairs(bySender) do
       if type(s) ~= "table" or now - (s.t or 0) > Share.EXPIRE then
         bySender[sender] = nil
       else
-        all[#all + 1] = { key = key, sender = sender, t = s.t }
+        live = live + 1
       end
     end
     if next(bySender) == nil then store[key] = nil end
   end
-  if #all <= Share.CAP then return #all end
+  if live <= Share.CAP then return live end
+  local all = {}
+  for key, bySender in pairs(store) do
+    for sender, s in pairs(bySender) do all[#all + 1] = { key = key, sender = sender, t = s.t } end
+  end
   table.sort(all, function(a, b) return a.t > b.t end)
   for i = Share.CAP + 1, #all do
     local bySender = store[all[i].key]
@@ -136,10 +140,7 @@ function Share.Prune(store, now)
   return Share.CAP
 end
 
-local function near(a, b)
-  local d = ns.QuestSpots.Distance2(a, b)
-  return d ~= nil and d <= Share.MERGE_YARDS * Share.MERGE_YARDS
-end
+local function near(a, b) return ns.QuestSpots.Near(a, b, Share.MERGE_YARDS) end
 
 local function count(t)
   local n = 0
@@ -271,19 +272,7 @@ end
 
 function Share.CanSee(spot, here) return spot ~= nil and here ~= nil and near(spot, here) end
 
-function Share:Store()
-  local settings = ns.Settings
-  if not settings.adapter then
-    self.session = self.session or {}
-    return self.session
-  end
-  local t = settings:Remembered("sharedSpots")
-  if type(t) ~= "table" then
-    t = {}
-    settings:Remember("sharedSpots", t)
-  end
-  return t
-end
+function Share:Store() return ns.QuestSpots.Stored("sharedSpots") end
 
 function Share:Spot(key) return Share.Pick(self:Store(), key, api.Now()) end
 
@@ -304,12 +293,14 @@ function Share:Wrong(questId, index, player)
 end
 
 function Share:Clear()
-  local count = 0
-  for _, bySender in pairs(self:Store()) do
-    for _ in pairs(bySender) do count = count + 1 end
+  local store, cleared = self:Store(), 0
+  for _, bySender in pairs(store) do cleared = cleared + count(bySender) end
+  if ns.Settings.adapter then
+    ns.Settings:Remember("sharedSpots", {})
+  else
+    for key in pairs(store) do store[key] = nil end
   end
-  if ns.Settings.adapter then ns.Settings:Remember("sharedSpots", {}) else self.session = {} end
-  return count
+  return cleared
 end
 
 function Share:Counts()

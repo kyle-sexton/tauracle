@@ -125,11 +125,12 @@ local killed = {}
 function Pace:Kill()
   local now = api.Now()
   if not (killed.at and now - killed.at < TTL) then
-    local entries, kills = ns.Journal.store and ns.Journal.store.entries or {}, {}
+    local entries, newest, kills = ns.Journal.store and ns.Journal.store.entries or {}, {}, {}
     for i = #entries, 1, -1 do
-      if entries[i].kind == "kill-xp" then table.insert(kills, 1, entries[i]) end
-      if #kills >= Pace.LOOK then break end
+      if entries[i].kind == "kill-xp" then newest[#newest + 1] = entries[i] end
+      if #newest >= Pace.LOOK then break end
     end
+    for i = #newest, 1, -1 do kills[#kills + 1] = newest[i] end
     local alone = median(Pace.KillSamples(kills, false))
     killed = { at = now, alone = alone, grouped = median(Pace.KillSamples(kills, true)) or alone }
   end

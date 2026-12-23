@@ -11,21 +11,6 @@ local _, ns = ...
 local api = ns.ClientApi
 
 local TRACKING = "Interface\\Minimap\\Tracking\\"
-local KINDS = {
-  { id = "mailbox", setting = "mapMailbox", label = "Mailbox", icon = TRACKING .. "Mailbox", object = "Mailbox" },
-  { id = "innkeeper", setting = "mapInnkeeper", label = "Innkeeper", icon = TRACKING .. "Innkeeper", flag = "INNKEEPER", legacy = true },
-  { id = "flightMaster", setting = "mapFlightMaster", label = "Flight master", icon = TRACKING .. "FlightMaster", flag = "FLIGHT_MASTER", legacy = true },
-  { id = "repair", setting = "mapRepair", label = "Repair", icon = TRACKING .. "Repair", flag = "REPAIR" },
-  { id = "food", setting = "mapFood", label = "Food and drink for your level", icon = TRACKING .. "Food", legacy = true },
-  { id = "goods", setting = "mapGoods", label = "General goods and reagents", icon = TRACKING .. "Reagents", flag = "VENDOR" },
-  { id = "classTrainer", setting = "mapClassTrainer", icon = TRACKING .. "Class", flag = "TRAINER" },
-  { id = "professionTrainer", setting = "mapProfessionTrainer", label = "Profession trainer", icon = TRACKING .. "Profession", flag = "TRAINER" },
-  { id = "banker", setting = "mapBanker", label = "Banker", icon = TRACKING .. "Banker", flag = "BANKER" },
-  { id = "auctioneer", setting = "mapAuctioneer", label = "Auctioneer", icon = TRACKING .. "Auctioneer", flag = "AUCTIONEER" },
-  { id = "stableMaster", setting = "mapStableMaster", label = "Stable master", icon = TRACKING .. "StableMaster", flag = "STABLEMASTER" },
-  { id = "spiritHealer", setting = "mapSpiritHealer", label = "Spirit healer", icon = "Interface\\Icons\\Spell_Holy_Resurrection", flag = "SPIRIT_HEALER" },
-  { id = "battlemaster", setting = "mapBattlemaster", label = "Battlemaster", icon = TRACKING .. "BattleMaster", flag = "BATTLEMASTER" },
-}
 local PROFESSIONS = {
   [171] = { "Alchem" }, [164] = { "Blacksmith" }, [333] = { "Enchant" }, [202] = { "Engineer" }, [182] = { "Herbalis" },
   [165] = { "Leatherwork" }, [186] = { "Mining", "Miner" }, [393] = { "Skinn" }, [197] = { "Tailor" },
@@ -33,6 +18,42 @@ local PROFESSIONS = {
 }
 local SECONDARY = { [129] = true, [185] = true, [356] = true }
 local GOODS = { "General Goods", "General Supplies", "Reagent", "Trade Supplies" }
+
+local function has(text, words)
+  for _, w in ipairs(words) do if text and string.find(text, w, 1, true) then return true end end
+  return false
+end
+
+local function sellsGoods(npc) return has(npc.subName, GOODS) end
+local function stables() return api.PlayerClass() == "HUNTER" end
+local function serves(npc) return not ns.Flights or ns.Flights.Serves(npc.id, api.PlayerFaction(), api.PlayerClass()) end
+local function trainsClass(npc)
+  local className = api.PlayerClassName()
+  return className ~= nil and has(npc.subName, { className .. " Trainer" })
+end
+local function trainsProfession(npc)
+  if not npc.subName or has(npc.subName, { "Pet Trainer" }) then return false end
+  for line, words in pairs(PROFESSIONS) do
+    if has(npc.subName, words) and (SECONDARY[line] or api.SkillRank(line)) then return true end
+  end
+  return false
+end
+
+local KINDS = {
+  { id = "mailbox", setting = "mapMailbox", label = "Mailbox", icon = TRACKING .. "Mailbox", object = "Mailbox" },
+  { id = "innkeeper", setting = "mapInnkeeper", label = "Innkeeper", icon = TRACKING .. "Innkeeper", flag = "INNKEEPER", legacy = true },
+  { id = "flightMaster", setting = "mapFlightMaster", label = "Flight master", icon = TRACKING .. "FlightMaster", flag = "FLIGHT_MASTER", legacy = true, fits = serves },
+  { id = "repair", setting = "mapRepair", label = "Repair", icon = TRACKING .. "Repair", flag = "REPAIR" },
+  { id = "food", setting = "mapFood", label = "Food and drink for your level", icon = TRACKING .. "Food", legacy = true },
+  { id = "goods", setting = "mapGoods", label = "General goods and reagents", icon = TRACKING .. "Reagents", flag = "VENDOR", fits = sellsGoods },
+  { id = "classTrainer", setting = "mapClassTrainer", icon = TRACKING .. "Class", flag = "TRAINER", fits = trainsClass },
+  { id = "professionTrainer", setting = "mapProfessionTrainer", label = "Profession trainer", icon = TRACKING .. "Profession", flag = "TRAINER", fits = trainsProfession },
+  { id = "banker", setting = "mapBanker", label = "Banker", icon = TRACKING .. "Banker", flag = "BANKER" },
+  { id = "auctioneer", setting = "mapAuctioneer", label = "Auctioneer", icon = TRACKING .. "Auctioneer", flag = "AUCTIONEER" },
+  { id = "stableMaster", setting = "mapStableMaster", label = "Stable master", icon = TRACKING .. "StableMaster", flag = "STABLEMASTER", fits = stables },
+  { id = "spiritHealer", setting = "mapSpiritHealer", label = "Spirit healer", icon = "Interface\\Icons\\Spell_Holy_Resurrection", flag = "SPIRIT_HEALER" },
+  { id = "battlemaster", setting = "mapBattlemaster", label = "Battlemaster", icon = TRACKING .. "BattleMaster", flag = "BATTLEMASTER" },
+}
 local LETTER = { Horde = "H", Alliance = "A" }
 
 local Townsfolk = { KINDS = KINDS }
@@ -44,11 +65,6 @@ end
 local function ask(method, ...)
   local answer = ns.Sources and ns.Sources:Ask("QuestSource", method, ...)
   return answer and answer.value, answer and answer.provenance
-end
-
-local function has(text, words)
-  for _, w in ipairs(words) do if text and string.find(text, w, 1, true) then return true end end
-  return false
 end
 
 --- The NPC ids selling an item of `list` the player can use at `level`: required level within 20 below it.
@@ -80,24 +96,6 @@ local function things()
   return objects
 end
 
-local function fits(kind, npc)
-  if kind.id == "goods" then return has(npc.subName, GOODS) end
-  if kind.id == "stableMaster" then return api.PlayerClass() == "HUNTER" end
-  if kind.id == "flightMaster" then return not ns.Flights or ns.Flights.Serves(npc.id, api.PlayerFaction(), api.PlayerClass()) end
-  if kind.id == "classTrainer" then
-    local className = api.PlayerClassName()
-    return className ~= nil and has(npc.subName, { className .. " Trainer" })
-  end
-  if kind.id == "professionTrainer" then
-    if not npc.subName or has(npc.subName, { "Pet Trainer" }) then return false end
-    for line, words in pairs(PROFESSIONS) do
-      if (SECONDARY[line] or api.SkillRank(line)) and has(npc.subName, words) then return true end
-    end
-    return false
-  end
-  return true
-end
-
 --- The pins of every kind switched on for zone map `uiMapId`, and how many of each kind ({ [kind id] = n }).
 function Townsfolk:PinsFor(uiMapId)
   local pins, counts, faction = {}, {}, api.PlayerFaction()
@@ -123,7 +121,7 @@ function Townsfolk:PinsFor(uiMapId)
         for _, o in ipairs(things()[kind.object] or {}) do add(kind, o, label) end
       elseif kind.flag then
         for _, npc in ipairs(people()[kind.flag] or {}) do
-          if fits(kind, npc) then add(kind, npc, label) end
+          if not kind.fits or kind.fits(npc) then add(kind, npc, label) end
         end
       else
         local supplies = ns.QuestiePolicy and ns.QuestiePolicy.supplies or {}
