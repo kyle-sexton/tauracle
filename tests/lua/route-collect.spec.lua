@@ -169,7 +169,14 @@ describe("A turn-in whose quest is not finished", function()
     for k, v in pairs(extra or {}) do e[k] = v end
     return step(e)
   end
-  local open = { kind = "turnin", questId = 786, text = "Turn in Thwarting Kolkar Aggression" }
+  local function withOpenTurnin(body)
+    local done = api.IsQuestComplete
+    api.IsQuestComplete = function(q) return q == 786 end
+    local s = turnin()
+    s.elements[2] = { kind = "turnin", questId = 786, text = "Turn in Thwarting Kolkar Aggression" }
+    body(s)
+    api.IsQuestComplete = done
+  end
 
   it("leads to the kill and reads Finish on the step shown", function()
     with(function()
@@ -212,23 +219,13 @@ describe("A turn-in whose quest is not finished", function()
       QUESTS[850].objectives[1].points = {}
       expect(route:View(turnin(), ctx, nil, nil, nil, true).where).to_equal("Durotar 56.5, 73.1")
       QUESTS[850].objectives[1].points = points
-      local done = api.IsQuestComplete
-      api.IsQuestComplete = function(q) return q == 786 end
-      local s = turnin()
-      s.elements[2] = open
-      expect(route:View(s, ctx, nil, nil, nil, true).where).to_equal("Durotar 56.5, 73.1")
-      api.IsQuestComplete = done
+      withOpenTurnin(function(s) expect(route:View(s, ctx, nil, nil, nil, true).where).to_equal("Durotar 56.5, 73.1") end)
     end)
   end)
 
   it("leaves the arrow to what the step can do now", function()
     with(function()
-      local done = api.IsQuestComplete
-      api.IsQuestComplete = function(q) return q == 786 end
-      local s = turnin()
-      s.elements[2] = open
-      expect(route:Aim(s, ctx)).to_be_nil()
-      api.IsQuestComplete = done
+      withOpenTurnin(function(s) expect(route:Aim(s, ctx)).to_be_nil() end)
     end)
   end)
 end)

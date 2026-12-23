@@ -1,10 +1,17 @@
 -- loads: addon/Tauracle/Core/Boot.lua
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
+-- loads: tests/lua/support/RouteSteps.lua
 
 local ns = __addon_ns
 local Port = ns.RoutePort
-local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 23, game = "FOREVER" }
+
+local function context(extra)
+  local c = { class = "DRUID", race = "Tauren", faction = "Horde", level = 23, game = "FOREVER" }
+  for k, v in pairs(extra or {}) do c[k] = v end
+  return c
+end
+local ctx = context()
 
 local function stateWith(done, log, waits)
   return {
@@ -15,15 +22,8 @@ local function stateWith(done, log, waits)
   }
 end
 
-local function step(id, elements) return { id = id, elements = elements, guards = {}, warnings = {} } end
-local function accept(q) return { kind = "accept", questId = q } end
-local function turnin(q) return { kind = "turnin", questId = q } end
-
-local function ids(items)
-  local out = {}
-  for i, item in ipairs(items) do out[i] = item.step.id end
-  return out
-end
+local Steps = ns.RouteSteps
+local step, accept, turnin, ids = Steps.step, Steps.accept, Steps.turnin, Steps.ids
 
 describe("Route steps the player cannot do yet", function()
   local steps = { step("start", { accept(10) }), step("mangletooth", { accept(879), accept(893) }), step("next", { accept(1153) }) }
@@ -73,10 +73,9 @@ describe("Route steps the player cannot do yet", function()
     local route = { step("lesh", { accept(494) }), step("mangletooth", { accept(879), accept(893) }), step("gann", { accept(843) }) }
     local st = stateWith({}, { [893] = true }, {})
     expect(Port.Current(route, ctx, st).id).to_equal("lesh")
-    local marked = { class = "DRUID", race = "Tauren", faction = "Horde", level = 23, game = "FOREVER", mark = { id = "mangletooth" } }
+    local marked = context({ mark = { id = "mangletooth" } })
     expect(Port.Current(route, marked, st).id).to_equal("mangletooth")
-    local skipping = { class = "DRUID", race = "Tauren", faction = "Horde", level = 23, game = "FOREVER", skipped = { ["879:a"] = true },
-      mark = { id = "mangletooth" } }
+    local skipping = context({ skipped = { ["879:a"] = true }, mark = { id = "mangletooth" } })
     expect(Port.Current(route, skipping, st).id).to_equal("gann")
   end)
 

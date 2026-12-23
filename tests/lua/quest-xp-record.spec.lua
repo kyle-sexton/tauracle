@@ -11,6 +11,7 @@
 -- loads: addon/Tauracle/Features/Quests/Rules.lua
 -- loads: addon/Tauracle/Features/Quests/Spots.lua
 -- loads: addon/Tauracle/Features/Quests/Observed.lua
+-- loads: tests/lua/support/JournalRows.lua
 
 -- D44: each turn-in journals what the quest paid beside what Tauracle predicted, so the dungeon multiplier and any
 -- other gap can be confirmed from the Journal (node tools/journal.mjs --kind quest-xp).
@@ -32,13 +33,7 @@ ns.Sources = { Ask = function(_, port, method, id)
   if port == "QuestSource" and method == "Xp" and rows[id] then return { value = rows[id] } end
 end }
 
-local function entries(kind)
-  local out = {}
-  for _, e in ipairs(TauracleJournal.entries) do
-    if e.kind == kind then out[#out + 1] = { subject = e.subject, data = e.data } end
-  end
-  return out
-end
+local entries = ns.JournalRows
 
 describe("quest-xp: what a turn-in paid", function()
   it("journals the quest, its level, the player's level, Tauracle's figure and the reward the game reports", function()

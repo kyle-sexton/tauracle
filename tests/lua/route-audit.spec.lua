@@ -2,6 +2,7 @@
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Features/Route/Guide.lua
+-- loads: tests/lua/support/RouteSteps.lua
 
 -- The overnight route audit's rules (owner decisions D46-D49, status.md; audit findings 2, 3, 5, 6, 7): the absent
 -- giver, Realign by experience over travel, open objectives on the way, the quests the route will act on, and the walk
@@ -35,13 +36,7 @@ local function step(id, guide, elements, extra)
   return s
 end
 local function accept(q) return { kind = "accept", questId = q, text = "Accept " .. q } end
-local function complete(q) return { kind = "complete", questId = q } end
-local function turnin(q) return { kind = "turnin", questId = q } end
-local function ids(items)
-  local out = {}
-  for i, item in ipairs(items) do out[i] = item.step.id end
-  return out
-end
+local complete, turnin, ids = ns.RouteSteps.complete, ns.RouteSteps.turnin, ns.RouteSteps.ids
 
 describe("D47: which quest givers may be away from their place", function()
   local plain = step("s", "g", {}, { text = "Talk to Muglash." })
@@ -227,9 +222,6 @@ describe("D49: the walk passes a guide section whose remaining quest work is mos
   for _, c in ipairs(cases) do
     it(c[1], function()
       local st = stateOf({ gray = c[2], worth = c[3], inLog = c[4] })
-      if not c[4][9] then
-        st.InLog = function() return false end
-      end
       expect(ids(Port.Upcoming(route(), context(27), st, 5))).to_equal(c[5])
     end)
   end
@@ -242,7 +234,6 @@ describe("D49: the walk passes a guide section whose remaining quest work is mos
       step("a#5", "17-22", { { kind = "xp", level = 28 } }), step("a#6", "17-22", { accept(6) }),
     }
     local st = stateOf({ gray = { [1] = true, [2] = true }, worth = { [1] = 900, [2] = 900, [3] = 500, [5] = 500, [6] = 500 }, inLog = {} })
-    st.InLog = function() return false end
     expect(ids(Port.Upcoming(steps, context(27), st, 6))).to_equal({ "a#3", "a#5" })
   end)
 

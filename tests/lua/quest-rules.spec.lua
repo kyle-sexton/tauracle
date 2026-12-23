@@ -214,10 +214,10 @@ describe("Quest log triage", function()
     for k, v in pairs(fields) do out[k] = v end
     return out
   end
-  local function triage(fields, without)
+  local function triage(fields, without, player)
     local t = q(fields)
     if without then t[without] = nil end
-    return { Rules.Triage(t, turok) }
+    return { Rules.Triage(t, player or turok) }
   end
 
   it("puts a quest ready to turn in under Turn in, on the way when its finisher is a short detour", function()
@@ -290,9 +290,7 @@ describe("Quest log triage", function()
   }
   for _, case in ipairs(ON_THE_WAY) do
     it("on the way: " .. case[1], function()
-      local t = q(case[2])
-      if case[5] then t[case[5]] = nil end
-      expect({ Rules.Triage(t, case[3] or turok) }).to_equal(case[4])
+      expect(triage(case[2], case[5], case[3])).to_equal(case[4])
     end)
   end
 
@@ -314,7 +312,7 @@ describe("Quest log triage", function()
   }
   for _, case in ipairs(WORTH) do
     it("worth the trip: " .. case[1], function()
-      expect({ Rules.Triage(q(case[2]), splintertree) }).to_equal(case[3])
+      expect(triage(case[2], nil, splintertree)).to_equal(case[3])
     end)
   end
 
