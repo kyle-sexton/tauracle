@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-21",
+  "asOf": "2026-12-23",
   "class": "PALADIN",
   "spec": "Retribution",
   "sources": [
@@ -9,7 +9,7 @@
     {"id": "S4", "title": "Method - WoW Forever Paladin Leveling Guide & Talents", "url": "https://www.method.gg/wow-forever/wow-forever-paladin-leveling-guide-and-talents", "published": "2026-11-14 (updated)", "forever": true},
     {"id": "S5", "title": "Warcraft Tavern - Paladin Leveling Guide (builds written for the level-30 beta cap)", "url": "https://www.warcrafttavern.com/forever/guides/paladin-leveling/", "published": "not shown", "forever": true},
     {"id": "S6", "title": "Zockify - WoW Forever Paladin Leveling Guide", "url": "https://www.zockify.com/forever/paladin/leveling/", "published": "2026-11-24 (updated)", "forever": true},
-    {"id": "S7", "title": "Zockify - WoW Forever Paladin Talent Calculator and talent changes", "url": "https://www.zockify.com/forever/paladin/talents/", "published": "2026-12-16 (updated)", "forever": true}
+    {"id": "S7", "title": "Zockify - WoW Forever Paladin Talent Calculator and talent changes", "url": "https://www.zockify.com/forever/paladin/talents/", "published": "2026-12-23 (updated)", "forever": true}
   ],
   "talents": [
     {"level": 10, "talent": "Deflection", "tree": "Retribution", "rank": 1, "source": "S1,S3"},
