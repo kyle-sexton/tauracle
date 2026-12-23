@@ -343,7 +343,7 @@ async function person(c, files) {
   await c.gitIn(dir, 'push', '-q');
 }
 
-test("a sound repair is squash-merged into origin's main once its online tests pass; with the game started meanwhile, main here takes it at the next sync", async (t) => {
+test("a sound repair is squash-merged into origin's main once its checks pass; with the game started meanwhile, main here takes it at the next sync", async (t) => {
   let [fixed, playing] = [false, false];
   const does = {
     npm: (main) => (main && !fixed ? failing('T one') : OK),
@@ -509,8 +509,8 @@ test('outputs held when the game starts as the repair merges stay held and liste
 });
 
 for (const [name, given, why] of [
-  ['its online tests fail', { checks: () => 'failure' }, 'the online tests did not pass'],
-  ['its online tests never start', { checks: () => null }, 'the online tests did not start'],
+  ['its checks fail', { checks: () => 'failure' }, 'the checks did not pass'],
+  ['its checks never start', { checks: () => null }, 'the checks did not start'],
   ['GitHub refuses its merge', { mergeRefused: true }, 'the merge was refused'],
 ]) {
   test(`a sound repair waits for review when ${name}: labeled needs-review, left open and named on the issue`, async (t) => {
@@ -802,7 +802,7 @@ for (const [name, conclusion, why] of [
   ['fail', 'failure', /did not pass/],
   ['never start', null, /did not start/],
 ]) {
-  test(`commits whose online tests ${name} stay off main in an open pull request named on the issue, and the next night publishes them`, async (t) => {
+  test(`commits whose checks ${name} stay off main in an open pull request named on the issue, and the next night publishes them`, async (t) => {
     const does = { checks: () => conclusion };
     const c = await checkout(t, does);
     const before = await mainHead(c);

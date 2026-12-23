@@ -556,7 +556,7 @@ export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date
  *  uncommitted). A failure puts the last good build back and commits the outputs on a local refresh/<date>-data branch.
  *  A build whose tests fail goes to `repair` below: a second claude, shown no page text, fixes the repository on a branch
  *  of its own, and what the runner's npm test passes and a third claude judges sound goes to a nightly-repair pull request
- *  on origin, squash-merged once the online tests pass on it; else it is labeled needs-review and stays open for a
+ *  on origin, squash-merged once the checks pass on it; else it is labeled needs-review and stays open for a
  *  person. This checkout gets a merged repair only from origin, by a sync: at once when a merge could run, after which
  *  the held outputs are put back and settled once more, else at a later sync. The held branches are named on the issue
  *  and the next run recomputes from scratch. A research merge gets no repair: its pages go back to pending, or the branch
@@ -566,7 +566,7 @@ export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date
  *  workBranch is main unless tauracle.config.json's `refreshBranch` names another. A push here is a publish, never a push
  *  of workBranch itself: only a commit npm test passed on in this checkout (the ledger's `tested`) whose changes are all
  *  plain JSON data files under DATA_PATHS goes to a new refresh/<date>-<HHMM> branch and pull request into workBranch,
- *  squash-merged once the online tests pass on that very commit (refresh-main.mjs); older open pull requests of the run
+ *  squash-merged once the checks pass on that very commit (refresh-main.mjs); older open pull requests of the run
  *  are closed. After a merge workBranch here joins origin's (the ledger's `published`, also found by sync when origin
  *  holds a commit of this checkout's files under another id): at once when the files are the same, else by a reset
  *  --keep when a merge could run, else at a later sync; commits made on it meanwhile are joined from it, and nothing is
@@ -1644,7 +1644,7 @@ export async function runRefresh(deps = {}) {
   /** Has a claude fix what keeps `from` (a branch or commit) from passing, in a worktree of its own with a copy of the
    *  build and its data but no page text. When the runner's own npm test passes there and a second claude judges the
    *  change sound, the fix, carried onto origin's workBranch, goes to a pull request (refresh-main.mjs proposeRepair)
-   *  squash-merged once the online tests pass: 'merged'. One that does not merge stays open for a person and fails the
+   *  squash-merged once the checks pass: 'merged'. One that does not merge stays open for a person and fails the
    *  run. Nothing of it lands here but through origin, which keeps the last good build. Else the branch is named on the
    *  issue. `names` and `text` are the failing tests and their output. */
   const repair = async ({ from, what, names, text }) => {
@@ -1820,7 +1820,7 @@ export async function runRefresh(deps = {}) {
         ? ['', `It changes tests; look at them: ${changedTests.join(', ')}.`]
         : []),
       '',
-      'Refs #31',
+      'Refs: #31',
     ].join('\n');
     const pr = await proposeRepair({
       gh,

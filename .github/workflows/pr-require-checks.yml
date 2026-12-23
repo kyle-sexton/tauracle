@@ -1,0 +1,81 @@
+name: PR Require Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  run-checks:
+    name: Run Checks
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
+    with:
+      runner: ubuntu-24.04
+      run-zizmor: true
+
+  test-node:
+    name: Test Node
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    cache-mode: none
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Run tests
+        shell: bash
+        run: npm test | tee "$RUNNER_TEMP/npm-test.log"
+      - name: Report skipped tests
+        if: ${{ !cancelled() }}
+        run: |
+          skipped=$(sed -n 's/^ℹ skipped //p' "$RUNNER_TEMP/npm-test.log")
+          echo "::notice title=Skipped tests::${skipped:-unknown} tests skipped; those on real route and quest data run only on the built checkout"
+          echo "Skipped tests: ${skipped:-unknown}" >> "$GITHUB_STEP_SUMMARY"
+
+  check-workflow-naming:
+    name: Check Workflow Naming
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    cache-mode: none
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check workflow and action naming
+        uses: melodic-software/ci-workflows/.github/actions/check-workflow-naming@main
+        with:
+          mode: advisory
+
+  ci-status:
+    name: CI Status
+    if: ${{ !cancelled() }}
+    needs:
+      - run-checks
+      - test-node
+      - check-workflow-naming
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    cache-mode: none
+    steps:
+      - name: Aggregate lane results
+        uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
+        with:
+          results: ${{ toJSON(needs) }}
