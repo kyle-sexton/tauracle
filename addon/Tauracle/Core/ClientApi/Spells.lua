@@ -46,23 +46,21 @@ end
 
 --- Shows the game's tooltip for a spell beside `owner`, then each of `lines` (gray) under it. Read only.
 function ClientApi.ShowSpellTooltip(owner, spellId, lines)
-  if not GameTooltip or (GameTooltip.IsForbidden and GameTooltip:IsForbidden()) then return end
-  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-  GameTooltip:SetSpellByID(spellId)
-  for _, line in ipairs(lines or {}) do GameTooltip:AddLine(line, 0.8, 0.8, 0.8, true) end
-  GameTooltip:Show()
+  ClientApi.ShowTooltip(owner, function(tip) tip:SetSpellByID(spellId) end, lines)
 end
 
 function ClientApi.ShowTextTooltip(owner, lines)
-  if not GameTooltip or (GameTooltip.IsForbidden and GameTooltip:IsForbidden()) or not (lines and lines[1]) then return end
-  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-  GameTooltip:SetText(lines[1], 1, 1, 1, 1, true)
-  for i = 2, #lines do GameTooltip:AddLine(lines[i], 0.8, 0.8, 0.8, true) end
-  GameTooltip:Show()
+  local tip = ClientApi.UsableTooltip()
+  if not tip or not (lines and lines[1]) then return end
+  tip:SetOwner(owner, "ANCHOR_RIGHT")
+  tip:SetText(lines[1], 1, 1, 1, 1, true)
+  for i = 2, #lines do tip:AddLine(lines[i], 0.8, 0.8, 0.8, true) end
+  tip:Show()
 end
 
 function ClientApi.HideTooltip()
-  if GameTooltip and not (GameTooltip.IsForbidden and GameTooltip:IsForbidden()) then GameTooltip:Hide() end
+  local tip = ClientApi.UsableTooltip()
+  if tip then tip:Hide() end
 end
 
 -- Forever keeps the class's three trees as trait groups of the active config's one trait tree, as installed
@@ -83,17 +81,21 @@ local function traitName(configId, info)
   return plain(def and def.overrideName) or plain(spell and spell.name)
 end
 
+local function findTalent(configId, treeId, matches)
+  for _, node in ipairs(C_Traits.GetTreeNodes(treeId) or {}) do
+    local info = C_Traits.GetNodeInfo(configId, node)
+    if info and info.isVisible and info.entryIDs and info.entryIDs[1] and matches(traitName(configId, info), info) then return node, info end
+  end
+  return nil
+end
+
 function ClientApi.TalentRanks()
   local ranks = {}
   local configId, treeId = traitTree()
   if configId then
-    for _, node in ipairs(C_Traits.GetTreeNodes(treeId) or {}) do
-      local info = C_Traits.GetNodeInfo(configId, node)
-      if info and info.isVisible and info.entryIDs and info.entryIDs[1] then
-        local name = traitName(configId, info)
-        if name then ranks[name] = plain(info.currentRank) or 0 end
-      end
-    end
+    findTalent(configId, treeId, function(name, info)
+      if name then ranks[name] = plain(info.currentRank) or 0 end
+    end)
     return ranks
   end
   if not GetNumTalentTabs then return ranks end
@@ -109,14 +111,10 @@ end
 function ClientApi.TalentNode(name)
   local configId, treeId = traitTree()
   if not configId then return nil end
-  for _, node in ipairs(C_Traits.GetTreeNodes(treeId) or {}) do
-    local info = C_Traits.GetNodeInfo(configId, node)
-    if info and info.isVisible and info.entryIDs and info.entryIDs[1] and traitName(configId, info) == name then
-      return { configId = configId, nodeId = node, rank = plain(info.currentRank) or 0, maxRanks = plain(info.maxRanks) or 0,
-        canPurchase = plain(info.canPurchaseRank) == true }
-    end
-  end
-  return nil
+  local node, info = findTalent(configId, treeId, function(found) return found == name end)
+  if not node then return nil end
+  return { configId = configId, nodeId = node, rank = plain(info.currentRank) or 0, maxRanks = plain(info.maxRanks) or 0,
+    canPurchase = plain(info.canPurchaseRank) == true }
 end
 
 function ClientApi.TalentsStaged()
@@ -127,11 +125,6 @@ end
 
 local TALENT_FRAMES = { "PlayerTalentFrame", "PlayerSpellsFrame", "ClassTalentFrame", "EUI_ClassicTalents" }
 local LAZY_FRAMES = { EUI_ClassicTalents = "EUIStandaloneForeverEssentials" }
-
-local function addonLoaded(name)
-  local loaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
-  return loaded ~= nil and plain(loaded(name)) == true
-end
 
 function ClientApi.OnTalentFrameShow(handler)
   local pending = {}
@@ -149,7 +142,7 @@ function ClientApi.OnTalentFrameShow(handler)
     if next(pending) == nil then watcher:UnregisterAllEvents() end
     local lazy = false
     for name, addon in pairs(LAZY_FRAMES) do
-      if pending[name] and addonLoaded(addon) then lazy = true end
+      if pending[name] and ClientApi.AddOnLoaded(addon) then lazy = true end
     end
     if not lazy and ticker then
       ticker:Cancel()

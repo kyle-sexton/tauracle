@@ -2,17 +2,14 @@ local _, ns = ...
 local ClientApi = ns.ClientApi
 local plain = ClientApi.plain
 
-function ClientApi.PlayerHealth()
-  local health, maximum = UnitHealth("player"), UnitHealthMax("player")
-  if issecretvalue and (issecretvalue(health) or issecretvalue(maximum)) then return nil, nil, true end
-  return health, maximum, false
+local function reading(value, maximum)
+  if issecretvalue and (issecretvalue(value) or issecretvalue(maximum)) then return nil, nil, true end
+  return value, maximum, false
 end
 
-function ClientApi.PlayerMana()
-  local mana, maximum = UnitPower("player", 0), UnitPowerMax("player", 0)
-  if issecretvalue and (issecretvalue(mana) or issecretvalue(maximum)) then return nil, nil, true end
-  return mana, maximum, false
-end
+function ClientApi.PlayerHealth() return reading(UnitHealth("player"), (UnitHealthMax("player"))) end
+
+function ClientApi.PlayerMana() return reading(UnitPower("player", 0), (UnitPowerMax("player", 0))) end
 
 function ClientApi.PlayerDead() return plain(UnitIsDeadOrGhost("player")) == true end
 
@@ -54,13 +51,11 @@ end
 
 function ClientApi.BagItemCounts()
   local counts = {}
-  for bag = 0, 4 do
-    for slot = 1, C_Container.GetContainerNumSlots(bag) do
-      local info = C_Container.GetContainerItemInfo(bag, slot)
-      local id = info and plain(info.itemID)
-      if id then counts[id] = (counts[id] or 0) + (plain(info.stackCount) or 1) end
-    end
-  end
+  ClientApi.EachBagSlot(function(bag, slot)
+    local info = C_Container.GetContainerItemInfo(bag, slot)
+    local id = info and plain(info.itemID)
+    if id then counts[id] = (counts[id] or 0) + (plain(info.stackCount) or 1) end
+  end)
   return counts
 end
 

@@ -24,9 +24,14 @@ function ClientApi.IsQuestComplete(questId)
   return false
 end
 
+local function objectivesOf(questId)
+  return C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(questId) or {}
+end
+
+local function objectiveAt(questId, index) return objectivesOf(questId)[index] end
+
 function ClientApi.QuestObjectiveDone(questId, index)
-  local objectives = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(questId)
-  local objective = objectives and objectives[index]
+  local objective = objectiveAt(questId, index)
   return objective ~= nil and plain(objective.finished) == true
 end
 
@@ -38,8 +43,7 @@ function ClientApi.QuestObjectiveCount(questId)
 end
 
 function ClientApi.QuestObjectiveProgress(questId, index)
-  local objectives = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(questId)
-  local o = objectives and objectives[index]
+  local o = objectiveAt(questId, index)
   if not o then return nil end
   return plain(o.text), plain(o.numFulfilled), plain(o.numRequired)
 end
@@ -49,7 +53,7 @@ end
 --- unknown.
 function ClientApi.QuestObjectives(questId)
   local out = {}
-  for i, o in ipairs((C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(questId)) or {}) do
+  for i, o in ipairs(objectivesOf(questId)) do
     out[i] = { fulfilled = plain(o.numFulfilled) or 0, required = plain(o.numRequired) or 0, finished = plain(o.finished) == true,
       type = plain(o.type), text = plain(o.text) }
   end
@@ -88,8 +92,7 @@ end
 --- The ids of the quests in the player's log, headers left out.
 function ClientApi.QuestLogIds()
   local ids = {}
-  local count = C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetNumQuestLogEntries() or GetNumQuestLogEntries()
-  for i = 1, plain(count) or 0 do
+  for i = 1, ClientApi.QuestLogSize() do
     local questId, isHeader
     if C_QuestLog.GetInfo then
       local info = C_QuestLog.GetInfo(i)
@@ -108,8 +111,7 @@ end
 --- GetQuestLogTitle's sixth value is 1 for complete and -1 for failed where C_QuestLog.GetInfo is missing.
 function ClientApi.QuestLogEntries()
   local out = {}
-  local count = C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetNumQuestLogEntries() or GetNumQuestLogEntries()
-  for i = 1, plain(count) or 0 do
+  for i = 1, ClientApi.QuestLogSize() do
     local entry
     if C_QuestLog.GetInfo then
       local info = C_QuestLog.GetInfo(i)

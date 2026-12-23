@@ -2,6 +2,8 @@ local _, ns = ...
 local ClientApi = ns.ClientApi
 local plain = ClientApi.plain
 
+local function library() return ClientApi.Library("HereBeDragonsTauracle-2.0") end
+
 function ClientApi.PlayerMapId() return plain(C_Map.GetBestMapForUnit("player")) end
 
 function ClientApi.PlayerMapPosition()
@@ -35,20 +37,22 @@ function ClientApi.TaxiNodes()
   return nodes
 end
 
-function ClientApi.MapContinent(uiMapId)
+local function ancestorOfType(uiMapId, wanted)
   local info = uiMapId and C_Map.GetMapInfo(uiMapId)
   for _ = 1, 8 do
     if not info then return nil end
     local mapType, parent = plain(info.mapType), plain(info.parentMapID)
-    if mapType == 2 then return plain(info.mapID) end
-    if not parent or parent == 0 or mapType == nil or mapType < 2 then return nil end
+    if mapType == wanted then return plain(info.mapID) end
+    if not parent or parent == 0 or mapType == nil or mapType < wanted then return nil end
     info = C_Map.GetMapInfo(parent)
   end
   return nil
 end
 
+function ClientApi.MapContinent(uiMapId) return ancestorOfType(uiMapId, 2) end
+
 function ClientApi.MapPosFromWorld(instance, x, y, uiMapId)
-  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
+  local hbd = library()
   if hbd then return hbd:GetZoneCoordinatesFromWorld(x, y, uiMapId) end
   if not (C_Map.GetMapPosFromWorldPos and CreateVector2D) then return nil end
   local _, position = C_Map.GetMapPosFromWorldPos(instance, CreateVector2D(y, x), uiMapId)
@@ -58,19 +62,19 @@ function ClientApi.MapPosFromWorld(instance, x, y, uiMapId)
 end
 
 function ClientApi.WorldToMap(instance, x, y, uiMapId)
-  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
+  local hbd = library()
   if not (hbd and instance and x and y and uiMapId) then return nil end
   return hbd:GetZoneCoordinatesFromWorldInstance(x, y, instance, uiMapId)
 end
 
 function ClientApi.MapToWorld(uiMapId, x, y)
-  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
+  local hbd = library()
   if not (hbd and uiMapId and x and y) then return nil end
   return hbd:GetWorldCoordinatesFromZone(x, y, uiMapId)
 end
 
 function ClientApi.PlayerWorldPosition()
-  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
+  local hbd = library()
   if not hbd then return nil end
   local x, y, instance = hbd:GetPlayerWorldPosition()
   x, y, instance = plain(x), plain(y), plain(instance)
@@ -79,7 +83,7 @@ function ClientApi.PlayerWorldPosition()
 end
 
 function ClientApi.WorldVectorAt(instance, x, y)
-  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
+  local hbd = library()
   if not hbd then return nil end
   local px, py, playerInstance = ClientApi.PlayerWorldPosition()
   if not px or playerInstance ~= instance then return nil end
@@ -91,17 +95,7 @@ end
 
 function ClientApi.SubZoneText() return plain(GetSubZoneText and GetSubZoneText()) or "" end
 
-function ClientApi.MapZone(uiMapId)
-  local info = uiMapId and C_Map.GetMapInfo(uiMapId)
-  for _ = 1, 8 do
-    if not info then return nil end
-    local mapType, parent = plain(info.mapType), plain(info.parentMapID)
-    if mapType == 3 then return plain(info.mapID) end
-    if not parent or parent == 0 or mapType == nil or mapType < 3 then return nil end
-    info = C_Map.GetMapInfo(parent)
-  end
-  return nil
-end
+function ClientApi.MapZone(uiMapId) return ancestorOfType(uiMapId, 3) end
 
 function ClientApi.MapType(uiMapId)
   local info = uiMapId and C_Map.GetMapInfo(uiMapId)
@@ -109,7 +103,7 @@ function ClientApi.MapType(uiMapId)
 end
 
 function ClientApi.YardsTo(uiMapId, x, y)
-  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
+  local hbd = library()
   if not hbd then return nil end
   local px, py, playerMap = hbd:GetPlayerZonePosition()
   if not (px and playerMap) then return nil end
@@ -117,7 +111,7 @@ function ClientApi.YardsTo(uiMapId, x, y)
 end
 
 function ClientApi.MapSize(uiMapId)
-  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
+  local hbd = library()
   if not (hbd and uiMapId) then return nil end
   local width, height = hbd:GetZoneSize(uiMapId)
   if not (width and height and width > 0 and height > 0) then return nil end
@@ -125,7 +119,7 @@ function ClientApi.MapSize(uiMapId)
 end
 
 function ClientApi.YardsBetween(a, b)
-  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
+  local hbd = library()
   if not (hbd and a and b and a.uiMapId and b.uiMapId) then return nil end
   return hbd:GetZoneDistance(a.uiMapId, a.x, a.y, b.uiMapId, b.x, b.y)
 end
@@ -170,15 +164,9 @@ function ClientApi.GatheringTracking()
 end
 
 function ClientApi.WorldVector(uiMapId, x, y)
-  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
-  if not hbd then return nil end
-  local wx, wy, instance = hbd:GetWorldCoordinatesFromZone(x, y, uiMapId)
-  local px, py, playerInstance = hbd:GetPlayerWorldPosition()
-  if not (wx and px) or instance ~= playerInstance then return nil end
-  local angle, yards = hbd:GetWorldVector(instance, px, py, wx, wy)
-  local facing = plain(GetPlayerFacing())
-  if not (angle and yards and facing) then return nil end
-  return angle - facing, yards
+  local wx, wy, instance = ClientApi.MapToWorld(uiMapId, x, y)
+  if not wx then return nil end
+  return ClientApi.WorldVectorAt(instance, wx, wy)
 end
 
 --- Opens the world map on a map (uiMapId); it never moves the player. Call it out of combat (CombatQueue).

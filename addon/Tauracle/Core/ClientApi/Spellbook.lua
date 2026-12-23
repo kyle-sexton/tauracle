@@ -94,15 +94,10 @@ function ClientApi.SpellBook()
   return nil
 end
 
-local function addonLoaded(name)
-  local loaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
-  return loaded ~= nil and plain(loaded(name)) == true
-end
-
 --- Calls fn() once the spellbook window exists, or once Blizzard_PlayerSpells loaded without one (the game loads it
 --- the first time the spellbook opens).
 function ClientApi.OnSpellBookLoaded(fn)
-  if ClientApi.SpellBook() or addonLoaded("Blizzard_PlayerSpells") then return fn() end
+  if ClientApi.SpellBook() or ClientApi.AddOnLoaded("Blizzard_PlayerSpells") then return fn() end
   local watcher = CreateFrame("Frame")
   watcher:RegisterEvent("ADDON_LOADED")
   watcher:SetScript("OnEvent", function(self, _, name)

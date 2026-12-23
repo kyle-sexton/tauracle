@@ -109,47 +109,47 @@ end
 
 function ClientApi.BagLinks()
   local links = {}
-  for bag = 0, 4 do
-    for slot = 1, C_Container.GetContainerNumSlots(bag) do
-      local link = C_Container.GetContainerItemLink(bag, slot)
-      if link then links[#links + 1] = link end
-    end
-  end
+  ClientApi.EachBagSlot(function(bag, slot)
+    local link = C_Container.GetContainerItemLink(bag, slot)
+    if link then links[#links + 1] = link end
+  end)
   return links
 end
 
 function ClientApi.JunkCount()
   local count = 0
-  for bag = 0, 4 do
-    for slot = 1, C_Container.GetContainerNumSlots(bag) do
-      local info = C_Container.GetContainerItemInfo(bag, slot)
-      if info and plain(info.quality) == 0 and not plain(info.hasNoValue) then count = count + 1 end
-    end
-  end
+  ClientApi.EachBagSlot(function(bag, slot)
+    local info = C_Container.GetContainerItemInfo(bag, slot)
+    if info and plain(info.quality) == 0 and not plain(info.hasNoValue) then count = count + 1 end
+  end)
   return count
+end
+
+local function eachBagItem(fn)
+  local seen = {}
+  ClientApi.EachBagSlot(function(bag, slot)
+    local id = plain(C_Container.GetContainerItemID(bag, slot))
+    if id and not seen[id] then
+      seen[id] = true
+      fn(id, bag, slot)
+    end
+  end)
 end
 
 --- The bags' consumables (item class 0, any subclass: a client may file food under a subclass other than 5, Food &
 --- Drink), once per id: { id, name, minLevel, subclass, spell, text }, spell the name of the item's use spell ("Food",
 --- "Drink", "Refreshment"), text its tooltip's left lines joined by newlines; spell and text nil while not loaded.
 function ClientApi.BagConsumables()
-  local list, seen = {}, {}
-  local itemSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
-  for bag = 0, 4 do
-    for slot = 1, C_Container.GetContainerNumSlots(bag) do
-      local id = plain(C_Container.GetContainerItemID(bag, slot))
-      if id and not seen[id] then
-        seen[id] = true
-        local name, _, _, _, minLevel, _, _, _, _, _, _, classId, subclassId = C_Item.GetItemInfo(id)
-        if plain(classId) == 0 and plain(name) then
-          local lines = {}
-          for _, line in ipairs(ClientApi.ItemTooltipLines("item:" .. id)) do lines[#lines + 1] = line.left end
-          list[#list + 1] = { id = id, name = plain(name), minLevel = plain(minLevel) or 0, subclass = plain(subclassId),
-            spell = itemSpell and plain((itemSpell(id))), text = #lines > 0 and table.concat(lines, "\n") or nil }
-        end
-      end
+  local list = {}
+  eachBagItem(function(id)
+    local name, _, _, _, minLevel, _, _, _, _, _, _, classId, subclassId = C_Item.GetItemInfo(id)
+    if plain(classId) == 0 and plain(name) then
+      local lines = {}
+      for _, line in ipairs(ClientApi.ItemTooltipLines("item:" .. id)) do lines[#lines + 1] = line.left end
+      list[#list + 1] = { id = id, name = plain(name), minLevel = plain(minLevel) or 0, subclass = plain(subclassId),
+        spell = ClientApi.ItemSpell(id), text = #lines > 0 and table.concat(lines, "\n") or nil }
     end
-  end
+  end)
   return list
 end
 
@@ -158,39 +158,24 @@ end
 --- the log (C_Container.GetContainerItemQuestInfo: an item with a questId and active false starts that quest). Both
 --- calls as EnhanceQoLQuickActions/QuestItems.lua reads them on Forever.
 function ClientApi.BagItems()
-  local list, seen = {}, {}
-  local itemSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+  local list = {}
   local questInfo = C_Container.GetContainerItemQuestInfo
-  for bag = 0, 4 do
-    for slot = 1, C_Container.GetContainerNumSlots(bag) do
-      local id = plain(C_Container.GetContainerItemID(bag, slot))
-      if id and not seen[id] then
-        seen[id] = true
-        local info = questInfo and questInfo(bag, slot)
-        list[#list + 1] = { id = id, spell = itemSpell and plain((itemSpell(id))) or nil,
-          questId = info and plain(info.questID) or nil, active = info ~= nil and plain(info.isActive) == true }
-      end
-    end
-  end
+  eachBagItem(function(id, bag, slot)
+    local info = questInfo and questInfo(bag, slot)
+    list[#list + 1] = { id = id, spell = ClientApi.ItemSpell(id),
+      questId = info and plain(info.questID) or nil, active = info ~= nil and plain(info.isActive) == true }
+  end)
   return list
 end
 
 function ClientApi.BagUsables()
-  local list, seen = {}, {}
-  local itemSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
-  for bag = 0, 4 do
-    for slot = 1, C_Container.GetContainerNumSlots(bag) do
-      local id = plain(C_Container.GetContainerItemID(bag, slot))
-      if id and not seen[id] then
-        seen[id] = true
-        local name, _, _, _, minLevel = C_Item.GetItemInfo(id)
-        if plain(name) then
-          list[#list + 1] = { id = id, name = plain(name), minLevel = plain(minLevel) or 0,
-            spell = itemSpell and plain((itemSpell(id))) or nil }
-        end
-      end
+  local list = {}
+  eachBagItem(function(id)
+    local name, _, _, _, minLevel = C_Item.GetItemInfo(id)
+    if plain(name) then
+      list[#list + 1] = { id = id, name = plain(name), minLevel = plain(minLevel) or 0, spell = ClientApi.ItemSpell(id) }
     end
-  end
+  end)
   return list
 end
 
@@ -200,8 +185,7 @@ end
 function ClientApi.QuestLogSpecialItems()
   local out = {}
   if type(GetQuestLogSpecialItemInfo) ~= "function" then return out end
-  local count = C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetNumQuestLogEntries() or GetNumQuestLogEntries()
-  for i = 1, plain(count) or 0 do
+  for i = 1, ClientApi.QuestLogSize() do
     local info = C_QuestLog.GetInfo and C_QuestLog.GetInfo(i)
     local questId = info and not plain(info.isHeader) and plain(info.questID)
     if questId and questId ~= 0 then
@@ -229,11 +213,7 @@ end
 
 --- Shows the game's tooltip for an item beside `owner`, then each of `lines` (gray) under it. Read only.
 function ClientApi.ShowItemTooltip(owner, itemId, lines)
-  if not GameTooltip or (GameTooltip.IsForbidden and GameTooltip:IsForbidden()) then return end
-  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-  GameTooltip:SetItemByID(itemId)
-  for _, line in ipairs(lines or {}) do GameTooltip:AddLine(line, 0.8, 0.8, 0.8, true) end
-  GameTooltip:Show()
+  ClientApi.ShowTooltip(owner, function(tip) tip:SetItemByID(itemId) end, lines)
 end
 
 function ClientApi.ItemCount(itemId)

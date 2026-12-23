@@ -40,20 +40,15 @@ function ClientApi.AddOnMemoryKB(name)
   return plain(usage(name))
 end
 
-local function addonLoaded(name)
-  local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  return isLoaded ~= nil and isLoaded(name) == true
-end
-
 function ClientApi.OtherAddonAutomation()
   local found = {}
-  if addonLoaded("EnhanceQoL") and type(EnhanceQoLDB) == "table" and type(EnhanceQoLDB.profiles) == "table" then
+  if ClientApi.AddOnLoaded("EnhanceQoL") and type(EnhanceQoLDB) == "table" and type(EnhanceQoLDB.profiles) == "table" then
     local keys = type(EnhanceQoLDB.profileKeys) == "table" and EnhanceQoLDB.profileKeys or {}
     local profile = EnhanceQoLDB.profiles[keys[plain(UnitGUID("player")) or ""] or ""]
     if type(profile) ~= "table" then profile = EnhanceQoLDB.profiles[EnhanceQoLDB.profileGlobal or ""] end
     found.EnhanceQoL = { sellAllJunk = type(profile) == "table" and profile.sellAllJunk == true }
   end
-  if addonLoaded("DialogueUI") and type(DialogueUI_DB) == "table" then
+  if ClientApi.AddOnLoaded("DialogueUI") and type(DialogueUI_DB) == "table" then
     found.DialogueUI = { AutoCompleteQuest = DialogueUI_DB.AutoCompleteQuest == true, AutoSelectGossip = DialogueUI_DB.AutoSelectGossip == true }
   end
   return found
@@ -87,29 +82,32 @@ function ClientApi.CreateMacro(name, body, icon)
   return ok and index ~= nil
 end
 
+local function macroIndex(name)
+  local index = plain(GetMacroIndexByName(name))
+  return index ~= 0 and index or nil
+end
+
 function ClientApi.EditMacro(name, body, icon)
   if ClientApi.InCombat() then return false end
-  local index = plain(GetMacroIndexByName(name))
-  if not index or index == 0 then return false end
+  local index = macroIndex(name)
+  if not index then return false end
   EditMacro(index, nil, icon, body)
   return true
 end
 
 function ClientApi.RenameMacro(name, newName)
   if ClientApi.InCombat() then return false end
-  local index = plain(GetMacroIndexByName(name))
-  local taken = plain(GetMacroIndexByName(newName))
-  if not index or index == 0 or (taken and taken ~= 0) then return false end
+  local index = macroIndex(name)
+  if not index or macroIndex(newName) then return false end
   local _, _, body = GetMacroInfo(index)
   EditMacro(index, newName, nil, body)
-  local renamed = plain(GetMacroIndexByName(newName))
-  return renamed ~= nil and renamed ~= 0
+  return macroIndex(newName) ~= nil
 end
 
 function ClientApi.DeleteMacro(name)
   if ClientApi.InCombat() then return false end
-  local index = plain(GetMacroIndexByName(name))
-  if not index or index == 0 then return false end
+  local index = macroIndex(name)
+  if not index then return false end
   DeleteMacro(index)
   return true
 end
@@ -126,9 +124,8 @@ function ClientApi.ActionAt(slot)
   if kind == "macro" then return { kind = kind, name = plain(GetActionText(slot)) or "macro" } end
   if kind == "spell" then return { kind = kind, id = id, name = ClientApi.SpellName(id) or ("spell " .. tostring(id)) } end
   if kind == "item" then
-    local itemSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
     return { kind = kind, id = id, name = plain((C_Item.GetItemInfo(id))) or ("item " .. tostring(id)),
-      spell = itemSpell and plain((itemSpell(id))) or nil }
+      spell = ClientApi.ItemSpell(id) }
   end
   if kind == "summonmount" then
     local journal = C_MountJournal
@@ -163,7 +160,7 @@ function ClientApi.ClearAction(slot)
 end
 
 function ClientApi.PlaceMacro(name, slot)
-  if ClientApi.InCombat() or ClientApi.HasAction(slot) or GetCursorInfo() then return false end
+  if not cursorFree() or ClientApi.HasAction(slot) then return false end
   PickupMacro(name)
   PlaceAction(slot)
   ClearCursor()
@@ -179,7 +176,7 @@ local function pickupMount(mountId)
 end
 
 function ClientApi.PlaceSaved(action, slot)
-  if ClientApi.InCombat() or ClientApi.HasAction(slot) or GetCursorInfo() then return false end
+  if not cursorFree() or ClientApi.HasAction(slot) then return false end
   local pickup, what
   if action.kind == "macro" then
     pickup, what = PickupMacro, action.name

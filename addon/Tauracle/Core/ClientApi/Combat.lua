@@ -7,10 +7,12 @@ local function plainEach(n, ...)
   return plain((...)), plainEach(n - 1, select(2, ...))
 end
 
+local function plainAll(...) return plainEach(select("#", ...), ...) end
+
 function ClientApi.CombatLogEvent()
   local get = CombatLogGetCurrentEventInfo or (C_CombatLog and C_CombatLog.GetCurrentEventInfo)
   if not get then return nil end
-  return plainEach(select("#", get()), get())
+  return plainAll(get())
 end
 
 function ClientApi.PlayerGuid() return plain(UnitGUID("player")) end
@@ -29,10 +31,7 @@ local LOOKED = { "target", "focus", "mouseover", "targettarget", "pettarget", "p
 function ClientApi.VisibleUnits()
   local out = {}
   for _, unit in ipairs(LOOKED) do out[#out + 1] = ClientApi.UnitInfo(unit) end
-  for _, plate in ipairs(C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates() or {}) do
-    local unit = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
-    out[#out + 1] = unit and ClientApi.UnitInfo(unit) or nil
-  end
+  for _, unit in ipairs(ClientApi.NameplateUnits()) do out[#out + 1] = ClientApi.UnitInfo(unit) end
   return out
 end
 
