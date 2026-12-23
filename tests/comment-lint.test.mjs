@@ -24,23 +24,23 @@ test('preserves Lua spec directives, LuaDoc, opening headers, URL invariants, an
   );
 });
 
-test('allows selene directives, and still flags prose that opens with the name of the tool', () => {
+test('allows selene directives that name their lints, and still flags prose that imitates one', () => {
   const lua = [
-    'local x = 1',
+    '--- Public LuaDoc comment.',
     '--# selene: allow(unused_variable)',
-    '-- selene: allow(shadowing) required by the callback signature',
+    'local x = 1',
+    '-- selene: allow(shadowing, unused_variable) required by the callback signature',
     '-- selene complains about the next line',
     '-- selene: this rule is too strict',
+    '-- selene: allow( the caller passes nil here',
+    '-- selene: allow(the caller passes nil here)',
   ].join('\n');
   const findings = lintSource('addon/Tauracle/sample.lua', lua, {
-    addedLines: new Set([2, 3, 4, 5]),
+    addedLines: new Set([1, 2, 4, 5, 6, 7, 8]),
   });
   assert.deepEqual(
     findings.map((f) => [f.line, f.rule]),
-    [
-      [4, 'added-inline-comment'],
-      [5, 'added-inline-comment'],
-    ],
+    [5, 6, 7, 8].map((line) => [line, 'added-inline-comment']),
   );
 });
 
