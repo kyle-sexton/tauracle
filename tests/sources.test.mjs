@@ -1,22 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { checkSources, disableRefusal, disableSources, restoreSources } from '../tools/sources.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const REPLACED = ['Questie', 'GatherLite', 'WhatsTraining', 'Pawn', 'RXPGuides'];
 const fixture = join(import.meta.dirname, 'fixtures', 'wtf');
 
 function sandbox(t) {
-  const wtf = mkdtempSync(join(tmpdir(), 'tauracle-wtf-'));
-  t.after(() => rmSync(wtf, { recursive: true, force: true }));
+  const wtf = tempDir(t, 'tauracle-wtf-');
   cpSync(fixture, wtf, { recursive: true });
   return wtf;
 }
 
 const turok = (wtf) => join(wtf, 'Account', '1', 'Realm', 'Turok-Realm');
+const addonsTxt = (wtf) => join(turok(wtf), 'AddOns.txt');
 
 test('check counts replaced originals still enabled, a missing entry counting as enabled', (t) => {
   const wtf = sandbox(t);
@@ -29,7 +29,7 @@ test('check counts replaced originals still enabled, a missing entry counting as
 test('disable turns off only the replaced originals and leaves every other line as it was', (t) => {
   const wtf = sandbox(t);
   disableSources(wtf, REPLACED, '2026-11-18T22-00-00Z');
-  const text = readFileSync(join(turok(wtf), 'AddOns.txt'), 'utf8');
+  const text = readFileSync(addonsTxt(wtf), 'utf8');
   assert.match(text, /^Baganator: enabled\r$/m);
   assert.match(text, /^QuestieDB: enabled\r$/m);
   assert.match(text, /^Questie: disabled\r$/m);
@@ -42,7 +42,7 @@ test('disable turns off only the replaced originals and leaves every other line 
 
 test('running disable twice keeps the first backup, and restore brings the original back byte for byte', (t) => {
   const wtf = sandbox(t);
-  const original = readFileSync(join(turok(wtf), 'AddOns.txt'));
+  const original = readFileSync(addonsTxt(wtf));
   disableSources(wtf, REPLACED, '2026-11-18T22-00-00Z');
   disableSources(wtf, REPLACED, '2026-11-19T08-00-00Z');
   const backups = readdirSync(turok(wtf)).filter((f) =>
@@ -50,27 +50,24 @@ test('running disable twice keeps the first backup, and restore brings the origi
   );
   assert.deepEqual(backups, ['AddOns.txt.tauracle-backup-2026-11-18T22-00-00Z']);
   restoreSources(wtf);
-  assert.deepEqual(readFileSync(join(turok(wtf), 'AddOns.txt')), original);
+  assert.deepEqual(readFileSync(addonsTxt(wtf)), original);
 });
 
 const tool = join(import.meta.dirname, '..', 'tools', 'sources.mjs');
+const run = (...args) => spawnSync(process.execPath, [tool, ...args], { encoding: 'utf8' });
 const parityFixtures = join(import.meta.dirname, 'fixtures', 'parity');
 
 test('--disable --addon Pawn against a fixture WTF folder is refused by a failing parity check and changes nothing', (t) => {
   const wtf = sandbox(t);
-  const before = readFileSync(join(turok(wtf), 'AddOns.txt'));
+  const before = readFileSync(addonsTxt(wtf));
   const parity = join(import.meta.dirname, 'fixtures', 'parity-open');
-  const run = spawnSync(
-    process.execPath,
-    [tool, '--disable', '--addon', 'Pawn', '--wtf', wtf, '--parity', parity],
-    { encoding: 'utf8' },
-  );
-  assert.equal(run.status, 1);
+  const result = run('--disable', '--addon', 'Pawn', '--wtf', wtf, '--parity', parity);
+  assert.equal(result.status, 1);
   assert.match(
-    run.stderr,
+    result.stderr,
     /refused: node tools\/parity\.mjs --check Pawn fails: 1 high or medium rows are still todo/,
   );
-  assert.deepEqual(readFileSync(join(turok(wtf), 'AddOns.txt')), before);
+  assert.deepEqual(readFileSync(addonsTxt(wtf)), before);
   assert.deepEqual(
     readdirSync(turok(wtf)).filter((f) => f.includes('backup')),
     [],
@@ -79,9 +76,9 @@ test('--disable --addon Pawn against a fixture WTF folder is refused by a failin
 
 test('--disable without --addon is refused; addons go off one at a time', (t) => {
   const wtf = sandbox(t);
-  const run = spawnSync(process.execPath, [tool, '--disable', '--wtf', wtf], { encoding: 'utf8' });
-  assert.equal(run.status, 1);
-  assert.match(run.stderr, /--disable needs --addon <name>/);
+  const result = run('--disable', '--wtf', wtf);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /--disable needs --addon <name>/);
 });
 
 test('an addon may be turned off only when it is replaced and its ledger exists and passes', () => {
@@ -106,7 +103,7 @@ test('an addon may be turned off only when it is replaced and its ledger exists 
 test('disabling one addon leaves the other replaced addons as they were', (t) => {
   const wtf = sandbox(t);
   disableSources(wtf, ['GatherLite'], '2026-11-19T10-00-00Z');
-  const text = readFileSync(join(turok(wtf), 'AddOns.txt'), 'utf8');
+  const text = readFileSync(addonsTxt(wtf), 'utf8');
   assert.match(text, /^GatherLite: disabled\r$/m);
   assert.match(text, /^Questie: enabled\r$/m);
 });
@@ -118,10 +115,10 @@ test('--check lists Questie, QuestieDB and QuestieTrace as replaced, so a re-ena
   );
   for (const name of ['Questie', 'QuestieDB', 'QuestieTrace'])
     assert.ok(replaced.includes(name), name);
-  const run = spawnSync(process.execPath, [tool, '--check', '--wtf', wtf], { encoding: 'utf8' });
-  assert.equal(run.status, 0);
+  const result = run('--check', '--wtf', wtf);
+  assert.equal(result.status, 0);
   assert.match(
-    run.stdout,
+    result.stdout,
     /^character=Turok-Realm duplicates=\d+ enabled=.*\bQuestie,QuestieDB\b/m,
   );
 });

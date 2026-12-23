@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, repoRoot } from '../tools/config.mjs';
 import { buildData } from '../tools/data.mjs';
@@ -9,6 +8,7 @@ import { extractAll } from '../tools/forever/extract.mjs';
 import { readWhatsTraining } from '../tools/vendor.mjs';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
 import { skipIf } from './skip-if.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const storeDir = join(repoRoot, 'data', 'forever', 'store');
 const CLASSES = {
@@ -53,8 +53,7 @@ const toLua = (v) => {
 };
 
 async function both(t) {
-  const out = mkdtempSync(join(tmpdir(), 'tauracle-training-cutover-'));
-  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const out = tempDir(t, 'tauracle-training-cutover-');
   await extractAll({ addonsDir, out, sources: ['whatstraining'], log: () => {} });
   const { domains } = await buildData({
     storeDir,
@@ -147,9 +146,9 @@ test(
           `${token} ${faction} reputations`,
         );
         const quests = async (adapter) =>
-          (
-            await ask(adapter, `QuestSpells("${token}", ${races[faction === 'Alliance' ? 0 : 1]})`)
-          ).sort((x, y) => x.spellId - y.spellId);
+          (await ask(adapter, `QuestSpells("${token}", ${race})`)).sort(
+            (x, y) => x.spellId - y.spellId,
+          );
         assert.deepEqual(
           await quests('TauracleDataTrainer'),
           await quests('WhatsTraining'),
@@ -195,7 +194,7 @@ test(
         .filter((d) => d.kind === 'weapon-master')
         .map((d) => `${d.spellId}:${d.npc}`),
     );
-    for (const [token] of Object.entries(CLASSES)) {
+    for (const token of Object.keys(CLASSES)) {
       for (const faction of ['Alliance', 'Horde']) {
         const shape = (list) =>
           list

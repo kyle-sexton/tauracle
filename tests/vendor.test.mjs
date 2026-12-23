@@ -1,21 +1,27 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { questiePolicy, readRXPTrainerList, vendorFiles, vendorLibs } from '../tools/vendor.mjs';
 import { laterPhaseQuests } from '../tools/questie-phases.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const addonsDir = join(import.meta.dirname, 'fixtures', 'vendor', 'AddOns');
 
 function run(t) {
-  const out = mkdtempSync(join(tmpdir(), 'tauracle-vendor-'));
-  t.after(() => rmSync(out, { recursive: true, force: true }));
-  return { out, report: vendorFiles(addonsDir, out) };
+  const out = tempDir(t, 'tauracle-vendor-');
+  vendorFiles(addonsDir, out);
+  return out;
+}
+
+function addonsCopy(t) {
+  const dir = tempDir(t, 'tauracle-addons-');
+  cpSync(addonsDir, dir, { recursive: true });
+  return dir;
 }
 
 test('QuestieDB is copied as Tauracle_QuestieDB with a manifest the game will load', (t) => {
-  const { out } = run(t);
+  const out = run(t);
   const dir = join(out, 'Tauracle_QuestieDB');
   assert.ok(existsSync(join(dir, 'Tauracle_QuestieDB.toc')));
   assert.ok(!existsSync(join(dir, 'QuestieDB_Forever.toc')));
@@ -27,7 +33,7 @@ test('QuestieDB is copied as Tauracle_QuestieDB with a manifest the game will lo
 });
 
 test('the QuestieDB copy publishes its own global and leaves LibQuestieDB and QuestDB to the original', (t) => {
-  const { out } = run(t);
+  const out = run(t);
   const api = readFileSync(join(out, 'Tauracle_QuestieDB', 'src', 'api.lua'), 'utf8');
   assert.match(api, /^_G\.TauracleQuestieDB = LibQuestieDB$/m);
   assert.doesNotMatch(api, /^\s*_G\.(Get)?LibQuestieDB\s*=/m);
@@ -35,7 +41,7 @@ test('the QuestieDB copy publishes its own global and leaves LibQuestieDB and Qu
 });
 
 test("the map-pin libraries are LibStub libraries renamed so they never share another addon's instance", (t) => {
-  const { out } = run(t);
+  const out = run(t);
   const dir = join(out, 'Tauracle', 'Vendor', 'Libs', 'HereBeDragons');
   const core = readFileSync(join(dir, 'HereBeDragons-2.0.lua'), 'utf8');
   const pins = readFileSync(join(dir, 'HereBeDragons-Pins-2.0.lua'), 'utf8');
@@ -46,9 +52,7 @@ test("the map-pin libraries are LibStub libraries renamed so they never share an
 });
 
 test("a map library that is not a LibStub library (Questie's QuestieLoader module) is refused", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-libs-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  cpSync(addonsDir, dir, { recursive: true });
+  const dir = addonsCopy(t);
   writeFileSync(
     join(dir, 'RXPGuides', 'libs', 'HereBeDragons', 'HereBeDragons-2.0.lua'),
     'local HereBeDragons = QuestieLoader:CreateModule("HBD")\n',
@@ -60,7 +64,7 @@ test("a map library that is not a LibStub library (Questie's QuestieLoader modul
 });
 
 test('the map-pin libraries are copied into Tauracle/Vendor/Libs', (t) => {
-  const { out } = run(t);
+  const out = run(t);
   for (const file of [
     'LibStub/LibStub.lua',
     'CallbackHandler-1.0/CallbackHandler-1.0.lua',
@@ -72,7 +76,7 @@ test('the map-pin libraries are copied into Tauracle/Vendor/Libs', (t) => {
 });
 
 test('AceDB, AceGUI and the mainline AceConfig are copied into Tauracle/Vendor/Libs, without the edit-box widgets', (t) => {
-  const { out } = run(t);
+  const out = run(t);
   const libs = join(out, 'Tauracle', 'Vendor', 'Libs');
   for (const file of [
     'AceDB-3.0/AceDB-3.0.lua',
@@ -96,21 +100,18 @@ test('AceDB, AceGUI and the mainline AceConfig are copied into Tauracle/Vendor/L
 });
 
 test("Ace3's license travels with the Ace copies, and a missing one is refused", (t) => {
-  const { out } = run(t);
+  const out = run(t);
   assert.deepEqual(
     readFileSync(join(out, 'Tauracle', 'Vendor', 'Libs', 'Ace3-LICENSE.txt')),
     readFileSync(join(addonsDir, 'GatherLite', 'scripts', 'libraries', 'Ace3-LICENSE.txt')),
   );
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-ace-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  cpSync(addonsDir, dir, { recursive: true });
+  const dir = addonsCopy(t);
   rmSync(join(dir, 'GatherLite', 'scripts', 'libraries', 'Ace3-LICENSE.txt'));
   assert.throws(() => vendorLibs(dir, join(dir, 'out')), /Ace3-LICENSE\.txt is missing/);
 });
 
 test('an RXPGuides trainer list with another header is refused with what to update', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-vendor-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, 'tauracle-vendor-');
   cpSync(join(addonsDir, 'RXPGuides'), dir, { recursive: true });
   const file = join(dir, 'DB', 'forever', 'spells.lua');
   writeFileSync(

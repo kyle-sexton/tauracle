@@ -1,32 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fetchPage, liveOptions, rawBody, slug } from '../tools/web.mjs';
+import { forbidden, ledger, webOptions } from './web-sandbox.mjs';
 
 const HTML = '<html><script>var g_mapperData = {"130":[]};</script></html>';
 
 function sandbox(t, overrides = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-webraw-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
   const calls = { firecrawl: [] };
-  const opts = {
-    cacheRoot: join(dir, 'cache'),
-    rawCacheRoot: join(dir, 'raw'),
-    ledgerPath: join(dir, 'refresh.json'),
+  const opts = webOptions(t, 'tauracle-webraw-', {
     now: () => new Date('2026-12-04T12:00:00Z'),
-    plain: async () => ({ status: 403, text: '' }),
+    ...forbidden,
     firecrawl: async (_url, format) => {
       calls.firecrawl.push(format);
       return format === 'rawHtml' ? HTML : '# md';
     },
-    remainingCredits: async () => 491,
-    budget: 'daily',
     limits: { dailyCap: 1, researchBudget: 3, floor: 150 },
     ...overrides,
-  };
-  return { dir, calls, opts };
+  });
+  return { calls, opts };
 }
 
 test('raw mode asks firecrawl for rawHtml and caches the page as .html under its own root, never the markdown cache', async (t) => {
@@ -49,7 +42,7 @@ test('raw mode asks firecrawl for rawHtml and caches the page as .html under its
 test('raw mode spends from the same credit ledger and daily cap as the markdown mode', async (t) => {
   const { opts } = sandbox(t);
   await fetchPage('https://www.wowhead.com/forever/item=1', { ...opts, raw: true });
-  assert.equal(JSON.parse(readFileSync(opts.ledgerPath, 'utf8')).web.creditsToday, 1);
+  assert.equal(ledger(opts).creditsToday, 1);
   await assert.rejects(
     fetchPage('https://www.wowhead.com/forever/item=2', { ...opts, raw: true }),
     /daily cap of 1/,
