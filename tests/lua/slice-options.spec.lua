@@ -47,6 +47,9 @@ local STEP_FRAME = { stepFrameLocked = false, stepFrameCombatHide = false, route
   routeGrindFill = true, routeGroupQuests = false }
 local GEAR = { gearAutoCheck = true }
 local ROUTE_TRAINING = { trainingStops = true, spellbookTraining = true }
+local ADDED = { { PHASE18 }, { PHASE21, "Automation" }, { PHASE26, "Questing" }, { MAP, "Map: towns and services" },
+  { PHASE27, "Questing" }, { TRIAGE, "Questing" }, { DISPLAY26, "Display" }, { PHASE22, "Combat" }, { PHASE25, "Route" },
+  { STEP_FRAME, "Route" }, { GEAR, "Gear" }, { ROUTE_TRAINING, "Training and Talents" } }
 local CHOICES = { talentSpend = "click", classQuests = "way" }
 local function switches()
   local out = {}
@@ -64,48 +67,13 @@ describe("Each slice's Options.lua", function()
     end
     expect(S:Get("sellJunk")).to_equal(false)
     expect(S:Get("gearLevelingWeights")).to_equal(false)
-    for key, default in pairs(PHASE18) do expect({ key, S:Get(key) }).to_equal({ key, default }) end
-    for key, default in pairs(PHASE21) do expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Automation" }) end
-    for key, default in pairs(PHASE26) do expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Questing" }) end
     local added = 0
-    for _ in pairs(PHASE18) do added = added + 1 end
-    for _ in pairs(PHASE21) do added = added + 1 end
-    for _ in pairs(PHASE26) do added = added + 1 end
-    for key, default in pairs(MAP) do
-      expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Map: towns and services" })
-      added = added + 1
-    end
-    for key, default in pairs(PHASE27) do
-      expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Questing" })
-      added = added + 1
-    end
-    for key, default in pairs(TRIAGE) do
-      expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Questing" })
-      added = added + 1
-    end
-    for key, default in pairs(DISPLAY26) do
-      expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Display" })
-      added = added + 1
-    end
-    for key, default in pairs(PHASE22) do
-      expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Combat" })
-      added = added + 1
-    end
-    for key, default in pairs(PHASE25) do
-      expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Route" })
-      added = added + 1
-    end
-    for key, default in pairs(STEP_FRAME) do
-      expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Route" })
-      added = added + 1
-    end
-    for key, default in pairs(GEAR) do
-      expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Gear" })
-      added = added + 1
-    end
-    for key, default in pairs(ROUTE_TRAINING) do
-      expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Training and Talents" })
-      added = added + 1
+    for _, phase in ipairs(ADDED) do
+      local group = phase[2]
+      for key, default in pairs(phase[1]) do
+        expect({ key, S:Get(key), group and S:Option(key).group }).to_equal({ key, default, group })
+        added = added + 1
+      end
     end
     expect(#switches()).to_equal(#SWITCHES + 2 + added)
     for key, default in pairs(CHOICES) do

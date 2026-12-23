@@ -109,6 +109,19 @@ describe("Threat checks and the frame rate", function()
     assert(ok, err)
   end
 
+  local function overFrames(body)
+    counted(function()
+      local clock, frames, refreshed = 0, {}, 0
+      local after, milliseconds, facade = api.After, api.Milliseconds, ns.Facade.Route
+      api.Milliseconds = function() clock = clock + H.FRAME_MS return clock end
+      api.After = function(_, fn) frames[#frames + 1] = fn end
+      ns.Facade.Route = { Schedule = function() refreshed = refreshed + 1 end }
+      local ok, err = pcall(body, frames, function() return refreshed end)
+      api.After, api.Milliseconds, ns.Facade.Route = after, milliseconds, facade
+      assert(ok, err)
+    end)
+  end
+
   it("keeps what it checked through a loading screen, and checks again when the log's count changes what is killed", function()
     counted(function()
       H:Held(STEELSNAP)
@@ -145,57 +158,39 @@ describe("Threat checks and the frame rate", function()
   end)
 
   it("spreads a check over frames where it is long, and refreshes the route once the last is done", function()
-    counted(function()
-      local clock, frames, refreshed = 0, {}, 0
-      local after, milliseconds, facade = api.After, api.Milliseconds, ns.Facade.Route
-      api.Milliseconds = function() clock = clock + H.FRAME_MS return clock end
-      api.After = function(_, fn) frames[#frames + 1] = fn end
-      ns.Facade.Route = { Schedule = function() refreshed = refreshed + 1 end }
-      local ok, err = pcall(function()
-        expect({ H:Known(STEELSNAP), H:Warm({ STEELSNAP, GALAK, DONE }) }).to_equal({ false, false })
-        expect({ checks, H.warming, refreshed, H:Known(STEELSNAP), H:Known(GALAK) }).to_equal({ 1, true, 0, false, false })
-        expect({ H:Later() or "none", checks }).to_equal({ "none", 1 })
-        local n = 0
-        while frames[1] do
-          n = n + 1
-          local before = looks
-          table.remove(frames, 1)()
-          expect(looks - before <= 1).to_equal(true)
-        end
-        expect({ n > 2, checks, H.warming, refreshed, H:Known(GALAK), H:Held(STEELSNAP) }).to_equal({ true, 2, false, 1, true, 32 })
-        expect(H:Warm({})).to_equal(true)
-      end)
-      api.After, api.Milliseconds, ns.Facade.Route = after, milliseconds, facade
-      assert(ok, err)
+    overFrames(function(frames, refreshed)
+      expect({ H:Known(STEELSNAP), H:Warm({ STEELSNAP, GALAK, DONE }) }).to_equal({ false, false })
+      expect({ checks, H.warming, refreshed(), H:Known(STEELSNAP), H:Known(GALAK) }).to_equal({ 1, true, 0, false, false })
+      expect({ H:Later() or "none", checks }).to_equal({ "none", 1 })
+      local n = 0
+      while frames[1] do
+        n = n + 1
+        local before = looks
+        table.remove(frames, 1)()
+        expect(looks - before <= 1).to_equal(true)
+      end
+      expect({ n > 2, checks, H.warming, refreshed(), H:Known(GALAK), H:Held(STEELSNAP) }).to_equal({ true, 2, false, 1, true, 32 })
+      expect(H:Warm({})).to_equal(true)
     end)
   end)
 
   it("leaves a quest whose check errors without a hold, journals it, checks the rest and refreshes the route when done", function()
-    counted(function()
-      local clock, frames, refreshed = 0, {}, 0
-      local after, milliseconds, facade = api.After, api.Milliseconds, ns.Facade.Route
-      api.Milliseconds = function() clock = clock + H.FRAME_MS return clock end
-      api.After = function(_, fn) frames[#frames + 1] = fn end
-      ns.Facade.Route = { Schedule = function() refreshed = refreshed + 1 end }
+    overFrames(function(frames, refreshed)
       local guarded = ns.Threat.Quest
       ns.Threat.Quest = function(kills, ...)
         if kills[1].npcs and kills[1].npcs[1] == 1 then error("bad spawn row") end
         return guarded(kills, ...)
       end
-      local ok, err = pcall(function()
-        expect(H:Warm({ STEELSNAP, GALAK })).to_equal(false)
-        while frames[1] do table.remove(frames, 1)() end
-        local e = TauracleJournal.entries[#TauracleJournal.entries]
-        expect({ H.warming, refreshed, H:Known(STEELSNAP), H:Known(GALAK), H:Held(STEELSNAP) or "none", H:Later() or "none" })
-          .to_equal({ false, 1, true, true, "none", "none" })
-        expect({ e.kind, e.subject, string.find(e.data.text, "bad spawn row", 1, true) ~= nil }).to_equal({ "threat-error", STEELSNAP, true })
-        expect(H:Warm({})).to_equal(true)
-        H:Forget()
-        expect({ H:Held(STEELSNAP) or "none", H:Known(STEELSNAP), TauracleJournal.entries[#TauracleJournal.entries].kind })
-          .to_equal({ "none", true, "threat-error" })
-      end)
-      api.After, api.Milliseconds, ns.Facade.Route = after, milliseconds, facade
-      assert(ok, err)
+      expect(H:Warm({ STEELSNAP, GALAK })).to_equal(false)
+      while frames[1] do table.remove(frames, 1)() end
+      local e = TauracleJournal.entries[#TauracleJournal.entries]
+      expect({ H.warming, refreshed(), H:Known(STEELSNAP), H:Known(GALAK), H:Held(STEELSNAP) or "none", H:Later() or "none" })
+        .to_equal({ false, 1, true, true, "none", "none" })
+      expect({ e.kind, e.subject, string.find(e.data.text, "bad spawn row", 1, true) ~= nil }).to_equal({ "threat-error", STEELSNAP, true })
+      expect(H:Warm({})).to_equal(true)
+      H:Forget()
+      expect({ H:Held(STEELSNAP) or "none", H:Known(STEELSNAP), TauracleJournal.entries[#TauracleJournal.entries].kind })
+        .to_equal({ "none", true, "threat-error" })
     end)
   end)
 end)

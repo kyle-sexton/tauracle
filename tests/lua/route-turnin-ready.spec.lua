@@ -26,6 +26,8 @@ local function step(id, elements, extra)
   return s
 end
 
+local function turnin() return step("turnin", { { kind = "turnin", questId = Q } }) end
+
 local CASES = {
   { name = "objectives incomplete (0/1, not complete)", inLog = true, objectives = { false }, ready = false },
   { name = "one of two objectives finished", inLog = true, objectives = { false, true }, ready = false },
@@ -47,24 +49,22 @@ describe("Route turn-ins (Steelsnap 0/1, owner report 2026-12-04): offered only 
         step("later", { { kind = "accept", questId = OTHER } }) }
       local _, landed = Port.Realign(steps, ctx, st, look)
       local id = landed and landed.id
-      if case.ready then expect(id).to_equal("turnin") else expect(id).to_equal("later") end
+      expect(id).to_equal(case.ready and "turnin" or "later")
     end)
 
     it("Realign weighing travel, " .. case.name .. (case.ready and ": the near turn-in wins" or ": the far objective wins"), function()
       local steps = { step("objective", { { kind = "complete", questId = Q, objective = 1 } }),
-        step("turnin", { { kind = "turnin", questId = Q } }) }
+        turnin() }
       local weighed = { greenRange = 7, level = look.level, xp = function() return 1000 end,
         seconds = function(s) return s.id == "turnin" and 10 or 600 end }
       local _, landed = Port.Realign(steps, ctx, st, weighed)
       local id = landed and landed.id
-      if case.ready then expect(id).to_equal("turnin")
-      elseif case.inLog then expect(id).to_equal("objective")
-      else expect(id).to_equal(nil) end
+      expect(id).to_equal(case.ready and "turnin" or case.inLog and "objective" or nil)
     end)
 
     it("the walk, " .. case.name .. (case.inLog and ": waits at the turn-in (RXPGuides completes it only once turned in)"
       or ": passes the turn-in"), function()
-      local steps = { step("turnin", { { kind = "turnin", questId = Q } }), step("later", { { kind = "accept", questId = OTHER } }) }
+      local steps = { turnin(), step("later", { { kind = "accept", questId = OTHER } }) }
       local first = Port.Upcoming(steps, ctx, st, 1)[1]
       expect(first and first.step.id).to_equal(case.inLog and "turnin" or "later")
     end)
@@ -78,12 +78,11 @@ describe("Route turn-ins (Steelsnap 0/1, owner report 2026-12-04): offered only 
     end)
 
     it("the turn-in highlight, " .. case.name .. (case.ready and ": the turn-in" or ": none"), function()
-      local turnin = step("turnin", { { kind = "turnin", questId = Q } })
-      expect(Port.Highlight(turnin, ctx, st)).to_equal(case.ready and ("turnin:" .. Q .. ":") or nil)
+      expect(Port.Highlight(turnin(), ctx, st)).to_equal(case.ready and ("turnin:" .. Q .. ":") or nil)
     end)
 
     it("the route keeps the quest, " .. case.name, function()
-      local steps = { step("turnin", { { kind = "turnin", questId = Q } }) }
+      local steps = { turnin() }
       expect(Port.Ahead(steps, ctx, st, 1)[Q]).to_equal(case.inLog or nil)
     end)
   end

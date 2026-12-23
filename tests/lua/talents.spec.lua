@@ -38,11 +38,12 @@ local printed = {}
 api.Print = function(text) printed[#printed + 1] = text end
 ns.Notices = { Say = function(_, text) api.Print(text) end }
 
-ns.Plan:Use({ sourcePriority = {}, talentBuild = {
+local build = {
   { level = 10, talent = "Ferocity", tree = "Feral Combat", rank = 1 },
   { level = 11, talent = "Ferocity", tree = "Feral Combat", rank = 2 },
   { level = 12, talent = "Feral Instinct", tree = "Feral Combat", rank = 1 },
-} })
+}
+ns.Plan:Use({ sourcePriority = {}, talentBuild = build })
 
 TauracleJournal = nil
 ns.Journal:Init()
@@ -124,12 +125,8 @@ api.CommitTalents = function()
   staged = {}
   return true
 end
-ns.Plan:Use({ sourcePriority = {}, talentBuild = {
-  { level = 10, talent = "Ferocity", tree = "Feral Combat", rank = 1 },
-  { level = 11, talent = "Ferocity", tree = "Feral Combat", rank = 2 },
-  { level = 12, talent = "Feral Instinct", tree = "Feral Combat", rank = 1 },
-  { level = 13, talent = "Furor", tree = "Restoration", rank = 1 },
-} })
+build[#build + 1] = { level = 13, talent = "Furor", tree = "Restoration", rank = 1 }
+ns.Plan:Use({ sourcePriority = {}, talentBuild = build })
 
 describe("Spending talent points", function()
   it("One click offers exactly the plan's next points and spends them, in one commit", function()

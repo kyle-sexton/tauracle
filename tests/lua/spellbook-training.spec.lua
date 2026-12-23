@@ -8,6 +8,7 @@
 local ns = __addon_ns
 local S = ns.TrainingSpellbook
 local M = ns.WindowModels
+local api = ns.ClientApi
 
 local function names(list)
   local out = {}
@@ -17,6 +18,14 @@ end
 
 local function bars(slots)
   return function(slot) return slots[slot] end
+end
+
+local function withBars(book, actionAt, stance, fn)
+  local bookSpells, slotAction, stanceSpells = api.BookSpells, api.ActionAt, api.StanceSpells
+  api.BookSpells, api.ActionAt, api.StanceSpells = function() return book end, actionAt, function() return stance end
+  local ok, err = pcall(fn)
+  api.BookSpells, api.ActionAt, api.StanceSpells = bookSpells, slotAction, stanceSpells
+  if not ok then error(err, 0) end
 end
 
 describe("Spells not on the bars", function()
@@ -50,16 +59,11 @@ describe("Spells not on the bars", function()
   end)
 
   it("reads the bars and the book without the plan's macros: a spell a TAUR macro casts and no button holds is listed", function()
-    local api = ns.ClientApi
-    local bookSpells, actionAt, plan = api.BookSpells, api.ActionAt, ns.Plan
-    api.BookSpells = function() return book end
-    api.ActionAt = function(slot) return slot == 1 and { kind = "macro", name = "TAUR_Attack" } or nil end
-    local stanceSpells = api.StanceSpells
-    api.StanceSpells = function() return {} end
+    local plan, unplaced = ns.Plan, nil
     ns.Facade:Register("CombatSetup", { Covered = function() return { Wrath = true, Moonfire = true } end })
     ns.Plan = { Get = function() return { macros = {} } end }
-    local unplaced = S.Read()
-    api.BookSpells, api.ActionAt, api.StanceSpells, ns.Plan = bookSpells, actionAt, stanceSpells, plan
+    withBars(book, bars({ [1] = { kind = "macro", name = "TAUR_Attack" } }), {}, function() unplaced = S.Read() end)
+    ns.Plan = plan
     expect(names(unplaced)).to_equal({ "Wrath", "Moonfire", "Thorns", "Rejuvenation", "Cat Form" })
   end)
 
@@ -82,20 +86,17 @@ describe("Spells not on the bars", function()
   end)
 
   it("reads the stance bar, and the General line's racials and professions from the plan's bar roles", function()
-    local api = ns.ClientApi
-    local bookSpells, actionAt, stanceSpells, plan = api.BookSpells, api.ActionAt, api.StanceSpells, ns.GeneratedPlan
-    api.BookSpells = function()
-      return { { id = 6603, name = "Attack", general = true }, { id = 20549, name = "War Stomp", general = true },
-        { id = 18248, name = "Fishing", general = true }, { id = 768, name = "Cat Form" }, { id = 1, name = "Wrath" } }
-    end
-    api.ActionAt = function() return nil end
-    api.StanceSpells = function() return { { id = 768, name = "Cat Form" } } end
+    local general = { { id = 6603, name = "Attack", general = true }, { id = 20549, name = "War Stomp", general = true },
+      { id = 18248, name = "Fishing", general = true }, { id = 768, name = "Cat Form" }, { id = 1, name = "Wrath" } }
+    local plan, unplaced, without = ns.GeneratedPlan, nil, nil
     ns.GeneratedPlan = { barRoles = { shared = { roles = { shared = { spells = { "War Stomp" } },
       profession = { spells = { "Fishing" } } } } } }
-    local unplaced = S.Read()
-    ns.GeneratedPlan = nil
-    local without = S.Read()
-    api.BookSpells, api.ActionAt, api.StanceSpells, ns.GeneratedPlan = bookSpells, actionAt, stanceSpells, plan
+    withBars(general, bars({}), { { id = 768, name = "Cat Form" } }, function()
+      unplaced = S.Read()
+      ns.GeneratedPlan = nil
+      without = S.Read()
+    end)
+    ns.GeneratedPlan = plan
     expect(names(unplaced)).to_equal({ "War Stomp", "Fishing", "Wrath" })
     expect(names(without)).to_equal({ "Wrath" })
   end)
