@@ -36,7 +36,8 @@ Files their output names:
    claude reads the whole change and refuses a weaker check; a test of the list above that skips is refused too.
 5. After a change to route or threat rules, or when the route audit's known lists differ, run
    `node tools/route-audit.mjs --known-holds`.
-6. Two rules are checked only on the pull request, so check them here yourself (`git diff --numstat` shows the growth):
+6. The pull request runs checks that nothing here runs. A repair breaks these two rules most easily, so check them
+   yourself (`git diff --numstat` shows the growth):
    - A code file of 1000 lines or more may not grow, and no other one may pass 1000. Put the added code, or a whole part
      that belongs together, in a module of its own named for what it holds. Joined or shortened lines, a split by line
      count, an exclusion and a raised limit are no fix.
