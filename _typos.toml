@@ -1,9 +1,10 @@
 [files]
-extend-exclude = ["data/**", "tests/fixtures/**"]
+extend-exclude = ["data/overrides/*.json"]
 
 [default]
 extend-ignore-re = [
   "\\(\\?:st\\|nd\\|rd\\|th\\)",
+  "CC BY-NC-ND",
   "\\[Vv\\]alue",
   "\\|\\[TAK\\]\\.-\\|\\[tak\\]",
   "SkillLineAbility\\.SupercedesSpell",

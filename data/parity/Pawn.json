@@ -23,7 +23,7 @@
   ],
   "rows": [
     { "feature": "Tooltip verdict line per scale with upgrade percent and the item it beats", "value": "high", "status": "ported", "phase": null, "evidence": "phase 16: \"+N% vs <item> (<scale>)\", Features/Gear/Tooltip.lua:7-22; spec gear-display \"shows the gain as +N% vs the item it replaces, and the scale\"" },
-    { "feature": "Green tooltip border on an upgrade", "value": "medium", "status": "ported", "phase": null, "evidence": "phase 16: Features/Gear/Tooltip.lua:45 through ClientApi.TooltipBorder (Core/ClientApi/Items.lua); white reset on every other item; spec gear-display \"colours the tooltip border green\"" },
+    { "feature": "Green tooltip border on an upgrade", "value": "medium", "status": "ported", "phase": null, "evidence": "phase 16: Features/Gear/Tooltip.lua:45 through ClientApi.TooltipBorder (Core/ClientApi/Items.lua); white reset on every other item; spec gear-display \"colors the tooltip border green\"" },
     { "feature": "Quest reward advisor: mark every upgrade, coin on best sell value when none, trinket marker", "value": "high", "status": "ported", "phase": null, "evidence": "phase 16: Features/Gear/Service.lua:121 AdviseRewards, Features/Gear/Rewards.lua:40 (marks on QUEST_DETAIL and QUEST_COMPLETE, no coin when a choice is a trinket); specs gear \"Quest reward advice\", gear-display \"Reward highlight\"" },
     { "feature": "Loot roll advisor overlay on the roll frame", "value": "medium", "status": "ported", "phase": null, "evidence": "phase 16: Features/Gear/LootRoll.lua:13, overlay text only, never rolls; spec gear-display \"Loot roll overlay\"" },
     { "feature": "Loot-won alert and loot history arrows", "value": "low", "status": "todo", "phase": null, "evidence": "PawnUI.lua:2429-2471" },
