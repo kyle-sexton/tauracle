@@ -66,13 +66,17 @@ export const HOLD_TITLE = 'Review the threat holds new data added';
 export const HOLD_CHANGE_MAX = 25;
 const MINUTE = 60000;
 const HOUR = 60 * MINUTE;
+/** A time limit as a prompt states it, never more than the runner gives. */
+const wholeMinutes = (ms) => Math.floor(ms / MINUTE);
 /** A run ends itself before the scheduled task's 12 hours do (tools/schedule-refresh.ps1). */
 const RUN_MS = 11.5 * HOUR;
 export const LOCK_WAIT_MS = 3 * HOUR;
-const TEST_MS = 15 * MINUTE;
+/** npm test on the built checkout took 10.6 to 11.8 minutes in every run of 2026-12-15 to 2026-12-22. */
+const TEST_MS = 25 * MINUTE;
 const RESEARCH_MS = HOUR;
-const RETRY_MS = 20 * MINUTE;
-const REPAIR_MS = 45 * MINUTE;
+/** Room for the fixes and two of those test runs. */
+const RETRY_MS = 40 * MINUTE;
+const REPAIR_MS = HOUR;
 const REVIEW_MS = 10 * MINUTE;
 /** The research claude starts once, then at most twice more with the tests its edits fail. */
 export const RESEARCH_STARTS = 3;
@@ -1678,6 +1682,7 @@ export async function runRefresh(deps = {}) {
     };
     const tests = names.map((n) => `- ${n}`).join('\n') || '- none: the command itself fails';
     log('repair', `${branch} for ${what}, ${names.length} failing test(s)`);
+    const repairTime = within(REPAIR_MS, HOUR);
     const worked = await session(
       'repair',
       claude,
@@ -1686,6 +1691,7 @@ export async function runRefresh(deps = {}) {
           'repair-prompt.md',
           fill(promptFile('refresh-repair-prompt.md'), {
             what,
+            minutes: wholeMinutes(repairTime),
             tests,
             places:
               failurePlaces(text)
@@ -1695,7 +1701,7 @@ export async function runRefresh(deps = {}) {
         ),
         claudeExtra,
       ),
-      { cwd: worktree, timeout: within(REPAIR_MS, HOUR) },
+      { cwd: worktree, timeout: repairTime },
     );
     /** The runner makes the one commit, so the hooks check all of it whatever claude committed and how. */
     const said = (await lane(['log', '--format=%B', `${base}..HEAD`])).stdout.trim().slice(0, 4000);
@@ -1741,17 +1747,19 @@ export async function runRefresh(deps = {}) {
     const patch = await lane(['diff', base, 'HEAD']);
     if (patch.code) return hold(`its changes cannot be shown (exit=${patch.code})`);
     brief('repair.diff', patch.stdout);
+    const reviewTime = within(REVIEW_MS, HOUR);
     const prompt = brief(
       'review-prompt.md',
       fill(promptFile('refresh-review-prompt.md'), {
         what,
+        minutes: wholeMinutes(reviewTime),
         tests,
         files: changed.map((f) => `- ${f}`).join('\n'),
       }),
     );
     const judged = await session('review', claude, reviewArgs(prompt, claudeExtra), {
       cwd: worktree,
-      timeout: within(REVIEW_MS, HOUR),
+      timeout: reviewTime,
     });
     const verdict = judged.code
       ? { sound: false, why: `the review ended with exit=${judged.code}` }
@@ -2037,11 +2045,13 @@ export async function runRefresh(deps = {}) {
     let last = null;
     for (let start = 1; start <= RESEARCH_STARTS && !good.length; start += 1) {
       mkdirSync(dirname(promptPath), { recursive: true });
+      const researchTime = within(last ? RETRY_MS : RESEARCH_MS, 2 * HOUR);
       writeFileSync(
         promptPath,
         fillPrompt(promptFile('refresh-research-prompt.md'), {
           repo,
           date: day(),
+          minutes: wholeMinutes(researchTime),
           pages,
           cacheRoot: ctx.cacheRoot,
           failures: last?.text,
@@ -2053,7 +2063,7 @@ export async function runRefresh(deps = {}) {
       );
       const r = await session('claude', claude, claudeArgs(promptPath, claudeExtra), {
         cwd: repo,
-        timeout: within(last ? RETRY_MS : RESEARCH_MS, 2 * HOUR),
+        timeout: researchTime,
       });
       const report = researchReport(r.text);
       for (const f of report.files) done.add(f);
