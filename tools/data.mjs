@@ -19,8 +19,10 @@ import { gear } from './data/gear.mjs';
 import { luaString } from './data/literal.mjs';
 import { policy } from './data/policy.mjs';
 import { gather, survival, travel } from './data/world.mjs';
-import { buildQuests, renderQuestsLua } from './data/quests.mjs';
-import { compileTraining, readTraining, renderTrainingLua } from './data/training.mjs';
+import { DIGITS, buildQuests, digit2, renderQuestsLua } from './data/quests.mjs';
+import { compileTraining, field, readTraining, renderTrainingLua } from './data/training.mjs';
+
+export { DIGITS };
 
 export const DATA_ADDON = 'Tauracle_Data';
 
@@ -39,12 +41,6 @@ const END_LUA = [
 ].join('\n');
 
 const log = (line) => console.error(`[data] ${line}`);
-
-/** The record's value at a dotted store field (`extra.uiMapId`), or undefined when the store left it unresolved. */
-function field(record, path) {
-  if (record.unresolved && Object.hasOwn(record.unresolved, path)) return undefined;
-  return path.split('.').reduce((v, k) => (v == null ? undefined : v[k]), record.fields);
-}
 
 const ZONE_FIELDS = ['extra.uiMapId', 'extra.parentAreaId', 'minLevel', 'level', 'name'];
 
@@ -96,11 +92,6 @@ export function renderZonesLua(rows) {
   ].join('\n');
 }
 
-export const DIGITS = Array.from({ length: 92 }, (_, i) => String.fromCharCode(35 + i))
-  .filter((c) => c !== '\\')
-  .slice(0, 90)
-  .join('');
-const digit2 = (n) => DIGITS[Math.floor(n / DIGITS.length)] + DIGITS[n % DIGITS.length];
 export const CELL = 5;
 const CELLS_PER_SIDE = 100 / CELL + 1;
 const REACT_CODE = { '-1': 1, 0: 2, 1: 3 };
