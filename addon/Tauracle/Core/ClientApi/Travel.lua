@@ -49,9 +49,10 @@ function ClientApi.OnTaxiNodeEnter(fn)
 end
 
 function ClientApi.TooltipLine(text, r, g, b)
-  if not GameTooltip or (GameTooltip.IsForbidden and GameTooltip:IsForbidden()) then return end
-  GameTooltip:AddLine(text, r or 1, g or 1, b or 1)
-  GameTooltip:Show()
+  local tip = ClientApi.UsableTooltip()
+  if not tip then return end
+  tip:AddLine(text, r or 1, g or 1, b or 1)
+  tip:Show()
 end
 
 function ClientApi.OnTaxi() return plain(UnitOnTaxi("player")) == true end

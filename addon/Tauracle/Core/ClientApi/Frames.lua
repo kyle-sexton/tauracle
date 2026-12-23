@@ -24,48 +24,41 @@ function ClientApi.ContextMenu(owner, title, items)
   return true
 end
 
-function ClientApi.OnFrameShow(frameName, handler)
-  local function hook()
-    local frame = _G[frameName]
-    if not frame then return false end
-    frame:HookScript("OnShow", handler)
-    return true
-  end
-  if hook() then return end
-  local watcher = CreateFrame("Frame")
-  watcher:RegisterEvent("ADDON_LOADED")
-  watcher:SetScript("OnEvent", function(self) if hook() then self:UnregisterAllEvents() end end)
-end
-
 function ClientApi.NameplateFor(unit)
   local plate = C_NamePlate and C_NamePlate.GetNamePlateForUnit and C_NamePlate.GetNamePlateForUnit(unit)
   if not plate then return nil end
-  local npcId = ClientApi.NpcIdFromGuid(plain(UnitGUID(unit)))
+  local npcId = ClientApi.UnitNpcId(unit)
   if not npcId then return nil end
   return plate, npcId
 end
 
 --- The NPC id behind `unit` ("mouseover", "target", "nameplate3"), or nil (no unit, a player, a hidden GUID). Read only.
 function ClientApi.UnitNpcId(unit)
-  local guid = UnitGUID(unit)
-  if issecretvalue and issecretvalue(guid) then return nil end
-  return ClientApi.NpcIdFromGuid(plain(guid))
+  return ClientApi.NpcIdFromGuid(plain(UnitGUID(unit)))
 end
 
 --- The NPC ids behind the nameplates shown now (friendly ones only while the game shows friendly nameplates).
 function ClientApi.NameplateNpcIds()
   local out = {}
-  for _, plate in ipairs(C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates() or {}) do
-    local unit = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
-    local id = unit and ClientApi.UnitNpcId(unit)
-    if id then out[#out + 1] = id end
-  end
+  for _, unit in ipairs(ClientApi.NameplateUnits()) do out[#out + 1] = ClientApi.UnitNpcId(unit) end
   return out
 end
 
 function ClientApi.CreateFrame(...) return CreateFrame(...) end
 function ClientApi.Print(text) DEFAULT_CHAT_FRAME:AddMessage(text) end
 function ClientApi.Library(name) return LibStub and LibStub(name, true) end
+
+function ClientApi.FramePosition(frame)
+  local point, _, relativePoint, x, y = frame:GetPoint()
+  return { point = point, relativePoint = relativePoint, x = x, y = y }
+end
+
+function ClientApi.RestorePosition(frame, saved)
+  if type(saved) ~= "table" or not saved.point then return false end
+  frame:ClearAllPoints()
+  frame:SetPoint(saved.point, ClientApi.Global("UIParent"), saved.relativePoint or saved.point, saved.x or 0, saved.y or 0)
+  return true
+end
 
 function ClientApi.ScreenHeight() return UIParent and UIParent:GetHeight() or nil end
 

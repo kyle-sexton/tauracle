@@ -13,7 +13,5 @@ end
 ns.Facade = Facade
 Tauracle = Facade
 
-for _, key in ipairs({ "GeneratedPlan" }) do
-  if ns[key] == nil then ns.Boot:Step("missing:" .. key) end
-end
+if ns.GeneratedPlan == nil then ns.Boot:Step("missing:GeneratedPlan") end
 ns.Boot:Step("Core\\Facade.lua")
