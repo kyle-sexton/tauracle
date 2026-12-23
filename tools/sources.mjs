@@ -34,20 +34,10 @@ function state(text, name) {
 
 function disableEnabledLine(text, name) {
   const target = `${name}: enabled`;
-  let done = false;
-  return text
-    .split('\n')
-    .map((raw) => {
-      if (done) return raw;
-      const cr = raw.endsWith('\r') ? '\r' : '';
-      const line = cr ? raw.slice(0, -1) : raw;
-      if (line === target) {
-        done = true;
-        return `${name}: disabled${cr}`;
-      }
-      return raw;
-    })
-    .join('\n');
+  const lines = text.split('\n');
+  const i = lines.findIndex((line) => line === target || line === `${target}\r`);
+  if (i >= 0) lines[i] = `${name}: disabled${lines[i].slice(target.length)}`;
+  return lines.join('\n');
 }
 const label = (dir) => dir.split(/[\\/]/).pop();
 
