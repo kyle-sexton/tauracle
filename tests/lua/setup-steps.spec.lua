@@ -95,8 +95,8 @@ describe("Setup steps on a first character", function()
     local route = goTo(flow, "Route")
     expect(route.kind).to_equal("group")
     expect(#route.options).to_equal(12)
-    expect(route.options[1]).to_equal({ key = "routeLine", label = "Route line",
-      description = "Shows the next step of the leveling route in a line on screen.", value = false, recommended = false })
+    expect(route.options[1]).to_equal({ key = "routeLine", label = "Step frame",
+      description = "Shows the route's current step, its progress and any warning in a box you can drag; hover it for the next steps. The route goes on from the last guide step it showed, also after you log out.", value = false, recommended = false })
   end)
 
   it("lists switches only: the hidden-resource and ignored-spell lists are not steps' to replace", function()

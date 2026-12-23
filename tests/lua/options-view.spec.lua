@@ -159,7 +159,7 @@ describe("The AceConfig view", function()
   it("shows a group per menu group, each option as a switch with its description and status line", function()
     local route = groupNamed("Route")
     expect(route.args.routeLine.type).to_equal("toggle")
-    expect(route.args.routeLine.name).to_equal("Route line")
+    expect(route.args.routeLine.name).to_equal("Step frame")
     expect(route.args.routeLine.desc).to_equal(S:Option("routeLine").description)
     S:SetStatus("sellJunk", "EnhanceQoL already sells junk")
     local status = groupNamed("Automation").args.sellJunkStatus
@@ -242,7 +242,7 @@ describe("The AceConfig view", function()
     expect(last().data).to_equal({ routeArrow = false, scope = "routeArrow", target = "character" })
     local route = groupNamed("Route").args
     expect(route.routeArrow.name).to_equal("Route arrow (this character)")
-    expect(route.routeLine.name).to_equal("Route line")
+    expect(route.routeLine.name).to_equal("Step frame")
     expect(route.routeArrowUseAccount.name).to_equal("Use account setting")
     local before = ace.notified
     route.routeArrowUseAccount.func()

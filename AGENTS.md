@@ -1,7 +1,8 @@
 # Tauracle
 
 A personal World of Warcraft (Forever flavor, client 1.60.1, interface 16001) addon, plus the Node
-tooling that runs outside the game. The addon advises; it never acts for the player.
+tooling that runs outside the game. The addon advises; it acts for the player only through
+the automations in its settings, each with its own switch.
 
 ## Layout
 

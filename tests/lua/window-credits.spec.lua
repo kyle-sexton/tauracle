@@ -35,7 +35,7 @@ describe("About and credits, on the Tools tab", function()
   end)
 
   it("says what Tauracle is and where this page is", function()
-    expect(section.lines[1]).to_equal("Tauracle advises your leveling (the route, quests, gear, training and talents) and never acts for you. "
+    expect(section.lines[1]).to_equal("Tauracle advises your leveling (the route, quests, gear, training and talents) and acts for you only through the automations in its settings, each with its own switch. "
       .. "This page is the last section of the Tools tab in the Tauracle window, opened from its minimap button or /taur.")
   end)
 
