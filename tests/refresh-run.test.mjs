@@ -1758,7 +1758,7 @@ const brokenBuild = (t, { out = {}, fail = {}, ...opts } = {}) => {
   return s;
 };
 
-test('a build that fails its tests gets a repair on a branch of its own, tested and judged sound, then squash-merged by a pull request once its online tests pass; this checkout keeps the last good build', async (t) => {
+test('a build that fails its tests gets a repair on a branch of its own, tested and judged sound, then squash-merged by a pull request once its checks pass; this checkout keeps the last good build', async (t) => {
   const { dir, deps, calls, worktree } = brokenBuild(t, {
     out: { 'gh run view': 'success rrr0000\n' },
   });
@@ -1814,6 +1814,7 @@ test('a build that fails its tests gets a repair on a branch of its own, tested 
     ['--title', 'fix(refresh): repair npm test on the new data'],
   ])
     assert.equal(ghArg({ args: gh[1] }, flag), value, flag);
+  assert.ok(ghArg({ args: gh[1] }, '--body').endsWith('\n\nRefs: #31'));
   assert.deepEqual(
     [
       ghArg({ args: gh[2] }, '--workflow'),
@@ -1821,7 +1822,7 @@ test('a build that fails its tests gets a repair on a branch of its own, tested 
       ghArg({ args: gh[2] }, '--commit'),
       ghArg({ args: gh[2] }, '--event'),
     ],
-    ['test', 'refresh/2026-12-04-repair', 'rrr0000', 'pull_request'],
+    ['pr-require-checks.yml', 'refresh/2026-12-04-repair', 'rrr0000', 'pull_request'],
   );
   assert.deepEqual(gh.at(-1), [
     'pr',
@@ -1866,21 +1867,13 @@ test('a build that fails its tests gets a repair on a branch of its own, tested 
 });
 
 for (const [name, opts, why] of [
+  ['its checks fail', { out: { 'gh run view': 'failure rrr0000\n' } }, 'the checks did not pass'],
   [
-    'its online tests fail',
-    { out: { 'gh run view': 'failure rrr0000\n' } },
-    'the online tests did not pass',
-  ],
-  [
-    'its online tests ran on another commit',
+    'its checks ran on another commit',
     { out: { 'gh run view': 'success abc1234\n' } },
-    'the online tests did not pass',
+    'the checks did not pass',
   ],
-  [
-    'its online tests never start',
-    { out: { 'gh run list': '' } },
-    'the online tests did not start',
-  ],
+  ['its checks never start', { out: { 'gh run list': '' } }, 'the checks did not start'],
   [
     'GitHub refuses its merge',
     { out: { 'gh run view': 'success rrr0000\n' }, fail: { 'gh pr merge': 1 } },
@@ -1926,7 +1919,7 @@ test('a repair whose needs-review label is not added says so in the log and on t
   );
   assert.match(
     alertOf(calls),
-    /A repair waits for review: https:\/\/github\.example\/pull\/9 \(the online tests did not pass\)\..* The needs-review label is not on it \(gh pr edit exit=1\); add it there\./,
+    /A repair waits for review: https:\/\/github\.example\/pull\/9 \(the checks did not pass\)\..* The needs-review label is not on it \(gh pr edit exit=1\); add it there\./,
   );
 });
 
@@ -2223,7 +2216,7 @@ test('a pull request held while main moved takes main in, tests, and publishes a
   assert.equal(readLedger(ctx.ledgerPath).pendingPush, undefined);
 });
 
-test('a publish opens a pull request of the tested commit into main, waits for the online tests on it, squash-merges it and closes older ones', async (t) => {
+test('a publish opens a pull request of the tested commit into main, waits for the checks on it, squash-merges it and closes older ones', async (t) => {
   const { ctx, deps, calls } = sandbox(t, {
     out: { ...CHANGED_OVERRIDES, 'gh pr list': '3 refresh/2026-12-03-0500\n' },
   });
@@ -2265,7 +2258,7 @@ test('a publish opens a pull request of the tested commit into main, waits for t
     '- `data/research/druid-feral.json`',
     'at commit abc1234',
     'The full tests passed on that commit',
-    'Refs #31',
+    'Refs: #31',
   ])
     assert.ok(body.includes(part), part);
   assert.deepEqual(close, [
@@ -2282,7 +2275,7 @@ test('a publish opens a pull request of the tested commit into main, waits for t
       ghArg({ args: runs }, '--branch'),
       ghArg({ args: runs }, '--commit'),
     ],
-    ['test', 'refresh/2026-12-04-0500', 'abc1234'],
+    ['pr-require-checks.yml', 'refresh/2026-12-04-0500', 'abc1234'],
   );
   assert.deepEqual(gh.at(-1), [
     'pr',
@@ -2306,15 +2299,11 @@ test('a publish opens a pull request of the tested commit into main, waits for t
 });
 
 for (const [name, opts, why] of [
+  ['the checks fail', { out: { 'gh run view': 'failure abc1234\n' } }, /the checks did not pass/],
   [
-    'the online tests fail',
-    { out: { 'gh run view': 'failure abc1234\n' } },
-    /the online tests did not pass/,
-  ],
-  [
-    'the online tests ran on another commit',
+    'the checks ran on another commit',
     { out: { 'gh run view': 'success fff9999\n' } },
-    /the online tests did not pass/,
+    /the checks did not pass/,
   ],
   ['GitHub refuses the merge', { fail: { 'gh pr merge': 1 } }, /the merge was refused \(exit=1\)/],
 ]) {
@@ -2342,7 +2331,7 @@ for (const [name, opts, why] of [
     assert.deepEqual(
       steps(calls),
       [TIP, TIP, ...PUBLISH],
-      'a new branch and pull request, so the online tests run anew',
+      'a new branch and pull request, so the checks run anew',
     );
     assert.deepEqual(
       ghCalls(calls)

@@ -1,7 +1,7 @@
 export const DATA_LABEL = 'nightly-data';
 export const REPAIR_LABEL = 'nightly-repair';
 export const REVIEW_LABEL = 'needs-review';
-const WORKFLOW = 'test';
+const WORKFLOW = 'pr-require-checks.yml';
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const RUN_LOOKUPS = 20;
@@ -59,10 +59,10 @@ export async function closePulls({ gh, pulls, comment }) {
 }
 
 /** Publishes `sha`, the commit npm test passed on in this checkout, to `base` on origin without pushing `base` itself:
- *  a new branch `branch` at it, a new pull request, the online tests on that very commit, then a squash merge; the
+ *  a new branch `branch` at it, a new pull request, the checks on that very commit, then a squash merge; the
  *  run's older open pull requests are closed. Only plain JSON data files under `dataPaths` (or their deletion) are ever
  *  sent; anything else holds it all. Returns { outcome: 'current' | 'merged' | 'held', why?, url? }: 'current' when
- *  origin's `base` holds all of it already; a held pull request stays open. Nothing merges unless the tests ran on the
+ *  origin's `base` holds all of it already; a held pull request stays open. Nothing merges unless the checks ran on the
  *  very commit and passed. */
 export async function publish({ git, gh, log, sleep, base, sha, branch, date, dataPaths }) {
   const held = (why, url) => {
@@ -153,7 +153,7 @@ export async function publish({ git, gh, log, sleep, base, sha, branch, date, da
 }
 
 /** Opens a pull request of the repair already pushed to `branch` at `sha`, labeled REPAIR_LABEL, and squash-merges it
- *  once the online tests pass on that very commit. { url, merged: true }; { url, merged: false, why, labeled, labelCode }
+ *  once the checks pass on that very commit. { url, merged: true }; { url, merged: false, why, labeled, labelCode }
  *  when it stays open for a person, labeled REVIEW_LABEL too unless gh refused (labelCode its exit); { why } when no pull
  *  request opened. */
 export async function proposeRepair({ gh, log, sleep, base, branch, sha, title, body }) {
@@ -164,7 +164,7 @@ export async function proposeRepair({ gh, log, sleep, base, branch, sha, title, 
     '--color',
     '5319E7',
     '--description',
-    'A nightly repair of code the run merges itself once it is judged sound and the online tests pass',
+    'A nightly repair of code the run merges itself once it is judged sound and the checks pass',
     '--force',
   ]);
   const created = await gh([
@@ -202,11 +202,11 @@ export async function proposeRepair({ gh, log, sleep, base, branch, sha, title, 
   return { url, merged: false, why, labeled: !labeled.code, labelCode: labeled.code };
 }
 
-/** Waits for the online tests of pull request `url` on `sha`, the head of `branch`, then squash-merges it at that very
+/** Waits for the checks of pull request `url` on `sha`, the head of `branch`, then squash-merges it at that very
  *  commit: null, or why it did not merge. */
 async function mergeOnPass({ gh, sleep, url, branch, sha }) {
-  const id = await testRun({ gh, sleep, branch, sha });
-  if (!id) return 'the online tests did not start';
+  const id = await checksRun({ gh, sleep, branch, sha });
+  if (!id) return 'the checks did not start';
   await gh(['run', 'watch', id, '--interval', WATCH_SECONDS, '--exit-status'], {
     timeout: CHECKS_MS,
   });
@@ -219,8 +219,7 @@ async function mergeOnPass({ gh, sleep, url, branch, sha }) {
     '--jq',
     '.conclusion + " " + .headSha',
   ]);
-  if (result.code || result.stdout.trim() !== `success ${sha}`)
-    return 'the online tests did not pass';
+  if (result.code || result.stdout.trim() !== `success ${sha}`) return 'the checks did not pass';
   const merged = await gh([
     'pr',
     'merge',
@@ -233,7 +232,7 @@ async function mergeOnPass({ gh, sleep, url, branch, sha }) {
   return merged.code ? `the merge was refused (exit=${merged.code}) ${lastLine(merged)}` : null;
 }
 
-async function testRun({ gh, sleep, branch, sha }) {
+async function checksRun({ gh, sleep, branch, sha }) {
   for (let n = 0; n < RUN_LOOKUPS; n += 1) {
     await sleep(RUN_LOOKUP_MS);
     const r = await gh([
@@ -269,7 +268,7 @@ const bodyOf = ({ files, sha, date }) =>
     '',
     '## Evidence',
     '',
-    'The full tests passed on that commit in the main checkout. The run merges this by itself once the online tests pass here; otherwise it stays open and the run reports it.',
+    'The full tests passed on that commit in the main checkout. The run merges this by itself once the checks pass here; otherwise it stays open and the run reports it.',
     '',
-    'Refs #31',
+    'Refs: #31',
   ].join('\n');
