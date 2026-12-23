@@ -72,15 +72,7 @@ ns.Events:On("PLAYER_LEVEL_UP", function(level)
 end)
 ns.Events:On("TRAIT_TREE_CURRENCY_INFO_UPDATED", tellLevelPoint)
 ns.Events:On("LEARNED_SPELL_IN_SKILL_LINE", function() ns.Facade.Training:Notify() end)
-local trainingQueued = false
-local function queueTraining()
-  if trainingQueued then return end
-  trainingQueued = true
-  api.After(0.5, function()
-    trainingQueued = false
-    ns.Facade.Training:Notify()
-  end)
-end
+local queueTraining = api.Coalesced(0.5, function() ns.Facade.Training:Notify() end)
 ns.Events:On("SPELLS_CHANGED", queueTraining)
 ns.Events:On("SKILL_LINES_CHANGED", queueTraining)
 ns.Features:OnChange("talentPlan", function()

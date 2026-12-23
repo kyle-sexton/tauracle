@@ -3,7 +3,7 @@ local _, ns = ...
 local api = ns.ClientApi
 local Share = ns.QuestShare
 
-local Sync = { queue = {}, sending = false, groupSize = 0, lastFull = nil, areas = {}, told = {} }
+local Sync = { queue = {}, sending = false, groupSize = 0, lastFull = nil, told = {} }
 local FULL_EVERY, FULL_COUNT, SEND_GAP = 600, 100, 1
 
 local function on() return ns.Features:IsOn("shareSpots") end
@@ -80,11 +80,9 @@ local function member(channel, sender)
 end
 
 local function areaPoints(questId, index)
-  local key = ns.QuestSpots.Key(questId, index)
-  if Sync.areas[key] then return Sync.areas[key] end
   local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Quest", questId)
   local q = answer and answer.value
-  local objective = q and q.objectives and q.objectives[index]
+  local objective = q and ns.QuestObjectives.At(questId, q.objectives, index)
   for _, o in ipairs(q and q.extraObjectives or {}) do
     if not objective and o.index == index then objective = o end
   end
@@ -93,7 +91,6 @@ local function areaPoints(questId, index)
     local x, y, inst = api.MapToWorld(p.uiMapId, p.x, p.y)
     if x then points[#points + 1] = { x = x, y = y, inst = inst } end
   end
-  Sync.areas[key] = points
   return points
 end
 

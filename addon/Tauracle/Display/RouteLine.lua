@@ -461,8 +461,7 @@ function RouteLine:Skip()
   local route = ns.Facade.Route
   local current = route and route:Current()
   if not (current and ns.RouteChoices and ns.RouteChoices:Skip(current.value)) then return false end
-  route.lastId = false
-  route:Refresh()
+  route:Redraw()
   local window = ns.Facade.Window
   if window then window:Refresh() end
   return true
@@ -559,13 +558,9 @@ ns.Events:On("ZONE_CHANGED_NEW_AREA", function()
   if RouteLine.step then RouteLine:Paint() end
 end)
 
+local queueRepaint = api.Coalesced(0.3, function() RouteLine:Paint() end)
 ns.Events:On("QUEST_LOG_UPDATE", function()
-  if RouteLine.repaintQueued or not RouteLine.step then return end
-  RouteLine.repaintQueued = true
-  api.After(0.3, function()
-    RouteLine.repaintQueued = false
-    RouteLine:Paint()
-  end)
+  if RouteLine.step then queueRepaint() end
 end)
 
 local function holdForCombat(held)

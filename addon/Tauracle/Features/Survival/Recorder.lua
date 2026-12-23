@@ -339,7 +339,10 @@ function Recorder:Close()
     r.taken, r.hits, r.healed = f.taken, f.hits, f.healed
     r.killer = f.killer
     if next(f.env) then r.env = f.env end
-    local list = sorted(f.attackers, function(a, b) return a.damage ~= b.damage and a.damage > b.damage or a.first < b.first end)
+    local list = sorted(f.attackers, function(a, b)
+      if a.damage ~= b.damage then return a.damage > b.damage end
+      return a.first < b.first
+    end)
     r.attackers = {}
     for _, a in ipairs(list) do
       fillLevel(self, a)

@@ -149,27 +149,16 @@ function Window:ShowKind(kind)
 end
 
 ns.Notices:OnChange(function() if Window.tab == "now" or Window.tab == "gear" then Window:Refresh() end end)
+local queueItems = api.Coalesced(0.5, function() Window:Refresh() end)
 ns.Events:On("GET_ITEM_INFO_RECEIVED", function()
-  if Window.tab ~= "quests" or not Window.waitingItems or Window.itemsDue then return end
-  Window.itemsDue = true
-  api.After(0.5, function()
-    Window.itemsDue = false
-    Window:Refresh()
-  end)
+  if Window.tab == "quests" and Window.waitingItems then queueItems() end
 end)
 for _, event in ipairs({ "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do
   ns.Events:On(event, function() if Window.tab == "quests" then Window:Refresh() end end)
 end
-local QUEST_REDRAW = 2
+local queueQuests = api.Coalesced(2, function() if Window.tab == "quests" then Window:Refresh() end end)
 for _, event in ipairs({ "QUEST_LOG_UPDATE", "ZONE_CHANGED", "ZONE_CHANGED_NEW_AREA" }) do
-  ns.Events:On(event, function()
-    if Window.tab ~= "quests" or not Window.open or Window.questsDue then return end
-    Window.questsDue = true
-    api.After(QUEST_REDRAW, function()
-      Window.questsDue = false
-      if Window.tab == "quests" then Window:Refresh() end
-    end)
-  end)
+  ns.Events:On(event, function() if Window.tab == "quests" and Window.open then queueQuests() end end)
 end
 ns.Events:On("PLAYER_LOGIN", function()
   local route = ns.Facade.Route

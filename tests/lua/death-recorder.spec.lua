@@ -165,6 +165,20 @@ describe("The death recorder", function()
     Recorder:Close()
   end)
 
+  it("lists attackers by damage when the ones who hit first did the least", function()
+    fixture = OVER_LEVEL_PULL
+    Recorder:Reset()
+    ns.Events:Dispatch("PLAYER_LOGIN")
+    for i = 1, 6 do
+      event = { "CLEU", 1000 + i, "SWING_DAMAGE", false, "Creature-0-1-1-1-910" .. i .. "-0000000001", "Mob " .. i, 2632, 0,
+        "Player-1-0000AAAA", "Turok", 1297, 0, i * 10, -1, 1 }
+      ns.Events:Dispatch("COMBAT_LOG_EVENT_UNFILTERED")
+    end
+    local damage = {}
+    for i, a in ipairs(Recorder:Close().attackers) do damage[i] = a.damage end
+    expect(damage).to_equal({ 60, 50, 40, 30, 20, 10 })
+  end)
+
   it("ignores events between other units", function()
     fixture = OVER_LEVEL_PULL
     Recorder:Reset()

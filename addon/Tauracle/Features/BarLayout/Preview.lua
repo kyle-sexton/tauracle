@@ -380,15 +380,7 @@ function Layout:CheckNew()
   end
 end
 
-local queued = false
-local function changed()
-  if queued then return end
-  queued = true
-  api.After(2, function()
-    queued = false
-    api.Protect("BarLayoutCheck", function() Layout:CheckNew() end)()
-  end)
-end
+local changed = api.Coalesced(2, api.Protect("BarLayoutCheck", function() Layout:CheckNew() end))
 for _, event in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_LEVEL_UP" }) do ns.Events:On(event, changed) end
 
 ns.Boot:Step("Features\\BarLayout\\Preview.lua")

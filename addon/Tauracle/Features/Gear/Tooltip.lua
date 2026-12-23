@@ -263,13 +263,15 @@ function GearCheck:Trigger(source, links)
   if not pending then
     pending = { source = source, extra = {} }
     self.pending = pending
-    api.After(SETTLE, function()
+    local function settle()
       local function go()
+        if self.running then return api.After(SETTLE, settle) end
         self.pending = nil
         self:Start(pending.source, pending.extra)
       end
       if api.InCombat() then ns.CombatQueue:Run(go) else go() end
-    end)
+    end
+    api.After(SETTLE, settle)
   elseif pending.source == "bags" then
     pending.source = source
   end

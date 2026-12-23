@@ -124,8 +124,7 @@ end
 
 local function rerouted()
   local route = ns.Facade.Route
-  route.lastId = false
-  route:Refresh()
+  route:Redraw()
   open("route")
 end
 

@@ -266,14 +266,15 @@ local APPLY = {
   start = function(q, e, lib)
     if foreign(lib, e, q.starts) then return end
     q.starts, q.starters, q.startItem = endpoint(lib, e)
-    if q.startItem then q.startItems = { q.startItem.id } end
+    q.startItems = q.startItem and { q.startItem.id } or {}
+    q.startObject = e.kind == "object" and (e.name or lib.Object.Get(e.id, "name")) or nil
   end,
   ["end"] = function(q, e, lib)
     if foreign(lib, e, q.ends) then return end
     q.ends, q.finishers = endpoint(lib, e)
   end,
 }
-local ORDER = { "objectives", "itemSource", "location", "start", "end" }
+local ORDER = { "objectives", "itemSource", "location", "end" }
 
 local function everyPlaced(list)
   if not list or #list == 0 then return false end
@@ -383,10 +384,13 @@ function QuestSource:Quest(id)
   local q = toQuest(lib, id)
   local finishedBy = lib.Quest.Get(id, "finishedBy") or {}
   q.ends = {}
-  local startedBy = lib.Quest.Get(id, "startedBy") or {}
-  q.starters, q.finishers, q.startItems = startedBy[1] or {}, finishedBy[1] or {}, startedBy[3] or {}
-  local from = #q.starters == 0 and (startedBy[2] or {})[1]
-  q.startObject = from and lib.Object.Get(from, "name") or nil
+  q.finishers = finishedBy[1] or {}
+  if not q.starters then
+    local startedBy = lib.Quest.Get(id, "startedBy") or {}
+    q.starters, q.startItems = startedBy[1] or {}, startedBy[3] or {}
+    local from = #q.starters == 0 and (startedBy[2] or {})[1]
+    q.startObject = from and lib.Object.Get(from, "name") or nil
+  end
   addGivers(lib, q.ends, finishedBy, nil, questMaps(lib, id, "endMaps"))
   q.objectives = objectives(lib, id)
   q.extraObjectives = extraObjectives(lib, id)

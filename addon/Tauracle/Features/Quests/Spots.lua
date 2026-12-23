@@ -125,8 +125,8 @@ local function agrees(spot, questId, index)
   local key = Spots.Key(questId, index)
   if agreed[key] ~= nil then return agreed[key] end
   local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Quest", questId)
-  local o = answer and answer.value and answer.value.objectives and answer.value.objectives[index]
-  local places = o and ns.QuestObjectives and ns.QuestObjectives.Places(o) or {}
+  local o = answer and ns.QuestObjectives and ns.QuestObjectives.At(questId, answer.value.objectives, index)
+  local places = o and ns.QuestObjectives.Places(o) or {}
   local ok = #places == 0
   for _, p in ipairs(places) do
     local x, y, inst = api.MapToWorld(p.uiMapId, p.x, p.y)
