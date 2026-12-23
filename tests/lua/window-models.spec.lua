@@ -157,6 +157,9 @@ describe("Quests tab", function()
     for k, v in pairs(extra or {}) do l[k] = v end
     return l
   end
+  local function nearest(quests, extra)
+    return log("next", { { key = "all", title = "Nearest first", open = true, quests = quests } }, extra)
+  end
 
   it("is one list: the quest log under its View choice, then a header per group with its count, then Why", function()
     local sections = M.Quests(nil, log("next", { { key = "route", title = "On the route", open = true, quests = { horns, keg } },
@@ -170,7 +173,7 @@ describe("Quests tab", function()
   end)
 
   it("draws each row as [level] name with progress and triage status, zone and distance, the reason on hover", function()
-    local rows = M.Quests(nil, log("next", { { key = "all", title = "Nearest first", open = true, quests = { horns, keg, hand, kept } } }),
+    local rows = M.Quests(nil, nearest({ horns, keg, hand, kept }),
       nil, on)[2].quests
     local function view(r) return { r.text, r.status, r.right, r.difficulty, r.tooltip[1] } end
     expect({ view(rows[1]), view(rows[2]), view(rows[3]), view(rows[4]) }).to_equal({
@@ -188,7 +191,7 @@ describe("Quests tab", function()
   end)
 
   it("gives each row a keep toggle and an X that say what they do, the toggle saying so once kept", function()
-    local rows = M.Quests(nil, log("next", { { key = "all", title = "Nearest first", open = true, quests = { horns, kept } } }), nil, on)[2].quests
+    local rows = M.Quests(nil, nearest({ horns, kept }), nil, on)[2].quests
     expect({ rows[1].keep.on, rows[1].keep.tooltip, rows[1].keep.run == keepRun }).to_equal({ false, "Keep: never offer to abandon this quest", true })
     expect({ rows[1].abandon.tooltip, rows[1].abandon.run == abandonRun }).to_equal({ "Abandon this quest (asks first)", true })
     expect({ rows[2].keep.on, rows[2].keep.tooltip, rows[2].abandon }).to_equal({ true, "Stop keeping: Tauracle judges this quest again", nil })
@@ -210,9 +213,9 @@ describe("Quests tab", function()
   end)
 
   it("says where to turn abandoning on while the switch is off", function()
-    local off = M.Quests(nil, log("next", { { key = "all", title = "Nearest first", open = true, quests = { kept } } }, { abandonOn = false }), nil, on)
+    local off = M.Quests(nil, nearest({ kept }, { abandonOn = false }), nil, on)
     expect(off[1].lines).to_equal({ "To abandon quests from this list, turn on \"Offer to abandon quests not worth finishing\" in Settings, Questing." })
-    expect(M.Quests(nil, log("next", { { key = "all", title = "Nearest first", open = true, quests = { kept } } }), nil, on)[1].lines).to_equal({})
+    expect(M.Quests(nil, nearest({ kept }), nil, on)[1].lines).to_equal({})
   end)
 
   it("puts a /taur why answer first and says when the log is empty", function()

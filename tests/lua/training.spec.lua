@@ -50,7 +50,8 @@ local book = {}
 api.KnownSpell = function(id) return known[id] == true end
 api.SpellInBook = function(id) return book[id] == true end
 api.PetSpellInBook = function() return false end
-api.SpellName = function(id) return "spell" .. id end
+local function spellName(id) return "spell" .. id end
+api.SpellName = spellName
 api.ItemName = function() return nil end
 api.MapName = function(uiMapId) return "map" .. uiMapId end
 local done = {}
@@ -123,7 +124,16 @@ local function lastEntry(kind)
   end
 end
 
+local function questRow(atLevel, questId)
+  return { { races = { 6 }, level = atLevel, area = 1638, quests = { questId } } }
+end
+
+local function nameCatForm()
+  api.SpellName = function(id) return id == 768 and "Cat Form" or spellName(id) end
+end
+
 local function reset()
+  api.SpellName = spellName
   class, race, level, money, printed, T.lastTold = "DRUID", 6, 10, 100000, {}, nil
   book, done, standing, skills, yardsTo = {}, {}, {}, {}, {}
   ns.TrainerData = baseData
@@ -367,18 +377,16 @@ describe("Training service", function()
     reset()
     known[5487] = nil
     ns.TrainerData = { questSpells = { DRUID = {
-      [768] = { { races = { 6 }, level = 10, area = 1638, quests = { 98362 } } },
-      [5487] = { { races = { 6 }, level = 10, area = 1638, quests = { 6002 } } },
+      [768] = questRow(10, 98362),
+      [5487] = questRow(10, 6002),
     } } }
-    local names = api.SpellName
-    api.SpellName = function(id) return id == 768 and "Cat Form" or names(id) end
+    nameCatForm()
     local p = T:Priorities()
     local byId = {}
     for _, q in ipairs(p.quests) do byId[q.spellId] = q end
     expect({ byId[768].key, byId[768].name, byId[768].waited }).to_equal({ true, "Cat Form", 0 })
     expect(byId[5487].key).to_equal(false)
     expect(#p.key).to_equal(0)
-    api.SpellName = names
     known[5487] = true
   end)
 
@@ -497,7 +505,7 @@ describe("Trainer notice", function()
   it("names the quest that teaches a spell, and a profession rank-up", function()
     reset()
     known[5487] = nil
-    ns.TrainerData = { questSpells = { DRUID = { [5487] = { { races = { 6 }, level = 10, area = 1638, quests = { 6002 } } } } },
+    ns.TrainerData = { questSpells = { DRUID = { [5487] = questRow(10, 6002) } },
       ranks = { [182] = { { spell = 2368, skill = 50, rank = "Journeyman", source = "trainer", cost = 500 } } } }
     skills[182] = 60
     T:Notify()
@@ -634,12 +642,11 @@ describe("Training tab spell list", function()
   it("marks a quest-taught spell with where its quest starts, at its level, until it is known or the quest is done", function()
     reset()
     ns.TrainerData = { questSpells = { DRUID = {
-      [768] = { { races = { 6 }, level = 10, area = 1638, quests = { 98362 } } },
-      [1066] = { { races = { 6 }, level = 16, area = 1638, quests = { 31 } } },
-      [5487] = { { races = { 6 }, level = 10, area = 1638, quests = { 6002 } } },
+      [768] = questRow(10, 98362),
+      [1066] = questRow(16, 31),
+      [5487] = questRow(10, 6002),
     } } }
-    local names = api.SpellName
-    api.SpellName = function(id) return id == 768 and "Cat Form" or names(id) end
+    nameCatForm()
     local list = T:List()
     local cat = group(list, "now").rows[1]
     expect({ cat.spellId, cat.quest, cat.where, cat.uiMapId, cat.subtext, cat.cost }).to_equal({ 768, true, "map1456", 1456, "Shapeshift", nil })
@@ -648,7 +655,6 @@ describe("Training tab spell list", function()
     expect(group(list, "later").rows[2].spellId).to_equal(1066)
     done[98362] = true
     expect(listIds(group(T:List(), "now"))).to_equal({ 5232, 99 })
-    api.SpellName = names
   end)
 
   it("keeps the spells whose name holds the search text, any case and taken literally, and drops ignored spells", function()

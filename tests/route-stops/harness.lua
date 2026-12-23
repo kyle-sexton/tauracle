@@ -3,18 +3,18 @@ local api = ns.ClientApi
 local Port = ns.RoutePort
 local route = ns.Facade.Route
 
-local function fake(kind)
-  local object = { kind = kind, shown = false }
+local function fake()
+  local object = { shown = false }
   object.SetText = function(self, text) self.text = text end
   object.Show = function(self) self.shown = true end
   object.Hide = function(self) self.shown = false end
   object.IsShown = function(self) return self.shown end
-  object.CreateFontString = function() return fake("FontString") end
-  object.CreateTexture = function() return fake("Texture") end
+  object.CreateFontString = function() return fake() end
+  object.CreateTexture = function() return fake() end
   return setmetatable(object, { __index = function() return function() end end })
 end
-api.CreateFrame = function() return fake("Frame") end
-api.Global = function(name) if name == "TauracleData" then return TauracleData end return rawget(_G, name) or fake("UIParent") end
+api.CreateFrame = function() return fake() end
+api.Global = function(name) if name == "TauracleData" then return TauracleData end return rawget(_G, name) or fake() end
 api.InCombat = function() return false end
 api.InInstance = function() return false end
 api.PlayerFaction = function() return "Horde" end
@@ -27,7 +27,6 @@ api.PlayerClassId = function() return 11 end
 local NOW = 1000
 api.Now = function() return NOW end
 api.Money = function() return nil end
-api.SkillRank = function() return nil end
 api.KnownSpell = function() return false end
 api.Uptime = function() return NOW end
 api.After = function(_, fn) fn() end
@@ -168,8 +167,12 @@ local function context(level)
   return { class = "DRUID", race = "Tauren", faction = "Horde", level = level, game = "FOREVER", variant = "standard" }
 end
 
+local function character(mode, saved)
+  return { mode = mode or "fast", safe = false, schema = 1, flights = __flights, route = saved or {} }
+end
+
 function __assess(q, level, mode)
-  TauracleCharacter = { mode = mode or "fast", safe = false, schema = 1, flights = __flights, route = {} }
+  TauracleCharacter = character(mode)
   log.level = level
   ns.ThreatHolds:Forget()
   local a = ns.ThreatHolds:Assess(q, level)
@@ -180,7 +183,7 @@ function __assess(q, level, mode)
 end
 
 function __element(kind, q, level)
-  TauracleCharacter = { mode = "fast", safe = false, schema = 1, flights = __flights, route = {} }
+  TauracleCharacter = character()
   log.done, log.inLog, log.complete, log.objectives, log.level = {}, {}, {}, {}, level
   ns.ThreatHolds:Forget()
   local _, ctx, st = route:Window()
@@ -212,8 +215,7 @@ function __run(s)
   local red = {}
   for _, q in ipairs(s.red or {}) do red[q] = true end
   for _, q in ipairs(s.waits or {}) do red[q] = "waits" end
-  TauracleCharacter = { mode = s.mode or "fast", safe = false, schema = 1, flights = __flights,
-    route = { mark = { standard = { id = s.mark } }, abandoned = {}, red = red } }
+  TauracleCharacter = character(s.mode, { mark = { standard = { id = s.mark } }, abandoned = {}, red = red })
   local before = {}
   for k, v in pairs(s.settings or {}) do before[k] = ns.Settings:Get(k) ns.Settings:Set(k, v) end
   ns.ThreatHolds:Forget()

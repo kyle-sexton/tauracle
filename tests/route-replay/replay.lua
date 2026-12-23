@@ -7,21 +7,22 @@ local api = ns.ClientApi
 local Port, Guide, Filter = ns.RoutePort, ns.RouteGuide, ns.RouteFilter
 local route = ns.Facade.Route
 
-local function fake(kind)
-  local object = { kind = kind, shown = false }
+local function fake()
+  local object = { shown = false }
   object.SetText = function(self, text) self.text = text end
   object.Show = function(self) self.shown = true end
   object.Hide = function(self) self.shown = false end
   object.IsShown = function(self) return self.shown end
-  object.CreateFontString = function() return fake("FontString") end
-  object.CreateTexture = function() return fake("Texture") end
+  object.CreateFontString = function() return fake() end
+  object.CreateTexture = function() return fake() end
   return setmetatable(object, { __index = function() return function() end end })
 end
-api.CreateFrame = function() return fake("Frame") end
-api.Global = function(name) return name == "TauracleData" and TauracleData or fake("UIParent") end
+api.CreateFrame = function() return fake() end
+api.Global = function(name) return name == "TauracleData" and TauracleData or fake() end
 api.InCombat = function() return false end
 api.PlayerFaction = function() return __faction end
-api.PlayerClass = function() return current_class end
+local current_ctx
+api.PlayerClass = function() return current_ctx and current_ctx.class end
 api.Now = function() return 1 end
 api.Money = function() return nil end
 api.SkillRank = function() return nil end
@@ -371,7 +372,6 @@ for _, variant in ipairs({ "standard", "survival" }) do
 end
 
 local reached = {}
-local current_ctx
 route.Context = function()
   local c = {}
   for k, v in pairs(current_ctx) do c[k] = v end
@@ -449,7 +449,6 @@ end
 
 local function walk(ctx)
   current_ctx = ctx
-  current_class = ctx.class
   log.done, log.inLog, log.complete, log.level = {}, {}, {}, 1
   for k in pairs(skipped) do skipped[k] = nil end
   TauracleCharacter.flights = { seen = true, known = {} }
@@ -499,15 +498,16 @@ local function walk(ctx)
     checkText("hover panel", id, ns.RouteLine.detail and ns.RouteLine.detail.text.text)
     ns.RouteLine:Expand(false)
     checkArrow(id, step, route.plan)
+    local flightStop = current.inserted and string.sub(id, 1, 12) == "tauracle:fp:"
     if current.inserted then
-      if string.sub(id, 1, 12) == "tauracle:fp:" then
+      if flightStop then
         ran("flight path stop")
         local e = step.elements[1]
         if ns.Flights:Knows(e.location) then fail("flight path stop: for a path the character knows", id) end
         local w = worldOf({ uiMapId = step.point.uiMapId, x = step.point.zx, y = step.point.zy })
         local next = current.guided and route:Point(current.guided)
-        local detour = w and Guide.Detour({ x = player.x, y = player.y, inst = player.inst }, w, next and worldOf(next)) or math.huge
         local goal = next and worldOf(next)
+        local detour = w and Guide.Detour({ x = player.x, y = player.y, inst = player.inst }, w, goal) or math.huge
         local function far(p) return math.sqrt((p.x - player.x) ^ 2 + (p.y - player.y) ^ 2) end
         if detour > Port.TURNIN_DETOUR and not (w and w.inst == player.inst and (goal and goal.inst ~= player.inst or goal and far(w) <= far(goal) * 1.1)) then
           fail("flight path stop: farther than the goal", id .. string.format(" (%.0f yd out of the way)", detour))
@@ -531,7 +531,7 @@ local function walk(ctx)
     end
     local ctx2 = route:Context()
     local did = finish(step, ctx2)
-    if current.inserted and string.sub(id, 1, 12) == "tauracle:fp:" then
+    if flightStop then
       local known = ns.Plan:Character().flights.known
       for _, m in ipairs(ns.Flights:Masters()) do
         if "tauracle:fp:" .. m.id == id then for _, n in ipairs(m.names) do known[n] = true end end
@@ -554,17 +554,15 @@ local function walk(ctx)
   stats.ends = stats.ends or {}
   stats.ends[#stats.ends + 1] = string.format("%s %s %s: %d of %d (%s, level %d)", ctx.variant, ctx.race, ctx.class, from, #chain,
     tostring(chain[from] and chain[from].id), log.level)
-  local masters, settled, known, landings = ns.Flights:Masters(), 0, 0, 0
+  local masters, settled, known = ns.Flights:Masters(), 0, count(TauracleCharacter.flights.known)
   for _, m in ipairs(masters) do
     if #m.names == 1 then settled = settled + 1 end
   end
-  for _ in pairs(TauracleCharacter.flights.known) do known = known + 1 end
   stats.flights = string.format("masters=%d settled=%d known=%d landings=%d", #masters, settled, known, #ns.Flights:Landings(player.inst))
 end
 
 local function render(ctx, guide)
   current_ctx = ctx
-  current_class = ctx.class
   for i, step in ipairs(guide.steps) do
     log.done, log.inLog, log.complete, log.level = {}, {}, {}, math.max(1, tonumber(string.match(guide.name or "", "^(%d+)")) or 1)
     for _, e in ipairs(step.elements) do

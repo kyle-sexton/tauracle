@@ -15,28 +15,19 @@ for _, row in pairs(TauracleData.zones) do
   if row[2] == 0 and row[1] and row[1] > 0 and row[3] and row[3] > 0 then zoneMin[row[1]] = row[3] end
 end
 
-local infos = {}
-local function info(q)
-  if infos[q] == nil then
-    local a = ns.Sources:Ask("QuestSource", "Quest", q)
-    infos[q] = (a and a.value) or false
+local function cached(method)
+  local seen = {}
+  return function(id)
+    if seen[id] == nil then
+      local a = ns.Sources:Ask("QuestSource", method, id)
+      seen[id] = (a and a.value) or false
+    end
+    return seen[id] or nil
   end
-  return infos[q] or nil
 end
-local npcs = {}
-local function npc(id)
-  if npcs[id] == nil then
-    local a = ns.Sources:Ask("QuestSource", "Npc", id)
-    npcs[id] = (a and a.value) or false
-  end
-  return npcs[id] or nil
-end
+local info, npc = cached("Quest"), cached("Npc")
 
-local function world(p)
-  if not (p and p.uiMapId and p.x) then return nil end
-  local x, y, inst = api.MapToWorld(p.uiMapId, p.x, p.y)
-  return x and { x = x, y = y, inst = inst } or nil
-end
+local function world(p) return p and H.world(p) end
 local function yards(a, b)
   if not (a and b) or a.inst ~= b.inst then return nil end
   return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
@@ -202,13 +193,15 @@ function __walk(s)
     row.zoneMin = target and zoneMin[target.uiMapId] or nil
     row.placed = target ~= nil and world(target) ~= nil
     local tw = world(target)
-    row.yards = tw and yards({ x = player.x, y = player.y, inst = player.inst }, tw) or nil
+    row.yards = tw and yards(player, tw) or nil
     row.crossing = tw ~= nil and player.inst ~= -1 and tw.inst ~= player.inst or nil
     row.careful = view.careful and table.concat(view.careful, "\n") or nil
     if qi and tw and (e.kind == "accept" or e.kind == "turnin") then
-      row.toNpc = nearestOf(tw, e.kind == "accept" and qi.starters or qi.finishers, e.kind == "accept" and qi.starts or qi.ends)
-      row.npcs = #((e.kind == "accept" and qi.starters or qi.finishers) or {}) + #((e.kind == "accept" and qi.starts or qi.ends) or {})
-      row.npcIds = (e.kind == "accept" and qi.starters or qi.finishers) or {}
+      local ids = e.kind == "accept" and qi.starters or qi.finishers
+      local spots = e.kind == "accept" and qi.starts or qi.ends
+      row.toNpc = nearestOf(tw, ids, spots)
+      row.npcs = #(ids or {}) + #(spots or {})
+      row.npcIds = ids or {}
       local onPath
       for _, id in ipairs(row.npcIds) do
         local n = npc(id)

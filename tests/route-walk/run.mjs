@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { globalAsJson } from '../../tools/lua.mjs';
+import { globalAsJson, luaValues } from '../../tools/lua.mjs';
 import { XP_TO_LEVEL } from '../../tools/route-bench.mjs';
 import { harness, missing, toLua } from '../route-stops/harness.mjs';
 
@@ -71,11 +71,10 @@ export async function walk(
     };
     await h.lua.doString(`__walked = __walk(${toLua(spec)})`);
     const out = await globalAsJson(h.lua, '__walked');
-    const list = (v) => (Array.isArray(v) ? v : Object.values(v ?? {}));
     if (after) await h.lua.doString(after);
     return {
-      steps: list(out.steps),
-      inferred: list(out.inferred),
+      steps: luaValues(out.steps),
+      inferred: luaValues(out.inferred),
       after: after ? await globalAsJson(h.lua, '__after') : undefined,
     };
   } finally {
