@@ -47,10 +47,10 @@ describe("Route order: guides chain by their own #maxlevel, never by the range i
     }
   end
   local CASES = {
-    { "no #maxlevel, level below the ranges", nil, 15, { "10-20 First#1", "20-23 Second#1", "23-30 Third#1" }, "10-20 First#1" },
-    { "no #maxlevel, level above every range but the last", nil, 26, { "10-20 First#1", "20-23 Second#1", "23-30 Third#1" }, "10-20 First#1" },
-    { "#maxlevel 22, level at it", 22, 22, { "10-20 First#1", "20-23 Second#1", "23-30 Third#1" }, "10-20 First#1" },
-    { "#maxlevel 22, level above it: the guide drops, its next still follows", 22, 23, { "10-20 First#1", "23-30 Third#1" }, "10-20 First#1" },
+    { "no #maxlevel, level below the ranges", nil, 15, { "10-20 First#1", "20-23 Second#1", "23-30 Third#1" } },
+    { "no #maxlevel, level above every range but the last", nil, 26, { "10-20 First#1", "20-23 Second#1", "23-30 Third#1" } },
+    { "#maxlevel 22, level at it", 22, 22, { "10-20 First#1", "20-23 Second#1", "23-30 Third#1" } },
+    { "#maxlevel 22, level above it: the guide drops, its next still follows", 22, 23, { "10-20 First#1", "23-30 Third#1" } },
   }
   for _, case in ipairs(CASES) do
     it(case[1], function()
@@ -59,7 +59,7 @@ describe("Route order: guides chain by their own #maxlevel, never by the range i
       local got = {}
       for i, s in ipairs(steps) do got[i] = s.id end
       expect(got).to_equal(case[4])
-      expect(Port.Current(steps, ctx, stateOf(case[3])).id).to_equal(case[5])
+      expect(Port.Current(steps, ctx, stateOf(case[3])).id).to_equal("10-20 First#1")
     end)
   end
 end)
@@ -176,7 +176,7 @@ describe("Route order: Realign puts the character where RestedXP would", functio
       { name = "20-30 High", variant = "standard", steps = { { elements = { accept(9) }, guards = {} } } },
     }
     local at16 = Port.Chain(guides, context(16))
-    expect(select(2, Port.Realign(at16, context(16), stateOf(16), { greenRange = 7, level = function(q) return LEVELS[q] end })).id).to_equal("10-20 Low#1")
+    expect(select(2, Port.Realign(at16, context(16), stateOf(16), look)).id).to_equal("10-20 Low#1")
     local at26 = Port.Chain(guides, context(26))
     expect(select(2, Port.Realign(at26, context(26), stateOf(26), look)).id).to_equal("20-30 High#1")
   end)

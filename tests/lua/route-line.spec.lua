@@ -212,48 +212,48 @@ describe("Route step frame", function()
     ns.Features:Set("stepFrameCombatHide", false)
   end)
 
-  it("repaints an objective's count on a quest log update with no new step", function()
+  local function onStep(step, body)
     local route = ns.Facade.Route
-    local real = route.Current
-    local step = { id = "x#9", index = 9, text = "Kill Plainstriders", elements = { { kind = "complete", questId = 747, objective = 1 } },
-      warnings = {}, guards = {} }
+    local real, inLog = route.Current, api.IsQuestInLog
     route.Current = function() return { value = step, steps = { step }, position = 1 } end
     api.IsQuestInLog = function(q) return q == 747 end
-    local done = 2
-    api.QuestObjectiveProgress = function() return "Plainstrider Beak: " .. done .. "/7", done, 7 end
-    ns.RouteLine:Show(route:View(step))
-    expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1009|r" .. DOT .. "Kill Plainstriders" .. DOT .. "Plainstrider Beak 2/7")
-    done = 3
-    ns.Events:Dispatch("QUEST_LOG_UPDATE")
-    expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1009|r" .. DOT .. "Kill Plainstriders" .. DOT .. "Plainstrider Beak 3/7")
-    route.Current = real
-    api.IsQuestInLog = function() return false end
+    local ok, err = pcall(body, route)
+    route.Current, api.IsQuestInLog = real, inLog
     route.lastId = false
     route:Refresh()
+    if not ok then error(err, 0) end
+  end
+
+  it("repaints an objective's count on a quest log update with no new step", function()
+    local step = { id = "x#9", index = 9, text = "Kill Plainstriders", elements = { { kind = "complete", questId = 747, objective = 1 } },
+      warnings = {}, guards = {} }
+    onStep(step, function(route)
+      local done = 2
+      api.QuestObjectiveProgress = function() return "Plainstrider Beak: " .. done .. "/7", done, 7 end
+      ns.RouteLine:Show(route:View(step))
+      expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1009|r" .. DOT .. "Kill Plainstriders" .. DOT .. "Plainstrider Beak 2/7")
+      done = 3
+      ns.Events:Dispatch("QUEST_LOG_UPDATE")
+      expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1009|r" .. DOT .. "Kill Plainstriders" .. DOT .. "Plainstrider Beak 3/7")
+    end)
   end)
 
   it("says how the guide does the step's open quest, in the frame and the hover, and nothing once it is done", function()
-    local route = ns.Facade.Route
-    local real = route.Current
     local clear = "Clear the mobs around the bonfire, then light it, then kill Arikara. Loot her"
     local step = { id = "x#9", index = 9, warnings = {}, guards = {}, elements = {
       { kind = "use", itemId = 1, text = "For mages only", filter = "Mage" }, { kind = "use", itemId = 12785, text = clear },
       { kind = "complete", questId = 747, objective = 1, text = "Arikara" } } }
-    route.Current = function() return { value = step, steps = { step }, position = 1 } end
-    api.IsQuestInLog = function(q) return q == 747 end
-    api.QuestObjectiveProgress = function() return "", 0, 1 end
-    ns.RouteLine:Show(route:View(step))
-    expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1009|r" .. DOT .. "Arikara" .. DOT .. "0/1\n|cff9d9d9dClear the mobs around the bonfire, then light it, then kill Arikara...|r")
-    ns.RouteLine:Expand(true)
-    expect(string.find(ns.RouteLine.detail.text.text, clear .. " - Arikara", 1, true)).to_equal(1)
-    ns.RouteLine:Expand(false)
-    api.IsQuestComplete = function() return true end
-    expect(route:View(step).how).to_be_nil()
-    api.IsQuestComplete = function() return false end
-    route.Current = real
-    api.IsQuestInLog = function() return false end
-    route.lastId = false
-    route:Refresh()
+    onStep(step, function(route)
+      api.QuestObjectiveProgress = function() return "", 0, 1 end
+      ns.RouteLine:Show(route:View(step))
+      expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1009|r" .. DOT .. "Arikara" .. DOT .. "0/1\n|cff9d9d9dClear the mobs around the bonfire, then light it, then kill Arikara...|r")
+      ns.RouteLine:Expand(true)
+      expect(string.find(ns.RouteLine.detail.text.text, clear .. " - Arikara", 1, true)).to_equal(1)
+      ns.RouteLine:Expand(false)
+      api.IsQuestComplete = function() return true end
+      expect(route:View(step).how).to_be_nil()
+      api.IsQuestComplete = function() return false end
+    end)
   end)
 
   it("hides when there is no step, and the route is off in complete mode", function()

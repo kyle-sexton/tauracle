@@ -32,12 +32,7 @@ describe("Route red accepts (D51)", function()
 
     it("an accept " .. above .. " above, not in the log: " .. want, function()
       local status, why = Port.Element(el("accept", q), ctx, stateWith(levels, {}, {}))
-      if want == "red" then
-        expect(status).to_be_nil()
-        expect(why).to_equal("red")
-      else
-        expect(status).to_equal("open")
-      end
+      expect({ status or "nil", why or "nil" }).to_equal(want == "red" and { "nil", "red" } or { "open", "nil" })
     end)
 
     it("an accept " .. above .. " above, already in the log: done, never red", function()
@@ -128,7 +123,6 @@ describe("Route red accepts (D51)", function()
 
   it("gives a passed red accept back at the quest's level - 3, unless it was taken or done since", function()
     local st = stateWith({ [35] = 35, [40] = 40 }, {}, {}, 31)
-    st.Done = function() return false end
     expect(Port.RedBack({ [35] = true, [40] = true }, st)).to_equal({})
     st.level = 32
     expect(Port.RedBack({ [35] = true, [40] = true }, st)).to_equal({ 35 })
@@ -138,7 +132,6 @@ describe("Route red accepts (D51)", function()
 
   it("gives no passed red accept back while it waits on a prerequisite or after the player abandoned it", function()
     local st = stateWith({ [35] = 35, [36] = 36 }, {}, {}, 33)
-    st.Done = function() return false end
     expect(Port.RedBack({ [35] = true, [36] = true }, st)).to_equal({ 35, 36 })
     st.Waits = function(_, q) return q == 36 and { needs = 35 } or nil end
     expect(Port.RedBack({ [35] = true, [36] = true }, st)).to_equal({ 35 })
