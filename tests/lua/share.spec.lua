@@ -282,6 +282,16 @@ describe("A shared spot", function()
     expect({ Share:Counts() }).to_equal({ 0, 0 })
   end)
 
+  it("is kept for the session and cleared before the settings store is bound", function()
+    local adapter = ns.Settings.adapter
+    ns.Settings.adapter = nil
+    receive(spot(300, 300), "PARTY", "Ann")
+    local before, cleared = (Share:Counts()), Share:Clear()
+    local after = (Share:Counts())
+    ns.Settings.adapter = adapter
+    expect({ before, cleared, after }).to_equal({ 1, 1, 0 })
+  end)
+
   it("is ignored with the switch off", function()
     reset()
     ns.Features:Set("shareSpots", false)
@@ -334,6 +344,19 @@ describe("Sending", function()
     Sync:Offer({ questId = 50, index = 2, inst = 1, x = 300, y = 300 })
     expect(sent[2]).to_equal({ channel = "PARTY" })
     api.SendAddon, api.After, C_ChatInfo = stubSend, function() end, nil
+  end)
+
+  it("sends the player's own spots to the group only when the group grows, at most every ten minutes", function()
+    sent = {}
+    Sync.queue, Sync.sending, Sync.groupSize, Sync.lastFull = {}, false, 0, nil
+    ns.QuestSpots:Record(50, 1, { inst = 1, x = 300, y = 300 }, nil)
+    Sync:Roster()
+    expect(sent).to_equal({ { prefix = "Tauracle", channel = "PARTY", text = "T1~S;50;1;1;300.0;300.0;" } })
+    expect({ #Sync.queue, Sync.sending }).to_equal({ 0, true })
+    Sync.groupSize = 0
+    Sync:Roster()
+    expect({ #sent, #Sync.queue }).to_equal({ 1, 0 })
+    ns.QuestSpots:Own()["50:o1"] = nil
   end)
 
   it("sends nothing with the switch off", function()

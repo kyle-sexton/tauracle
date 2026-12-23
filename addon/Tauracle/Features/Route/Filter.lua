@@ -70,10 +70,17 @@ function anyOf(tokens, pos, ctx)
   end
 end
 
+local parsed = {}
+
 ns.RouteFilter = {
   Applies = function(text, ctx)
     if text == nil or string.find(text, "%S") == nil then return true end
-    return (anyOf(tokenize(text), 1, ctx))
+    local tokens = parsed[text]
+    if not tokens then
+      tokens = tokenize(text)
+      parsed[text] = tokens
+    end
+    return (anyOf(tokens, 1, ctx))
   end,
 }
 ns.Boot:Step("Features\\Route\\Filter.lua")

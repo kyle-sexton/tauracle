@@ -29,6 +29,14 @@ local function near(a, b, yards)
   return d ~= nil and d <= yards * yards
 end
 
+Spots.Near = near
+
+local function blend(spot, point)
+  local n = spot.n or 1
+  spot.x, spot.y = spot.x + (point.x - spot.x) / (n + 1), spot.y + (point.y - spot.y) / (n + 1)
+  spot.n = math.min(n + 1, 10)
+end
+
 local session = {}
 
 --- An account table in the settings store, made on first use; a session table before the store is bound.
@@ -70,9 +78,8 @@ function Spots:Record(questId, index, point, sub)
   local old = own[key]
   sub = (type(sub) == "string" and sub ~= "") and sub or nil
   if type(old) == "table" and near(old, point, Spots.MERGE_YARDS) then
-    local n = old.n or 1
-    old.x, old.y = old.x + (point.x - old.x) / (n + 1), old.y + (point.y - old.y) / (n + 1)
-    old.n, old.t, old.sub = math.min(n + 1, 10), api.Now(), sub or old.sub
+    blend(old, point)
+    old.t, old.sub = api.Now(), sub or old.sub
     return old
   end
   own[key] = { x = point.x, y = point.y, inst = point.inst, sub = sub, n = 1, t = api.Now() }
@@ -93,8 +100,7 @@ function Spots:RecordEntrance(name, point)
   end
   for _, c in ipairs(list) do
     if near(c, point, 40) then
-      local n = c.n or 1
-      c.x, c.y, c.n = c.x + (point.x - c.x) / (n + 1), c.y + (point.y - c.y) / (n + 1), math.min(n + 1, 10)
+      blend(c, point)
       return true
     end
   end

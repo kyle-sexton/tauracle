@@ -26,20 +26,24 @@ local function drain()
   api.SendAddon(Share.PREFIX, item.text, item.channel)
 end
 
-function Sync:Send(entries)
-  if not on() or #entries == 0 then return 0 end
-  local count = 0
-  for _, channel in ipairs(channels()) do
-    for _, text in ipairs(Share.Pack(entries)) do
-      self.queue[#self.queue + 1] = { channel = channel, text = text }
+local function enqueue(entries, targets)
+  local texts, count = #targets > 0 and Share.Pack(entries) or {}, 0
+  for _, channel in ipairs(targets) do
+    for _, text in ipairs(texts) do
+      Sync.queue[#Sync.queue + 1] = { channel = channel, text = text }
       count = count + 1
     end
   end
-  if count > 0 and not self.sending then
-    self.sending = true
+  if count > 0 and not Sync.sending then
+    Sync.sending = true
     drain()
   end
   return count
+end
+
+function Sync:Send(entries)
+  if not on() or #entries == 0 then return 0 end
+  return enqueue(entries, channels())
 end
 
 function Sync:Offer(entry) return self:Send({ entry }) end
@@ -64,12 +68,7 @@ function Sync:Roster()
   self.lastFull = now
   local entries = newest(FULL_COUNT)
   if #entries == 0 then return end
-  local channel = api.GroupChannel()
-  for _, text in ipairs(Share.Pack(entries)) do self.queue[#self.queue + 1] = { channel = channel, text = text } end
-  if not self.sending then
-    self.sending = true
-    drain()
-  end
+  enqueue(entries, { api.GroupChannel() })
 end
 
 local function member(channel, sender)
@@ -100,8 +99,7 @@ end
 
 function Sync.InArea(questId, index, spot)
   for _, p in ipairs(areaPoints(questId, index)) do
-    local d = ns.QuestSpots.Distance2(p, spot)
-    if d and d <= Share.AREA_YARDS * Share.AREA_YARDS then return true end
+    if ns.QuestSpots.Near(p, spot, Share.AREA_YARDS) then return true end
   end
   return false
 end
