@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { toLua } from '../tools/route-audit.mjs';
+import { loadAddon, loadRoute, PORT_FILES } from './route-lua.mjs';
 import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
@@ -17,9 +19,9 @@ local inLog, done, complete = set(c.inLog), set(c.done), set(c.complete)
 local st = {
   Done = function(_, q) return done[q] == true end, InLog = function(_, q) return inLog[q] == true end,
   Complete = function(_, q) return complete[q] == true end,
-  Objective = function(_, q, i) for _, o in ipairs((c.objectives or {})[tostring(q)] or {}) do if o == i then return true end end return false end,
-  Fulfilled = function(_, q, i) return ((c.fulfilled or {})[tostring(q)] or {})[i] end,
-  Items = function(_, item) return (c.items or {})[tostring(item)] or 0 end,
+  Objective = function(_, q, i) for _, o in ipairs((c.objectives or {})[tonumber(q)] or {}) do if o == i then return true end end return false end,
+  Fulfilled = function(_, q, i) return ((c.fulfilled or {})[tonumber(q)] or {})[i] end,
+  Items = function(_, item) return (c.items or {})[tonumber(item)] or 0 end,
   Level = function() return c.level end, Xp = function() return 0, 1000 end, KnowsFlight = function() return nil end,
 }
 local ctx = { class = c.class, race = c.race, faction = c.faction, level = c.level, game = "FOREVER", gender = 2, variant = "standard" }
@@ -46,15 +48,8 @@ end
 async function walk(c) {
   const lua = await createEngine();
   try {
-    await lua.doString('__addon_ns = {}');
-    for (const f of ['Core/Boot.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua']) {
-      lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-      await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
-    }
-    lua.global.set('__src', readFileSync(routeFile(c.faction), 'utf8'));
-    await lua.doString(
-      'local s = {}; assert(load(__src, "@Route.lua"))("Tauracle_Route", s); __route = s.GeneratedRoute; __src = nil',
-    );
+    await loadAddon(lua, PORT_FILES);
+    await loadRoute(lua, readFileSync(routeFile(c.faction), 'utf8'));
     await lua.doString(`__case = ${toLua(c)}`);
     await lua.doString(WALK);
     return await globalAsJson(lua, '__result');
@@ -62,19 +57,6 @@ async function walk(c) {
     lua.global.close();
   }
 }
-
-const toLua = (v) => {
-  if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object')
-    return `{${Object.entries(v)
-      .map(([k, x]) => `[${JSON.stringify(k)}]=${toLua(x)}`)
-      .join(',')}}`;
-  return v === null || v === undefined
-    ? 'nil'
-    : typeof v === 'string'
-      ? JSON.stringify(v)
-      : String(v);
-};
 
 const ids = (r) => r.upcoming.map((s) => s.id);
 const TAUREN = { faction: 'Horde', race: 'Tauren', class: 'DRUID' };

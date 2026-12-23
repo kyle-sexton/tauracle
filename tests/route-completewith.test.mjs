@@ -1,16 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { compileGuideText } from '../tools/route.mjs';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { toLua } from '../tools/route-audit.mjs';
+import { loadAddon, PORT_FILES } from './route-lua.mjs';
 
-const root = join(import.meta.dirname, '..');
-const compiled = (lines) => {
-  const { guide } = compileGuideText(
+const stepOf = (lines) =>
+  compileGuideText(
     ['#name 1-6 Test', 'step', ...lines.map((l) => `    ${l}`), '    .accept 416'].join('\n'),
-  );
-  const { completewith, completewithIf, label, labelIf } = guide.steps[0];
+  ).guide.steps[0];
+const compiled = (lines) => {
+  const { completewith, completewithIf, label, labelIf } = stepOf(lines);
   return Object.fromEntries(
     Object.entries({ completewith, completewithIf, label, labelIf }).filter(
       ([, v]) => v !== undefined,
@@ -89,39 +89,30 @@ for (const c of CASES) {
 }
 
 test('the route gives each character the completewith and label RXPGuides reads for it (GuideLoader.lua parseLine: a filtered tag line is read only where its filter applies; the first read wins)', async () => {
+  const got = {},
+    want = {};
   const lua = await createEngine();
   try {
-    await lua.doString('__addon_ns = {}');
-    for (const f of ['Core/Boot.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua']) {
-      lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-      await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
-    }
+    await loadAddon(lua, PORT_FILES);
     for (const c of CASES) {
-      const { guide } = compileGuideText(
-        ['#name 1-6 Test', 'step', ...c.lines.map((l) => `    ${l}`), '    .accept 416'].join('\n'),
-      );
-      lua.global.set('__guide', JSON.stringify(guide));
+      const step = toLua({ elements: [], guards: [], warnings: [], ...compiled(c.lines) });
       for (const [who, ctx] of [
         ['horde', HORDE_DRUID],
         ['alliance', ALLIANCE_PRIEST],
         ['warrior', HORDE_WARRIOR],
       ]) {
         if (!(who in c)) continue;
-        const s = guide.steps[0];
-        const lit = (v) =>
-          v === undefined
-            ? 'nil'
-            : `{${v.map((a) => `{value=${JSON.stringify(a.value)}${a.filter ? `,filter=${JSON.stringify(a.filter)}` : ''}}`).join(',')}}`;
-        await lua.doString(`local s = { elements = {}, guards = {}, warnings = {}, completewith = ${s.completewith ? JSON.stringify(s.completewith) : 'nil'},
-          label = ${s.label ? JSON.stringify(s.label) : 'nil'}, completewithIf = ${lit(s.completewithIf)}, labelIf = ${lit(s.labelIf)} }
+        await lua.doString(`local s = ${step}
           local steps = __addon_ns.RoutePort.Chain({ { name = "1-6 Test", variant = "standard", defaultfor = "${ctx.race}", steps = { s } } },
             { class = "${ctx.class}", race = "${ctx.race}", faction = "${ctx.faction}", level = 1, game = "FOREVER", variant = "standard" })
           __out = { completewith = steps[1].completewith, label = steps[1].label }`);
-        const got = await globalAsJson(lua, '__out');
-        assert.deepEqual(Array.isArray(got) ? {} : got, c[who], `${c.shape}: ${who}`);
+        const read = await globalAsJson(lua, '__out');
+        got[`${c.shape}: ${who}`] = Array.isArray(read) ? {} : read;
+        want[`${c.shape}: ${who}`] = c[who];
       }
     }
   } finally {
     lua.global.close();
   }
+  assert.deepEqual(got, want);
 });

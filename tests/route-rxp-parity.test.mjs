@@ -2,16 +2,19 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadConfig, repoRoot } from '../tools/config.mjs';
-import { compileGuideText, EXTRA_GUIDES, IGNORED, uncomment, zoneIds } from '../tools/route.mjs';
+import { repoRoot } from '../tools/config.mjs';
+import {
+  compileGuideText,
+  EXTRA_GUIDES,
+  IGNORED,
+  installedAddons,
+  uncomment,
+  zoneIds,
+} from '../tools/route.mjs';
 import { skipIf } from './skip-if.mjs';
 
-let rxp;
-try {
-  rxp = join(loadConfig().wowRoot, 'Interface', 'AddOns', 'RXPGuides');
-} catch {
-  rxp = undefined;
-}
+const addons = installedAddons();
+const rxp = addons && join(addons, 'RXPGuides');
 const installed = rxp && existsSync(join(rxp, 'Guides', 'GuideList-forever.xml'));
 
 const GUARD_KINDS = new Set([

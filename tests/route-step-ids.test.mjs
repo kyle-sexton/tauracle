@@ -1,11 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compileRoutes, renderRouteLua } from '../tools/route.mjs';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { loadAddon, loadRoute, PORT_FILES } from './route-lua.mjs';
 
-const root = join(import.meta.dirname, '..');
 const rxp = join(import.meta.dirname, 'fixtures', 'addons', 'RXPGuides');
 const GUIDE = '20-23 Stonetalon';
 
@@ -25,15 +24,8 @@ async function chainIds(questIds) {
   });
   const lua = await createEngine();
   try {
-    await lua.doString('__addon_ns = {}');
-    for (const f of ['Core/Boot.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua']) {
-      lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-      await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
-    }
-    lua.global.set('__src', route);
-    await lua.doString(
-      'local s = {}; assert(load(__src, "@Route.lua"))("R", s); __route = s.GeneratedRoute',
-    );
+    await loadAddon(lua, PORT_FILES);
+    await loadRoute(lua, route);
     await lua.doString(CHAIN);
     return await globalAsJson(lua, '__out');
   } finally {

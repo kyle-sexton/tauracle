@@ -1,11 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { compileGuideText } from '../tools/route.mjs';
 import { createEngine } from '../tools/lua.mjs';
+import { loadAddon } from './route-lua.mjs';
 
-const root = join(import.meta.dirname, '..');
 const compile = (lines, variant) =>
   compileGuideText(
     ['#name 1-6 Test', 'step', ...lines.map((l) => `    ${l}`), '    .accept 1'].join('\n'),
@@ -15,20 +13,19 @@ const compile = (lines, variant) =>
 let lua;
 test.before(async () => {
   lua = await createEngine();
-  await lua.doString('__addon_ns = {}');
-  for (const f of ['Core/Boot.lua', 'Features/Route/Filter.lua']) {
-    lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-    await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
-  }
+  await loadAddon(lua, ['Core/Boot.lua', 'Features/Route/Filter.lua']);
 });
 test.after(() => lua.global.close());
 
-async function forClasses(step) {
+async function forClasses(
+  step,
+  { classes = ['WARRIOR', 'PALADIN', 'PRIEST', 'MAGE'], race = 'Human', level = 5 } = {},
+) {
   const out = [];
-  for (const cls of ['WARRIOR', 'PALADIN', 'PRIEST', 'MAGE']) {
+  for (const cls of classes) {
     lua.global.set('__filter', step.filter ?? null);
     await lua.doString(
-      `__fits = __addon_ns.RouteFilter.Applies(__filter, { class = "${cls}", race = "Human", faction = "Alliance", level = 5 })`,
+      `__fits = __addon_ns.RouteFilter.Applies(__filter, { class = "${cls}", race = "${race}", faction = "Alliance", level = ${level} })`,
     );
     if (lua.global.get('__fits')) out.push(cls);
   }
@@ -100,8 +97,7 @@ test('a reward split that leaves a class out gains a turn-in, without a reward, 
     { ...cover, filter: undefined },
     { kind: 'turnin', questId: 92880, text: 'Turn in Return to Valanaar', filter: undefined },
   );
-  const fits = [];
-  for (const cls of [
+  const classes = [
     'WARRIOR',
     'PALADIN',
     'ROGUE',
@@ -111,12 +107,6 @@ test('a reward split that leaves a class out gains a turn-in, without a reward, 
     'PRIEST',
     'WARLOCK',
     'SHAMAN',
-  ]) {
-    lua.global.set('__filter', cover.filter);
-    await lua.doString(
-      `__fits = __addon_ns.RouteFilter.Applies(__filter, { class = "${cls}", race = "Skyborne", faction = "Alliance", level = 12 })`,
-    );
-    if (lua.global.get('__fits')) fits.push(cls);
-  }
-  assert.deepEqual(fits, ['SHAMAN']);
+  ];
+  assert.deepEqual(await forClasses(cover, { classes, race: 'Skyborne', level: 12 }), ['SHAMAN']);
 });

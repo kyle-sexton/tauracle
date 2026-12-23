@@ -1,40 +1,28 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { toLua } from '../tools/route-audit.mjs';
 import { clientMaps, MISSING_MAPS } from './client-maps.mjs';
+import { classicXp, loadAddon, loadRoute, questsById, XP_FILE } from './route-lua.mjs';
 import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
 const routeDir = join(root, 'addon/Tauracle_RouteHorde');
 const questDir = join(root, 'data/quests/Horde');
 const dataDir = join(root, 'addon/Tauracle_Data');
-const xpFile = join(root, 'addon/Tauracle_QuestieDB/support/Forever/QuestXP/xpDB-classic.lua');
 const missing = [
   join(routeDir, 'Route.lua'),
   join(routeDir, 'Aggregate.lua'),
   questDir,
   join(dataDir, 'Mobs.lua'),
-  xpFile,
+  XP_FILE,
 ]
   .filter((f) => !existsSync(f))
   .concat(MISSING_MAPS);
 
 const HELD = [1131, 1150, 5151];
-
-const toLua = (v) => {
-  if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object')
-    return `{${Object.entries(v)
-      .map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`)
-      .join(',')}}`;
-  return v === null || v === undefined
-    ? 'nil'
-    : typeof v === 'string'
-      ? JSON.stringify(v)
-      : String(v);
-};
 
 const TUROK = `
 __addon_ns.ClientApi.PlayerClass = function() return "DRUID" end
@@ -192,14 +180,8 @@ test(
   "grind fill: Turok (28) at RestedXP's grind step is offered named quests instead of grinding",
   skipIf(missing.length ? `missing ${missing.join(', ')}` : false),
   async (t) => {
-    const Q = {};
-    for (const f of readdirSync(questDir).filter((x) => x.endsWith('.json'))) {
-      for (const q of JSON.parse(readFileSync(join(questDir, f), 'utf8')).quests ?? [])
-        Q[q.id] ??= q;
-    }
-    const XP = {};
-    for (const m of readFileSync(xpFile, 'utf8').matchAll(/\[(\d+)\] = \{(\d+), (\d+)\}/g))
-      XP[m[1]] = [Number(m[2]), Number(m[3])];
+    const Q = questsById('Horde');
+    const XP = classicXp();
     const save = JSON.parse(
       readFileSync(join(root, 'tests/fixtures/route/turok-28-grind.json'), 'utf8'),
     );
@@ -209,36 +191,31 @@ test(
     try {
       for (const f of ['Begin.lua', 'Zones.lua', 'Mobs.lua', 'Quests.lua'])
         await lua.doString(readFileSync(join(dataDir, f), 'utf8'));
-      await lua.doString(
-        '__addon_ns = { ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end }, Plan = { Goal = function() return "fast" end } }',
+      await loadAddon(
+        lua,
+        [
+          'Core/Boot.lua',
+          'Core/ClientApi/Base.lua',
+          'Core/ClientApi/Frames.lua',
+          'Sources/TauracleData/Adapter.lua',
+          'Sources/Quests/Port.lua',
+          'Sources/TauracleData/Quests.lua',
+          'Features/Survival/Threat.lua',
+          'Features/Survival/Holds.lua',
+          'Features/Route/Filter.lua',
+          'Features/Route/Port.lua',
+          'Features/Route/Fill.lua',
+          'Features/Quests/Rules.lua',
+          'Display/RouteLine.lua',
+        ],
+        '{ ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end }, Plan = { Goal = function() return "fast" end } }',
       );
-      for (const f of [
-        'Core/Boot.lua',
-        'Core/ClientApi/Base.lua',
-        'Core/ClientApi/Frames.lua',
-        'Sources/TauracleData/Adapter.lua',
-        'Sources/Quests/Port.lua',
-        'Sources/TauracleData/Quests.lua',
-        'Features/Survival/Threat.lua',
-        'Features/Survival/Holds.lua',
-        'Features/Route/Filter.lua',
-        'Features/Route/Port.lua',
-        'Features/Route/Fill.lua',
-        'Features/Quests/Rules.lua',
-        'Display/RouteLine.lua',
-      ]) {
-        lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-        await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
-      }
       await lua.doString(TUROK);
       for (const [file, name, global] of [
         ['Route.lua', '__route', 'GeneratedRoute'],
         ['Aggregate.lua', '__aggregate', 'GeneratedAggregate'],
       ]) {
-        lua.global.set('__src', readFileSync(join(routeDir, file), 'utf8'));
-        await lua.doString(
-          `local s = {}; assert(load(__src, "@${file}"))("R", s); ${name} = s.${global}; __src = nil`,
-        );
+        await loadRoute(lua, readFileSync(join(routeDir, file), 'utf8'), name, global);
       }
       await lua.doString(`__quests = ${toLua(Q)}`);
       await lua.doString(`__xp = ${toLua(XP)}`);

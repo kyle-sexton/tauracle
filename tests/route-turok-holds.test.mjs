@@ -30,6 +30,9 @@ const skip = missing.length
     ? 'missing the client map frames'
     : false;
 
+const skipHarness =
+  skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false);
+
 async function turnedInAt() {
   const { RXPCTrackingData } = await readGlobals(readFileSync(rxpSave, 'utf8'), [
     'RXPCTrackingData',
@@ -57,25 +60,6 @@ async function heldRows(faction, accepts) {
 
 async function held(faction, accepts) {
   return new Map([...(await heldRows(faction, accepts))].map(([q, r]) => [q, r.threat]));
-}
-
-async function clientHarness() {
-  const h = await harness();
-  const sizes = Object.fromEntries(
-    frames
-      .ids()
-      .map((id) => [id, frames.map(id).frame])
-      .filter(([, f]) => f && f.u1 !== f.u0 && f.v1 !== f.v0)
-      .map(([id, f]) => [
-        id,
-        `{${(f.maxY - f.minY) / (f.u1 - f.u0)},${(f.maxX - f.minX) / (f.v1 - f.v0)}}`,
-      ]),
-  );
-  await h.lua.doString(`local sizes = {${Object.entries(sizes)
-    .map(([id, s]) => `[${id}]=${s}`)
-    .join(',')}}
-__addon_ns.ClientApi.MapSize = function(uiMapId) local s = uiMapId and sizes[uiMapId] if s then return s[1], s[2] end end`);
-  return h;
 }
 
 const DONE = {
@@ -154,14 +138,14 @@ test(
 
 test(
   "threat holds: the addon, which sees no objectives for a quest not yet in the log, holds what the audit holds at Turok's turn-in levels",
-  skipIf(skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false)),
+  skipIf(skipHarness),
   async () => {
     const at = await turnedInAt();
     const quests = [...at.keys()];
     const accepts = quests.map((q) => [q, at.get(q)]);
     for (const [q, level] of accepts) assert.ok(level, `Turok's save records turning in ${q}`);
     const audit = await heldRows('Horde', accepts);
-    const h = await clientHarness();
+    const h = await harness();
     try {
       for (const [q, level] of accepts) {
         const game = await h.assess(q, level);
@@ -185,14 +169,14 @@ test(
 
 test(
   'threat holds: the audit counts the other targets of a kill-many objective as the addon does (store: 12 Thistlefur Avengers for 216, 10 Young Panthers for 190)',
-  skipIf(skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false)),
+  skipIf(skipHarness),
   async () => {
     const accepts = [
       [216, 22],
       [190, 29],
     ];
     const audit = await heldRows('Horde', accepts);
-    const h = await clientHarness();
+    const h = await harness();
     try {
       for (const [q, level] of accepts) {
         const game = await h.assess(q, level);
@@ -241,10 +225,10 @@ test(
 
 test(
   "threat holds: Bear Form loosens Turok's holds a little: a two-mob pull at 33 frees, Ongeku's five and Steelsnap, who killed him at 28, stay held",
-  skipIf(skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false)),
+  skipIf(skipHarness),
   async () => {
     const at = await turnedInAt();
-    const h = await clientHarness();
+    const h = await harness();
     const knows = (spells) =>
       h.lua.doString(`local s = {${spells.map((id) => `[${id}]=true`).join(',')}}
 __addon_ns.ClientApi.KnownSpell = function(id) return s[id] == true end`);
@@ -302,9 +286,9 @@ __addon_ns.ClientApi.KnownSpell = function(id) return s[id] == true end`);
 
 test(
   'threat holds: a drop quest is judged where its drop is farmed, and a group of neutral ghosts counts whole',
-  skipIf(skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false)),
+  skipIf(skipHarness),
   async () => {
-    const h = await clientHarness();
+    const h = await harness();
     try {
       await h.lua.doString('__addon_ns.ClientApi.KnownSpell = function(id) return id == 5487 end');
       for (const level of [29, 30]) {
@@ -344,10 +328,10 @@ test(
 
 test(
   'threat holds: a turn-in Turok may have had help with frees no quest from its pull',
-  skipIf(skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false)),
+  skipIf(skipHarness),
   async () => {
     const at = await turnedInAt();
-    const h = await clientHarness();
+    const h = await harness();
     try {
       for (const [q, level, back] of [
         [846, 24, 27],
@@ -376,9 +360,9 @@ test(
 
 test(
   'threat holds: a quest is judged where its arrow sends him, not only on its typical spawn',
-  skipIf(skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false)),
+  skipIf(skipHarness),
   async () => {
-    const h = await clientHarness();
+    const h = await harness();
     try {
       await h.lua.doString('__addon_ns.ClientApi.KnownSpell = function(id) return id == 5487 end');
       const tokens = await h.assess(556, 33);
