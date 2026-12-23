@@ -14,7 +14,7 @@ ns.Settings:Define({ key = "questXp", group = "Questing", label = "Quest experie
   description = "Shows on quest pins and the route line the experience a quest gives at your level.",
   default = true, recommended = ALL })
 
-ns.Settings:Define({ key = "questTrivial", group = "Questing", label = "Grey quests",
+ns.Settings:Define({ key = "questTrivial", group = "Questing", label = "Gray quests",
   description = "Also marks quests so far below your level that they give little experience.",
   default = false, recommended = { fast = false, safe = false, complete = true } })
 
@@ -69,7 +69,7 @@ ns.Settings:Define({ key = "shareSpots", group = "Questing", label = "Share lear
   default = true, recommended = ALL })
 
 ns.Settings:Define({ key = "questAbandon", group = "Questing", label = "Offer to abandon quests not worth finishing (hold Ctrl to skip)",
-  description = "The Quests tab marks the quests not worth finishing (grey, off the route, no chain worth it), puts an X on each quest to abandon it alone, and an Abandon all not worth finishing button on top; each asks first, out of combat.",
+  description = "The Quests tab marks the quests not worth finishing (gray, off the route, no chain worth it), puts an X on each quest to abandon it alone, and an Abandon all not worth finishing button on top; each asks first, out of combat.",
   default = true, recommended = { fast = true, safe = true, complete = false } })
 
 ns.Boot:Step("Features\\Quests\\Options.lua")

@@ -66,7 +66,7 @@ local RouteSource = {}
 
 RouteSource.ABILITY_LEVELS_PAST_BAND = 5
 RouteSource.CROSSING_YARDS = 10000
-RouteSource.GREY_SOON = 3
+RouteSource.GRAY_SOON = 3
 RouteSource.CARRIED = 2
 RouteSource.CHAIN, RouteSource.TRIP_QUESTS = 4, 3
 
@@ -140,7 +140,7 @@ local function openSteps(guides, ctx, st, hoisted, far, current)
           waiting[step] = true
         elseif e then
           local zone = placeOf(step, guide)
-          local due = e.kind ~= "accept" and st.GreyAt and st:GreyAt(e.questId, ctx.level + RouteSource.GREY_SOON)
+          local due = e.kind ~= "accept" and st.GrayAt and st:GrayAt(e.questId, ctx.level + RouteSource.GRAY_SOON)
           open[#open + 1] = { step = step, element = e, zone = zone, rank = hoisted[step] and ABILITY or due and DUE or OTHER }
           busy[zone] = (busy[zone] or 0) + (e.kind == "accept" and 1 or 0)
         end
@@ -173,7 +173,7 @@ local function waits(o, guides, busy, st, here, level)
   if o.element.kind ~= "accept" or o.step.ability or o.step.mount then return false end
   if o.zone == here and st.Errand and st:Errand(o.element.questId) then return false end
   if questPays(o.element.questId, level) == 0 then return true end
-  local fading = st.GreyAt and st:GreyAt(o.element.questId, level + RouteSource.GREY_SOON)
+  local fading = st.GrayAt and st:GrayAt(o.element.questId, level + RouteSource.GRAY_SOON)
   for zone in pairs(zonesOf(guides, o.element.questId)) do
     if zone ~= o.zone and (fading or not busy[zone] or not paysTrip(o, zone, busy[zone], level)) then return true end
   end
@@ -303,7 +303,7 @@ local function plan(guides, ctx, st, hoisted, current, far)
       if o.step == current then z.current = o end
       if o.step.ability and o.element.kind ~= "accept" then z.begun = true end
       if o.rank == ABILITY and (ctx.level >= o.step.top - RouteSource.ABILITY_LEVELS_PAST_BAND
-        or (st.GreyAt and st:GreyAt(o.element.questId, ctx.level + RouteSource.GREY_SOON))) then z.late = true end
+        or (st.GrayAt and st:GrayAt(o.element.questId, ctx.level + RouteSource.GRAY_SOON))) then z.late = true end
       if o.step.mount and o.element.kind == "accept" then z.mount = true end
     end
   end
@@ -333,7 +333,7 @@ local function joined(first, lists, waiting)
 end
 
 local function byBand(guides, ctx, st)
-  local hoisted, outlevelled, rest, ahead = {}, {}, {}, {}
+  local hoisted, outleveled, rest, ahead = {}, {}, {}, {}
   for _, guide in ipairs(ordered(guides, ctx.uiMapId, ctx.level)) do
     local reached = ctx.level ~= nil and guide.from <= ctx.level
     local lastLevel = guide.to + RouteSource.ABILITY_LEVELS_PAST_BAND
@@ -348,7 +348,7 @@ local function byBand(guides, ctx, st)
         step.top = lastLevel
         hoisted[#hoisted + 1], hoisted[step] = step, true
       elseif behind then
-        outlevelled[#outlevelled + 1] = step
+        outleveled[#outleveled + 1] = step
       elseif away then
         ahead[#ahead + 1] = step
       else
@@ -356,7 +356,7 @@ local function byBand(guides, ctx, st)
       end
     end
   end
-  return { hoisted, outlevelled, rest, ahead, grind }
+  return { hoisted, outleveled, rest, ahead, grind }
 end
 
 local function answering(st, unknown, asked)

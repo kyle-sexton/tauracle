@@ -248,7 +248,7 @@ const familyOf = (r) => {
   return typeof type === 'string' ? type : 'Unknown';
 };
 
-/** Douglas-Peucker on [x, y] points: drops each point within `tolerance` of the line its kept neighbours draw. */
+/** Douglas-Peucker on [x, y] points: drops each point within `tolerance` of the line its kept neighbors draw. */
 export function simplify(points, tolerance) {
   if (points.length < 3) return points;
   const [ax, ay] = points[0],
@@ -740,9 +740,9 @@ export async function buildData({
   };
   const domains = {};
   write('Begin.lua', BEGIN_LUA);
-  for (const { d, rows, skipped, kept, licences = [], ...rest } of compiled) {
+  for (const { d, rows, skipped, kept, licenses = [], ...rest } of compiled) {
     if (!kept) write(d.file, d.render(rows, rest));
-    for (const file of licences)
+    for (const file of licenses)
       copyFileSync(file, join(dir, `LICENSE-${basename(dirname(file))}.txt`));
     domains[d.name] = kept
       ? { kept, bytes: statSync(join(dir, d.file)).size }

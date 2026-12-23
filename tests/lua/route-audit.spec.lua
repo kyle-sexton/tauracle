@@ -5,7 +5,7 @@
 
 -- The overnight route audit's rules (owner decisions D46-D49, status.md; audit findings 2, 3, 5, 6, 7): the absent
 -- giver, Realign by experience over travel, open objectives on the way, the quests the route will act on, and the walk
--- passing a mostly grey guide. Expected values are the decisions' own numbers (40 yd, 15 s, more than half) and small
+-- passing a mostly gray guide. Expected values are the decisions' own numbers (40 yd, 15 s, more than half) and small
 -- routes worked by hand; quest flags come from QuestieDB's rows for the Turok quests (data/quests: 6641 Vorsha the
 -- Lasher flags 2, special 2; 6562 Trouble in the Deeps flags 8, special 0).
 local ns = __addon_ns
@@ -18,13 +18,13 @@ local function context(level, extra)
 end
 
 local function stateOf(o)
-  local done, inLog, complete, grey = o.done or {}, o.inLog or {}, o.complete or {}, o.grey
+  local done, inLog, complete, gray = o.done or {}, o.inLog or {}, o.complete or {}, o.gray
   local st = {
     Done = function(_, q) return done[q] == true end, InLog = function(_, q) return inLog[q] == true end,
     Complete = function(_, q) return complete[q] == true end, Objective = function() return false end,
     Level = function() return o.level or 27 end, Xp = function() return 0, 36000 end,
   }
-  if grey then st.Grey = function(_, q) return grey[q] == true end end
+  if gray then st.Gray = function(_, q) return gray[q] == true end end
   if o.worth then st.Worth = function(_, q) return o.worth[q] end end
   return st
 end
@@ -109,9 +109,9 @@ describe("Finding 7: the quests the route will act on (Port.Ahead, the Quests ta
     { "a quest in the log whose only step ahead is its accept", { accept(1) }, { inLog = { [1] = true } }, 1, nil },
     { "a quest in the log with an open objective ahead", { complete(1) }, { inLog = { [1] = true } }, 1, true },
     { "a quest in the log with its turn-in ahead", { turnin(1) }, { inLog = { [1] = true } }, 1, true },
-    { "a grey quest in the log ahead", { complete(1) }, { inLog = { [1] = true }, grey = { [1] = true } }, 1, nil },
+    { "a gray quest in the log ahead", { complete(1) }, { inLog = { [1] = true }, gray = { [1] = true } }, 1, nil },
     { "a quest not taken, its accept ahead", { accept(2) }, {}, 2, true },
-    { "a grey quest not taken", { accept(2) }, { grey = { [2] = true } }, 2, nil },
+    { "a gray quest not taken", { accept(2) }, { gray = { [2] = true } }, 2, nil },
     { "a quest done", { turnin(3) }, { done = { [3] = true } }, 3, nil },
   }
   for _, c in ipairs(cases) do
@@ -210,7 +210,7 @@ describe("D48: Realign weighs experience over travel", function()
   end)
 end)
 
-describe("D49: the walk passes a guide section whose remaining quest work is mostly grey by experience", function()
+describe("D49: the walk passes a guide section whose remaining quest work is mostly gray by experience", function()
   local function route()
     return {
       step("a#1", "17-22", { accept(1) }), step("a#2", "17-22", { accept(2) }), step("a#3", "17-22", { complete(9) }),
@@ -218,15 +218,15 @@ describe("D49: the walk passes a guide section whose remaining quest work is mos
     }
   end
   local cases = {
-    { "grey worth 1500 of 2500 (60%): passed but for the log quest's step", { [1] = true, [2] = true }, { [1] = 700, [2] = 800, [3] = 1000, [4] = 900 },
+    { "gray worth 1500 of 2500 (60%): passed but for the log quest's step", { [1] = true, [2] = true }, { [1] = 700, [2] = 800, [3] = 1000, [4] = 900 },
       { [9] = true }, { "a#3", "b#1" } },
-    { "grey worth 1000 of 2500 (40%): walked", { [1] = true }, { [1] = 1000, [2] = 500, [3] = 1000, [4] = 900 }, { [9] = true }, { "a#2", "a#3", "a#4", "b#1" } },
-    { "grey worth exactly half: walked", { [1] = true, [2] = true }, { [1] = 500, [2] = 500, [3] = 1000, [4] = 900 }, {}, { "a#4", "b#1" } },
-    { "no worth known: by count, two grey of three", { [1] = true, [2] = true }, nil, {}, { "b#1" } },
+    { "gray worth 1000 of 2500 (40%): walked", { [1] = true }, { [1] = 1000, [2] = 500, [3] = 1000, [4] = 900 }, { [9] = true }, { "a#2", "a#3", "a#4", "b#1" } },
+    { "gray worth exactly half: walked", { [1] = true, [2] = true }, { [1] = 500, [2] = 500, [3] = 1000, [4] = 900 }, {}, { "a#4", "b#1" } },
+    { "no worth known: by count, two gray of three", { [1] = true, [2] = true }, nil, {}, { "b#1" } },
   }
   for _, c in ipairs(cases) do
     it(c[1], function()
-      local st = stateOf({ grey = c[2], worth = c[3], inLog = c[4] })
+      local st = stateOf({ gray = c[2], worth = c[3], inLog = c[4] })
       if not c[4][9] then
         st.InLog = function() return false end
       end
@@ -241,18 +241,18 @@ describe("D49: the walk passes a guide section whose remaining quest work is mos
       step("a#4", "17-22", { accept(5) }, { guards = { { kind = "maxlevel", level = 26 } } }),
       step("a#5", "17-22", { { kind = "xp", level = 28 } }), step("a#6", "17-22", { accept(6) }),
     }
-    local st = stateOf({ grey = { [1] = true, [2] = true }, worth = { [1] = 900, [2] = 900, [3] = 500, [5] = 500, [6] = 500 }, inLog = {} })
+    local st = stateOf({ gray = { [1] = true, [2] = true }, worth = { [1] = 900, [2] = 900, [3] = 500, [5] = 500, [6] = 500 }, inLog = {} })
     st.InLog = function() return false end
     expect(ids(Port.Upcoming(steps, context(27), st, 6))).to_equal({ "a#3", "a#5" })
   end)
 
-  it("never passes a section for a state that cannot tell grey", function()
+  it("never passes a section for a state that cannot tell gray", function()
     local st = stateOf({ inLog = {} })
     expect(ids(Port.Upcoming(route(), context(27), st, 5))).to_equal({ "a#1", "a#2", "a#4", "b#1" })
   end)
 
   it("tells the route skip journal why", function()
-    local st = stateOf({ grey = { [1] = true, [2] = true }, inLog = {} })
+    local st = stateOf({ gray = { [1] = true, [2] = true }, inLog = {} })
     local first = Port.Upcoming(route(), context(27), st, 1)[1]
     expect(first.skipped[#first.skipped]).to_equal({ position = 4, id = "a#4", why = "section" })
   end)

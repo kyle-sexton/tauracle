@@ -255,7 +255,7 @@ describe("Route service", function()
     expect(Route:Current().value.id).to_equal("1-6 Mulgore#10")
   end)
 
-  it("drops a level-gated step once the level is reached, and keeps a guide the player has outlevelled by its range (D43)", function()
+  it("drops a level-gated step once the level is reached, and keeps a guide the player has outleveled by its range (D43)", function()
     reset(7)
     local current = Route:Current()
     expect(current.value.id).to_equal("1-6 Mulgore#2")

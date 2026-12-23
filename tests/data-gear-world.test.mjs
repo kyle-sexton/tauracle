@@ -62,7 +62,7 @@ const get = async (lua, expr) => {
   return globalAsJson(lua, '__got');
 };
 
-test("each gear and world domain is compiled from the source addons, measured, and carries its source's licence", async (t) => {
+test("each gear and world domain is compiled from the source addons, measured, and carries its source's license", async (t) => {
   const { dir, report } = await build(t);
   assert.deepEqual(
     Object.fromEntries(

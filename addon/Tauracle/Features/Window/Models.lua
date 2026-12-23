@@ -293,7 +293,7 @@ function Models.Log(entries, kind, clock)
     choice = { label = "Show", value = kind or "all", choices = kinds, command = "log" } } }
 end
 
--- What Tauracle is and whose work it builds on, as the licences ask (GPL notices, ForeverDB's visible link). Text only.
+-- What Tauracle is and whose work it builds on, as the licenses ask (GPL notices, ForeverDB's visible link). Text only.
 Models.ABOUT = {
   "Tauracle advises your leveling (the route, quests, gear, training and talents) and never acts for you. "
     .. "This page is the last section of the Tools tab in the Tauracle window, opened from its minimap button or /taur.",

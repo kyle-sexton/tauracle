@@ -79,7 +79,7 @@ describe("Quest log view: By zone", function()
 end)
 
 describe("Quest log view: By level", function()
-  it("groups by difficulty colour from grey to red, unknown level last, lowest level first within each", function()
+  it("groups by difficulty color from gray to red, unknown level last, lowest level first within each", function()
     local rows = {
       row(1, { level = 9, difficulty = "trivial" }), row(2, { level = 20, difficulty = "fair" }),
       row(3, { level = 16, difficulty = "easy" }), row(4, { level = 18, difficulty = "fair" }),
@@ -87,7 +87,7 @@ describe("Quest log view: By level", function()
       row(8, { level = 18, difficulty = "fair" }),
     }
     expect(shape(View.Groups(rows, "level"))).to_equal({
-      { "Grey", { 1 } }, { "Green", { 3 } }, { "Yellow", { 4, 8, 2 } }, { "Orange", { 7 } }, { "Red", { 5 } },
+      { "Gray", { 1 } }, { "Green", { 3 } }, { "Yellow", { 4, 8, 2 } }, { "Orange", { 7 } }, { "Red", { 5 } },
       { "Level not known", { 6 } },
     })
   end)
@@ -107,7 +107,7 @@ describe("Quest log view: an empty log", function()
   end)
 end)
 
-describe("Quest difficulty colour", function()
+describe("Quest difficulty color", function()
   it("follows Questie's level estimate when the game gives no difficulty", function()
     api.QuestDifficulty = nil
     local cases = {

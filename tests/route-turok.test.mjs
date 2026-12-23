@@ -1,10 +1,10 @@
 // Realign and the walk after it for one live character, end to end on the real Horde route: Turok, a level-26 Tauren
 // druid whose quest log (tests/fixtures/route/turok-questlog.json, tools/questlog.mjs --json after a /reload) holds
 // Barrens and Thousand Needles quests. The owner's brief (2026-12-03) states what must hold: Realign lands on a step
-// for a quest in his log; the steps after it take no grey quest and none he abandoned (Chol'aruk the Ravener, Altered
+// for a quest in his log; the steps after it take no gray quest and none he abandoned (Chol'aruk the Ravener, Altered
 // Beings, Blood Feeders, Super Reaper 6000); the Brackenwall Village flight master (Dustwallow Marsh) is no stop on the
 // way. The compiled route and the quest dump are machine-local (git-ignored): the test is skipped without them.
-// Quest levels, prerequisites and maps come from data/quests; the game's grey line at 26 is 19 (green range 7,
+// Quest levels, prerequisites and maps come from data/quests; the game's gray line at 26 is 19 (green range 7,
 // QuestieLib GetQuestGreyLevel: 26 - floor(26 / 10) - 5); a quest's prerequisites are done when it is in the log.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,7 +23,7 @@ const BARRENS = 1413,
   STONETALON = 1442,
   DUSTWALLOW = 1445;
 const ABANDONED = [97003, 97005, 880, 6461, 1093, 6393];
-const GREY_BELOW = 19,
+const GRAY_BELOW = 19,
   FULL_FROM = 21;
 
 const toLua = (v) => {
@@ -74,7 +74,7 @@ local st = {
   Complete = function(_, q) return complete[q] == true end, Objective = function() return false end,
   Abandoned = function(_, q) return abandoned[q] == true end,
   Level = function() return 26 end, Xp = function() return 0, 1 end, KnowsFlight = function() return nil end,
-  Grey = function(_, q) local l = level(q) return l ~= nil and l > 0 and l < __greyBelow end,
+  Gray = function(_, q) local l = level(q) return l ~= nil and l > 0 and l < __grayBelow end,
   Waits = function(self, q)
     local p = Q[q]
     if not p then return nil end
@@ -112,7 +112,7 @@ end
 `;
 
 test(
-  'route: Turok (26, Horde) realigns to his log and walks on without grey, abandoned or far stops',
+  'route: Turok (26, Horde) realigns to his log and walks on without gray, abandoned or far stops',
   skipIf(missing.length ? `missing ${missing.join(', ')}` : false),
   async (t) => {
     t.diagnostic(`real data: ${[routeFile, questDir].join(', ')}`);
@@ -134,7 +134,7 @@ test(
       await lua.doString(`__quests = ${toLua(quests())}`);
       await lua.doString(`__log = ${toLua(log.map((q) => ({ id: q.id, complete: q.complete })))}`);
       await lua.doString(
-        `__greyBelow, __needles, __dustwallow, __abandoned = ${GREY_BELOW}, ${NEEDLES}, ${DUSTWALLOW}, ${toLua(ABANDONED)}`,
+        `__grayBelow, __needles, __dustwallow, __abandoned = ${GRAY_BELOW}, ${NEEDLES}, ${DUSTWALLOW}, ${toLua(ABANDONED)}`,
       );
       await lua.doString(WALK);
       result = await globalAsJson(lua, '__result');
@@ -166,8 +166,8 @@ test(
         if (e.kind === 'accept') {
           assert.ok(!inLog.has(e.questId), `${s.id}: accept of ${e.questId} already in the log`);
           assert.ok(
-            e.level == null || e.level >= GREY_BELOW,
-            `${s.id}: grey accept ${e.questId} (level ${e.level})`,
+            e.level == null || e.level >= GRAY_BELOW,
+            `${s.id}: gray accept ${e.questId} (level ${e.level})`,
           );
           assert.ok(
             !ABANDONED.includes(e.questId),
@@ -176,8 +176,8 @@ test(
         } else {
           assert.ok(inLog.has(e.questId), `${s.id}: ${e.kind} of ${e.questId} not in the log`);
           assert.ok(
-            e.level >= GREY_BELOW || log.find((q) => q.id === e.questId).complete,
-            `${s.id}: grey unfinished ${e.questId}`,
+            e.level >= GRAY_BELOW || log.find((q) => q.id === e.questId).complete,
+            `${s.id}: gray unfinished ${e.questId}`,
           );
         }
       }
@@ -198,7 +198,7 @@ test(
     }
 
     await t.test(
-      "a Stonetalon pickup shown is RestedXP's own next step, not grey and not abandoned (RestedXP's 17-22 order goes there)",
+      "a Stonetalon pickup shown is RestedXP's own next step, not gray and not abandoned (RestedXP's 17-22 order goes there)",
       () => {
         for (const [i, s] of steps.entries()) {
           if (i === 0 || s.map !== STONETALON || !s.open.some((e) => e.kind === 'accept')) continue;
@@ -214,8 +214,8 @@ test(
           );
           for (const e of s.open.filter((x) => x.kind === 'accept')) {
             assert.ok(
-              e.level != null && e.level >= GREY_BELOW,
-              `${s.id}: accept of ${e.questId} is not grey (level ${e.level})`,
+              e.level != null && e.level >= GRAY_BELOW,
+              `${s.id}: accept of ${e.questId} is not gray (level ${e.level})`,
             );
             assert.ok(
               !ABANDONED.includes(e.questId),

@@ -47,7 +47,7 @@ describe("Realign never moves the mark back", function()
     { "a quest behind worth less than the least is no side stop, however near",
       { [1] = 300, [2] = 300, [4] = 600, [5] = 600, [6] = 600 }, { ["a#1"] = 0, ["a#2"] = 0, ["b#2"] = 600, ["b#3"] = 600 },
       1000, 5, {} },
-    { "nothing ahead qualifies (4, 5, 6 grey at level 10): the mark stays (nil) and the side stops come nearest first, unmeasured last",
+    { "nothing ahead qualifies (4, 5, 6 gray at level 10): the mark stays (nil) and the side stops come nearest first, unmeasured last",
       { [1] = 3000, [2] = 3000 }, { ["a#2"] = 120 }, 0, nil, { 2, 1 }, low },
   }
   for _, case in ipairs(cases) do
@@ -69,8 +69,8 @@ end)
 
 describe("One worth-it rule for side stops (Port.Worth)", function()
   local cases = {
-    { "a quick grey quest beside the player is worth it: xp per minute decides, not the colour", { grey = true, perMinute = 400 }, 100, true },
-    { "a grey quest far off is not", { grey = true, perMinute = 20 }, 100, false },
+    { "a quick gray quest beside the player is worth it: xp per minute decides, not the color", { gray = true, perMinute = 400 }, 100, true },
+    { "a gray quest far off is not", { gray = true, perMinute = 20 }, 100, false },
     { "safe never offers a risky quest", { perMinute = 9999, risky = true }, 100, false, "safe" },
     { "fast allows a risky quest that pays", { perMinute = 9999, risky = true }, 100, true, "fast" },
     { "complete keeps whatever it pays", { perMinute = 1 }, 100, true, "complete" },
@@ -96,8 +96,8 @@ describe("One worth-it rule for side stops (Port.Worth)", function()
       local s = Port.Priority({ player = player, step = next, work = { w }, bar = bar })
       return s and s.id or "none"
     end
-    expect(offered(work({ grey = true, perMinute = 20 }), 100)).to_equal("none")
-    expect(offered(work({ grey = true, perMinute = 500 }), 100)).to_equal("tauracle:work:868")
+    expect(offered(work({ gray = true, perMinute = 20 }), 100)).to_equal("none")
+    expect(offered(work({ gray = true, perMinute = 500 }), 100)).to_equal("tauracle:work:868")
     expect(offered(work({ perMinute = 90 }), 280)).to_equal("none")
     expect(offered(work({ perMinute = 400 }), 280)).to_equal("tauracle:work:868")
   end)

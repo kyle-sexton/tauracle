@@ -95,7 +95,7 @@ test('AceDB, AceGUI and the mainline AceConfig are copied into Tauracle/Vendor/L
   assert.ok(!existsSync(join(libs, 'mainline')));
 });
 
-test("Ace3's licence travels with the Ace copies, and a missing one is refused", (t) => {
+test("Ace3's license travels with the Ace copies, and a missing one is refused", (t) => {
   const { out } = run(t);
   assert.deepEqual(
     readFileSync(join(out, 'Tauracle', 'Vendor', 'Libs', 'Ace3-LICENSE.txt')),

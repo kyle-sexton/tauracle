@@ -55,8 +55,8 @@ local state = {
   Level = function() return S.level end,
   Xp = function() return S.into, NEED[S.level] or 1 end,
   QuestLevel = function(_, q) return QL[q] end,
-  Grey = function(self, q) return self:GreyAt(q, S.level) end,
-  GreyAt = function(_, q, L)
+  Gray = function(self, q) return self:GrayAt(q, S.level) end,
+  GrayAt = function(_, q, L)
     local l = QL[q]
     if not l then return false end
     local range = L < 40 and (5 + math.floor(L / 10)) or (1 + math.floor(L / 5))

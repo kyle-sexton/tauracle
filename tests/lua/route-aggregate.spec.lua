@@ -251,19 +251,19 @@ describe("Aggregate adapter", function()
     return order, tops
   end
 
-  it("walks the ability steps of bands reached on the player's continent first, until 5 levels past their band, then the zone's outlevelled guide", function()
+  it("walks the ability steps of bands reached on the player's continent first, until 5 levels past their band, then the zone's outleveled guide", function()
     local order, tops = abilityWalk(12)
     expect(order).to_equal({ 10, 4, 9, 1, 2, 3, 5, 6, 8 })
     expect(tops).to_equal({ 14, 22, 9, 17, 17, 17, 17, 17, 21 })
   end)
 
-  it("keeps an ability step of the zone's outlevelled guide with that guide once it is 5 levels past the band", function()
+  it("keeps an ability step of the zone's outleveled guide with that guide once it is 5 levels past the band", function()
     local order, tops = abilityWalk(15)
     expect(order).to_equal({ 4, 9, 10, 1, 2, 3, 5, 6, 8 })
     expect(tops).to_equal({ 22, 9, 9, 17, 17, 17, 17, 17, 21 })
   end)
 
-  it("leaves an outlevelled ability step elsewhere in its guide with its band's top", function()
+  it("leaves an outleveled ability step elsewhere in its guide with its band's top", function()
     local order, tops = abilityWalk(23)
     expect(order).to_equal({ 8, 9, 10, 1, 2, 3, 4, 5, 6 })
     expect(tops).to_equal({ 26, 9, 9, 17, 17, 17, 17, 17, 17 })
@@ -398,13 +398,13 @@ describe("Aggregate adapter", function()
     for id, c in pairs(ROUND) do known[id], continents[id] = continents[id] or false, c end
     ns.GeneratedAggregate = { factions = { Horde = guides } }
     api.MapToWorld = function(uiMapId, x, y) local p = ORIGIN[uiMapId] if not p then return nil end return p.x + ZONE_YARDS * x, ZONE_YARDS * y, p.instance end
-    player.log, player.done, player.grey, player.complete, player.held = player.log or {}, player.done or {}, player.grey or {}, player.complete or {}, player.held or {}
+    player.log, player.done, player.gray, player.complete, player.held = player.log or {}, player.done or {}, player.gray or {}, player.complete or {}, player.held or {}
     local st = routeState(player.done, player.log)
     st.Level = function() return player.level end
     st.Complete = function(_, q) return player.complete[q] == true end
     st.Objective = st.Complete
     st.Held = function(_, q) return player.held[q] end
-    st.GreyAt = function(_, q, level) return player.grey[q] ~= nil and level >= player.grey[q] end
+    st.GrayAt = function(_, q, level) return player.gray[q] ~= nil and level >= player.gray[q] end
     st.HoldLimit = function() return player.limit end
     local function steps()
       local ctx = { faction = "Horde", uiMapId = player.uiMapId, x = player.x or 0.5, y = 0.5, level = player.level, state = st }
@@ -543,22 +543,22 @@ describe("Aggregate adapter", function()
     end)
   end)
 
-  it("does the work of a quest in the log that turns grey within 3 levels first in his zone, then in another before any new quest", function()
+  it("does the work of a quest in the log that turns gray within 3 levels first in his zone, then in another before any new quest", function()
     local guides = {
       band(30, 32, BARRENS, { at("accept", 1, BARRENS, 0.5), at("complete", 2, BARRENS, 0.9) }),
       band(24, 26, ASHENVALE, { at("complete", 3, ASHENVALE, 0.5) }),
       band(30, 32, DUROTAR, { at("accept", 4, DUROTAR, 0.5) }),
     }
-    planned(guides, { level = 29, uiMapId = BARRENS, log = { [2] = true, [3] = true }, grey = { [2] = 33, [3] = 33 } }, function(open)
+    planned(guides, { level = 29, uiMapId = BARRENS, log = { [2] = true, [3] = true }, gray = { [2] = 33, [3] = 33 } }, function(open)
       expect(open(2)).to_equal({ "accept 1", "complete 2" })
     end)
-    planned(guides, { level = 30, uiMapId = BARRENS, log = { [2] = true, [3] = true }, grey = { [2] = 33, [3] = 34 } }, function(open)
+    planned(guides, { level = 30, uiMapId = BARRENS, log = { [2] = true, [3] = true }, gray = { [2] = 33, [3] = 34 } }, function(open)
       expect(open(2)).to_equal({ "complete 2", "accept 1" })
     end)
-    planned(guides, { level = 30, uiMapId = BARRENS, done = { [1] = true, [2] = true }, log = { [3] = true }, grey = { [3] = 33 } }, function(open)
+    planned(guides, { level = 30, uiMapId = BARRENS, done = { [1] = true, [2] = true }, log = { [3] = true }, gray = { [3] = 33 } }, function(open)
       expect(open(1)).to_equal({ "complete 3" })
     end)
-    planned(guides, { level = 30, uiMapId = BARRENS, done = { [1] = true, [2] = true }, log = { [3] = true }, grey = { [3] = 34 } }, function(open)
+    planned(guides, { level = 30, uiMapId = BARRENS, done = { [1] = true, [2] = true }, log = { [3] = true }, gray = { [3] = 34 } }, function(open)
       pays[3] = 100
       local first = open(1)
       pays[3] = nil
@@ -586,14 +586,14 @@ describe("Aggregate adapter", function()
     pays[2] = nil
   end)
 
-  it("leaves the zone he is in for an ability quest once its band is over or it is about to turn grey, not before", function()
+  it("leaves the zone he is in for an ability quest once its band is over or it is about to turn gray, not before", function()
     local guides = {
       band(10, 17, SILVERPINE, { at("accept", 1, SILVERPINE, 0.5, { ability = true, sole = true }) }),
       band(10, 30, BARRENS, { at("accept", 2, BARRENS, 0.5) }),
     }
     planned(guides, { level = 16, uiMapId = BARRENS }, function(open) expect(open(1)).to_equal({ "accept 2" }) end)
     planned(guides, { level = 17, uiMapId = BARRENS }, function(open) expect(open(1)).to_equal({ "accept 1" }) end)
-    planned(guides, { level = 14, uiMapId = BARRENS, grey = { [1] = 17 } }, function(open) expect(open(1)).to_equal({ "accept 1" }) end)
+    planned(guides, { level = 14, uiMapId = BARRENS, gray = { [1] = 17 } }, function(open) expect(open(1)).to_equal({ "accept 1" }) end)
   end)
 
   it("stays to grind only where there is a camp, and plans again when the quest log changes", function()
@@ -719,13 +719,13 @@ describe("Aggregate adapter", function()
     expect(out).to_equal({ "10-17 The Barrens#1", saved, "10-17 The Barrens#5" })
   end)
 
-  it("takes no quest that pays nothing, nor one that needs another zone and pays less than its trip or turns grey before he is back", function()
+  it("takes no quest that pays nothing, nor one that needs another zone and pays less than its trip or turns gray before he is back", function()
     local guides = {
       band(30, 32, BARRENS, { at("accept", 1, BARRENS, 0.5), at("accept", 2, BARRENS, 0.6), at("accept", 3, BARRENS, 0.7), at("accept", 5, BARRENS, 0.8) }),
       band(30, 32, SILVERPINE, { at("turnin", 2, SILVERPINE, 0.5), at("turnin", 3, SILVERPINE, 0.5), at("accept", 4, SILVERPINE, 0.5) }),
     }
     pays[2], pays[5] = 500, 0
-    planned(guides, { level = 30, uiMapId = BARRENS, grey = { [3] = 33 } }, function(open)
+    planned(guides, { level = 30, uiMapId = BARRENS, gray = { [3] = 33 } }, function(open)
       local list = open(3)
       pays[2], pays[5] = nil, nil
       expect(list).to_equal({ "accept 1", "accept 4", "xp 31" })
@@ -1102,7 +1102,7 @@ describe("Aggregate walk rules", function()
       return s.held and s.held[q]
     end
     st.Complete = function(_, q) return s.complete[q] == true end
-    st.Grey = s.grey
+    st.Gray = s.gray
     return Port.Current(steps, ctx, st).id
   end
 
@@ -1127,7 +1127,7 @@ describe("Aggregate walk rules", function()
     expect(crossingWalk(2, { done = { [9] = true }, log = { [31] = true }, complete = {}, heldHere = nil, held = { [31] = 37 } })).to_equal("accept32")
   end)
 
-  it("counts only turn-ins the walk can hand in there: not a filtered, uncounted or grey one", function()
+  it("counts only turn-ins the walk can hand in there: not a filtered, uncounted or gray one", function()
     local held = { done = {}, log = {}, complete = {}, heldHere = 37 }
     local function turnin(q)
       return function(steps)
@@ -1142,10 +1142,10 @@ describe("Aggregate walk rules", function()
     expect(crossingWalk(Port.AWAY_QUESTS, held)).to_equal("accept31")
     expect(crossingWalk(Port.AWAY_QUESTS, held, with(function(e) e.noCount = true end))).to_equal("Grind#36")
     expect(crossingWalk(Port.AWAY_QUESTS, held, with(function(e) e.filter = "Warrior" end))).to_equal("Grind#36")
-    local grey = { done = {}, log = { [31] = true }, complete = {}, heldHere = 37, grey = function(_, q) return q == 31 end }
-    expect(crossingWalk(Port.AWAY_QUESTS, grey)).to_equal("Grind#36")
-    grey.complete[31] = true
-    expect(crossingWalk(Port.AWAY_QUESTS, grey)).to_equal("turnin31")
+    local gray = { done = {}, log = { [31] = true }, complete = {}, heldHere = 37, gray = function(_, q) return q == 31 end }
+    expect(crossingWalk(Port.AWAY_QUESTS, gray)).to_equal("Grind#36")
+    gray.complete[31] = true
+    expect(crossingWalk(Port.AWAY_QUESTS, gray)).to_equal("turnin31")
   end)
 
   it("decides the crossing once per route refresh, for the same steps, state and level", function()

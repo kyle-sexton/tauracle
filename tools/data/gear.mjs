@@ -12,16 +12,16 @@ export async function readGear(addonsDir) {
     ? await readRXPStatWeights(rxp)
     : [];
   if (!pawn.length && !leveling.length) return null;
-  return { pawn, leveling, licences: leveling.length ? [join(rxp, 'LICENSE')] : [] };
+  return { pawn, leveling, licenses: leveling.length ? [join(rxp, 'LICENSE')] : [] };
 }
 
-export function compileGear({ pawn = [], leveling = [], licences = [] }) {
+export function compileGear({ pawn = [], leveling = [], licenses = [] }) {
   const byClass = {};
   for (const s of pawn) {
     byClass[s.class] ??= {};
     byClass[s.class][s.spec] = s.weights;
   }
-  return { rows: [...pawn, ...leveling], skipped: 0, pawn: byClass, leveling, licences };
+  return { rows: [...pawn, ...leveling], skipped: 0, pawn: byClass, leveling, licenses };
 }
 
 export function renderGearLua(_rows, { pawn, leveling }) {

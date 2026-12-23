@@ -186,7 +186,7 @@ function __element(kind, q, level)
   local _, ctx, st = route:Window()
   local status, why = Port.Element({ kind = kind, questId = q }, ctx, st)
   local back = st:Held(q)
-  return { status = status, why = why, back = back, grey = type(back) == "number" and st:GreyAt(q, back) or nil }
+  return { status = status, why = why, back = back, gray = type(back) == "number" and st:GrayAt(q, back) or nil }
 end
 
 __harness = { log = log, player = player, skipped = skipped, journal = function() return journal end, world = world }

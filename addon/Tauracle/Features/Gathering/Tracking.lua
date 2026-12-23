@@ -34,9 +34,9 @@ end
 
 api.OnObjectTooltip(function(tooltip, title)
   if not ns.Features:IsOn("gatheringPins") then return end
-  local text, colour = Tracking.Line(title)
+  local text, color = Tracking.Line(title)
   if not text then return end
-  tooltip:AddLine(text, colour[1], colour[2], colour[3])
+  tooltip:AddLine(text, color[1], color[2], color[3])
   tooltip:Show()
 end)
 

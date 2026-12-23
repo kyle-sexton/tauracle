@@ -119,7 +119,7 @@ describe("Objective pins", function()
       { "|TInterface\\GossipFrame\\BattleMasterGossipIcon:12|t Kill Sunscale Raptor", 1, 1, 1 } })
   end)
 
-  it("draws each objective as a small dot in its quest's colour, collapsing repeats and naming no source in the tooltip", function()
+  it("draws each objective as a small dot in its quest's color, collapsing repeats and naming no source in the tooltip", function()
     local pin = drawn.objectives[1]
     expect(pin.icon).to_be_nil()
     expect(pin.dot).to_equal(ns.QuestObjectives.Color(50))
@@ -182,7 +182,7 @@ describe("Objective pins", function()
     expect(ns.QuestObjectives.Where({ kind = "creature", id = 300, npcs = { 300 } })).to_be_nil()
   end)
 
-  it("gives each quest a steady colour that reads on the parchment map and is never danger red", function()
+  it("gives each quest a steady color that reads on the parchment map and is never danger red", function()
     local Color = ns.QuestObjectives.Color
     expect(Color(50)).to_equal(Color(50))
     expect(Color(50) == Color(51)).to_equal(false)
@@ -242,7 +242,7 @@ describe("Objective pins", function()
     expect(#drawn.objectives).to_equal(3)
   end)
 
-  it("groups an objective's spawns within the cluster radius of the first into one spot at their centre, far ones apart", function()
+  it("groups an objective's spawns within the cluster radius of the first into one spot at their center, far ones apart", function()
     local Cluster, r = ns.QuestObjectives.Cluster, ns.QuestObjectives.CLUSTER_RADIUS
     expect(r).to_equal(0.05)
     local near = Cluster({ P(0.5, 0.5), P(0.52, 0.5), P(0.5, 0.52), P(0.48, 0.5), P(0.5, 0.48) }, r)
@@ -255,7 +255,7 @@ describe("Objective pins", function()
     expect(Cluster({}, r)).to_equal({})
   end)
 
-  it("pins a pack of spawns once at its centre, saying how many spawns it covers, and keeps far packs as their own pins", function()
+  it("pins a pack of spawns once at its center, saying how many spawns it covers, and keeps far packs as their own pins", function()
     local pack = {}
     for i = 0, 24 do pack[#pack + 1] = P(0.2 + (i % 5) * 0.005, 0.7 + math.floor(i / 5) * 0.005) end
     pack[#pack + 1] = P(0.9, 0.1)
@@ -300,7 +300,7 @@ describe("Objective pins", function()
       ns.Features:Set("questObjectivesAll", true)
     end
 
-    it("marks every quest in the log by default, the route's in full colour and the others dimmed, and journals how many are dimmed", function()
+    it("marks every quest in the log by default, the route's in full color and the others dimmed, and journals how many are dimmed", function()
       expect(ns.Settings:Option("questObjectivesAll").default).to_equal(true)
       expect(ns.Settings:Option("questObjectivesAll").recommended).to_equal({ fast = true, safe = true, complete = true })
       withRoute(function()
@@ -323,7 +323,7 @@ describe("Objective pins", function()
       end)
     end)
 
-    it("puts route quests' pins first, so a merged pin holding a route quest's spot draws in full colour", function()
+    it("puts route quests' pins first, so a merged pin holding a route quest's spot draws in full color", function()
       quests[49] = { id = 49, name = "Early Off Route", level = 12, requiredLevel = 10, starts = {}, ends = {}, extraObjectives = {},
         objectives = { { kind = "creature", id = 302, name = "Zhevra", points = { P(0.401, 0.4) }, npcs = { 302 } } } }
       withRoute(function()
@@ -395,7 +395,7 @@ describe("Objective pins", function()
       end)
     end)
 
-    it("marks every quest dimmed while the route data is still loading, then the route's in full colour", function()
+    it("marks every quest dimmed while the route data is still loading, then the route's in full color", function()
       withRoute(function()
         ns.Facade.Route.Loading = function() return true end
         ns.QuestObjectives:Refresh()

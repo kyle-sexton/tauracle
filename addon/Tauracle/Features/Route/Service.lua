@@ -81,16 +81,16 @@ local function opensWork(self, q, level)
     local info = questInfo(f)
     local top = info and tonumber(info.level)
     if top and top > 0 and (info.requiredLevel or 0) <= level and ns.QuestRules.AllowedFor(info) and not self:Done(f) and not self:InLog(f)
-      and not ns.QuestRules.IsGrey(nil, top, level) then return true end
+      and not ns.QuestRules.IsGray(nil, top, level) then return true end
   end
   return false
 end
 
 local state = {
-  Grey = function(self, q)
+  Gray = function(self, q)
     local info = questInfo(q)
     local level = info and tonumber(info.level)
-    if ns.QuestRules and ns.QuestRules.IsGrey then return ns.QuestRules.IsGrey(q, level, self:Level()) and not opensWork(self, q, self:Level()) end
+    if ns.QuestRules and ns.QuestRules.IsGray then return ns.QuestRules.IsGray(q, level, self:Level()) and not opensWork(self, q, self:Level()) end
     if not level or level <= 0 then return false end
     return level < self:Level() - ((api.QuestGreenRange and api.QuestGreenRange()) or 5)
   end,
@@ -103,9 +103,9 @@ local state = {
     local info = questInfo(q)
     return info and tonumber(info.requiredLevel)
   end,
-  GreyAt = function(self, q, level)
+  GrayAt = function(self, q, level)
     local info = questInfo(q)
-    return ns.QuestRules ~= nil and ns.QuestRules.IsGrey(nil, info and tonumber(info.level), level) and not opensWork(self, q, level)
+    return ns.QuestRules ~= nil and ns.QuestRules.IsGray(nil, info and tonumber(info.level), level) and not opensWork(self, q, level)
   end,
   Abandoned = function(_, q) return abandoned()[q] ~= nil end,
   Held = function(_, q) return ns.ThreatHolds and ns.ThreatHolds:Held(q) or nil end,
@@ -715,7 +715,7 @@ redBack = function(player, shown)
   local passed, here = redPassed(), {}
   for _, e in ipairs(shown.elements or {}) do if e.kind == "accept" then here[e.questId] = true end end
   for q in pairs(passed) do
-    if state:Done(q) or state:InLog(q) or state:Grey(q) then passed[q] = nil end
+    if state:Done(q) or state:InLog(q) or state:Gray(q) then passed[q] = nil end
   end
   local out = {}
   for _, q in ipairs(ns.RoutePort.RedBack(passed, state)) do

@@ -199,7 +199,7 @@ test(
         assert.equal(
           game.held,
           true,
-          `${q} at ${level}: the addon counts the target's own neighbours as adds: ${game.text}`,
+          `${q} at ${level}: the addon counts the target's own neighbors as adds: ${game.text}`,
         );
         assert.equal(
           audit.get(q)?.back,

@@ -18,7 +18,7 @@ import {
 } from '../tools/consensus.mjs';
 
 const dir = join(import.meta.dirname, 'fixtures', 'consensus');
-/** A fixture's text without its licence line. */
+/** A fixture's text without its license line. */
 const fixture = (name) => readFileSync(join(dir, name), 'utf8').replace(/^--[^\n]*\n/, '');
 const areas = areaMap(fixture('questie-zones.lua'));
 

@@ -110,7 +110,7 @@ describe("Route line text", function()
 end)
 
 describe("Route step frame", function()
-  it("draws one named frame with the step on one line, and the arrow under it labelled with the step", function()
+  it("draws one named frame with the step on one line, and the arrow under it labeled with the step", function()
     ns.Facade.Route.lastId = nil
     ns.Facade.Route:Refresh()
     expect(#frames).to_equal(2)

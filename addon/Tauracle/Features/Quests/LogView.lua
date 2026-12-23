@@ -82,10 +82,10 @@ local function byZone(rows)
   return out
 end
 
-View.COLOURS = { { "trivial", "Grey" }, { "easy", "Green" }, { "fair", "Yellow" }, { "difficult", "Orange" },
+View.COLORS = { { "trivial", "Gray" }, { "easy", "Green" }, { "fair", "Yellow" }, { "difficult", "Orange" },
   { "impossible", "Red" }, { "unknown", "Level not known" } }
 
-local function byColour(rows)
+local function byColor(rows)
   local buckets = {}
   for _, r in ipairs(rows) do
     local key = r.difficulty or "unknown"
@@ -94,7 +94,7 @@ local function byColour(rows)
     b[#b + 1] = r
   end
   local out = {}
-  for _, c in ipairs(View.COLOURS) do
+  for _, c in ipairs(View.COLORS) do
     if buckets[c[1]] then out[#out + 1] = group(c[1], c[2], buckets[c[1]], byLevel) end
   end
   return out
@@ -103,7 +103,7 @@ end
 local BUILD = {
   next = nextUp,
   zone = byZone,
-  level = byColour,
+  level = byColor,
   nearest = function(rows)
     local all = {}
     for i, r in ipairs(rows) do all[i] = r end

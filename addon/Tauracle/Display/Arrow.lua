@@ -1,4 +1,4 @@
--- The route arrow: a small arrow pointing at the route step, labelled with the step and the distance ("Step 107 · 88 yd"),
+-- The route arrow: a small arrow pointing at the route step, labeled with the step and the distance ("Step 107 · 88 yd"),
 -- as RestedXP's (RXPGuides map.lua DrawArrow). It sits under the step frame (Display/RouteLine.lua) and moves with it;
 -- within ARRIVED yards of the step it shows a check mark and "here" instead of pointing, and "in area" in place of the
 -- distance while the player is inside an objective area (a target with `area`). A target on a travel leg (`leg`: a

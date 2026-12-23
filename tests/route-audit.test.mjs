@@ -228,7 +228,7 @@ function fixtureRoutes() {
     },
     990010: {
       id: 990010,
-      name: 'Giver labelled on the next map',
+      name: 'Giver labeled on the next map',
       level: 26,
       starters: [990104],
       objectives: [],

@@ -84,7 +84,7 @@ describe("Route arrow", function()
     api.OnTaxi = nil
   end)
 
-  it("is labelled with the step the step frame shows, and shows a check mark and here within 10 yards", function()
+  it("is labeled with the step the step frame shows, and shows a check mark and here within 10 yards", function()
     Arrow.stepLabel = "Step 107"
     vector = { rotation = 2, yards = 88.4 }
     Arrow.frame.OnUpdate(Arrow.frame, 0.2)

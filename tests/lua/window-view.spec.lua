@@ -248,7 +248,7 @@ describe("Window quest log", function()
     { run = function() end, tooltip = "Abandon this quest (asks first)" }, { open = true, run = function() end }
   local horns = { id = 865, text = "[18] Raptor Horns", status = "3/8 done", right = "350 yd", difficulty = "easy", uiMapId = 1413,
     tooltip = { "worth 1450 xp" }, keep = keep, abandon = abandon }
-  local hand = { id = 99048, text = "[9] A Missing Hand", status = "Not worth finishing", right = "", tooltip = { "grey" },
+  local hand = { id = 99048, text = "[9] A Missing Hand", status = "Not worth finishing", right = "", tooltip = { "gray" },
     keep = { on = false, run = function() end, tooltip = "Keep: never offer to abandon this quest" } }
   local sections = { { title = "The Barrens (2)", lines = {}, toggle = toggle, quests = { horns, hand } } }
 
@@ -260,7 +260,7 @@ describe("Window quest log", function()
     expect(V.Draw(canvas, sections)).to_equal(20 + 18 + 18)
   end)
 
-  it("colours the name by difficulty, shows the reason on hover, and runs the header, keep and X through the window", function()
+  it("colors the name by difficulty, shows the reason on hover, and runs the header, keep and X through the window", function()
     local ran, tips = {}, {}
     ns.Facade.Window.Run = function(_, action) ran[#ran + 1] = action end
     api.ShowTextTooltip = function(_, lines) tips[#tips + 1] = lines[1] end

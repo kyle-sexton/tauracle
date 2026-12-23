@@ -2,7 +2,7 @@
 -- two sources both know shows once (Brief AC2), and pins of any layers that stand within MERGE_RADIUS of each other
 -- on one map draw as one pin whose tooltip lists them all (T17), the layer earliest in LAYER_ORDER in front.
 -- Pin = { key, point = MapPoint, label, title?, lines? = { { text, r?, g?, b?, once? } } (or a function that returns them, run
--- on the first hover), icon?, dot? = { r, g, b } (a small round dot of that colour instead of the icon), collapse?
+-- on the first hover), icon?, dot? = { r, g, b } (a small round dot of that color instead of the icon), collapse?
 -- (a merged tooltip lists its repeats once, MapPins.TooltipLines), noSource? (ignored: no pin shows a source line),
 -- minimap?, world?
 -- (false: minimap only), spread? (shows on every zone map that holds its spot and on the continent, as a route step), dim? (drawn half transparent), menu? (a function returning the right-click choices,
@@ -18,8 +18,8 @@ local _, ns = ...
 local api = ns.ClientApi
 local PINS_LIB = "HereBeDragonsTauracle-Pins-2.0"
 local ICON = "Interface\\GossipFrame\\AvailableQuestIcon"
--- A round alpha mask the game ships. A vertex colour on it came out near black in game (its colour channels are not
--- white), so it serves only as the black rim; a dot is a plain colour texture cut round by MASK, as EllesmereUI
+-- A round alpha mask the game ships. A vertex color on it came out near black in game (its color channels are not
+-- white), so it serves only as the black rim; a dot is a plain color texture cut round by MASK, as EllesmereUI
 -- (interface 16001) cuts its round icons.
 local RIM = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMaskSmall"
 local MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"

@@ -1,16 +1,26 @@
 [files]
-extend-exclude = ["data/overrides/*.json"]
+extend-exclude = ["data/**", "tests/fixtures/**"]
 
 [default]
 extend-ignore-re = [
   "\\(\\?:st\\|nd\\|rd\\|th\\)",
-  "CC BY-NC-ND",
   "\\[Vv\\]alue",
   "\\|\\[TAK\\]\\.-\\|\\[tak\\]",
   "SkillLineAbility\\.SupercedesSpell",
   "'Dependancies'",
   "<!--ue-->",
+  "Amongst the Ruins",
+  "['\"`|#{] ?licence\\b['\"`:]",
+  "\"grey\"",
+  "\\w=grey\\b",
+  "\\{ grey = (counts\\.grey|\\d+), ",
+  "\\bgrey(, \\d+ xp)?, off the route",
 ]
+
+[default.extend-identifiers]
+gatheringHideGrey = "gatheringHideGrey"
+GetQuestGreyLevel = "GetQuestGreyLevel"
+Judgement = "Judgement"
 
 [default.extend-words]
 classs = "classs"

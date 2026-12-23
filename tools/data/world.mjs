@@ -15,7 +15,7 @@ import { repoRoot } from '../config.mjs';
 import { HEADER, luaLiteral } from './literal.mjs';
 
 const rxpForever = (addonsDir) => join(addonsDir, 'RXPGuides', 'DB', 'forever');
-const rxpLicence = (addonsDir) => join(addonsDir, 'RXPGuides', 'LICENSE');
+const rxpLicense = (addonsDir) => join(addonsDir, 'RXPGuides', 'LICENSE');
 
 export async function readGather(addonsDir) {
   const src = join(addonsDir, 'GatherLite');
@@ -23,7 +23,7 @@ export async function readGather(addonsDir) {
   const nodes = existsSync(join(src, 'plugins', 'database', 'data', 'forever.lua'))
     ? await readGatherNodes(src)
     : {};
-  return { objects: await readGatherObjects(src), nodes, licences: [join(src, 'LICENSE')] };
+  return { objects: await readGatherObjects(src), nodes, licenses: [join(src, 'LICENSE')] };
 }
 
 /** The store's spawns of the `type` records `wanted` takes, by `keyOf` (id or name); empty without the store's file. */
@@ -62,7 +62,7 @@ export function nodesInForever(nodes, spawns, redrawn) {
   );
 }
 
-export function compileGather({ objects = {}, nodes = {}, licences = [] }) {
+export function compileGather({ objects = {}, nodes = {}, licenses = [] }) {
   const kinds = [];
   const index = new Map();
   const ids = {};
@@ -75,7 +75,7 @@ export function compileGather({ objects = {}, nodes = {}, licences = [] }) {
     if (!index.has(key)) index.set(key, kinds.push(object));
     ids[id] = index.get(key);
   }
-  return { rows: Object.keys(ids), skipped: 0, objects: kinds, ids, nodes, licences };
+  return { rows: Object.keys(ids), skipped: 0, objects: kinds, ids, nodes, licenses };
 }
 
 export function renderGatherLua(_rows, { objects, ids, nodes }) {
@@ -101,7 +101,7 @@ export async function readTravel(addonsDir) {
   const dir = rxpForever(addonsDir);
   if (!['flightData.lua', 'SpiritHealerDB.lua'].every((f) => existsSync(join(dir, f)))) return null;
   const { flights, zones, healers, masters } = await rxpTravel(dir);
-  return { flights, zones, healers, masters, licences: [rxpLicence(addonsDir)] };
+  return { flights, zones, healers, masters, licenses: [rxpLicense(addonsDir)] };
 }
 
 const SIDES = { A: 'Alliance', H: 'Horde' };
@@ -221,12 +221,12 @@ export function compileTravel({
   places = {},
   roads = [],
   boats = [],
-  licences = [],
+  licenses = [],
 }) {
   const rows = Object.entries(flights).flatMap(([faction, from]) =>
     Object.keys(from).map((name) => `${faction}:${name}`),
   );
-  return { rows, skipped: 0, travel: { flights, zones, healers, places, roads, boats }, licences };
+  return { rows, skipped: 0, travel: { flights, zones, healers, places, roads, boats }, licenses };
 }
 
 export function renderTravelLua(_rows, { travel }) {
@@ -253,7 +253,7 @@ export async function readSurvival(addonsDir) {
   const emergency = await readRXPEmergency(addonsDir);
   if (!emergency) return null;
   const { dangers } = await readRXPDangers(addonsDir);
-  return { emergency, dangers, licences: [rxpLicence(addonsDir)] };
+  return { emergency, dangers, licenses: [rxpLicense(addonsDir)] };
 }
 
 async function dangersOnMaps(dangers, storeDir, redrawn) {
@@ -277,7 +277,7 @@ const MOB_FIELDS = ['name', 'min', 'max', 'class', 'move', 'notes'];
 export function compileSurvival({
   emergency = { items: {}, spells: {} },
   dangers = {},
-  licences = [],
+  licenses = [],
 }) {
   const mobs = [];
   const index = new Map();
@@ -298,7 +298,7 @@ export function compileSurvival({
       });
     }
   }
-  return { rows, skipped: 0, emergency, mobs, places, licences };
+  return { rows, skipped: 0, emergency, mobs, places, licenses };
 }
 
 export function renderSurvivalLua(_rows, { emergency, mobs, places }) {

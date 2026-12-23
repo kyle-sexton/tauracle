@@ -94,7 +94,7 @@ describe("The expected pull around the target", function()
     { 6, 0.509, 0.5 },
   }
   local CASES = {
-    { "Horde at 28: two Snarlers in aggro range, the grey Pup by its kin; not the Galak at 20 yards, the grey Scout, the Brave or Steelsnap's other spawn",
+    { "Horde at 28: two Snarlers in aggro range, the gray Pup by its kin; not the Galak at 20 yards, the gray Scout, the Brave or Steelsnap's other spawn",
       input(AROUND, 28), { "Pesterhide Pup", "Pesterhide Snarler", "Pesterhide Snarler" } },
     { "Alliance at 28: the Brave at the target is hostile to them",
       input(AROUND, 28, "Alliance"), { "Freewind Brave", "Pesterhide Pup", "Pesterhide Snarler", "Pesterhide Snarler" } },
@@ -144,8 +144,8 @@ describe("A patrol counts in the pull when its path passes within its reach of t
     { "the 23-yard path at 28", with(TARGET, { { 8, 0.4, 0.523, 0.6, 0.523 } }), {} },
     { "both ends 100 yards away, the leg between passes 10 yards off", with(TARGET, { { 8, 0.4, 0.51, 0.6, 0.51 } }), { "Rok'Alim the Pounder" } },
     { "a path of many legs counts once", with(TARGET, { { 8, 0.4, 0.51, 0.5, 0.51, 0.6, 0.51, 0.5, 0.49, 0.4, 0.51 } }), { "Rok'Alim the Pounder" } },
-    { "a grey patrol of the target's family 8 yards off joins by kin", with(TARGET, { { 5, 0.4, 0.508, 0.6, 0.508 } }), { "Pesterhide Pup" } },
-    { "a grey patrol of another family 8 yards off does not", with(TARGET, { { 6, 0.4, 0.508, 0.6, 0.508 } }), {} },
+    { "a gray patrol of the target's family 8 yards off joins by kin", with(TARGET, { { 5, 0.4, 0.508, 0.6, 0.508 } }), { "Pesterhide Pup" } },
+    { "a gray patrol of another family 8 yards off does not", with(TARGET, { { 6, 0.4, 0.508, 0.6, 0.508 } }), {} },
     { "a patrol friendly to the player is no add", with(TARGET, { { 9, 0.4, 0.505, 0.6, 0.505 } }), {} },
     { "the target's own patrol is the target, not an add", with(TARGET, { { 1, 0.4, 0.505, 0.6, 0.505 } }), {} },
     { "a patrol whose mob already stands in reach as a spawn is that mob, counted once",
@@ -270,7 +270,7 @@ end)
 describe("The hostile mobs within reach of a spot, with no target (the death record)", function()
   local SPOTS = { { 1, 0.5, 0.5 }, { 2, 0.505, 0.5 }, { 2, 0.5, 0.505 }, { 2, 0.53, 0.5 }, { 4, 0.5, 0.501 }, { 6, 0.509, 0.5 } }
   local CASES = {
-    { "Horde at 28: Steelsnap and two Snarlers; not the far Snarler, the Brave or the grey Scout", 28, "Horde",
+    { "Horde at 28: Steelsnap and two Snarlers; not the far Snarler, the Brave or the gray Scout", 28, "Horde",
       "3 hostile mobs within reach: 1 Steelsnap (30), 2 Pesterhide Snarler (29)", 9.8496 },
     { "Alliance at 28: the Brave too", 28, "Alliance",
       "4 hostile mobs within reach: 1 Freewind Brave (elite, 30), 1 Steelsnap (30), 2 Pesterhide Snarler (29)", nil },
@@ -515,11 +515,11 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
 
   it("a neutral mob that comes in groups brings its own kin, one that does not comes alone", function()
     local neutral = { Horde = "neutral", Alliance = "neutral" }
-    MOBS[40] = { id = 40, name = "Spectre", minLevel = 28, maxLevel = 28, rank = "normal", family = "Undead", react = neutral, grouped = true }
+    MOBS[40] = { id = 40, name = "Specter", minLevel = 28, maxLevel = 28, rank = "normal", family = "Undead", react = neutral, grouped = true }
     MOBS[41] = { id = 41, name = "Boar", minLevel = 28, maxLevel = 28, rank = "normal", family = "Boar", react = neutral }
     local function at(id, other) return names(T.Pull({ target = id, spot = { uiMapId = 9, x = 0.5, y = 0.5 }, width = MAP_YARDS, height = MAP_YARDS, level = 28, faction = "Horde",
       source = source({ { id, 0.5, 0.5 }, { id, 0.51, 0.5 }, { other, 0.5, 0.51 } }) })) end
-    expect({ at(40, 41), at(41, 40) }).to_equal({ { "Spectre" }, {} })
+    expect({ at(40, 41), at(41, 40) }).to_equal({ { "Specter" }, {} })
   end)
 
   it("names the strongest hostile patrol within 60 yards of a place, and the others that walk there", function()

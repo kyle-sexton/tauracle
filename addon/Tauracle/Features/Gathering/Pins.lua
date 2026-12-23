@@ -10,8 +10,8 @@ local function title(node) return node.label or (node.name:gsub("_", " "):gsub("
 local function lines(node)
   return function()
     local out = { { title(node) } }
-    local text, colour = ns.Facade.Gathering:Requirement(node)
-    if text then out[#out + 1] = { text, colour[1], colour[2], colour[3] } end
+    local text, color = ns.Facade.Gathering:Requirement(node)
+    if text then out[#out + 1] = { text, color[1], color[2], color[3] } end
     return out
   end
 end

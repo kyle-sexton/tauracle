@@ -9,7 +9,7 @@ local Survival = { armed = true, probed = {}, paths = {} }
 
 function Survival:Threshold() return ns.Features:IsOn("survivalEarlyWarning") and EARLY or THRESHOLD end
 
-local function capitalised(name)
+local function capitalized(name)
   return (string.gsub(name, "(%a)([%w']*)", function(first, rest) return string.upper(first) .. rest end))
 end
 
@@ -20,7 +20,7 @@ function Survival:Helpers()
   local items, spells, seen = {}, {}, {}
   for id, count in pairs(api.BagItemCounts()) do
     local listed = data.items[id]
-    local name = listed and (api.ItemName(id) or capitalised(listed))
+    local name = listed and (api.ItemName(id) or capitalized(listed))
     if name and not seen[name] then
       seen[name] = true
       items[#items + 1] = count > 1 and string.format("%s (%d)", name, count) or name
@@ -28,7 +28,7 @@ function Survival:Helpers()
   end
   for _, key in ipairs({ api.PlayerRaceFile() or "", api.PlayerClass() or "" }) do
     for id, listed in pairs(data.spells[key] or {}) do
-      local name = api.KnowsSpell(id) and (api.SpellName(id) or capitalised(listed))
+      local name = api.KnowsSpell(id) and (api.SpellName(id) or capitalized(listed))
       if name and not seen[name] then
         seen[name] = true
         spells[#spells + 1] = name

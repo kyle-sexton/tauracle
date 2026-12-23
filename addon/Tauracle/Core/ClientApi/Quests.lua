@@ -210,7 +210,7 @@ function ClientApi.QuestDataLoaded(questId)
 end
 
 --- The game's own difficulty of a quest for the player, the Enum.RelativeContentDifficulty name in lower case
---- ("trivial" is grey, then "easy", "fair", "difficult", "impossible"), from
+--- ("trivial" is gray, then "easy", "fair", "difficult", "impossible"), from
 --- C_PlayerInfo.GetContentDifficultyQuestForPlayer, read only once the quest's data is cached, as installed Questie's
 --- QuestieCompat.GetQuestDifficulty reads it (uncached quests report Fair whatever they are); nil when this client
 --- lacks the call or the enum, or has no data for the quest yet.

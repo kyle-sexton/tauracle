@@ -152,7 +152,7 @@ Rules.XP_FLOOR = 5
 
 --- The experience a quest gives at `playerLevel`: the base XP times the level penalty (2 * (questLevel - playerLevel)
 --- + 20, kept within `floor` (default XP_FLOOR) ..10, over 10), rounded as the server rounds it; 0 at maxLevel.
---- Dungeon quests paid more than this in the two turn-ins measured; that is not modelled until more confirm it.
+--- Dungeon quests paid more than this in the two turn-ins measured; that is not modeled until more confirm it.
 function Rules.Xp(base, questLevel, playerLevel, maxLevel, floor)
   if not base or base <= 0 or not questLevel or questLevel <= 0 then return 0 end
   if playerLevel >= (maxLevel or 60) then return 0 end
@@ -195,10 +195,10 @@ local function money(copper)
   return table.concat(parts, " ")
 end
 
---- Whether a quest is grey for the player: the game's own difficulty for it when the client gives one
+--- Whether a quest is gray for the player: the game's own difficulty for it when the client gives one
 --- (ClientApi.QuestDifficulty, as installed Questie prefers it: "level-based estimates can disagree"), else its level
---- below playerLevel minus `greenRange` (default the game's, else 5). A quest of unknown level is never grey by level.
-function Rules.IsGrey(questId, questLevel, playerLevel, greenRange)
+--- below playerLevel minus `greenRange` (default the game's, else 5). A quest of unknown level is never gray by level.
+function Rules.IsGray(questId, questLevel, playerLevel, greenRange)
   local difficulty = questId and api.QuestDifficulty and api.QuestDifficulty(questId)
   if difficulty then return difficulty == "trivial" end
   if not questLevel or questLevel <= 0 then return false end
@@ -219,7 +219,7 @@ function Rules.Difficulty(questId, questLevel, playerLevel, greenRange)
   return "trivial"
 end
 
-local function grey(level, who, id) return Rules.IsGrey(id, level, who.level, who.greenRange or 5) end
+local function gray(level, who, id) return Rules.IsGray(id, level, who.level, who.greenRange or 5) end
 
 local function progressed(q)
   local p = q.progress
@@ -261,15 +261,15 @@ function Rules.Triage(q, who)
     if f.onRoute then return "keep", "leads to " .. f.name .. ", on the route" end
   end
   for _, f in ipairs(q.followers or {}) do
-    if f.level and f.level > (q.level or 0) and not grey(f.level, who, f.id) then
+    if f.level and f.level > (q.level or 0) and not gray(f.level, who, f.id) then
       return "keep", string.format("leads to %s (level %d)", f.name, f.level)
     end
   end
   if not q.level or q.level <= 0 then return "keep", "its level is not known" end
-  local isGrey = grey(q.level, who, q.id)
-  local low = isGrey or (q.xp > 0 and (who.needed or 0) > 0 and q.xp < Rules.LOW_SHARE * who.needed)
+  local isGray = gray(q.level, who, q.id)
+  local low = isGray or (q.xp > 0 and (who.needed or 0) > 0 and q.xp < Rules.LOW_SHARE * who.needed)
   if not low then
-    local worth = q.xp > 0 and ("worth " .. q.xp .. " xp") or ("not grey (level " .. q.level .. ")")
+    local worth = q.xp > 0 and ("worth " .. q.xp .. " xp") or ("not gray (level " .. q.level .. ")")
     return "keep", q.worth == false and (worth .. ", not on your way now") or worth
   end
   if who.keepAll then return "keep", "you play to complete everything" end
@@ -278,7 +278,7 @@ function Rules.Triage(q, who)
   if way then return "keep", way end
   local done = progressed(q)
   done = done and (", " .. done) or ""
-  if isGrey then return "abandon", "grey" .. (q.xp > 0 and (", " .. q.xp .. " xp") or "") .. ", off the route" .. done end
+  if isGray then return "abandon", "grey" .. (q.xp > 0 and (", " .. q.xp .. " xp") or "") .. ", off the route" .. done end
   local why = q.near and "too little for the time" or "its objectives far from it"
   return "abandon", string.format("low xp (%d), off the route, %s", q.xp, why) .. done
 end

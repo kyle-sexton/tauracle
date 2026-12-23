@@ -397,7 +397,7 @@ const fdbEnd = (list) => {
 
 /**
  * A ForeverDB quest response -> { seen, start, end }. Its shape is UNVERIFIED (the docs list starts, ends and chain),
- * so anything unrecognised reads as no data: seen is true or false only when the record states it, else null.
+ * so anything unrecognized reads as no data: seen is true or false only when the record states it, else null.
  */
 export function parseForeverDb(json) {
   let data;

@@ -8,5 +8,5 @@ comment_lint_allow:
   - '^-- (loads|defer): [^[:space:]]+$'
   - '^-- json: [^[:space:]]+ [[:alnum:]_]+$'
 comment_lint_exclude:
-  # reader: fixtures are read whole, each opening with the licence line fixture-licence.test.mjs asserts: https://github.com/kyle-sexton/tauracle/blob/main/tests/fixture-licence.test.mjs
+  # reader: fixtures are read whole, each opening with the license line fixture-license.test.mjs asserts: https://github.com/kyle-sexton/tauracle/blob/main/tests/fixture-license.test.mjs
   - tests/fixtures/**

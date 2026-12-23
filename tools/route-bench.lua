@@ -103,8 +103,8 @@ local function run(spec)
     Xp = function() return S.into, NEED[S.level] or 1 end,
     QuestLevel = function(_, q) return questLevel(q) end,
     RequiredLevel = function(_, q) local i = E.info(q) return i and tonumber(i.requiredLevel) end,
-    Grey = function(_, q) return Rules.IsGrey(nil, questLevel(q), S.level) end,
-    GreyAt = function(_, q, level) return Rules.IsGrey(nil, questLevel(q), level) end,
+    Gray = function(_, q) return Rules.IsGray(nil, questLevel(q), S.level) end,
+    GrayAt = function(_, q, level) return Rules.IsGray(nil, questLevel(q), level) end,
     GroupQuests = function() return spec.groups == true end,
     MapId = function() return ctx.uiMapId end,
   }

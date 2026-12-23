@@ -513,7 +513,7 @@ for (const [name, given, why] of [
   ['its online tests never start', { checks: () => null }, 'the online tests did not start'],
   ['GitHub refuses its merge', { mergeRefused: true }, 'the merge was refused'],
 ]) {
-  test(`a sound repair waits for review when ${name}: labelled needs-review, left open and named on the issue`, async (t) => {
+  test(`a sound repair waits for review when ${name}: labeled needs-review, left open and named on the issue`, async (t) => {
     const does = {
       npm: (main) => (main ? failing('T one') : OK),
       repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),

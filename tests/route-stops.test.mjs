@@ -140,7 +140,7 @@ describe("the real route service on Turok's saved state", { skip }, () => {
     );
   });
 
-  test('a passed red quest comes back while green and is let go once grey', async () => {
+  test('a passed red quest comes back while green and is let go once gray', async () => {
     const green = await h.run({
       level: 34,
       mark: grind.fixture.mark,
@@ -149,15 +149,15 @@ describe("the real route service on Turok's saved state", { skip }, () => {
       red: [1102],
     });
     assert.equal(green.shown, 'tauracle:red:1102');
-    const grey = await h.run({
+    const gray = await h.run({
       level: 55,
       mark: grind.fixture.mark,
       at: FATE_GIVER,
       log: [],
       red: [1102],
     });
-    assert.notEqual(grey.shown, 'tauracle:red:1102');
-    assert.deepEqual(grey.savedRed, [], 'A Vengeful Fate (34) at 55 leaves the saved red set');
+    assert.notEqual(gray.shown, 'tauracle:red:1102');
+    assert.deepEqual(gray.savedRed, [], 'A Vengeful Fate (34) at 55 leaves the saved red set');
   });
 
   test('a passed red quest the walk would leave out as too dangerous is not offered, and is kept for later', async () => {
@@ -239,7 +239,7 @@ describe("the real route service on Turok's saved state", { skip }, () => {
     assert.equal(
       reaver.status,
       'open',
-      "Salt Flat Venom (1104) is no longer held past grey: Vile Sting, its pull's worst add, is a rare elite (store classification 2), one creature over its points",
+      "Salt Flat Venom (1104) is no longer held past gray: Vile Sting, its pull's worst add, is a rare elite (store classification 2), one creature over its points",
     );
     assert.ok(!(await h.assess(1104, 30)).adds.some((a) => a.name === 'Vile Sting'));
     const thistlefur = await h.element('accept', 216, 22);
@@ -249,12 +249,12 @@ describe("the real route service on Turok's saved state", { skip }, () => {
       'Between a Rock and a Thistlefur (216) at 22 stays on the route',
     );
     assert.ok(
-      thistlefur.back > 22 && !thistlefur.grey,
-      `Between a Rock and a Thistlefur (216) is held until ${thistlefur.back}, before it turns grey (Turok turned it in at 28)`,
+      thistlefur.back > 22 && !thistlefur.gray,
+      `Between a Rock and a Thistlefur (216) is held until ${thistlefur.back}, before it turns gray (Turok turned it in at 28)`,
     );
   });
 
-  test("a threat hold counts no summoned ward, scores a scaled minion at its neighbours' level and no invasion elite", async () => {
+  test("a threat hold counts no summoned ward, scores a scaled minion at its neighbors' level and no invasion elite", async () => {
     const arnak = await h.assess(5147, 28);
     assert.ok(!arnak.adds.some((a) => /Healing Ward/.test(a.name)), arnak.text);
     assert.ok(

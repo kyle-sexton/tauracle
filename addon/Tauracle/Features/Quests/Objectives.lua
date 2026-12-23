@@ -285,7 +285,7 @@ end
 Objectives.CLUSTER_RADIUS = 0.05
 
 --- `points` (MapPoints on one map) grouped into spots: each point joins the first spot whose first point lies within
---- `radius`, else starts one. Returns { { uiMapId, x, y (the centre of its points), n (how many), points (them) } } in
+--- `radius`, else starts one. Returns { { uiMapId, x, y (the center of its points), n (how many), points (them) } } in
 --- input order.
 function Objectives.Cluster(points, radius)
   local spots = {}
@@ -319,7 +319,7 @@ end
 --- unless `scope` is "all": then every quest's, those not in `only` dimmed and marked offRoute, after the route's so a
 --- merged pin holding a route quest's spot is a route one (MapPins draws the first in front). An objective with a
 --- learned spot shows that one spot (nothing here when the spot is on another map), else its QuestieDB spawns on the
---- map grouped into spots (Cluster). Each is a dot in its quest's colour whose repeats collapse in a merged tooltip
+--- map grouped into spots (Cluster). Each is a dot in its quest's color whose repeats collapse in a merged tooltip
 --- (Refresh journals the sources).
 function Objectives:PinsFor(uiMapId, only, scope)
   local route, other = {}, {}

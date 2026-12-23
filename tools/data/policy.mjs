@@ -14,14 +14,14 @@ export async function readPolicy(addonsDir) {
   return {
     questie: hasQuestie ? await questiePolicy(questie) : null,
     trainerList: list,
-    licences: [
+    licenses: [
       ...(hasQuestie ? [join(questie, 'LICENSE.md')] : []),
       ...(list ? [join(rxp, 'LICENSE')] : []),
     ],
   };
 }
 
-export function compilePolicy({ questie = null, trainerList = null, licences = [] }) {
+export function compilePolicy({ questie = null, trainerList = null, licenses = [] }) {
   const rxpTrainer = {};
   for (const [key, levels] of Object.entries(trainerList ?? {})) {
     const ids = {};
@@ -33,7 +33,7 @@ export function compilePolicy({ questie = null, trainerList = null, licences = [
     skipped: 0,
     questie,
     rxpTrainer,
-    licences,
+    licenses,
   };
 }
 

@@ -77,7 +77,7 @@ registry:Load()
 ns.Sources = registry
 
 describe("Quest pins", function()
-  it("draws a pin per quest start on the player's map, labelled with the quest level and the experience it gives", function()
+  it("draws a pin per quest start on the player's map, labeled with the quest level and the experience it gives", function()
     ns.QuestPins:Refresh()
     expect(#drawn).to_equal(1)
     expect(drawn[1].label).to_equal("30 2000xp")
@@ -166,7 +166,7 @@ describe("Quest pins", function()
     api.QuestTagId = function() return nil end
   end)
 
-  it("leaves the experience off with its switch, and hides a grey quest unless grey quests are on", function()
+  it("leaves the experience off with its switch, and hides a gray quest unless gray quests are on", function()
     ns.Features:Set("questXp", false)
     expect(drawn[1].label).to_equal("30")
     ns.Features:Set("questXp", true)
