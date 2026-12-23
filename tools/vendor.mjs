@@ -38,6 +38,11 @@ const LIBS = [
 // RXPGuides ships its Ace3 copies without Ace3's BSD notice; GatherLite (a source already) ships it.
 const ACE_LICENCE = join('GatherLite', 'scripts', 'libraries', 'Ace3-LICENSE.txt');
 
+/** A source addon's Lua text without its byte order mark. */
+const readLua = (...parts) => readFileSync(join(...parts), 'utf8').replace(/^\uFEFF/, '');
+/** An RXPGuides file's text with its `addon` bound to the chunk's global __rxp. */
+const bindRxp = (body) => body.replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp');
+
 function vendorQuestieDB(addonsDir, outRoot) {
   const dest = join(outRoot, 'Tauracle_QuestieDB');
   rmSync(dest, { recursive: true, force: true });
@@ -162,7 +167,7 @@ export function pawnWeights({ base, weights, neverUsable }) {
 
 /** Pawn's Forever scales from the AddOns folder: [{ class, spec, weights }], weights as pawnWeights applies them. */
 export async function readPawnScales(addonsDir) {
-  const read = (file) => readFileSync(join(addonsDir, 'Pawn', file), 'utf8').replace(/^\uFEFF/, '');
+  const read = (file) => readLua(addonsDir, 'Pawn', file);
   const { __scales } = await readGlobals(
     `${PAWN_STUBS}\n${read('ScaleTemplates.lua')}\n${read('ClassicHawsJon.lua')}`,
     ['__scales'],
@@ -172,9 +177,7 @@ export async function readPawnScales(addonsDir) {
 
 /** RXPGuides' Forever stat weights (DB/forever/StatWeights.lua) as [{ class, kind, min, max, title, weights, spec? }], by key. */
 export async function readRXPStatWeights(src) {
-  const body = readFileSync(join(src, 'DB', 'forever', 'StatWeights.lua'), 'utf8')
-    .replace(/^\uFEFF/, '')
-    .replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp');
+  const body = bindRxp(readLua(src, 'DB', 'forever', 'StatWeights.lua'));
   if (!/__rxp/.test(body))
     throw new Error(
       'RXPGuides StatWeights.lua no longer starts with `local _, addon = ...`; update tools/vendor.mjs',
@@ -209,9 +212,7 @@ export async function readRXPStatWeights(src) {
 export async function readRXPTrainerList(src) {
   const file = join(src, 'DB', 'forever', 'spells.lua');
   if (!existsSync(file)) return null;
-  const body = readFileSync(file, 'utf8')
-    .replace(/^\uFEFF/, '')
-    .replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp');
+  const body = bindRxp(readLua(file));
   const stub =
     '__rxp = { game = "FOREVER", player = { season = 0 } }\nC_Spell = { RequestLoadSpellData = function() end }';
   const { __list } = await readGlobals(`${stub}\n${body}\n__list = __rxp.defaultSpellList`, [
@@ -285,18 +286,13 @@ export function dangerPlaces(location, zones) {
  * x and y in 0-1, one row per place.
  */
 export async function readRXPDangers(addonsDir) {
-  const body = readFileSync(
-    join(addonsDir, 'RXPGuides', 'DB', 'forever', 'dangerousMobs.lua'),
-    'utf8',
-  ).replace(/^\uFEFF/, '');
+  const body = readLua(addonsDir, 'RXPGuides', 'DB', 'forever', 'dangerousMobs.lua');
   const last = /^addon\.dangerousMobs = dangerousMobs\[_G\.UnitFactionGroup\("player"\)\]\s*$/m;
   if (!last.test(body))
     throw new Error(
       'RXPGuides dangerousMobs.lua no longer ends by picking the faction; update tools/vendor.mjs',
     );
-  const chunk = body
-    .replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp')
-    .replace(last, '__mobs = dangerousMobs');
+  const chunk = bindRxp(body).replace(last, '__mobs = dangerousMobs');
   const { __mobs } = await readGlobals(`__rxp = { game = "FOREVER" }\n${chunk}`, ['__mobs']);
   const zones = zoneIds(
     readFileSync(
@@ -315,19 +311,14 @@ export async function readRXPDangers(addonsDir) {
       for (const mob of list) {
         const found = dangerPlaces(mob.Location ?? '', zones);
         unresolved += found.unresolved;
-        for (const p of found.places) {
+        for (const { uiMapId, ...place } of found.places) {
           const row = { name, min: mob.MinLevel, max: mob.MaxLevel, class: mob.Classification };
           if (mob.Movement) row.move = mob.Movement;
           if (mob.Notes) row.notes = mob.Notes;
-          Object.assign(
-            row,
-            { x: p.x, y: p.y },
-            p.patrol ? { patrol: true } : {},
-            p.path ? { path: p.path } : {},
-          );
+          Object.assign(row, place);
           dangers[faction] ??= {};
-          dangers[faction][p.uiMapId] ??= [];
-          dangers[faction][p.uiMapId].push(row);
+          dangers[faction][uiMapId] ??= [];
+          dangers[faction][uiMapId].push(row);
           count++;
         }
       }
@@ -372,7 +363,7 @@ const entries = (t) =>
  */
 export async function rxpTravel(dir) {
   const chunk = (file) => {
-    const body = readFileSync(join(dir, file), 'utf8').replace(/^\uFEFF/, '');
+    const body = readLua(dir, file);
     if (!RXP_HEADER.test(body))
       throw new Error(
         `RXPGuides ${file} no longer starts with \`local _, addon = ...\`; update tools/vendor.mjs`,
@@ -397,7 +388,6 @@ export async function rxpTravel(dir) {
     zones = {},
     healers = {},
     masters = {};
-  let timed = 0;
   for (const [faction, nodes] of entries(__fp)) {
     const names = Object.fromEntries(
       entries(nodes)
@@ -411,7 +401,6 @@ export async function rxpTravel(dir) {
       for (const [to, seconds] of entries(node)) {
         if (to === 'name' || typeof seconds !== 'number' || !names[to] || !names[id]) continue;
         times[names[id]][names[to]] = seconds;
-        timed++;
       }
     }
     for (const [uiMapId, id] of entries(__zones?.[faction])) {
@@ -424,7 +413,7 @@ export async function rxpTravel(dir) {
   for (const [instance, list] of Object.entries(__healers ?? {})) {
     healers[instance] = entries(list).map(([, h]) => ({ x: h.wy, y: h.wx, name: h.name }));
   }
-  return { flights, zones, healers, timed, masters };
+  return { flights, zones, healers, masters };
 }
 
 // MIT asks that its notice travel with every copy: the source's LICENSE goes beside the vendored files.
@@ -442,9 +431,7 @@ const WT_STUB = [
   'function __wt.forClass(token) __wt.ClassData[token] = __wt.ClassData[token] or {} return __wt.ClassData[token] end',
 ].join('\n');
 const wtBody = (path) =>
-  readFileSync(path, 'utf8')
-    .replace(/^\uFEFF/, '')
-    .replace(/^local _, wt = \.\.\.$/m, 'local _, wt = nil, __wt');
+  readLua(path).replace(/^local _, wt = \.\.\.$/m, 'local _, wt = nil, __wt');
 const RANK_FILES = {
   186: 'Mining.lua',
   182: 'Herbalism.lua',
@@ -457,7 +444,7 @@ async function whatsTrainingRanks(root) {
   for (const [line, file] of Object.entries(RANK_FILES)) {
     const path = join(root, 'Crafting', 'Recipes', 'Camelot', file);
     if (!existsSync(path)) continue;
-    const src = readFileSync(path, 'utf8').replace(/^\uFEFF/, '');
+    const src = readLua(path);
     const { __recipes } = await readGlobals(
       `local ns = { L = setmetatable({}, { __index = function(_, k) return k end }) }\n${src.replace(/^local _, ns = \.\.\.$/m, '')}\n__recipes = ns.Recipes`,
       ['__recipes'],
@@ -517,7 +504,7 @@ export async function readWhatsTraining(addonsDir, supersedePath) {
     .filter((f) => f.endsWith('.lua') && f !== 'WeaponSkills.lua')
     .sort()) {
     const out =
-      '__out = { classes = __wt.ClassData, quests = __wt.QuestSpells, factions = __wt.TrainerFactions, summons = __wt.WarlockPetSummonIds }';
+      '__out = { classes = __wt.ClassData, quests = __wt.QuestSpells, factions = __wt.TrainerFactions }';
     const { __out } = await readGlobals(`${WT_STUB}\n${wtBody(join(dir, file))}\n${out}`, [
       '__out',
     ]);
@@ -529,7 +516,6 @@ export async function readWhatsTraining(addonsDir, supersedePath) {
         data.tomes = {
           byLevel: d.tomesByLevel,
           taught: d.tomeTaughtSpells ?? {},
-          summons: __out.summons ?? {},
         };
     }
     if (__out.quests) data.questSpells = __out.quests;
@@ -597,8 +583,7 @@ setmetatable(QuestieLoader:CreateModule("l10n"), { __call = function(_, text) re
 
 /** { blacklist, tags, autoDeny } from an installed Questie folder, evaluated as the Forever client. */
 export async function questiePolicy(questieDir) {
-  const read = (...parts) =>
-    readFileSync(join(questieDir, ...parts), 'utf8').replace(/^\uFEFF/, '');
+  const read = (...parts) => readLua(questieDir, ...parts);
   const chunk = [
     QUESTIE_STUB,
     phaseLua(questieDir),
@@ -646,7 +631,7 @@ export const GATHER_ICONS = 'Interface\\AddOns\\Tauracle\\Vendor\\GatherLite\\ic
 async function gatherLabels(src) {
   const file = join(src, 'scripts', 'locales', 'enUS.lua');
   if (!existsSync(file)) return {};
-  const body = readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+  const body = readLua(file);
   const stub =
     '__L = {}\nLibStub = function() return { NewLocale = function() return __L end } end';
   const { __L } = await readGlobals(`${stub}\n${body}`, ['__L']);
