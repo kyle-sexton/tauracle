@@ -9,12 +9,20 @@ local INSET = 20
 
 local Dialog = {}
 Dialog.__index = Dialog
+Dialog.BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } }
 
 function Dialog.Size(content, screen, around)
   local fixed = around or (TOP + GAP + BUTTONS)
   local cap = screen and math.floor(screen * CAP)
   if cap and fixed + content > cap then return { height = cap, view = cap - fixed, scroll = true } end
   return { height = fixed + content, view = content, scroll = false }
+end
+
+function Dialog.Fit(frame, scroll, size)
+  scroll:SetHeight(size.view)
+  local bar = scroll.ScrollBar
+  if type(bar) == "table" then bar:SetShown(size.scroll) end
+  frame:SetHeight(size.height)
 end
 
 function Dialog.Stack(rows)
@@ -37,14 +45,9 @@ function Dialog.New(name, title, width)
   frame:SetPoint("CENTER")
   frame:SetFrameStrata("DIALOG")
   frame:SetToplevel(true)
-  frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+  frame:SetBackdrop(Dialog.BACKDROP)
   frame:SetBackdropColor(0.05, 0.05, 0.05, 1)
-  frame:SetMovable(true)
-  frame:SetClampedToScreen(true)
-  frame:EnableMouse(true)
-  frame:RegisterForDrag("LeftButton")
-  frame:SetScript("OnDragStart", function(f) f:StartMoving() end)
-  frame:SetScript("OnDragStop", function(f) f:StopMovingOrSizing() end)
+  api.MakeDraggable(frame)
   local heading = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
   heading:SetPoint("TOP", 0, -16)
   heading:SetText(title)
@@ -60,9 +63,7 @@ function Dialog.New(name, title, width)
 end
 
 local function addRow(self, regions, height)
-  local row = { regions = regions, height = height }
-  self.rows[#self.rows + 1] = row
-  return row
+  self.rows[#self.rows + 1] = { regions = regions, height = height }
 end
 
 local function textHeight(fontString) return math.max(fontString:GetStringHeight() or 0, 14) end
@@ -84,10 +85,7 @@ local function layout(self)
   end
   local size = Dialog.Size(total, api.ScreenHeight())
   self.content:SetHeight(math.max(total, 1))
-  self.scroll:SetHeight(size.view)
-  local bar = self.scroll.ScrollBar
-  if type(bar) == "table" then bar:SetShown(size.scroll) end
-  self.frame:SetHeight(size.height)
+  Dialog.Fit(self.frame, self.scroll, size)
   self.scrolling = size.scroll
 end
 
@@ -125,7 +123,6 @@ function Dialog:Dropdown(label, entries, onChange)
       if onChange then onChange(value) end
     end)
   dropdown:SetWidth(200)
-  function control.Get() return control.value end
   function control.Set(value)
     control.value = value
     if dropdown.GenerateMenu then dropdown:GenerateMenu() end
@@ -152,7 +149,6 @@ function Dialog:Check(onClick)
   description:SetJustifyV("TOP")
   description:SetWordWrap(true)
   local control = { label = label, description = description }
-  function control.Get() return check:GetChecked() == true end
   function control.Set(checked, text, line)
     check:SetChecked(checked == true)
     label:SetText(text)

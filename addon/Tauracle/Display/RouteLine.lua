@@ -64,6 +64,11 @@ local function firstSentence(text)
   return text and (string.match(text, "^(.-[%.!?])%s") or text)
 end
 
+local function modelOf(view)
+  return { careful = view.careful or {}, travel = view.travel, leg = view.leg, aim = view.aim, aimBrief = view.aimBrief,
+    full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
+end
+
 --- What the frame shows for a step: { number (none for an inserted stop), label? (an inserted stop's), action, xp?, more (other open actions), progress = string[], brief =
 --- string[] (the same counts with each name's last word when there are several), why = string[], reason? (the one the
 --- compact frame shows: a stop's own or the route's note; a closed accept's only on a step with nothing open), careful = string[],
@@ -75,8 +80,8 @@ end
 --- `waiting` are the accepts passed on the way and `note` the route's note on the
 --- step (Route:Current), shown with the reasons, after a training stop's or class quest's own `reason`.
 function RouteLine.Describe(step, view, look, waiting, note)
-  local model = { number = step.variant ~= "inserted" and step.index or nil, label = step.label, careful = view.careful or {}, travel = view.travel, leg = view.leg, aim = view.aim,
-    aimBrief = view.aimBrief, full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
+  local model = modelOf(view)
+  model.number, model.label = step.variant ~= "inserted" and step.index or nil, step.label
   local blocked, seenObjective, objectiveQuest, briefs, open, xpQuests, dangers = {}, {}, nil, {}, false, {}, {}
   for _, e in ipairs(step.elements or {}) do
     local status = look.status(e)
@@ -151,8 +156,9 @@ function RouteLine.Describe(step, view, look, waiting, note)
 end
 
 function RouteLine.Plain(view)
-  return { action = view.text, careful = view.careful or {}, travel = view.travel, leg = view.leg, aim = view.aim, aimBrief = view.aimBrief,
-    full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
+  local model = modelOf(view)
+  model.action = view.text
+  return model
 end
 
 local GUIDE_NAME = 20
@@ -252,6 +258,11 @@ function RouteLine.Detail(model, upcoming)
   return table.concat(lines, "\n")
 end
 
+local function questRecord(q)
+  local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Quest", q)
+  return answer and answer.value
+end
+
 local function lookFor(ctx, st)
   return {
     status = function(e) return ns.RoutePort.Element(e, ctx, st) end,
@@ -262,12 +273,12 @@ local function lookFor(ctx, st)
       return xp and xp > 0 and xp or nil
     end,
     name = function(q)
-      local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Quest", q)
-      return answer and answer.value and answer.value.name
+      local quest = questRecord(q)
+      return quest and quest.name
     end,
     start = function(q, step)
-      local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Quest", q)
-      local item = answer and answer.value and answer.value.startItem
+      local quest = questRecord(q)
+      local item = quest and quest.startItem
       return item and ns.RoutePort.StartText(item, item.id and api.ItemCount(item.id) > 0, step, q)
     end,
     waits = function(q) return st.Waits and st:Waits(q) end,
@@ -277,8 +288,8 @@ local function lookFor(ctx, st)
     progress = function(q, i) return api.QuestObjectiveProgress(q, i) end,
     source = function(q, i)
       local where = ns.QuestObjectives and ns.QuestObjectives.Where
-      local answer = where and ns.Sources and ns.Sources:Ask("QuestSource", "Quest", q)
-      local o = answer and answer.value and answer.value.objectives and answer.value.objectives[i]
+      local quest = where and questRecord(q)
+      local o = quest and quest.objectives and quest.objectives[i]
       local found = o and where(o, api.PlayerMapPosition())
       return found and { text = (o.name or "?") .. ": " .. found.text, brief = found.brief } or nil
     end,
@@ -297,8 +308,7 @@ local function leave()
 end
 
 local function savePosition(frame)
-  local point, _, relativePoint, x, y = frame:GetPoint()
-  if ns.Settings.adapter then ns.Settings:Remember("stepFrame", { point = point, relativePoint = relativePoint, x = x, y = y }) end
+  if ns.Settings.adapter then ns.Settings:Remember("stepFrame", api.FramePosition(frame)) end
 end
 
 function RouteLine.DefaultRect()
@@ -323,11 +333,7 @@ local function build()
   local parent = api.Global("UIParent")
   local frame = api.CreateFrame("Frame", "TauracleRouteLine", parent, "BackdropTemplate")
   frame:SetSize(RouteLine.WIDTH, 24)
-  local saved = ns.Settings:Remembered("stepFrame")
-  if type(saved) == "table" and saved.point then
-    frame:ClearAllPoints()
-    frame:SetPoint(saved.point, parent, saved.relativePoint or saved.point, saved.x or 0, saved.y or 0)
-  elseif not frame:IsUserPlaced() then
+  if not api.RestorePosition(frame, ns.Settings:Remembered("stepFrame")) and not frame:IsUserPlaced() then
     frame:SetPoint("TOP", parent, "TOP", 0, RouteLine.TOP)
   end
   frame:SetBackdrop(BACKDROP)
@@ -370,6 +376,15 @@ local function buildMode(frame)
   return b
 end
 
+local function detailButton(d, spec)
+  local b = api.CreateFrame("Button", nil, d, "UIPanelButtonTemplate")
+  b:SetSize(spec.width, 20)
+  b:SetText(spec.text)
+  b:SetScript("OnClick", api.Protect(spec.name, spec.onClick))
+  b:SetScript("OnLeave", leave)
+  return b
+end
+
 local function buildDetail(frame)
   local d = api.CreateFrame("Frame", nil, frame, "BackdropTemplate")
   d:SetWidth(RouteLine.WIDTH)
@@ -384,29 +399,17 @@ local function buildDetail(frame)
   d.text:SetPoint("TOPLEFT", d, "TOPLEFT", 8, -8)
   d.text:SetWidth(RouteLine.WIDTH - 16)
   d.text:SetJustifyH("LEFT")
-  d.skip = api.CreateFrame("Button", nil, d, "UIPanelButtonTemplate")
-  d.skip:SetSize(90, 20)
+  d.skip = detailButton(d, { width = 90, text = "Skip step", name = "RouteLine.Skip", onClick = function() RouteLine:Skip() end })
   d.skip:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 8, 6)
-  d.skip:SetText("Skip step")
-  d.skip:SetScript("OnClick", api.Protect("RouteLine.Skip", function() RouteLine:Skip() end))
-  d.skip:SetScript("OnLeave", leave)
-  d.flight = api.CreateFrame("Button", nil, d, "UIPanelButtonTemplate")
-  d.flight:SetSize(110, 20)
-  d.flight:SetPoint("LEFT", d.skip, "RIGHT", 6, 0)
-  d.flight:SetText("Arrow: flight path")
-  d.flight:SetScript("OnClick", api.Protect("RouteLine.AimNearby", function()
+  d.flight = detailButton(d, { width = 110, text = "Arrow: flight path", name = "RouteLine.AimNearby", onClick = function()
     local route = ns.Facade.Route
     if route then route:AimNearby() end
-  end))
-  d.flight:SetScript("OnLeave", leave)
-  d.threat = api.CreateFrame("Button", nil, d, "UIPanelButtonTemplate")
-  d.threat:SetSize(90, 20)
-  d.threat:SetPoint("LEFT", d.flight, "RIGHT", 6, 0)
-  d.threat:SetText("Do it now")
-  d.threat:SetScript("OnClick", api.Protect("RouteLine.Unhold", function()
+  end })
+  d.flight:SetPoint("LEFT", d.skip, "RIGHT", 6, 0)
+  d.threat = detailButton(d, { width = 90, text = "Do it now", name = "RouteLine.Unhold", onClick = function()
     if RouteLine.held and ns.ThreatHolds then ns.ThreatHolds:Override(RouteLine.held) end
-  end))
-  d.threat:SetScript("OnLeave", leave)
+  end })
+  d.threat:SetPoint("LEFT", d.flight, "RIGHT", 6, 0)
   d.gear = api.CreateFrame("Button", nil, d)
   d.gear:SetSize(20, 20)
   d.gear:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -8, 6)
@@ -533,11 +536,12 @@ function RouteLine:Render()
   local current = ctx and route:Current(ctx, st)
   if current and route:View(current.value, ctx, st, current.waiting, current.note, true).text ~= view.text then current = nil end
   self.ctx, self.st, self.look = ctx, st, ctx and lookFor(ctx, st)
-  self.step, self.steps, self.waiting = current and current.value, current and current.steps, current and current.waiting
-  self.note, self.inserted = current and current.note, current and current.inserted
-  self.position = current and not current.inserted and current.position or nil
-  self.later = current and current.later and current.later.text or nil
-  self.held = current and current.later and current.later.held and current.later.questId or nil
+  local shown = current or {}
+  self.step, self.steps, self.waiting = shown.value, shown.steps, shown.waiting
+  self.note, self.inserted = shown.note, shown.inserted
+  self.position = not shown.inserted and shown.position or nil
+  local later = shown.later or {}
+  self.later, self.held = later.text or nil, later.held and later.questId or nil
   self:Paint()
   if not self.combatHidden then self.frame:Show() end
   if self.expanded then self:Expand(true) end

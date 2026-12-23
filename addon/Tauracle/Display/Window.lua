@@ -94,8 +94,8 @@ local function fontString(self, kind, template)
   end)
 end
 
-local function button(self, parent)
-  local b = pool(self, "button", function() return api.CreateFrame("Button", nil, parent or self.content, "UIPanelButtonTemplate") end)
+local function button(self)
+  local b = pool(self, "button", function() return api.CreateFrame("Button", nil, self.content, "UIPanelButtonTemplate") end)
   b:SetSize(BUTTON_W - 6, BUTTON_H)
   return b
 end
@@ -252,81 +252,92 @@ local function placeToggle(self, row, y)
   b:SetScript("OnClick", function() run(row.toggle) end)
 end
 
-local function place(self, row, y)
-  local content = self.content
-  if row.kind == "spell" then return placeSpell(self, row, y) end
-  if row.kind == "quest" then return placeQuest(self, row, y) end
-  if row.kind == "toggle" then return placeToggle(self, row, y) end
-  if row.kind == "search" then return placeSearch(self, row, y) end
-  if row.kind == "heading" or row.kind == "line" then
-    local s = fontString(self, row.kind, row.kind == "heading" and "GameFontNormal" or "GameFontHighlight")
-    s:SetText(row.text)
-    s:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
-  elseif row.kind == "actions" then
-    local x = 0
-    for i, a in ipairs(row.actions) do
-      local b = button(self)
-      local w = row.widths and row.widths[i] or BUTTON_W - 6
-      b:SetSize(w, BUTTON_H)
-      b:SetText(a.label)
-      b:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
-      x = x + w + 6
-      b:SetScript("OnClick", function() run(a) end)
-    end
-  elseif row.kind == "input" then
-    local a = row.action
-    local label = fontString(self, "label", "GameFontNormal")
-    label:SetText(a.input.label)
-    label:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(y + 5))
-    local box = pool(self, "input", function()
-      local e = api.CreateFrame("EditBox", nil, content, "InputBoxTemplate")
-      e:SetAutoFocus(false)
-      return e
-    end)
-    local width = a.input.text and 300 or 80
-    box:SetSize(width, 20)
-    box:SetNumeric(not a.input.text)
-    box:SetMaxLetters(a.input.text and 200 or 0)
-    box:SetPoint("TOPLEFT", content, "TOPLEFT", 90, -(y + 1))
-    box:SetText(a.input.value or "")
+local function placeText(self, row, y)
+  local s = fontString(self, row.kind, row.kind == "heading" and "GameFontNormal" or "GameFontHighlight")
+  s:SetText(row.text)
+  s:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -y)
+end
+
+local function placeActions(self, row, y)
+  local x = 0
+  for i, a in ipairs(row.actions) do
     local b = button(self)
+    local w = row.widths and row.widths[i] or BUTTON_W - 6
+    b:SetSize(w, BUTTON_H)
     b:SetText(a.label)
-    b:SetPoint("TOPLEFT", content, "TOPLEFT", 96 + width + 10, -y)
-    local function go()
-      box:ClearFocus()
-      run(a, box:GetText())
-    end
-    b:SetScript("OnClick", go)
-    box:SetScript("OnEnterPressed", go)
-    box:SetScript("OnEscapePressed", function(e) e:ClearFocus() end)
-  elseif row.kind == "choice" then
-    local c = row.choice
-    local label = fontString(self, "label", "GameFontNormal")
-    label:SetText(c.label)
-    label:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(y + 7))
-    local key = {}
-    for i, choice in ipairs(c.choices) do key[i] = choice.value end
-    key = table.concat(key, ",")
-    self.choiceValue, self.choiceAction = c.value, c.action
-    if self.choiceKey ~= key then
-      if self.dropdown then self.dropdown:Hide() end
-      self.dropdown = api.RadioDropdown(content, c.choices, function(value) return self.choiceValue == value end,
-        function(value)
-          if self.choiceAction then run(self.choiceAction, value) else ns.Facade.Window:ShowKind(value) end
-        end)
-      self.dropdown:SetWidth(220)
-      self.choiceKey = key
-    end
-    self.dropdown:GenerateMenu()
-    self.dropdown:ClearAllPoints()
-    self.dropdown:SetPoint("TOPLEFT", content, "TOPLEFT", 60, -y)
-    self.dropdown:Show()
+    b:SetPoint("TOPLEFT", self.content, "TOPLEFT", x, -y)
+    x = x + w + 6
+    b:SetScript("OnClick", function() run(a) end)
   end
 end
 
-local function savePosition(frame)
-  local point, _, relativePoint, x, y = frame:GetPoint()
-  ns.Settings:Remember("window", { point = point, relativePoint = relativePoint, x = x, y = y })
+local function placeInput(self, row, y)
+  local a = row.action
+  local label = fontString(self, "label", "GameFontNormal")
+  label:SetText(a.input.label)
+  label:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -(y + 5))
+  local box = pool(self, "input", function()
+    local e = api.CreateFrame("EditBox", nil, self.content, "InputBoxTemplate")
+    e:SetAutoFocus(false)
+    return e
+  end)
+  local width = a.input.text and 300 or 80
+  box:SetSize(width, 20)
+  box:SetNumeric(not a.input.text)
+  box:SetMaxLetters(a.input.text and 200 or 0)
+  box:SetPoint("TOPLEFT", self.content, "TOPLEFT", 90, -(y + 1))
+  box:SetText(a.input.value or "")
+  local b = button(self)
+  b:SetText(a.label)
+  b:SetPoint("TOPLEFT", self.content, "TOPLEFT", 96 + width + 10, -y)
+  local function go()
+    box:ClearFocus()
+    run(a, box:GetText())
+  end
+  b:SetScript("OnClick", go)
+  box:SetScript("OnEnterPressed", go)
+  box:SetScript("OnEscapePressed", function(e) e:ClearFocus() end)
+end
+
+local function placeChoice(self, row, y)
+  local c = row.choice
+  local label = fontString(self, "label", "GameFontNormal")
+  label:SetText(c.label)
+  label:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -(y + 7))
+  local values = {}
+  for i, choice in ipairs(c.choices) do values[i] = choice.value end
+  local key = table.concat(values, ",")
+  self.choiceValue, self.choiceAction = c.value, c.action
+  if self.choiceKey ~= key then
+    if self.dropdown then self.dropdown:Hide() end
+    self.dropdown = api.RadioDropdown(self.content, c.choices, function(value) return self.choiceValue == value end,
+      function(value)
+        if self.choiceAction then run(self.choiceAction, value) else ns.Facade.Window:ShowKind(value) end
+      end)
+    self.dropdown:SetWidth(220)
+    self.choiceKey = key
+  end
+  self.dropdown:GenerateMenu()
+  self.dropdown:ClearAllPoints()
+  self.dropdown:SetPoint("TOPLEFT", self.content, "TOPLEFT", 60, -y)
+  self.dropdown:Show()
+end
+
+local PLACE = { heading = placeText, line = placeText, spell = placeSpell, quest = placeQuest, toggle = placeToggle,
+  search = placeSearch, actions = placeActions, input = placeInput, choice = placeChoice }
+
+local function place(self, row, y)
+  local fn = PLACE[row.kind]
+  if fn then fn(self, row, y) end
+end
+
+local function savePosition(frame) ns.Settings:Remember("window", api.FramePosition(frame)) end
+
+local function closeMenu(self)
+  if self.menu and self.menu.frame:IsShown() then
+    self.menu.frame:Hide()
+    ns.Facade.Options:ResetTarget()
+  end
 end
 
 local function tabRow(self)
@@ -347,30 +358,14 @@ function WindowView:Build()
   frame:Hide()
   frame:SetSize(WIDTH, 200)
   frame:SetFrameStrata("HIGH")
-  frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+  frame:SetBackdrop(ns.Dialog.BACKDROP)
   frame:SetBackdropColor(0.05, 0.05, 0.05, 0.92)
-  local saved = ns.Settings:Remembered("window")
-  if type(saved) == "table" and saved.point then
-    frame:SetPoint(saved.point, api.Global("UIParent"), saved.relativePoint or saved.point, saved.x or 0, saved.y or 0)
-  else
-    frame:SetPoint("CENTER")
-  end
-  frame:SetMovable(true)
-  frame:SetClampedToScreen(true)
-  frame:EnableMouse(true)
-  frame:RegisterForDrag("LeftButton")
-  frame:SetScript("OnDragStart", function(f) f:StartMoving() end)
-  frame:SetScript("OnDragStop", function(f)
-    f:StopMovingOrSizing()
-    savePosition(f)
-  end)
+  if not api.RestorePosition(frame, ns.Settings:Remembered("window")) then frame:SetPoint("CENTER") end
+  api.MakeDraggable(frame, savePosition)
   frame:SetScript("OnShow", function(f) if ns.Arrow then ns.Arrow:Cover(true, f) end end)
   frame:SetScript("OnHide", function()
     if ns.Arrow then ns.Arrow:Cover(false) end
-    if self.menu and self.menu.frame:IsShown() then
-      self.menu.frame:Hide()
-      ns.Facade.Options:ResetTarget()
-    end
+    closeMenu(self)
     ns.Facade.Window:Closed()
   end)
   api.CloseOnEscape("TauracleWindow")
@@ -446,24 +441,12 @@ function WindowView.Draw(canvas, sections)
 end
 
 local function size(self, contentHeight)
-  local s = ns.Dialog.Size(contentHeight, api.ScreenHeight(), TOP + BOTTOM)
-  self.scroll:SetHeight(s.view)
-  local bar = self.scroll.ScrollBar
-  if type(bar) == "table" then bar:SetShown(s.scroll) end
-  self.frame:SetHeight(s.height)
-  return s
+  ns.Dialog.Fit(self.frame, self.scroll, ns.Dialog.Size(contentHeight, api.ScreenHeight(), TOP + BOTTOM))
 end
 
-local function settings(self, shown)
+local function openMenu(self)
   local gui, dialog, registry = api.Library("AceGUI-3.0"), api.Library("AceConfigDialog-3.0"), api.Library("AceConfigRegistry-3.0")
   if not (gui and dialog and registry) then return false end
-  if not shown then
-    if self.menu and self.menu.frame:IsShown() then
-      self.menu.frame:Hide()
-      ns.Facade.Options:ResetTarget()
-    end
-    return true
-  end
   local s = ns.Dialog.Size(math.huge, api.ScreenHeight(), TOP + BOTTOM)
   if not s.scroll then s = ns.Dialog.Size(480, nil, TOP + BOTTOM) end
   if not self.menu then
@@ -490,18 +473,15 @@ end
 function WindowView:Show(tab, sections)
   self:Build()
   for id, b in pairs(self.tabs) do b:SetEnabled(id ~= tab) end
-  local search = self.pools.search and self.pools.search[1]
-  local searching = search and search:HasFocus()
-  hideAll(self)
   if self.dropdown then self.dropdown:Hide() end
-  local onSettings = tab == "settings" and settings(self, true)
-  if not onSettings then settings(self, false) end
+  local onSettings = tab == "settings" and openMenu(self)
   self.scroll:SetShown(not onSettings)
-  if not onSettings then
-    local rows = rowsOf(self, sections)
-    if tab == "settings" then rows = rowsOf(self, { { title = "Settings", lines = { "The menu needs AceConfig-3.0, which did not load. Open it from the game's AddOns settings." } } }) end
-    size(self, drawRows(self, rows))
-    if searching and search:IsShown() then search:SetFocus() end
+  if onSettings then
+    hideAll(self)
+  else
+    closeMenu(self)
+    if tab == "settings" then sections = { { title = "Settings", lines = { "The menu needs AceConfig-3.0, which did not load. Open it from the game's AddOns settings." } } } end
+    size(self, WindowView.Draw(self, sections))
   end
   self.frame:Show()
 end
@@ -516,7 +496,7 @@ end
 
 function WindowView:Hide()
   if not self.frame then return end
-  settings(self, false)
+  closeMenu(self)
   self.frame:Hide()
 end
 

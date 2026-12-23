@@ -33,6 +33,11 @@ function Arrow.Label(step, yards, area, mark, leg)
 end
 
 function Arrow:Draw()
+  if self.covered and self.coverFrame and not self.coverFrame:IsShown() then self.covered = false end
+  if self.covered or self.held or (api.OnTaxi and api.OnTaxi()) then
+    self.frame:SetAlpha(0)
+    return
+  end
   local t = self.target
   local rotation, yards
   if t.instance then
@@ -40,9 +45,7 @@ function Arrow:Draw()
   else
     rotation, yards = api.WorldVector(t.uiMapId, t.x, t.y)
   end
-  if self.covered and self.coverFrame and not self.coverFrame:IsShown() then self.covered = false end
-  local flying = api.OnTaxi and api.OnTaxi()
-  if not rotation or self.covered or self.held or flying then
+  if not rotation then
     self.frame:SetAlpha(0)
     return
   end

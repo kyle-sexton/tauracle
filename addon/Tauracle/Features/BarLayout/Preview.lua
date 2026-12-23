@@ -20,6 +20,18 @@ ns.Settings:Define({ key = "barLayoutItems", group = "Combat", label = "Fill emp
 
 local function roles() return ns.GeneratedPlan and ns.GeneratedPlan.barRoles end
 
+local function actionsNow()
+  local actions = {}
+  for slot = 1, 120 do actions[slot] = api.ActionAt(slot) end
+  return actions
+end
+
+local function macroNames()
+  local names = {}
+  for _, m in ipairs(api.Macros().list) do names[m.name] = true end
+  return names
+end
+
 local AUTO = { value = "auto", label = "Auto (solo or group)" }
 
 local function profileChoices()
@@ -81,19 +93,16 @@ end
 
 --- The proposal's input from the game, and the spec's label; nil without the plan's bar roles.
 function Layout:Read()
-  local roles = ns.GeneratedPlan and ns.GeneratedPlan.barRoles
-  if not roles then return nil end
-  local actions = {}
-  for slot = 1, 120 do actions[slot] = api.ActionAt(slot) end
-  local macros = {}
-  for _, m in ipairs(api.Macros().list) do macros[m.name] = true end
+  local barRoles = roles()
+  if not barRoles then return nil end
+  local actions, macros = actionsNow(), macroNames()
   local plan = ns.Plan:Get().macros or {}
   local spec, label = specOf()
   local casts, order, names = self.Casts(plan, { known = api.KnowsSpell, spellName = api.SpellName })
   local stance = {}
   for _, f in ipairs(api.StanceSpells()) do stance[#stance + 1] = f.name end
   local items = ns.Features:IsOn("barLayoutItems")
-  return { roles = roles, class = api.PlayerClass(), spec = spec, mode = ns.Plan:Profile(), actions = actions, known = api.SpellbookTop(),
+  return { roles = barRoles, class = api.PlayerClass(), spec = spec, mode = ns.Plan:Profile(), actions = actions, known = api.SpellbookTop(),
     knownId = api.KnowsSpell, macros = macros, plan = plan, bound = bound(plan), dropped = dropped(plan),
     casts = casts, castOrder = order, castNames = names, seen = state().seen, placed = placedBy(state()), stance = stance, fillItems = items,
     bags = items and api.BagUsables() or nil, mounts = items and api.KnownMounts() or nil,
@@ -294,15 +303,13 @@ function Layout:Undo()
   local record = s.undo
   if type(record) ~= "table" or type(record.slots) ~= "table" then return report({ "No bar layout to undo." }) end
   local changes, changed, kept = self.UndoChanges(record, api.ActionAt)
-  local actions = {}
-  for slot = 1, 120 do actions[slot] = api.ActionAt(slot) end
-  local ops, stuck = self.Steps(changes, idOf({ known = api.SpellbookTop(), actions = actions }))
+  local ops, stuck = self.Steps(changes, idOf({ known = api.SpellbookTop(), actions = actionsNow() }))
   local took = write(ops)
   local out = outcome(changes, ops)
   s.undo = nil
   local cs = ns.Facade.CombatSetup
   local function label(slot)
-    return cs and cs.SlotLabel(slot, cs.ClassPages(ns.GeneratedPlan and ns.GeneratedPlan.barRoles, api.PlayerClass())) or tostring(slot)
+    return cs and cs.SlotLabel(slot, cs.ClassPages(roles(), api.PlayerClass())) or tostring(slot)
   end
   local lines = { string.format("Undid the bar layout: %d of %d slots put back.", #changes - #out.failed, #changes) }
   if #out.failed > 0 then lines[#lines + 1] = "Could not put back: " .. table.concat(out.failed, ", ") end
@@ -325,7 +332,7 @@ end
 ns.Settings:OnChange("playProfile", function()
   ns.Journal:Append("bar-layout", "profile", { profile = tostring(ns.Settings:Get("playProfile")) })
   api.Protect("BarLayoutProfileChange", function()
-    if ns.GeneratedPlan and ns.GeneratedPlan.barRoles then Layout:Preview() end
+    if roles() then Layout:Preview() end
   end)()
   local cs = ns.Facade.CombatSetup
   if cs and cs.Offer then cs:Offer("profile") end
@@ -333,9 +340,8 @@ end)
 
 function Layout:FormSections()
   if not api.InForm() then return {} end
-  local plan, macros = ns.Plan:Get().macros or {}, {}
-  for _, m in ipairs(api.Macros().list) do macros[m.name] = true end
-  local line = self.LeaveFormLine(plan, macros, bound(plan))
+  local plan = ns.Plan:Get().macros or {}
+  local line = self.LeaveFormLine(plan, macroNames(), bound(plan))
   return line and { { title = "Form", lines = { line } } } or {}
 end
 
@@ -352,7 +358,7 @@ end
 
 --- After the spellbook changes: the first time, remembers it; after, a notice names the new spells and ranks once.
 function Layout:CheckNew()
-  if not (ns.GeneratedPlan and ns.GeneratedPlan.barRoles) then return end
+  if not roles() then return end
   local s, known = state(), api.SpellbookTop()
   if not s.seen then
     s.seen = seenOf(known)
