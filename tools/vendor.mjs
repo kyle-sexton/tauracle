@@ -40,8 +40,15 @@ const ACE_LICENSE = join('GatherLite', 'scripts', 'libraries', 'Ace3-LICENSE.txt
 
 /** A source addon's Lua text without its byte order mark. */
 const readLua = (...parts) => readFileSync(join(...parts), 'utf8').replace(/^\uFEFF/, '');
-/** An RXPGuides file's text with its `addon` bound to the chunk's global __rxp. */
-const bindRxp = (body) => body.replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp');
+/** The text of RXPGuides' DB/forever/`name` with its `addon` bound to the chunk's global __rxp. */
+function bindRxp(name, body) {
+  const bound = body.replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp');
+  if (bound === body)
+    throw new Error(
+      `RXPGuides ${name} no longer starts with \`local _, addon = ...\`; update tools/vendor.mjs`,
+    );
+  return bound;
+}
 
 function vendorQuestieDB(addonsDir, outRoot) {
   const dest = join(outRoot, 'Tauracle_QuestieDB');
@@ -177,11 +184,7 @@ export async function readPawnScales(addonsDir) {
 
 /** RXPGuides' Forever stat weights (DB/forever/StatWeights.lua) as [{ class, kind, min, max, title, weights, spec? }], by key. */
 export async function readRXPStatWeights(src) {
-  const body = bindRxp(readLua(src, 'DB', 'forever', 'StatWeights.lua'));
-  if (!/__rxp/.test(body))
-    throw new Error(
-      'RXPGuides StatWeights.lua no longer starts with `local _, addon = ...`; update tools/vendor.mjs',
-    );
+  const body = bindRxp('StatWeights.lua', readLua(src, 'DB', 'forever', 'StatWeights.lua'));
   const { __weights } = await readGlobals(
     `__rxp = { game = "FOREVER" }\n${body}\n__weights = __rxp.statWeights`,
     ['__weights'],
@@ -212,7 +215,7 @@ export async function readRXPStatWeights(src) {
 export async function readRXPTrainerList(src) {
   const file = join(src, 'DB', 'forever', 'spells.lua');
   if (!existsSync(file)) return null;
-  const body = bindRxp(readLua(file));
+  const body = bindRxp('spells.lua', readLua(file));
   const stub =
     '__rxp = { game = "FOREVER", player = { season = 0 } }\nC_Spell = { RequestLoadSpellData = function() end }';
   const { __list } = await readGlobals(`${stub}\n${body}\n__list = __rxp.defaultSpellList`, [
@@ -292,7 +295,7 @@ export async function readRXPDangers(addonsDir) {
     throw new Error(
       'RXPGuides dangerousMobs.lua no longer ends by picking the faction; update tools/vendor.mjs',
     );
-  const chunk = bindRxp(body).replace(last, '__mobs = dangerousMobs');
+  const chunk = bindRxp('dangerousMobs.lua', body).replace(last, '__mobs = dangerousMobs');
   const { __mobs } = await readGlobals(`__rxp = { game = "FOREVER" }\n${chunk}`, ['__mobs']);
   const zones = zoneIds(
     readFileSync(

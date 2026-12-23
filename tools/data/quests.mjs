@@ -160,7 +160,7 @@ export const DIGITS = Array.from({ length: 92 }, (_, i) => String.fromCharCode(3
   .filter((c) => c !== '\\')
   .slice(0, 90)
   .join('');
-const digit2 = (n) => DIGITS[Math.floor(n / DIGITS.length)] + DIGITS[n % DIGITS.length];
+export const digit2 = (n) => DIGITS[Math.floor(n / DIGITS.length)] + DIGITS[n % DIGITS.length];
 export const OFFSET = 10;
 const tenths = (v) =>
   Math.max(0, Math.min(DIGITS.length ** 2 - 1, Math.round(v * 10 + 1e-6) + OFFSET));

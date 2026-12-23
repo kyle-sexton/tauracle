@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { listFetcher } from '../tools/forever/lists.mjs';
 import { isPageOf, needsFetch, pageFetcher, runPages } from '../tools/forever/pages.mjs';
 
 const dir = join(import.meta.dirname, 'fixtures', 'forever', 'wowhead-page');
@@ -86,6 +87,11 @@ function setup(t) {
     });
   return { root, out, calls, opts, writeList, run };
 }
+
+test('a --max that is no number is refused by both paid readers instead of lifting the cap', () => {
+  for (const fetcher of [pageFetcher, listFetcher])
+    for (const max of [Number('ten'), -1]) assert.throws(() => fetcher({}, { max }), /--max/);
+});
 
 test('--max bounds the pages read; a rerun reads only what is left, and a third run reads nothing', async (t) => {
   const s = setup(t);

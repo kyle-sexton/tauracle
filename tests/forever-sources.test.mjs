@@ -178,6 +178,21 @@ test('the newest release for this client is compared with the installed one; one
   assert.deepEqual(releases.D, { installed: '1', error: 'HTTP 403' });
 });
 
+test('an installed version is not taken for a longer release number that contains it', async () => {
+  const data = [
+    release('Pawn-11.1.1', '2026-12-12'),
+    release('Pawn-1.10', '2026-12-10'),
+    release('Pawn-1.1b', '2026-12-09'),
+    release('Pawn-v1.1', '2026-12-08'),
+  ];
+  const plain = async () => ({ status: 200, text: JSON.stringify({ data }) });
+  const newer = async (version) =>
+    (await newestReleases({ plain, addons: { Pawn: { version, curse: 1 } } })).Pawn.newer;
+  assert.equal(await newer('1.1'), true);
+  assert.equal(await newer('11.1.1'), false);
+  assert.equal(await newer('1.2'), null);
+});
+
 test('the run reports a newer release, an installed version the list does not carry, and an unread list', async (t) => {
   const root = sandbox(t);
   const addonsDir = join(root, 'AddOns');

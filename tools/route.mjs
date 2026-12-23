@@ -3393,10 +3393,7 @@ if (import.meta.main && cli.aggregate) {
   });
 } else if (import.meta.main) {
   const addons = join(loadConfig().wowRoot, 'Interface', 'AddOns');
-  const compiled = compileInstalled(
-    addons,
-    readQuestData(cli.data ?? join(repoRoot, 'data', 'quests')),
-  );
+  const compiled = compileInstalled(addons, readQuestData(join(repoRoot, 'data', 'quests')));
   const r = compiled.report;
   const steps = compiled.guides.reduce((n, g) => n + g.steps.length, 0);
   for (const g of compiled.guides.filter((x) => x.extra))

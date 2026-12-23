@@ -12,7 +12,7 @@ the automations in its settings, each with its own switch.
 
 ## Commands
 
-Full CLI flags and workflows live in [docs/commands.md](docs/commands.md). Run `npm test` for all Node and Lua specs, Lua 5.1 lint/limits, and the acting-call scan. Machine settings live in git-ignored `tauracle.config.json` (start from `tauracle.config.example.json`).
+The main commands and flags are in [docs/commands.md](docs/commands.md). Run `npm test` for all Node and Lua specs, Lua 5.1 lint/limits, and the acting-call scan. Machine settings live in git-ignored `tauracle.config.json` (start from `tauracle.config.example.json`).
 
 ## Rules
 

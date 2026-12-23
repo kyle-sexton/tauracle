@@ -84,6 +84,7 @@ export function needsFetch(entry, record, tooltipHash) {
  * a network read, at most `max` of them (then BUDGET). dryRun never reads the network (CACHE_MISS).
  */
 export function pageFetcher(opts, { sharedRawRoot, max = Infinity, dryRun = false } = {}) {
+  if (!(max >= 0)) throw new Error('--max takes the number of network fetches allowed');
   const spent = { network: 0, firecrawl: 0 };
   const fromCache = async (url, rawCacheRoot) => {
     try {
@@ -144,8 +145,6 @@ export async function runPages({
   };
   let stopped = null;
   const summary = {};
-  const sameParser = state.parser === parser;
-  state.parser = parser;
   for (const type of types) {
     const list =
       inputs.lists?.[type] ?? readJsonl(join(outDir, 'out', 'wowhead-list', `${type}.jsonl`));
@@ -172,6 +171,7 @@ export async function runPages({
     const via = {};
     const failed = [];
     const missing = [];
+    const parsed = [];
     let done = 0;
     const readOne = async (record) => {
       const { id } = record;
@@ -179,6 +179,7 @@ export async function runPages({
       const entry = seen[id];
       const reason = needsFetch(entry, record, tooltipHash);
       const kept = records.get(id);
+      const sameParser = (entry?.parser ?? state.parser) === parser;
       if (!reason && sameParser && kept && entry?.pageHash === kept.hash) {
         via.reused = (via.reused ?? 0) + 1;
         if (tooltipHash && !entry.tooltipHash) entry.tooltipHash = tooltipHash;
@@ -202,6 +203,7 @@ export async function runPages({
           fields: parseEntityPage(type, page.html),
           hash: page.hash,
         });
+        parsed.push(id);
         if (reason)
           seen[id] = {
             envKey: envKey(record),
@@ -246,6 +248,7 @@ export async function runPages({
     if (dryRun) continue;
     const { text, hash } = jsonlText(records.values());
     writeAtomic(join(outPath, `${type}.jsonl`), text);
+    for (const id of parsed) seen[id].parser = parser;
     manifest.types[type] = {
       expected: candidates.length,
       collected,
