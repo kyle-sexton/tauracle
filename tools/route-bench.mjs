@@ -11,20 +11,20 @@ import { readQuestData } from './route.mjs';
 
 export { MODEL, XP_TO_LEVEL } from './route-model.mjs';
 
+const WALK_MODEL = [
+  'mountLevel',
+  'riding',
+  'mountType',
+  'swiftnessLevels',
+  'deathShare',
+  'objectiveCap',
+  'learnYards',
+  'crossingSeconds',
+  'talkSeconds',
+  'stopYards',
+];
 const modelLua = (over) =>
-  toLua({
-    ...Object.fromEntries(
-      ['mountLevel', 'riding', 'mountType', 'swiftnessLevels', 'deathShare'].map((k) => [
-        k,
-        over[k] ?? MODEL[k].value,
-      ]),
-    ),
-    objectiveCap: MODEL.objectiveCap.value,
-    learnYards: MODEL.learnYards.value,
-    crossingSeconds: MODEL.crossingSeconds.value,
-    talkSeconds: MODEL.talkSeconds.value,
-    stopYards: MODEL.stopYards.value,
-  });
+  toLua(Object.fromEntries(WALK_MODEL.map((k) => [k, over[k] ?? MODEL[k].value])));
 
 export const STARTS = {
   Horde: [
@@ -300,33 +300,40 @@ export function formatRuns(faction, runs, rules) {
   return lines.join('\n');
 }
 
+const MEANS = [
+  'hours',
+  'xpPerHour',
+  'zones',
+  'crossings',
+  'perStop',
+  'travelShare',
+  'held',
+  'orphans',
+  'skipped',
+  'overHold',
+  'overSolo',
+  'deaths',
+  'deathHours',
+];
+
 export function summary(runs) {
   const out = {};
   for (const source of [...new Set(runs.map((r) => r.source))]) {
     const rows = runs
       .filter((r) => r.source === source)
-      .map((r) => ({
-        ...bandRows(r, [[r.from, r.to - 1]])[0],
-        orphans: dropped(r).orphans.length,
-        skipped: dropped(r).skipped.length,
-        fullest: r.fullest ?? 0,
-      }));
+      .map((r) => {
+        const { orphans, skipped } = dropped(r);
+        return {
+          ...bandRows(r, [[r.from, r.to - 1]])[0],
+          orphans: orphans.length,
+          skipped: skipped.length,
+          fullest: r.fullest ?? 0,
+        };
+      });
     const mean = (k) => rows.reduce((n, r) => n + r[k], 0) / rows.length;
     out[source] = {
       runs: rows.length,
-      hours: mean('hours'),
-      xpPerHour: mean('xpPerHour'),
-      zones: mean('zones'),
-      crossings: mean('crossings'),
-      perStop: mean('perStop'),
-      travelShare: mean('travelShare'),
-      held: mean('held'),
-      orphans: mean('orphans'),
-      skipped: mean('skipped'),
-      overHold: mean('overHold'),
-      overSolo: mean('overSolo'),
-      deaths: mean('deaths'),
-      deathHours: mean('deathHours'),
+      ...Object.fromEntries(MEANS.map((k) => [k, mean(k)])),
       fullest: Math.max(...rows.map((r) => r.fullest)),
     };
   }
@@ -425,4 +432,4 @@ async function main() {
   }
 }
 
-if (process.argv[1]?.endsWith('route-bench.mjs')) await main();
+if (import.meta.main) await main();

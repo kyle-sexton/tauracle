@@ -16,25 +16,22 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { addonRoot, loadConfig, repoRoot } from './config.mjs';
-import { liveOptions } from './web.mjs';
+import { addonRoot, repoRoot } from './config.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
-import { loadUiMapFrames } from './forever/maps.mjs';
+import { installedFrames } from './forever/frames.mjs';
 import {
   aggregateModel,
-  areaIds,
+  aggregateTables,
   buildAggregate,
   compileInstalled,
+  factionAggregateLua,
+  factionRouteLua,
   questOrderFaults,
   foreverWithReputation,
+  installedAddons,
   readForeverFacts,
-  guidesFor,
   readArrowQuestData,
   readQuestData,
-  readQuestXp,
-  renderAggregateLua,
-  renderRouteLua,
-  zoneIds,
 } from './route.mjs';
 import { RACES, factionRaces } from './races.mjs';
 
@@ -101,11 +98,7 @@ export const toLua = (v) => {
       : String(v);
 };
 
-export const defaultFrames = () =>
-  loadUiMapFrames({
-    db2Dir: join(repoRoot, 'data', 'forever', 'out', 'db2'),
-    rawCacheRoot: liveOptions().rawCacheRoot,
-  });
+export const defaultFrames = () => installedFrames();
 
 const framesLua = (frames) =>
   toLua(
@@ -218,16 +211,12 @@ export async function aggregateInputs(
     reputation = true,
   } = {},
 ) {
-  const questie = join(addons, 'Tauracle_QuestieDB', 'support', 'Forever');
   return {
     maps: { [faction]: await readArrowQuestData(join(addons, 'Tauracle_Data'), faction) },
-    leveling: JSON.parse(
-      readFileSync(join(repoRoot, 'data', 'research', 'leveling-zones.json'), 'utf8'),
-    ),
-    zones: zoneIds(readFileSync(join(questie, 'Zones', 'areaIdToUiMapId.lua'), 'utf8')),
-    areas: areaIds(readFileSync(join(questie, 'Zones', 'areaIdToUiMapId.lua'), 'utf8')),
-    xp: await readQuestXp(join(questie, 'QuestXP')),
-    forever: reputation ? await foreverWithReputation(store) : await readForeverFacts(store),
+    ...(await aggregateTables(addons)),
+    forever: reputation
+      ? await foreverWithReputation(store, [faction])
+      : await readForeverFacts(store),
   };
 }
 
@@ -241,11 +230,7 @@ export async function rebuiltAggregate(
     model: await aggregateModel(join(addons, 'Tauracle')),
     frames: defaultFrames(),
   });
-  return renderAggregateLua({
-    factions: { [faction]: built.factions[faction] },
-    asOf: built.asOf,
-    sources: built.sources,
-  });
+  return factionAggregateLua(built, faction);
 }
 
 /** A finding per compiled route file under `addons` that differs from what its compiler writes now; Route.lua only with the install configured. */
@@ -263,21 +248,10 @@ export async function staleness(
     out.push({ kind: 'stale', source: 'aggregate', file: file('Aggregate.lua') });
   if (wowAddons) {
     const compiled = compileInstalled(wowAddons, readQuestData(join(repoRoot, 'data', 'quests')));
-    if (
-      renderRouteLua({ guides: guidesFor(compiled.guides, faction), report: compiled.report }) !==
-      shipped(file('Route.lua'))
-    )
+    if (factionRouteLua(compiled, faction) !== shipped(file('Route.lua')))
       out.push({ kind: 'stale', source: 'route', file: file('Route.lua') });
   }
   return out;
-}
-
-function installedAddons() {
-  try {
-    return join(loadConfig().wowRoot, 'Interface', 'AddOns');
-  } catch {
-    return null;
-  }
 }
 
 async function load(lua, file, chunk, args) {
@@ -324,40 +298,18 @@ export async function auditFaction(
     for (const f of ADDON_FILES)
       await load(lua, join(addons, 'Tauracle', f), `Tauracle/${f}`, '"Tauracle", __addon_ns');
     await lua.doString('__routes = {}; __scratch = {}; __arrows = {}');
-    if (routes) {
-      for (const f of ['Route.lua', 'Aggregate.lua'])
-        if (existsSync(join(routeDir, f)))
-          await load(lua, join(routeDir, f), `Tauracle_Route${faction}/${f}`, '"x", __scratch');
-      await lua.doString(
-        `__arrows = { route = __scratch.GeneratedRoute and __scratch.GeneratedRoute.guides, aggregate = __scratch.GeneratedAggregate and __scratch.GeneratedAggregate.factions[${JSON.stringify(faction)}] }`,
-      );
-    }
-    if (routes) {
-      await lua.doString(`__routes = ${routes}`);
-    } else {
-      await load(
-        lua,
-        join(routeDir, 'Route.lua'),
-        `Tauracle_Route${faction}/Route.lua`,
-        '"x", __scratch',
-      );
-      await lua.doString(
-        '__routes[#__routes + 1] = { source = "route", guides = __scratch.GeneratedRoute.guides }',
-      );
-      if (aggregate) {
-        await load(
-          lua,
-          join(routeDir, 'Aggregate.lua'),
-          `Tauracle_Route${faction}/Aggregate.lua`,
-          '"x", __scratch',
-        );
-        await lua.doString(
-          `__routes[#__routes + 1] = { source = "aggregate", guides = __scratch.GeneratedAggregate.factions[${JSON.stringify(faction)}] }`,
-        );
-      }
-    }
-    if (!routes)
-      await lua.doString('for _, r in ipairs(__routes) do __arrows[r.source] = r.guides end');
+    for (const f of routes || aggregate ? ['Route.lua', 'Aggregate.lua'] : ['Route.lua'])
+      if (existsSync(join(routeDir, f)))
+        await load(lua, join(routeDir, f), `Tauracle_Route${faction}/${f}`, '"x", __scratch');
+    const aggregateGuidesLua = `__scratch.GeneratedAggregate.factions[${JSON.stringify(faction)}]`;
+    await lua.doString(
+      `__arrows = { route = __scratch.GeneratedRoute and __scratch.GeneratedRoute.guides, aggregate = __scratch.GeneratedAggregate and ${aggregateGuidesLua} }`,
+    );
+    const shipped = [
+      '{ source = "route", guides = __scratch.GeneratedRoute.guides }',
+      ...(aggregate ? [`{ source = "aggregate", guides = ${aggregateGuidesLua} }`] : []),
+    ];
+    await lua.doString(`__routes = ${routes || `{ ${shipped.join(', ')} }`}`);
     await lua.doString(
       `__frames = ${framesLua(frames)}; __faction = ${JSON.stringify(faction)}; __races = ${toLua(RACES.filter(([, , f]) => f === faction).map(([, , , token]) => token))}`,
     );
@@ -490,19 +442,17 @@ async function main() {
   let total = 0;
   const writes = [];
   const changes = [];
+  let facts;
   for (const faction of factions) {
     const { findings, stats } = await auditFaction(faction, { addons, frames });
     findings.push(...(await staleness(faction, { addons })));
     const aggregate = await aggregateGuides(faction, addons);
+    facts ??= await readForeverFacts(join(repoRoot, 'data', 'forever', 'store'));
     findings.push(
-      ...[
-        ...questChoice(
-          aggregate,
-          faction,
-          await readForeverFacts(join(repoRoot, 'data', 'forever', 'store')),
-        ),
-        ...questOrder(aggregate),
-      ].map((r) => ({ ...r, source: 'aggregate' })),
+      ...[...questChoice(aggregate, faction, facts), ...questOrder(aggregate)].map((r) => ({
+        ...r,
+        source: 'aggregate',
+      })),
     );
     const settled = settle(
       findings,
@@ -546,4 +496,4 @@ async function main() {
   process.exitCode = total && !values['known-holds'] ? 1 : 0;
 }
 
-if (process.argv[1]?.endsWith('route-audit.mjs')) await main();
+if (import.meta.main) await main();
