@@ -3,6 +3,7 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
+    '.github/workflows/pr-automerge-dependabot.yml': []
     '.github/workflows/pr-check-contract.yml':
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/pr-require-checks.yml':

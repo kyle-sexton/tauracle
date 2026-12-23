@@ -56,33 +56,10 @@ updates:
     cooldown:
       default-days: 3
       semver-major-days: 7
-      exclude:
-        - "@anthropic-ai/*"
-        - "@types/*"
-        - typescript
     groups:
-      platform-npm:
-        patterns:
-          - "@anthropic-ai/*"
-          - "@types/*"
-          - typescript
-        update-types:
-          - minor
-          - patch
-      ecosystem-npm:
-        patterns:
-          - "@biomejs/*"
-        update-types:
-          - minor
-          - patch
       community-npm:
         patterns:
           - "*"
-        exclude-patterns:
-          - "@anthropic-ai/*"
-          - "@types/*"
-          - typescript
-          - "@biomejs/*"
         update-types:
           - minor
           - patch
