@@ -1,5 +1,5 @@
 [files]
-extend-exclude = ["data/overrides/*.json"]
+extend-exclude = ["data/overrides/*.json", "data/research/**", "tests/fixtures/vendor/**"]
 
 [default]
 extend-ignore-re = [
@@ -10,7 +10,20 @@ extend-ignore-re = [
   "SkillLineAbility\\.SupercedesSpell",
   "'Dependancies'",
   "<!--ue-->",
+  "Amongst the Ruins",
+  "['\"`|#{] ?licence\\b['\"`:]",
+  "-- licence: ",
+  "\"grey\"",
+  "\\w=grey\\b",
+  "\\{ grey = (counts\\.grey|\\d+), ",
+  "\\bgrey(, \\d+ xp)?, off the route",
+  "\\bnot grey \\(level ",
 ]
+
+[default.extend-identifiers]
+gatheringHideGrey = "gatheringHideGrey"
+GetQuestGreyLevel = "GetQuestGreyLevel"
+Judgement = "Judgement"
 
 [default.extend-words]
 classs = "classs"

@@ -159,19 +159,19 @@ describe("Gathering switches", function()
   end)
 end)
 
-describe("Gathering skill-up colour", function()
-  it("colours a node by GatherLite's tiers: red below, then orange, yellow, green and grey at each tier's skill", function()
+describe("Gathering skill-up color", function()
+  it("colors a node by GatherLite's tiers: red below, then orange, yellow, green and gray at each tier's skill", function()
     local tier = Tauracle.Gathering.Tier
     local levels = { 1, 25, 50, 100 }
     expect({ tier(levels, 0), tier(levels, 1), tier(levels, 24), tier(levels, 25), tier(levels, 50), tier(levels, 99), tier(levels, 100) })
-      .to_equal({ "red", "orange", "orange", "yellow", "green", "green", "grey" })
+      .to_equal({ "red", "orange", "orange", "yellow", "green", "green", "gray" })
     expect(tier(nil, 10)).to_be_nil()
   end)
 
-  it("names the profession and skill in the pin tooltip, in the tier colour for the character's skill", function()
+  it("names the profession and skill in the pin tooltip, in the tier color for the character's skill", function()
     professions.mining = 60
-    local text, colour, t = Tauracle.Gathering:Requirement(copper)
-    expect({ text, colour, t }).to_equal({ "Requires Mining (1)", { 0.12, 1, 0 }, "green" })
+    local text, color, t = Tauracle.Gathering:Requirement(copper)
+    expect({ text, color, t }).to_equal({ "Requires Mining (1)", { 0.12, 1, 0 }, "green" })
     expect(Tauracle.Gathering:Requirement(ns.GatherObjects[2843])).to_be_nil()
     ns.GatheringPins:Refresh()
     local pin
@@ -180,8 +180,8 @@ describe("Gathering skill-up colour", function()
   end)
 
   it("puts the same line on the tooltip of a tracking dot or node named after a resource", function()
-    local text, colour = ns.GatherTracking.Line("Weak Copper Vein")
-    expect({ text, colour }).to_equal({ "Requires Mining (1)", { 0.12, 1, 0 } })
+    local text, color = ns.GatherTracking.Line("Weak Copper Vein")
+    expect({ text, color }).to_equal({ "Requires Mining (1)", { 0.12, 1, 0 } })
     expect(ns.GatherTracking.Line("Peacebloom")).to_be_nil()
   end)
 end)

@@ -171,11 +171,11 @@ describe("Quest log triage", function()
     expect(sorted(t, 501)).to_equal("keep: " .. "on the route")
   end)
 
-  it("keeps a grey quest whose reward is an upgrade or not loaded yet", function()
+  it("keeps a gray quest whose reward is an upgrade or not loaded yet", function()
     setup()
     ns.Facade.Gear = { EvaluateItem = function(_, link) return { isUpgrade = link == "[Cloak]" } end }
-    entry(600, { name = "Grey With A Cloak", level = 9 })
-    entry(601, { name = "Grey Not Loaded", level = 9 })
+    entry(600, { name = "Gray With A Cloak", level = 9 })
+    entry(601, { name = "Gray Not Loaded", level = 9 })
     rewards[600] = { links = { "[Cloak]" }, missing = 0, money = 0 }
     rewards[601] = { links = {}, missing = 1, money = 0 }
     local t = Tauracle.Quests:Triage()
@@ -190,7 +190,7 @@ describe("Quest log triage", function()
     setup()
     local upgrade = false
     ns.Facade.Gear = { EvaluateItem = function() return { isUpgrade = upgrade } end }
-    entry(602, { name = "Grey With Mail", level = 9 })
+    entry(602, { name = "Gray With Mail", level = 9 })
     rewards[602] = { links = { "[Mail]" }, missing = 0, money = 0 }
     local seen = {}
     for i, now in ipairs({ false, true, false }) do
@@ -206,8 +206,8 @@ describe("Quest log triage", function()
     setup()
     local verdicts = { ["[Later]"] = { isUpgrade = false, fromLevel = 35 }, ["[Now]"] = { isUpgrade = true } }
     ns.Facade.Gear = { EvaluateItem = function(_, link) return verdicts[link] end }
-    entry(603, { name = "Grey With A Later Chest", level = 9 })
-    entry(604, { name = "Grey With Both", level = 9 })
+    entry(603, { name = "Gray With A Later Chest", level = 9 })
+    entry(604, { name = "Gray With Both", level = 9 })
     rewards[603] = { links = { "[Later]" }, missing = 0, money = 0 }
     rewards[604] = { links = { "[Later]", "[Now]" }, missing = 0, money = 0 }
     local t = Tauracle.Quests:Triage()
@@ -224,7 +224,7 @@ describe("Quest log triage", function()
     ns.Facade.Gear = { EvaluateItem = function(_, link) return verdicts[link] end }
     local seen = {}
     for i, link in ipairs({ "[Charm]", "[Dirk]", "[Libram]", "[Rag]" }) do
-      entry(610 + i, { name = "Grey", level = 9 })
+      entry(610 + i, { name = "Gray", level = 9 })
       rewards[610 + i] = { links = { link }, missing = 0, money = 0 }
       seen[i] = sorted(Tauracle.Quests:Triage(), 610 + i)
       log[#log] = nil
@@ -286,11 +286,11 @@ describe("Quest log triage", function()
     api.QuestObjectives = function(id) return progress[id] or {} end
     local n = #log
     entry(7001, { name = "Naga at the Zoram Strand", level = 9, objectives = { { points = { nearAsh } } }, ends = { farAsh } })
-    entry(7002, { name = "Grey Turn-in On The Way", level = 9, objectives = { { points = { farAsh } } }, ends = { nearAsh } })
-    entry(7003, { name = "Grey Far Away", level = 9, objectives = { { points = { farWest } } }, ends = { farWest } })
+    entry(7002, { name = "Gray Turn-in On The Way", level = 9, objectives = { { points = { farAsh } } }, ends = { nearAsh } })
+    entry(7003, { name = "Gray Far Away", level = 9, objectives = { { points = { farWest } } }, ends = { farWest } })
     entry(7004, { name = "Low Xp On The Way", level = 20, objectives = { { points = { nearWest } } }, ends = { farWest } })
-    entry(7005, { name = "Grey Class Quest", level = 9, classes = 1024, objectives = { { points = { farWest } } } })
-    entry(7006, { name = "Grey From An Item", level = 9, startItems = { 1307 }, objectives = { { points = { farAsh } } } })
+    entry(7005, { name = "Gray Class Quest", level = 9, classes = 1024, objectives = { { points = { farWest } } } })
+    entry(7006, { name = "Gray From An Item", level = 9, startItems = { 1307 }, objectives = { { points = { farAsh } } } })
     entry(7007, { name = "Done Part On The Way", level = 9, objectives = { { points = { nearAsh } }, { points = { farAsh } } } })
     base[7004] = 400
     local t = Tauracle.Quests:Triage()
@@ -445,7 +445,7 @@ describe("Quest log triage", function()
     end
   end
 
-  it("gives each quest row its zone, distance from the player, route order and difficulty colour", function()
+  it("gives each quest row its zone, distance from the player, route order and difficulty color", function()
     setup()
     ns.Facade.Route.Uses = function() return used, nil, { [501] = 7 } end
     local rows = {}
@@ -517,6 +517,17 @@ describe("Quest log triage", function()
     answer = false
     rowOf(Tauracle.Quests:LogView(Tauracle.Quests:Triage()), 865).abandon.run()
     expect(abandoned).to_equal({ 871 })
+    restore()
+  end)
+
+  it("journals the unchanged keep reason of a quest abandoned from its X while its xp is unknown", function()
+    arm()
+    TauracleCharacter = {}
+    base[871] = nil
+    rowOf(Tauracle.Quests:LogView(Tauracle.Quests:Triage()), 871).abandon.run()
+    base[871] = 1500
+    local list = entries("quest-abandon")
+    expect({ list[#list].subject, list[#list].data.result, list[#list].data.reason }).to_equal({ "quest:871", "abandoned", "not grey (level 22)" })
     restore()
   end)
 

@@ -156,7 +156,7 @@ test('an id that failed (404) is no known tooltip: it is asked again once its fa
   assert.match(s.lines.at(-1), /skipped-unchanged=1 checked=0 new=1/);
 });
 
-test('without a known build every run is a full re-check (the old behaviour)', async (t) => {
+test('without a known build every run is a full re-check (the old behavior)', async (t) => {
   const s = sandbox(t, IDS);
   await s.run({ inputs: inputs({ 1: 'a', 2: 'b', 3: 'c', 4: 'd' }) });
   s.advanceDays(2);

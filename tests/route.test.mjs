@@ -137,7 +137,7 @@ test('a `--` comment is dropped from every line as RXPGuides drops it: filters, 
   assert.deepEqual([step.point.zx, step.point.zy], [0.4451, 0.7754]);
 });
 
-test('warnings keep their text without colour codes; acting directives become text only', () => {
+test('warnings keep their text without color codes; acting directives become text only', () => {
   const steps = compileRoutes(rxp).guides.find((g) => g.name === '1-6 Mulgore').steps;
   const kill = steps[3];
   assert.deepEqual(kill.warnings, ['Old striders bite harder']);

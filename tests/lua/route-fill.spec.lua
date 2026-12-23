@@ -52,10 +52,10 @@ describe("Mob experience at the player's level (worked by hand)", function()
     { "seven above counts as four: +20%", 35, 28, "normal", 222 },
     { "two below at 28 (zero difference 11): 175 * 9 / 11", 26, 28, "normal", 143 },
     { "six below: 155 * 5 / 11", 22, 28, "normal", 70 },
-    { "at the grey level (28 - 2 - 5 = 21) nothing", 21, 28, "normal", 0 },
+    { "at the gray level (28 - 2 - 5 = 21) nothing", 21, 28, "normal", 0 },
     { "an elite pays double", 28, 28, "elite", 370 },
     { "two below at 10 (zero difference 7): 85 * 5 / 7", 8, 10, "normal", 61 },
-    { "one over the grey level at 10 (grey 4): 70 * 2 / 7", 5, 10, "normal", 20 },
+    { "one over the gray level at 10 (gray 4): 70 * 2 / 7", 5, 10, "normal", 20 },
   }
   for _, c in ipairs(CASES) do
     it(c[1], function() expect(Fill.MobXp(c[2], c[3], c[4])).to_equal(c[5]) end)
@@ -120,7 +120,7 @@ describe("Kill seconds by mob level (Fill.KillSeconds)", function()
 end)
 
 describe("Grinding experience per minute near the player", function()
-  it("pays (185 + 185 + 143) xp over 30 + 30 + 30 * (26/28)^2 s, the hostile mobs a solo player kills for experience (the elite, the friendly and the grey one left out)", function()
+  it("pays (185 + 185 + 143) xp over 30 + 30 + 30 * (26/28)^2 s, the hostile mobs a solo player kills for experience (the elite, the friendly and the gray one left out)", function()
     local spawns = { { npcId = 100 }, { npcId = 100 }, { npcId = 101 }, { npcId = 102 }, { npcId = 103 }, { npcId = 104 } }
     local rate, count = Fill.GrindRate(spawns, { level = 28, faction = "Horde", mob = mob, killSeconds = 30 })
     expect({ rate, count }).to_equal({ 358, 3 })
@@ -143,7 +143,7 @@ local QUESTS = {
     objectives = { { kind = "creature", npcs = { 100 }, points = { at(0.5, 0.5) } }, { kind = "creature", npcs = { 101 }, points = { at(0, 0.21) } } } },
   [4] = { name = "Held", starts = { at(0.01, 0) }, ends = { at(0.01, 0) }, objectives = {} },
   [5] = { name = "Elsewhere", starts = { at(0.5, 0.5, 2) }, ends = { at(0.5, 0.5, 2) }, objectives = {} },
-  [6] = { name = "Grey", starts = { at(0.01, 0) }, ends = { at(0.01, 0) }, objectives = {} },
+  [6] = { name = "Gray", starts = { at(0.01, 0) }, ends = { at(0.01, 0) }, objectives = {} },
   [7] = { name = "Not for you", starts = { at(0.01, 0) }, ends = { at(0.01, 0) }, objectives = {} },
   [9] = { name = "Out of band", starts = { at(0.01, 0) }, ends = { at(0.01, 0) }, objectives = {} },
 }
@@ -176,7 +176,7 @@ local GUIDES = {
 local function input(o)
   local i = { guides = GUIDES, ctx = ctx, log = { 2, 3 }, player = { x = 0, y = 0, inst = 1 }, look = look(), killSeconds = 30,
     state = stateAt(28, 11481, 41400, { InLog = function(_, q) return q == 2 or q == 3 end, Complete = function(_, q) return q == 2 end,
-      Grey = function(_, q) return q == 6 end }) }
+      Gray = function(_, q) return q == 6 end }) }
   for k, v in pairs(o or {}) do i[k] = v end
   return i
 end
@@ -214,7 +214,7 @@ describe("Quests that fill a grind step, by experience per minute (7 yd/s on foo
     expect(Fill.Candidate(1, "complete", drop, where) ~= nil).to_equal(true)
   end)
 
-  it("weighs held, grey, other-continent, not-doable and out-of-band quests not at all", function()
+  it("weighs held, gray, other-continent, not-doable and out-of-band quests not at all", function()
     local seen = {}
     for _, c in ipairs(Fill.Plan(input(), nil).all) do seen[#seen + 1] = c.questId end
     table.sort(seen)
@@ -422,9 +422,9 @@ describe("The step frame on a filled grind step", function()
     expect({ camp.name, camp.min, camp.max, camp.point.x < 0.212 }).to_equal({ "Bear and Strider", 25, 31, true })
   end)
 
-  it("names a rare that stands beside the camp, but neither a grey one, one far off nor one of no known level", function()
+  it("names a rare that stands beside the camp, but neither a gray one, one far off nor one of no known level", function()
     local camp = campOf({ { name = "Coastrunner", minLevel = 30, maxLevel = 31 }, { name = "Scargil", minLevel = 30, maxLevel = 30, rank = "rare" },
-      { name = "Grey Rare", minLevel = 20, maxLevel = 20, rank = "rare" }, { name = "Far Rare", minLevel = 30, maxLevel = 30, rank = "rareelite" },
+      { name = "Gray Rare", minLevel = 20, maxLevel = 20, rank = "rare" }, { name = "Far Rare", minLevel = 30, maxLevel = 30, rank = "rareelite" },
       { name = "Unknown Rare", minLevel = 9999, maxLevel = 9999, rank = "rare" } },
       { { n = 10, x = 0.2, y = 0.2 }, { n = 1, x = 0.205, y = 0.2 }, { n = 1, x = 0.2, y = 0.21 }, { n = 1, x = 0.8, y = 0.8 }, { n = 1, x = 0.23, y = 0.2 } }, 30)
     expect({ camp.name, camp.rares }).to_equal({ "Coastrunner", { { name = "Scargil", level = 30, rank = "rare" } } })

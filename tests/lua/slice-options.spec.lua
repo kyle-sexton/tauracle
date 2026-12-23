@@ -124,7 +124,7 @@ describe("Each slice's Options.lua", function()
     expect(#S:Options()).to_equal(#SWITCHES + 5 + added)
   end)
 
-  it("lets the fast goal skip chests, fishing and every detour quest, as Questie hides grey and repeatable quests", function()
+  it("lets the fast goal skip chests, fishing and every detour quest, as Questie hides gray and repeatable quests", function()
     expect(S:Option("gatherContainer").recommended).to_equal({ fast = false, safe = true, complete = true })
     expect(S:Option("gatherFishing").recommended).to_equal({ fast = false, safe = false, complete = true })
     expect(S:Option("questTrivial").recommended).to_equal({ fast = false, safe = false, complete = true })

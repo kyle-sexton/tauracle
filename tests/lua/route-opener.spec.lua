@@ -81,56 +81,56 @@ local function hunt(opener, follower)
   opens = { [HUNT] = { CLAW } }
 end
 
-describe("Route service: a grey talk-only quest that opens paying work", function()
-  it("is not grey while a quest it opens still pays", function()
+describe("Route service: a gray talk-only quest that opens paying work", function()
+  it("is not gray while a quest it opens still pays", function()
     hunt()
-    expect(st:Grey(HUNT)).to_equal(false)
-    expect(st:GreyAt(HUNT, 37)).to_equal(false)
-    expect(st:GreyAt(HUNT, 38)).to_equal(true)
+    expect(st:Gray(HUNT)).to_equal(false)
+    expect(st:GrayAt(HUNT, 37)).to_equal(false)
+    expect(st:GrayAt(HUNT, 38)).to_equal(true)
   end)
 
-  it("is grey when it opens nothing", function()
+  it("is gray when it opens nothing", function()
     hunt()
     opens = {}
-    expect(st:Grey(HUNT)).to_equal(true)
+    expect(st:Gray(HUNT)).to_equal(true)
   end)
 
-  it("is grey once the quest it opens is turned in or in the log", function()
+  it("is gray once the quest it opens is turned in or in the log", function()
     hunt()
     done[CLAW] = true
-    expect(st:Grey(HUNT)).to_equal(true)
+    expect(st:Gray(HUNT)).to_equal(true)
     hunt()
     log[CLAW] = true
-    expect(st:Grey(HUNT)).to_equal(true)
+    expect(st:Gray(HUNT)).to_equal(true)
   end)
 
-  it("is grey when the quest it opens is grey, too high to take or for another class", function()
+  it("is gray when the quest it opens is gray, too high to take or for another class", function()
     for _, follower in ipairs({ { level = 21 }, { level = 0 }, { requiredLevel = 30 }, { classes = 1 }, { races = 1 } }) do
       hunt(nil, follower)
-      expect(st:Grey(HUNT)).to_equal(true)
+      expect(st:Gray(HUNT)).to_equal(true)
     end
     hunt(nil, { classes = 1024, races = 32 })
-    expect(st:Grey(HUNT)).to_equal(false)
+    expect(st:Gray(HUNT)).to_equal(false)
   end)
 
-  it("is grey when another giver takes it, a trip of its own", function()
+  it("is gray when another giver takes it, a trip of its own", function()
     hunt({ finishers = { 8 } })
-    expect(st:Grey(HUNT)).to_equal(true)
+    expect(st:Gray(HUNT)).to_equal(true)
   end)
 
-  it("is grey when it asks for more than talk", function()
+  it("is gray when it asks for more than talk", function()
     for _, opener in ipairs({ { objectives = { { kind = "creature" } } }, { startItem = { id = 1 } }, { special = 2 } }) do
       hunt(opener)
-      expect(st:Grey(HUNT)).to_equal(true)
+      expect(st:Gray(HUNT)).to_equal(true)
     end
   end)
 
   it("reads the Skyborne race by its own bit", function()
     api.PlayerRaceId = function() return 96 end
     hunt(nil, { races = 2 ^ 33 })
-    expect(st:Grey(HUNT)).to_equal(false)
+    expect(st:Gray(HUNT)).to_equal(false)
     hunt(nil, { races = 2 ^ 32 })
-    expect(st:Grey(HUNT)).to_equal(true)
+    expect(st:Gray(HUNT)).to_equal(true)
     api.PlayerRaceId = function() return 6 end
   end)
 end)

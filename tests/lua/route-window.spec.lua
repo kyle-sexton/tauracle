@@ -42,13 +42,13 @@ describe("The route window", function()
     expect(ids(Port.Window(steps, ctx, stateWith({ [10] = true, [11] = true })))).to_equal({ "use:1", "c:1", "d:2" })
   end)
 
-  it("keeps an earlier #completewith step until its labelled step, and drops it after", function()
-    local labelled = {
+  it("keeps an earlier #completewith step until its labeled step, and drops it after", function()
+    local labeled = {
       step("a", { accept(10) }), step("fly", { { kind = "fly", location = "Crossroads" } }, { completewith = "Turnins" }),
       step("b", { accept(11) }), step("c", { accept(12) }, { label = "Turnins" }), step("d", { accept(13) }),
     }
-    expect(ids(Port.Window(labelled, ctx, stateWith({ [10] = true, [11] = true })))).to_equal({ "fly:1", "c:1", "d:2" })
-    expect(ids(Port.Window(labelled, ctx, stateWith({ [10] = true, [11] = true, [12] = true })))).to_equal({ "d:1" })
+    expect(ids(Port.Window(labeled, ctx, stateWith({ [10] = true, [11] = true })))).to_equal({ "fly:1", "c:1", "d:2" })
+    expect(ids(Port.Window(labeled, ctx, stateWith({ [10] = true, [11] = true, [12] = true })))).to_equal({ "d:1" })
   end)
 
   it("leaves out hint steps whose filter does not apply, and is empty once the route is done", function()

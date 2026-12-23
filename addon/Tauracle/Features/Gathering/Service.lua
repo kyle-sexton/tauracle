@@ -10,20 +10,20 @@ local Gathering = {}
 function Gathering.Tier(levels, skill)
   if not levels or not levels[1] then return nil end
   if skill < levels[1] then return "red" end
-  if levels[4] and skill >= levels[4] then return "grey" end
+  if levels[4] and skill >= levels[4] then return "gray" end
   if levels[3] and skill >= levels[3] then return "green" end
   if levels[2] and skill >= levels[2] then return "yellow" end
   return "orange"
 end
 
-Gathering.TIER_COLOURS = { red = { 1, 0, 0 }, orange = { 1, 0.5, 0 }, yellow = { 1, 1, 0 }, green = { 0.12, 1, 0 }, grey = { 0.62, 0.62, 0.62 } }
+Gathering.TIER_COLORS = { red = { 1, 0, 0 }, orange = { 1, 0.5, 0 }, yellow = { 1, 1, 0 }, green = { 0.12, 1, 0 }, gray = { 0.62, 0.62, 0.62 } }
 
 function Gathering:Requirement(node)
   local skill = SKILL[node.kind]
   if not skill or not node.minSkill then return nil end
   local tier = Gathering.Tier(node.levels, api.GatheringSkill(skill)) or "white"
-  local colour = Gathering.TIER_COLOURS[tier] or { 1, 1, 1 }
-  return string.format("Requires %s (%d)", PROFESSION[node.kind], node.minSkill), colour, tier
+  local color = Gathering.TIER_COLORS[tier] or { 1, 1, 1 }
+  return string.format("Requires %s (%d)", PROFESSION[node.kind], node.minSkill), color, tier
 end
 
 local function shown(node, ignored)
@@ -34,7 +34,7 @@ local function shown(node, ignored)
   if not skill then return true end
   local level = api.GatheringSkill(skill)
   if level <= 0 or (node.minSkill or 1) > level then return false end
-  return not (Gathering.Tier(node.levels, level) == "grey" and ns.Features and ns.Features:IsOn("gatheringHideGrey"))
+  return not (Gathering.Tier(node.levels, level) == "gray" and ns.Features and ns.Features:IsOn("gatheringHideGrey"))
 end
 
 function Gathering:NodesOn(uiMapId)

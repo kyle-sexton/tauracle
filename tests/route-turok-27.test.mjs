@@ -1,8 +1,8 @@
 // Turok's case end to end on the real Horde route (owner decisions D47-D49, D51). Turok is a level-27 Tauren druid
 // whose quest log (tests/fixtures/route/turok-27-questlog.json, his saved questLog) stands at 17-22 #268, "Talk to
 // Muglash" (accept 6641 Vorsha the Lasher, an escort). In the done set, quests the chain names before the mark and not
-// in the log count as done (UNVERIFIED), and 6562, 6564, 6921, 6922 were turned in. Grey is Rules.IsGrey's level rule
-// with the game's green range at 27 (7: QuestieLib 27 - floor(27 / 10) - 5 = 20, grey below it); experience is Rules.Xp
+// in the log count as done (UNVERIFIED), and 6562, 6564, 6921, 6922 were turned in. Gray is Rules.IsGray's level rule
+// with the game's green range at 27 (7: QuestieLib 27 - floor(27 / 10) - 5 = 20, gray below it); experience is Rules.Xp
 // over QuestieDB's Forever QuestXP table. For Realign, 6562 Trouble in the Deeps is put back in the log ready to hand
 // in and the mark at 26-30 #123, from where Realign sends him back for its 440 xp. The compiled route, quest dump and
 // QuestieDB copy are machine-local (git-ignored): the test is skipped without them.
@@ -38,14 +38,14 @@ done[6641] = nil
 local function worth(q) local r = xp[q] return r and R.Xp(r[2], r[1], 27, 60) or 0 end
 local st = { Done = function(_, q) return done[q] == true end, InLog = function(_, q) return inLog[q] == true end,
   Complete = function(_, q) return complete[q] == true end, Objective = function() return false end, Level = function() return 27 end,
-  Xp = function() return 1000, 36000 end, Grey = function(_, q) return R.IsGrey(q, levels[q], 27, 7) end,
+  Xp = function() return 1000, 36000 end, Gray = function(_, q) return R.IsGray(q, levels[q], 27, 7) end,
   Worth = function(_, q) return worth(q) end, QuestLevel = function(_, q) return levels[q] end }
 __out = { upcoming = {} }
 for _, u in ipairs(P.Upcoming(steps, ctx, st, 25)) do
   local open = {}
   for _, e in ipairs(u.step.elements) do
     if e.questId and P.Element(e, ctx, st) == "open" then
-      open[#open + 1] = { kind = e.kind, questId = e.questId, level = levels[e.questId], grey = st:Grey(e.questId) }
+      open[#open + 1] = { kind = e.kind, questId = e.questId, level = levels[e.questId], gray = st:Gray(e.questId) }
     end
   end
   __out.upcoming[#__out.upcoming + 1] = { id = u.step.id, guide = u.step.guide, open = open }
@@ -142,7 +142,7 @@ test(
     );
     assert.equal(steps[0].id, MARK, "the mark stays on Muglash's step");
     for (const s of steps)
-      for (const e of s.open) assert.ok(!e.grey, `${s.id}: grey ${e.kind} of ${e.questId}`);
+      for (const e of s.open) assert.ok(!e.gray, `${s.id}: gray ${e.kind} of ${e.questId}`);
     const logged = new Set(log.map((q) => q.id));
     for (const q of [878, 899, 6563]) {
       assert.ok(logged.has(q), `${q} is in his log`);

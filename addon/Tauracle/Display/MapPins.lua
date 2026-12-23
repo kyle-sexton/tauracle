@@ -2,7 +2,7 @@
 -- two sources both know shows once (Brief AC2), and pins of any layers that stand within MERGE_RADIUS of each other
 -- on one map draw as one pin whose tooltip lists them all (T17), the layer earliest in LAYER_ORDER in front.
 -- Pin = { key, point = MapPoint, label, title?, lines? = { { text, r?, g?, b?, once? } } (or a function that returns them, run
--- on the first hover), icon?, dot? = { r, g, b } (a small round dot of that colour instead of the icon), collapse?
+-- on the first hover), icon?, dot? = { r, g, b } (a small round dot of that color instead of the icon), collapse?
 -- (a merged tooltip lists its repeats once, MapPins.TooltipLines), noSource? (ignored: no pin shows a source line),
 -- minimap?, world?
 -- (false: minimap only), spread? (shows on every zone map that holds its spot and on the continent, as a route step), dim? (drawn half transparent), menu? (a function returning the right-click choices,
@@ -18,11 +18,8 @@ local _, ns = ...
 local api = ns.ClientApi
 local PINS_LIB = "HereBeDragonsTauracle-Pins-2.0"
 local ICON = "Interface\\GossipFrame\\AvailableQuestIcon"
--- A round alpha mask the game ships. A vertex colour on it came out near black in game (its colour channels are not
--- white), so it serves only as the black rim; a dot is a plain colour texture cut round by MASK, as EllesmereUI
--- (interface 16001) cuts its round icons.
-local RIM = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMaskSmall"
-local MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local UNTINTABLE_BLACK_RIM = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMaskSmall"
+local ROUND_CUT_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local ICON_SIZE, DOT_WORLD, DOT_MINIMAP, GLOW = 16, 10, 8, 44 / 16
 local DIM = 0.6
 local ZONE_ONLY, CONTINENT = 0, 2
@@ -101,7 +98,7 @@ local hbdRenderer = { frames = {}, used = {}, minimap = {} }
 
 local function round(frame, texture)
   local mask = frame:CreateMaskTexture()
-  mask:SetTexture(MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+  mask:SetTexture(ROUND_CUT_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
   mask:SetAllPoints(texture)
   texture:AddMaskTexture(mask)
 end
@@ -112,7 +109,7 @@ local function acquire(self)
   frame = api.CreateFrame("Frame", nil, api.Global("UIParent"))
   frame:SetSize(ICON_SIZE, ICON_SIZE)
   frame.ring = frame:CreateTexture(nil, "BACKGROUND")
-  frame.ring:SetTexture(RIM)
+  frame.ring:SetTexture(UNTINTABLE_BLACK_RIM)
   frame.ring:SetVertexColor(0, 0, 0, 0.8)
   frame.ring:SetPoint("CENTER")
   frame.dot = frame:CreateTexture(nil, "ARTWORK")

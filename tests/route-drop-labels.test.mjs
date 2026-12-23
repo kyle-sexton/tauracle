@@ -30,7 +30,7 @@ const view = (guide) =>
 const KNOWN = new Set([1, 2, 3, 4]);
 const CASES = [
   {
-    shape: 'a dropped labelled step mid-guide gives its label to the next kept step',
+    shape: 'a dropped labeled step mid-guide gives its label to the next kept step',
     steps: [
       ['#completewith steelsnap', '.complete 1,1'],
       ['#label steelsnap', '.complete 9433,1'],
@@ -40,7 +40,7 @@ const CASES = [
     want: [{ q: 1 }, { q: 2, labels: [[{ value: 'steelsnap' }]] }, { q: 3 }],
   },
   {
-    shape: 'a dropped labelled step at the guide end gives its label to the previous kept step',
+    shape: 'a dropped labeled step at the guide end gives its label to the previous kept step',
     steps: [
       ['#completewith done', '.complete 1,1'],
       ['.accept 2'],

@@ -290,7 +290,7 @@ test('an NPC a spell summons for a fight, one named Summoned, or one listed as a
       'Healing Ward',
       'Summons a ward that lasts $d. and periodically heals allies in an area around it.',
     ),
-    spell(1, 'Panther', 'Summons and dismisses a rideable Sabre Cat.'),
+    spell(1, 'Panther', 'Summons and dismisses a rideable Saber Cat.'),
     spell(
       2,
       'Razormane Wolf',
@@ -655,7 +655,7 @@ test('a quest NPC the quest data marks friendly to a side is not hostile to it',
   );
 });
 
-test('mobs compile only hostile or neutral, levelled, resolved NPCs with spawns, each spawn packed once in its 5% cell', async (t) => {
+test('mobs compile only hostile or neutral, leveled, resolved NPCs with spawns, each spawn packed once in its 5% cell', async (t) => {
   const { report, body } = await buildMobs(t);
   const { TauracleData } = await readGlobals(body, ['TauracleData']);
   const m = TauracleData.mobs;

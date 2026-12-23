@@ -38,8 +38,8 @@
 
 -- The route service's speed rules on tests/fixtures/route/Route.lua's "1-6 Mulgore" guide (read by hand: #2 accepts 747,
 -- #3 accepts 752, #4 and #5 are for warriors, #6 completes with the next, #7 turns in 752 and accepts 753): a quest
--- that leaves the log without a turn-in is abandoned and its accept left; a grey quest is left by the game's rule
--- (level 7, green range 5: grey below 2); each move of the mark journals the steps left and why.
+-- that leaves the log without a turn-in is abandoned and its accept left; a gray quest is left by the game's rule
+-- (level 7, green range 5: gray below 2); each move of the mark journals the steps left and why.
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
@@ -165,7 +165,7 @@ describe("Fast route service: abandoned quests", function()
 end)
 
 describe("Fast route service: the steps left on the way", function()
-  it("journals how many steps the walk left as grey, and the first of them, when the mark moves", function()
+  it("journals how many steps the walk left as gray, and the first of them, when the mark moves", function()
     reset(7)
     TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
     Route:Refresh()
@@ -175,7 +175,7 @@ describe("Fast route service: the steps left on the way", function()
     expect(skip[1].data).to_equal({ grey = 2, first = "1-6 Mulgore#2=grey; 1-6 Mulgore#3=grey" })
   end)
 
-  it("journals no skip when the walk left nothing (level 1: nothing grey)", function()
+  it("journals no skip when the walk left nothing (level 1: nothing gray)", function()
     reset(1)
     TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
     Route:Refresh()

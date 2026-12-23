@@ -57,7 +57,7 @@ describe("Gear tooltip line", function()
       .to_equal("Tauracle: upgrade +0.6% vs Neck (X)")
   end)
 
-  it("names the level an item becomes an upgrade at, and not in the colour of an upgrade now", function()
+  it("names the level an item becomes an upgrade at, and not in the color of an upgrade now", function()
     local v = { usable = true, score = 6, percent = 0.5, versus = "Chest", isUpgrade = false, fromLevel = 35, scale = "X", provenance = verified }
     local text, color = ns.GearTooltip.Line(v)
     expect(text).to_equal("Tauracle: upgrade from level 35 +50.0% vs Chest (X)")
@@ -82,7 +82,7 @@ describe("Gear tooltip line", function()
     expect((ns.GearTooltip.Line({ pending = true, usable = true }))).to_equal("Tauracle: reading item data, hover again")
   end)
 
-  it("colours the tooltip border green on an upgrade and back to white otherwise, and journals each item once", function()
+  it("colors the tooltip border green on an upgrade and back to white otherwise, and journals each item once", function()
     local border
     api.TooltipBorder = function(_, r, g, b) border = { r, g, b } end
     api.ItemStats = function() return { ITEM_MOD_AGILITY_SHORT = 4 } end

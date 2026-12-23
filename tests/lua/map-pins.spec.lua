@@ -208,7 +208,7 @@ describe("MapPins dots and merged tooltips", function()
   end
   local noop = function() end
 
-  it("draws a dot pin 10 px on the world map and 8 on the minimap in its colour, and a reused frame as a full-size white icon again", function()
+  it("draws a dot pin 10 px on the world map and 8 on the minimap in its color, and a reused frame as a full-size white icon again", function()
     local fakeLib = { AddWorldMapIconMap = noop, AddMinimapIconMap = noop, RemoveWorldMapIcon = noop, RemoveMinimapIcon = noop }
     local library, createFrame, global = api.Library, api.CreateFrame, api.Global
     api.Library = function() return fakeLib end
@@ -261,7 +261,7 @@ describe("MapPins dots and merged tooltips", function()
     expect(counts).to_equal({ 2, 0 })
   end)
 
-  it("draws a dimmed dot the size of a full one, in its own colour at 0.6 alpha with its rim, and a reused frame opaque again", function()
+  it("draws a dimmed dot the size of a full one, in its own color at 0.6 alpha with its rim, and a reused frame opaque again", function()
     local fakeLib = { AddWorldMapIconMap = noop, AddMinimapIconMap = noop, RemoveWorldMapIcon = noop, RemoveMinimapIcon = noop }
     local library, createFrame, global = api.Library, api.CreateFrame, api.Global
     api.Library = function() return fakeLib end

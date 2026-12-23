@@ -97,7 +97,7 @@ const numbers = (arg) =>
 /** "the" once before a place whose name starts with it: "Get the The Sepulcher flight path" -> "Get the Sepulcher flight path". */
 const oneArticle = (s) => s.replace(/\b(the)\s+the\b/gi, '$1');
 
-/** Plain text from a guide line: colour codes, textures, links and the NPC ids RestedXP writes after a name (`Kaya::3438`, which it shows as the name: functions.lua) removed. */
+/** Plain text from a guide line: color codes, textures, links and the NPC ids RestedXP writes after a name (`Kaya::3438`, which it shows as the name: functions.lua) removed. */
 const clean = (s) =>
   oneArticle(
     s
@@ -2719,7 +2719,7 @@ function tripCost(tasks, { frames, model, level }) {
  * elsewhere that they open pay, pay less than grinding in the trip to it (tripCost), or when it is the other side's and
  * none of its quests is this faction's own, such as Ratchet's in The Barrens for the Alliance at 10-16; a class quest
  * the rules below keep regardless pays for no other quest's trip, since only its class walks there for it. The bands and zones beyond are
- * left unweighed: weighing them too leaves each continent's work of a band done before the band is outlevelled, and the
+ * left unweighed: weighing them too leaves each continent's work of a band done before the band is outleveled, and the
  * walk crosses back and forth for what remains (tests/route-aggregate-walk.mjs). A weighed quest no routable chain
  * opens (a prerequisite the aggregate never has) is left out too, and so is every quest whose prerequisites these rules
  * left out, until none more is: no accept waits on a turn-in the route leaves out. A class quest that teaches an ability

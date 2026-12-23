@@ -496,13 +496,13 @@ describe("Combat setup templates", function()
   it("uses the strongest healing potion it can use, and with shift the strongest mana potion, listed or not", function()
     local bags = {
       { id = 118, name = "Minor Healing Potion", minLevel = 1, text = "Use: Restores 70 to 90 health." },
-      { id = 77001, name = "Forever Healing Draught", minLevel = 15, text = "Use: Restores 400 to 500 health." },
+      { id = 77001, name = "Forever Healing Tonic", minLevel = 15, text = "Use: Restores 400 to 500 health." },
       { id = 3928, name = "Superior Healing Potion", minLevel = 35, text = "Use: Restores 700 to 900 health." },
       { id = 2455, name = "Minor Mana Potion", minLevel = 5, text = "Use: Restores 140 to 180 mana." },
       { id = 4540, name = "Tough Hunk of Bread", minLevel = 1, spell = "Food", text = "Use: Restores 61.2 health over 18 sec. Must remain seated while eating." },
     }
     local body, icon = panic(bags, { [77001] = 2001, [2455] = 2002 })
-    expect(body).to_equal("/use [mod:shift] Minor Mana Potion\n/use [nomod:shift] Forever Healing Draught")
+    expect(body).to_equal("/use [mod:shift] Minor Mana Potion\n/use [nomod:shift] Forever Healing Tonic")
     expect(icon).to_equal(2001)
     body = panic({ { id = 118, name = "Minor Healing Potion", minLevel = 1 }, { id = 858, name = "Lesser Healing Potion", minLevel = 3 } })
     expect(body).to_equal("/use [nomod:shift] Lesser Healing Potion")

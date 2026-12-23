@@ -10,7 +10,7 @@ WhatsTraining by Sveng, and the repository's tests keep cut-down excerpts of Wha
   tests/fixtures/vendor/AddOns/WhatsTraining/Classes/Camelot/WarlockTomes.lua
   tests/fixtures/vendor/AddOns/WhatsTraining/Classes/Camelot/WeaponSkills.lua
   tests/fixtures/vendor/AddOns/WhatsTraining/Crafting/Recipes/Camelot/Mining.lua
-All of it is under this licence:
+All of it is under this license:
 
 MIT License
 
@@ -37,7 +37,7 @@ SOFTWARE.
 ---
 
 Next Step 0.9.5 by Seratur (CurseForge project 1807838, https://www.curseforge.com/wow/addons/next-step).
-The listing says All Rights Reserved; the author granted this project a full licence to reuse his code and data,
+The listing says All Rights Reserved; the author granted this project a full license to reuse his code and data,
 relayed by the owner on 2026-11-19: "My friend says he wants me to basically just integrate everything, or as much
 as we want to take or need, into our own add-on, so he gave me a full license there."
 Under that grant Tauracle commits his shipped data (Learned.lua's spots, cave entrances and notes; Travel.lua's
@@ -64,7 +64,7 @@ This program is distributed in the hope that it will be useful, but WITHOUT ANY 
 implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
 more details.
 
-The full licence text: https://www.gnu.org/licenses/gpl-3.0.txt
+The full license text: https://www.gnu.org/licenses/gpl-3.0.txt
 
 ---
 
@@ -72,7 +72,7 @@ GatherLite by Wuild. The repository's tests keep cut-down excerpts of GatherLite
 with a `licence: MIT GatherLite` line):
   tests/fixtures/vendor/AddOns/GatherLite/plugins/database/data/forever.lua
   tests/fixtures/vendor/AddOns/GatherLite/scripts/nodes.lua
-Those excerpts are under this licence:
+Those excerpts are under this license:
 
 MIT License
 
@@ -99,7 +99,7 @@ SOFTWARE.
 ---
 
 Data from Efficient Games (https://efficient.games), licensed under the Creative Commons Attribution 4.0
-International licence (https://creativecommons.org/licenses/by/4.0/). tools/forever/eglink.mjs reads it from
+International license (https://creativecommons.org/licenses/by/4.0/). tools/forever/eglink.mjs reads it from
 https://github.com/JIVESCORP/eg-link-output-wowf; quest names and levels, and where quest givers, creatures and
 objectives were seen, are taken from it, rounded and merged with other sources in Tauracle_Data and the quest
 overrides (data/overrides).

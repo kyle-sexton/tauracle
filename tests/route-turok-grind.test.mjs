@@ -106,7 +106,7 @@ local st = { Done = function(_, q) return done[q] == true end, InLog = function(
   Objective = function(_, q, i) local o = have[q] and have[q][i] return o ~= nil and o.done == true end,
   Objectives = function(_, q) return have[q] and #have[q] or nil end,
   Level = function() return LEVEL end, Xp = function() return save.xp, save.max end,
-  Grey = function(_, q) return R.IsGrey(q, Q[q] and Q[q].level, LEVEL, 7) end,
+  Gray = function(_, q) return R.IsGray(q, Q[q] and Q[q].level, LEVEL, 7) end,
   QuestLevel = function(_, q) return Q[q] and Q[q].level end, Waits = function(_, q) return waits(q) end,
   Held = function(_, q) return held(q) and 1 or nil end, Worth = function(_, q) return xp(q) end }
 local who = { level = LEVEL, raceBit = 2 ^ 5, classBit = 2 ^ 10, faction = "Horde",

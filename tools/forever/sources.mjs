@@ -61,7 +61,7 @@ export const NO_FACTS = Object.freeze([
     'spoken text; its saved contributions are read through saves',
   ],
   [/^SpokenQuestsAudio/, 'sound files with Classic lookups'],
-  [/^ForeverQuestTint$/, 'colours by Classic quest id ranges'],
+  [/^ForeverQuestTint$/, 'colors by Classic quest id ranges'],
 ]);
 
 const readJson = (path, fallback) =>

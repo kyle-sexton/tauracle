@@ -79,7 +79,7 @@ const skip = missing.length
 const HUNT = { opener: 6383, opens: [2, 23, 24, 247] };
 
 test(
-  'route: Turok (Tauren druid, 28) walks from his saved state to 40 without a done, abandoned, grey, dead or misdirected step',
+  'route: Turok (Tauren druid, 28) walks from his saved state to 40 without a done, abandoned, gray, dead or misdirected step',
   skipIf(skip),
   async (t) => {
     const { steps, inferred } = await walk(state, { to: 40 });
@@ -126,7 +126,7 @@ test(
       },
     );
 
-    await t.test('no accept of a quest he turned in, abandoned, or outlevelled (grey)', () => {
+    await t.test('no accept of a quest he turned in, abandoned, or outleveled (gray)', () => {
       const accepts = steps.filter((s) => s.kind === 'accept');
       assert.ok(accepts.length > 50, `the walk accepts quests (${accepts.length})`);
       assert.deepEqual(
@@ -138,7 +138,7 @@ test(
         [],
       );
       assert.deepEqual(
-        accepts.filter((s) => s.grey).map((s) => `${s.questId} [${s.questLevel}] at ${s.level}`),
+        accepts.filter((s) => s.gray).map((s) => `${s.questId} [${s.questLevel}] at ${s.level}`),
         [],
       );
       assert.deepEqual(
@@ -300,10 +300,10 @@ test(
     );
 
     await t.test(
-      'the walk leaves no quest in his log to go grey: no on-the-way stop Port.Priority offers (D46) is at grey work',
+      'the walk leaves no quest in his log to go gray: no on-the-way stop Port.Priority offers (D46) is at gray work',
       () => {
         assert.deepEqual(
-          steps.filter((s) => s.greyWork).map((s) => `${s.questId}@${s.level}`),
+          steps.filter((s) => s.grayWork).map((s) => `${s.questId}@${s.level}`),
           [],
         );
       },
@@ -312,7 +312,7 @@ test(
 );
 
 test(
-  "route: Turok's walk with no quest counted done by the route itself takes no done, abandoned, grey or waiting accept from his mark on",
+  "route: Turok's walk with no quest counted done by the route itself takes no done, abandoned, gray or waiting accept from his mark on",
   skipIf(skip),
   async (t) => {
     const { steps, inferred } = await walk(state, { to: 40, doneBeforeMark: false });
@@ -336,16 +336,16 @@ test(
             done.has(s.questId) ||
             abandoned.has(s.questId) ||
             s.abandoned ||
-            (s.grey && s.questId !== HUNT.opener) ||
+            (s.gray && s.questId !== HUNT.opener) ||
             s.waits,
         )
         .map((s) => `${s.id} ${s.questId} at ${s.level}`),
       [],
     );
     assert.deepEqual(
-      accepts.filter((s) => s.questId === HUNT.opener).map((s) => s.grey),
+      accepts.filter((s) => s.questId === HUNT.opener).map((s) => s.gray),
       [true],
-      'The Ashenvale Hunt is taken once, though grey',
+      'The Ashenvale Hunt is taken once, though gray',
     );
     const paid = new Map(
       after.filter((s) => s.kind === 'turnin').map((s) => [s.questId, s.reward]),

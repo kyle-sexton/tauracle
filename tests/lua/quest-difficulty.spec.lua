@@ -3,7 +3,7 @@
 -- loads: addon/Tauracle/Core/ClientApi/Quests.lua
 -- loads: addon/Tauracle/Features/Quests/Rules.lua
 
--- D45: grey is the game's own per-quest difficulty (C_PlayerInfo.GetContentDifficultyQuestForPlayer, read only when
+-- D45: gray is the game's own per-quest difficulty (C_PlayerInfo.GetContentDifficultyQuestForPlayer, read only when
 -- HaveQuestData, as installed Questie's QuestieCompat.GetQuestDifficulty reads it), else the level rule (quest level
 -- below player level minus the green range).
 local ns = __addon_ns
@@ -42,27 +42,27 @@ describe("ClientApi.QuestDifficulty", function()
   end)
 end)
 
-describe("Rules.IsGrey", function()
+describe("Rules.IsGray", function()
   it("follows the game's difficulty over the level rule", function()
     cached[6442], difficulty[6442] = true, 40
-    expect(Rules.IsGrey(6442, 21, 25, 5)).to_equal(true)
+    expect(Rules.IsGray(6442, 21, 25, 5)).to_equal(true)
     cached[6563], difficulty[6563] = true, 42
-    expect(Rules.IsGrey(6563, 16, 27, 5)).to_equal(false)
+    expect(Rules.IsGray(6563, 16, 27, 5)).to_equal(false)
   end)
 
   it("uses the level rule when the game gives no difficulty", function()
     cached[30] = false
-    expect({ Rules.IsGrey(30, 16, 27, 5), Rules.IsGrey(30, 22, 27, 5), Rules.IsGrey(30, 21, 27, 5), Rules.IsGrey(nil, 16, 27, 5) })
+    expect({ Rules.IsGray(30, 16, 27, 5), Rules.IsGray(30, 22, 27, 5), Rules.IsGray(30, 21, 27, 5), Rules.IsGray(nil, 16, 27, 5) })
       .to_equal({ true, false, true, true })
-    expect({ Rules.IsGrey(30, nil, 27, 5), Rules.IsGrey(30, 0, 27, 5) }).to_equal({ false, false })
+    expect({ Rules.IsGray(30, nil, 27, 5), Rules.IsGray(30, 0, 27, 5) }).to_equal({ false, false })
   end)
 
   it("reads the game's green range when none is given, else 5", function()
     cached[30] = false
     api.QuestGreenRange = function() return 7 end
-    expect({ Rules.IsGrey(30, 21, 27), Rules.IsGrey(30, 19, 27) }).to_equal({ false, true })
+    expect({ Rules.IsGray(30, 21, 27), Rules.IsGray(30, 19, 27) }).to_equal({ false, true })
     api.QuestGreenRange = function() return nil end
-    expect({ Rules.IsGrey(30, 22, 27), Rules.IsGrey(30, 21, 27) }).to_equal({ false, true })
+    expect({ Rules.IsGray(30, 22, 27), Rules.IsGray(30, 21, 27) }).to_equal({ false, true })
   end)
 end)
 
@@ -75,7 +75,7 @@ describe("Triage reads the game's difficulty", function()
     return t
   end
 
-  it("abandons a quest off the route the game calls trivial, though its level is not grey", function()
+  it("abandons a quest off the route the game calls trivial, though its level is not gray", function()
     cached[6442], difficulty[6442] = true, 40
     expect({ Rules.Triage(q({}), who) }).to_equal({ "abandon", "grey, 2000 xp, off the route" })
   end)

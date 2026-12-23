@@ -100,8 +100,8 @@ function Port.Chain(guides, ctx)
   local steps, seen, guide = {}, {}, start
   while guide and not seen[guide] do
     seen[guide] = true
-    local outlevelled = guide.maxlevel ~= nil and ctx.level ~= nil and ctx.level > guide.maxlevel
-    for i, step in ipairs(outlevelled and {} or guide.steps) do
+    local outleveled = guide.maxlevel ~= nil and ctx.level ~= nil and ctx.level > guide.maxlevel
+    for i, step in ipairs(outleveled and {} or guide.steps) do
       local n = step.n or i
       step.id, step.guide, step.index, step.variant = guide.name .. "#" .. n, guide.name, n, guide.variant
       step.first, step.top = firstLevel(guide.name), topLevel(guide.name)
@@ -153,7 +153,7 @@ end
 
 --- "done", "open", "unavailable" (an accept the player cannot take yet, state:Waits), or nil when the element does not
 --- count (a hint, filtered out, or a turn-in of a quest never taken). A quest element the route leaves for speed is nil
---- with why as the second return: "grey" (state:Grey, the game's grey rule: an accept, or the objectives and turn-in of
+--- with why as the second return: "grey" (state:Gray, the game's gray rule: an accept, or the objectives and turn-in of
 --- a quest in the log not finished yet; a finished one is still handed in), "red" (D51: an accept of a quest too high for
 --- the player, tooHigh; a quest in the log is never red) or "abandoned" (an accept of a quest the player abandoned and has
 --- not taken again, state:Abandoned).
@@ -169,10 +169,10 @@ function Port.Element(element, ctx, state)
   if kind == "accept" then
     if state:Done(q) or state:InLog(q) then return "done" end
     if state.Abandoned and state:Abandoned(q) then return nil, "abandoned" end
-    if state.Grey and state:Grey(q) then return nil, "grey" end
+    if state.Gray and state:Gray(q) then return nil, "grey" end
     if tooHigh(q, state) then return nil, "red" end
     local back = state.Held and state:Held(q)
-    if back and (back == true or (state.GreyAt and state:GreyAt(q, back))) then return nil, "threat" end
+    if back and (back == true or (state.GrayAt and state:GrayAt(q, back))) then return nil, "threat" end
     return (state.Waits and state:Waits(q)) and "unavailable" or "open"
   end
   if kind ~= "turnin" and kind ~= "complete" then return nil end
@@ -182,7 +182,7 @@ function Port.Element(element, ctx, state)
   if kind == "complete" and element.objFlags == 0 then return "done" end
   if kind == "complete" and element.objMax and state.Fulfilled and (state:Fulfilled(q, element.objective) or 0) >= element.objMax then return "done" end
   if kind == "complete" and element.item and state.Items and (state:Items(element.item) or 0) >= (element.count or 1) then return "done" end
-  if state.Grey and not ready(q, state) and state:Grey(q) then return nil, "grey" end
+  if state.Gray and not ready(q, state) and state:Gray(q) then return nil, "grey" end
   if state.Held and not ready(q, state) and state:Held(q) then return nil, "threat" end
   if kind == "turnin" and not ready(q, state) then return "unfinished" end
   return "open"
@@ -461,7 +461,7 @@ local function elementKey(e)
 end
 
 --- Where the route stood before the saved mark (D28(b)): the last step with a finished quest or xp element no
---- earlier step names, over the guides the player has not outlevelled by the range in their names; a known flight
+--- earlier step names, over the guides the player has not outleveled by the range in their names; a known flight
 --- path sets no mark. Only a character with no saved mark starts from it, so an upgrade leaves the route where it was.
 function Port.LegacyMark(steps, ctx, state)
   local level, mark, seen = state:Level(), 1, {}
@@ -609,7 +609,7 @@ function Port.Left(step, ctx, state)
   return found
 end
 
-Port.SECTION_GREY_SHARE = 0.5
+Port.SECTION_GRAY_SHARE = 0.5
 
 local function sectionWork(step, ctx, state, seen, fn)
   for _, e in ipairs(step.elements) do
@@ -625,12 +625,12 @@ local function sectionWork(step, ctx, state, seen, fn)
   end
 end
 
---- Whether the walk passes the steps of steps[i]'s guide from i on (D49): more than SECTION_GREY_SHARE of their quest
---- work, by experience, is grey (state:Grey). The steps that hold open work of a quest in the log stay (Port.Kept).
---- A state with no Grey never passes a section.
-function Port.SectionGrey(steps, i, ctx, state)
-  if not state.Grey then return false end
-  local guide, grey, total, seen = steps[i].guide, 0, 0, {}
+--- Whether the walk passes the steps of steps[i]'s guide from i on (D49): more than SECTION_GRAY_SHARE of their quest
+--- work, by experience, is gray (state:Gray). The steps that hold open work of a quest in the log stay (Port.Kept).
+--- A state with no Gray never passes a section.
+function Port.SectionGray(steps, i, ctx, state)
+  if not state.Gray then return false end
+  local guide, gray, total, seen = steps[i].guide, 0, 0, {}
   for j = i, #steps do
     local step = steps[j]
     if step.guide ~= guide then break end
@@ -640,16 +640,16 @@ function Port.SectionGrey(steps, i, ctx, state)
         local worth = state.Worth and state:Worth(q) or 1
         if worth <= 0 then worth = 1 end
         total = total + worth
-        if state:Grey(q) then grey = grey + worth end
+        if state:Gray(q) then gray = gray + worth end
       end)
     end
   end
-  return total > 0 and grey > total * Port.SECTION_GREY_SHARE
+  return total > 0 and gray > total * Port.SECTION_GRAY_SHARE
 end
 
 local LEVEL_GUARDS = { maxlevel = true, minlevel = true, belowlevel = true }
 
---- Whether a step in a section the walk passes (Port.SectionGrey) stays: RestedXP gates it by level (it stands or goes
+--- Whether a step in a section the walk passes (Port.SectionGray) stays: RestedXP gates it by level (it stands or goes
 --- by its own gate), or it holds an open objective or turn-in of a quest in the log.
 function Port.Kept(step, ctx, state)
   for _, g in ipairs(step.guards or {}) do
@@ -673,21 +673,21 @@ end
 --- step whose elements are done, whose guards or filter leave it out, or that the player set aside; a step done
 --- before the walk reaches it (a quest taken early, a flight path learned early) is passed when reached, never
 --- jumped to, so an open step before it is never left behind. An accept the player cannot take yet (state:Waits)
---- never blocks, and neither does a grey quest or an abandoned accept (Port.Element). The first also carries `passed`:
+--- never blocks, and neither does a gray quest or an abandoned accept (Port.Element). The first also carries `passed`:
 --- those accepts on the steps from ctx.mark.from (else the start) up to it, which is why the route moved on; and
---- `skipped`: { { position, id, why } } for the steps from the start up to it left only because their quests are grey, red or
+--- `skipped`: { { position, id, why } } for the steps from the start up to it left only because their quests are gray, red or
 --- abandoned (Port.Left). The first's position is the mark to save.
 function Port.Upcoming(steps, ctx, state, n)
   if steps[1] and steps[1].variant == "aggregate" then return upcomingAggregate(steps, ctx, state, n, state:Level()) end
   local start, out = Port.Start(steps, ctx, state), {}
   local skipped, waiting = {}, {}
-  local section, greySection
+  local section, graySection
   for i = start, #steps do
     if steps[i].guide ~= section then
-      section, greySection = steps[i].guide, Port.SectionGrey(steps, i, ctx, state)
+      section, graySection = steps[i].guide, Port.SectionGray(steps, i, ctx, state)
     end
     local count = openCount(steps[i], ctx, state)
-    if count and count > 0 and greySection and not Port.Kept(steps[i], ctx, state) then
+    if count and count > 0 and graySection and not Port.Kept(steps[i], ctx, state) then
       if not out[1] then skipped[#skipped + 1] = { position = i, id = steps[i].id, why = "section" } end
       count = 0
     end
@@ -741,14 +741,14 @@ end
 --- { [questId] = true } for the quests the walk from `position` on will act on (the one rule behind the Quests tab's
 --- "on the route" and Port.Behind): a quest in the log only through an open objective or turn-in, any other through an
 --- open accept or one it cannot take yet ("unavailable"), on a step the walk does (it applies, is not set aside,
---- optional or completewith, and is not passed with a grey section, Port.SectionGrey). A grey quest, an abandoned
+--- optional or completewith, and is not passed with a gray section, Port.SectionGray). A gray quest, an abandoned
 --- accept, or an accept of a quest already taken is no work.
 function Port.Ahead(steps, ctx, state, position)
-  local out, at, section, greySection = {}, {}, nil, false
+  local out, at, section, graySection = {}, {}, nil, false
   for i = position, #steps do
     local step = steps[i]
-    if step.guide ~= section then section, greySection = step.guide, Port.SectionGrey(steps, i, ctx, state) end
-    if openCount(step, ctx, state) and not (greySection and not Port.Kept(step, ctx, state)) then
+    if step.guide ~= section then section, graySection = step.guide, Port.SectionGray(steps, i, ctx, state) end
+    if openCount(step, ctx, state) and not (graySection and not Port.Kept(step, ctx, state)) then
       for _, e in ipairs(step.elements) do
         local q = e.questId
         if q and not out[q] then
@@ -795,12 +795,12 @@ Port.REALIGN_RED = 3
 
 Port.REALIGN_FULL = 5
 
-Port.REALIGN_GREY_SHARE = 0.5
+Port.REALIGN_GRAY_SHARE = 0.5
 
 Port.REALIGN_WORK, Port.REALIGN_FAR = 60, 900
 
-local function mostlyGrey(steps, i, ctx, state, look, greyBelow)
-  local guide, grey, total = steps[i].guide, 0, 0
+local function mostlyGray(steps, i, ctx, state, look, grayBelow)
+  local guide, gray, total = steps[i].guide, 0, 0
   for j = i, #steps do
     local step = steps[j]
     if step.guide ~= guide then break end
@@ -813,25 +813,25 @@ local function mostlyGrey(steps, i, ctx, state, look, greyBelow)
         local l = work and look.level and look.level(q)
         if l then
           total = total + 1
-          if l < greyBelow then grey = grey + 1 end
+          if l < grayBelow then gray = gray + 1 end
         end
       end
     end
   end
-  return total > 0 and grey > total * Port.REALIGN_GREY_SHARE
+  return total > 0 and gray > total * Port.REALIGN_GRAY_SHARE
 end
 
 --- Where Realign puts this character for the fastest leveling, over the steps that apply (the guides' #maxlevel, the
---- steps' filters and guards), are not set aside and have an open element (Port.Element: never a grey quest or an
---- abandoned accept), passing every step whose guide is mostly grey from it on (REALIGN_GREY_SHARE) or that has an open
+--- steps' filters and guards), are not set aside and have an open element (Port.Element: never a gray quest or an
+--- abandoned accept), passing every step whose guide is mostly gray from it on (REALIGN_GRAY_SHARE) or that has an open
 --- accept above the player's level + REALIGN_RED: first the earliest step with an open objective or turn-in of a quest
 --- in the log that pays full experience (REALIGN_FULL; no pickup travel), else the earliest with an open accept of a
---- quest of known level and not grey. Grey is the game's rule (QuestieLib GetDifficultyColor): quest level < player level -
+--- quest of known level and not gray. Gray is the game's rule (QuestieLib GetDifficultyColor): quest level < player level -
 --- greenRange. look = { level = function(questId) -> quest level or nil, greenRange }. Returns the position, the step
 --- and why ("log" | "new"), or nil when no step qualifies. Steps without a quest (xp, flight paths, hints) are passed.
 function Port.Realign(steps, ctx, state, look)
   local level = state:Level()
-  local grey, red = level - (look.greenRange or 5), level + Port.REALIGN_RED
+  local gray, red = level - (look.greenRange or 5), level + Port.REALIGN_RED
   local weigh = look.xp ~= nil
   local fresh, best, behind = nil, {}, {}
   local bar = 0
@@ -846,7 +846,7 @@ function Port.Realign(steps, ctx, state, look)
           if state:InLog(id) then
             if element.kind ~= "accept" and q ~= nil and q >= level - Port.REALIGN_FULL then serves, pays = true, true end
           else
-            if q ~= nil and q >= grey then fit, pays = true, true end
+            if q ~= nil and q >= gray then fit, pays = true, true end
             if q ~= nil and q > red then tooHigh = true end
           end
           if pays and not counted[id] then
@@ -859,7 +859,7 @@ function Port.Realign(steps, ctx, state, look)
       local seconds = weigh and look.seconds and look.seconds(step) or nil
       local score = weigh and worth / ((seconds or Port.REALIGN_FAR) + Port.REALIGN_WORK) or 0
       if weigh and i == look.from then bar = score end
-      if (serves or (fit and (weigh or not fresh))) and not tooHigh and not mostlyGrey(steps, i, ctx, state, look, grey) then
+      if (serves or (fit and (weigh or not fresh))) and not tooHigh and not mostlyGray(steps, i, ctx, state, look, gray) then
         if back then
           if serves and weigh and worth > 0 and worth >= (look.least or 0) then
             behind[#behind + 1] = { position = i, step = step, quests = quests, worth = worth, seconds = seconds, score = score }
@@ -890,7 +890,7 @@ function Port.Realign(steps, ctx, state, look)
   return nil, nil, nil, aside
 end
 
---- The step to do now, its position, the elements passed on the way, the steps left as grey or abandoned and the
+--- The step to do now, its position, the elements passed on the way, the steps left as gray or abandoned and the
 --- position the walk started from (Port.Upcoming's first).
 function Port.Current(steps, ctx, state)
   local first = Port.Upcoming(steps, ctx, state, 1)[1]
@@ -906,7 +906,7 @@ function Port.Passed(steps, from, to, ctx, state)
       for _, e in ipairs(step.elements) do
         local q = e.questId
         if e.kind == "accept" and not e.noCount and applies(e.filter, ctx) and not state:Done(q) and not state:InLog(q)
-          and not (state.Abandoned and state:Abandoned(q)) and not (state.Grey and state:Grey(q)) then
+          and not (state.Abandoned and state:Abandoned(q)) and not (state.Gray and state:Gray(q)) then
           local wait = state.Waits and state:Waits(q)
           if tooHigh(q, state) then
             out[q] = true
@@ -1045,8 +1045,8 @@ function Port.Window(steps, ctx, state)
   local byLabel = labels(steps)
   for i = first.position - 1, math.max(1, first.position - COMPLETEWITH_REACH), -1 do
     local step = steps[i]
-    local labelled = step.completewith ~= "next" and byLabel[step.completewith or ""]
-    if labelled and labelled >= first.position and not counted(step, ctx, state) and Port.Applies(step, ctx, state) then add(i, 1) end
+    local labeled = step.completewith ~= "next" and byLabel[step.completewith or ""]
+    if labeled and labeled >= first.position and not counted(step, ctx, state) and Port.Applies(step, ctx, state) then add(i, 1) end
   end
   add(first.position, 1)
   local second = upcoming[2]

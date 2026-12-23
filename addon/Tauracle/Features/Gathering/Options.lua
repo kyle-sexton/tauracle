@@ -35,7 +35,7 @@ ns.Settings:Define({ key = "gatheringNearRoute", group = "Gathering", label = "O
   default = true, recommended = ALL })
 
 ns.Settings:Define({ key = "gatheringHideGrey", group = "Gathering", label = "Hide nodes that give no skill-up",
-  description = "Leaves off the map the ore and herbs whose skill-up colour at your skill is grey.",
+  description = "Leaves off the map the ore and herbs whose skill-up color at your skill is gray.",
   default = true, recommended = ALL })
 
 ns.Settings:Define({ key = "gatheringTrackingNotice", group = "Gathering", label = "Tracking is off notice",

@@ -57,7 +57,7 @@ const level = (o) => ({
   ...o,
 });
 
-test('a band sums its levels: hours, experience an hour, turn-ins a stop, and the shares ground and travelled', () => {
+test('a band sums its levels: hours, experience an hour, turn-ins a stop, and the shares ground and traveled', () => {
   const r = run({
     3: level({ seconds: 1800, travel: 900, quest: 600, kill: 300, turnins: 3, stops: 2 }),
     12: level({ seconds: 3600, grind: 1000, zones: 2 }),

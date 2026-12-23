@@ -3,7 +3,7 @@
 -- loads: addon/Tauracle/Features/Route/Port.lua
 
 -- D43: the route walks the guides in order as RestedXP does. Expected values come from the decision's rules (status.md
--- D43) and RXPGuides' own behaviour (a guide drops only by its #maxlevel, a step by its guards; the saved position
+-- D43) and RXPGuides' own behavior (a guide drops only by its #maxlevel, a step by its guards; the saved position
 -- moves only through the steps it shows), each worked by hand for the small routes below.
 local ns = __addon_ns
 local Port = ns.RoutePort
@@ -139,15 +139,15 @@ describe("Route order: Realign puts the character where RestedXP would", functio
   local LEVELS = { [1] = 18, [2] = 19, [3] = 30, [4] = 29, [5] = 24, [6] = 24, [7] = 24, [8] = 15, [9] = 24 }
   local look = { greenRange = 7, level = function(q) return LEVELS[q] end }
   local CASES = {
-    { "grey boundary: a level-18 quest is grey, a level-19 one is not",
+    { "gray boundary: a level-18 quest is gray, a level-19 one is not",
       { step("q18", { accept(1) }), step("q19", { accept(2) }) }, { {} }, "q19" },
     { "red boundary: a level-30 quest is too high, a level-29 one is not",
       { step("q30", { accept(3) }), step("q29", { accept(4) }) }, { {} }, "q29" },
     { "a completed quest's step is passed",
       { step("done", { accept(5) }), step("open", { accept(6) }) }, { { [5] = true } }, "open" },
     { "a step for a full-experience quest in the log is landed on first: no pickup travel",
-      { step("grey", { accept(8) }), step("carry", { complete(7) }), step("open", { accept(6) }) }, { {}, { [7] = true } }, "carry" },
-    { "a grey quest in the log is passed",
+      { step("gray", { accept(8) }), step("carry", { complete(7) }), step("open", { accept(6) }) }, { {}, { [7] = true } }, "carry" },
+    { "a gray quest in the log is passed",
       { step("carry", { complete(8) }), step("open", { accept(6) }) }, { {}, { [8] = true } }, "open" },
     { "a quest of unknown level is never landed on",
       { step("unknown", { accept(77) }), step("open", { accept(6) }) }, { {} }, "open" },
@@ -158,7 +158,7 @@ describe("Route order: Realign puts the character where RestedXP would", functio
       { {} }, "open" },
     { "a step with one quest too high is passed though another fits",
       { step("mixed", { accept(5), accept(3) }), step("open", { accept(6) }) }, { {} }, "open" },
-    { "a step with one grey and one fitting quest is landed on",
+    { "a step with one gray and one fitting quest is landed on",
       { step("mixed", { accept(1), accept(9) }), step("open", { accept(6) }) }, { {} }, "mixed" },
     { "no step qualifies", { step("q18", { accept(1) }), step("q30", { accept(3) }) }, { {} }, nil },
   }

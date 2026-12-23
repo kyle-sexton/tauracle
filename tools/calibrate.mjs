@@ -79,12 +79,12 @@ export function kills(entries, { mobXp, mobLevels, killSamples }) {
         (e.data.xp - (e.data.rested ?? 0)) / (model.reduce((n, x) => n + x, 0) / model.length),
       );
   }
-  const levelled = rows.map((e) => {
+  const leveled = rows.map((e) => {
     const levels = e.data.mobLevel ? null : mobLevels(e.subject);
     return levels?.length ? { ...e, data: { ...e.data, mobLevel: median(levels) } } : e;
   });
   const pace = (grouped) => {
-    const s = killSamples(levelled, grouped);
+    const s = killSamples(leveled, grouped);
     return { n: s.length, median: median(s) };
   };
   return {
@@ -261,11 +261,11 @@ async function main() {
   const a = result.against;
   if (a) {
     console.log(
-      `against the walk: played ${f1(a.hours)} h, modelled ${f1(a.modelHours)} h, ratio ${f1(a.ratio)}; died ${a.deaths} times, the walk makes ${a.overSolo} pulls over the solo limit and expects ${f1(a.expected)} deaths`,
+      `against the walk: played ${f1(a.hours)} h, modeled ${f1(a.modelHours)} h, ratio ${f1(a.ratio)}; died ${a.deaths} times, the walk makes ${a.overSolo} pulls over the solo limit and expects ${f1(a.expected)} deaths`,
     );
     for (const r of a.rows)
       console.log(
-        `  ${r.from === r.to ? r.to : `${r.from}-${r.to}`}: played ${hours(r.seconds)} h, modelled ${hours(r.model)} h; died ${r.deaths}, expected ${f1(r.expected)}`,
+        `  ${r.from === r.to ? r.to : `${r.from}-${r.to}`}: played ${hours(r.seconds)} h, modeled ${hours(r.model)} h; died ${r.deaths}, expected ${f1(r.expected)}`,
       );
   }
 }

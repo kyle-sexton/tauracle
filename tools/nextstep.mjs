@@ -1,4 +1,4 @@
-// Turns Next Step's shipped data (Learned.lua, Travel.lua; author Seratur, licence granted, addon/Tauracle/THIRD-PARTY.txt)
+// Turns Next Step's shipped data (Learned.lua, Travel.lua; author Seratur, license granted, addon/Tauracle/THIRD-PARTY.txt)
 // into addon/Tauracle/Sources/NextStep/Data.lua, committed. Only the table literals are evaluated, each as data in an
 // empty environment, so no code from the downloaded addon runs. Re-run after a new release:
 //   node tools/nextstep.mjs [--from <QuestRoute folder>]

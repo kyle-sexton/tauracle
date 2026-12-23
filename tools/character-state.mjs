@@ -147,7 +147,7 @@ if (import.meta.main) {
   );
   const text = JSON.stringify(state, null, 1);
   if (values.out) {
-    const licence = `game-observation TauracleCharacter, TauracleJournal and RXPCTrackingData of ${values.character} in his SavedVariables, read by tools/character-state.mjs`;
-    writeFileSync(values.out, `${JSON.stringify({ licence, ...state }, null, 1)}\n`);
+    const notice = `game-observation TauracleCharacter, TauracleJournal and RXPCTrackingData of ${values.character} in his SavedVariables, read by tools/character-state.mjs`;
+    writeFileSync(values.out, `${JSON.stringify({ licence: notice, ...state }, null, 1)}\n`);
   } else console.log(text);
 }

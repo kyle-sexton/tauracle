@@ -36,7 +36,7 @@ local st = { Done = function(_, q) return done[q] == true end, InLog = function(
   Complete = function(_, q) return complete[q] == true end,
   Objective = function(_, q, i) local o = objectives[q] and objectives[q][i] return o ~= nil and o.done == true end,
   Objectives = function(_, q) return objectives[q] and #objectives[q] or nil end,
-  Level = function() return 28 end, Xp = function() return 0, 40000 end, Grey = function(_, q) return R.IsGrey(q, levels[q], 28, 7) end,
+  Level = function() return 28 end, Xp = function() return 0, 40000 end, Gray = function(_, q) return R.IsGray(q, levels[q], 28, 7) end,
   Worth = function(_, q) return worth(q) end, QuestLevel = function(_, q) return levels[q] end }
 local look = { greenRange = 7, level = function(q) return levels[q] end, xp = worth, from = from, least = R.LOW_SHARE * 40000,
   seconds = function(s) return s.point and s.point.uiMapId == __tb and 30 or nil end }

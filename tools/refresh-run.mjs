@@ -556,7 +556,7 @@ export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date
  *  uncommitted). A failure puts the last good build back and commits the outputs on a local refresh/<date>-data branch.
  *  A build whose tests fail goes to `repair` below: a second claude, shown no page text, fixes the repository on a branch
  *  of its own, and what the runner's npm test passes and a third claude judges sound goes to a nightly-repair pull request
- *  on origin, squash-merged once the online tests pass on it; else it is labelled needs-review and stays open for a
+ *  on origin, squash-merged once the online tests pass on it; else it is labeled needs-review and stays open for a
  *  person. This checkout gets a merged repair only from origin, by a sync: at once when a merge could run, after which
  *  the held outputs are put back and settled once more, else at a later sync. The held branches are named on the issue
  *  and the next run recomputes from scratch. A research merge gets no repair: its pages go back to pending, or the branch
@@ -1842,11 +1842,11 @@ export async function runRefresh(deps = {}) {
     if (!pr.merged) {
       log('repair', `failed: ${pr.why}; ${branch} waits for review in ${pr.url}`);
       fail('repair');
-      const unlabelled = pr.labelled
+      const unlabeled = pr.labeled
         ? ''
         : ` The needs-review label is not on it (gh pr edit exit=${pr.labelCode}); add it there.`;
       notes.push(
-        `A repair waits for review: ${pr.url} (${pr.why}). It changes ${changed.join(', ')}. ${judgedSound}${unlabelled}`,
+        `A repair waits for review: ${pr.url} (${pr.why}). It changes ${changed.join(', ')}. ${judgedSound}${unlabeled}`,
       );
       return undefined;
     }

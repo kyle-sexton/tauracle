@@ -13,7 +13,7 @@ Fill.MARGIN = 1.1
 Fill.BASIS = {
   mobXp = "measured: 5 * level + 45, +5% a level above; below, (5 * mob + 45) * (1 - levels below / zero difference); to the nearest, "
     .. "halves to the even number (Turok's chat log, 2026-11-19 to 2026-12-13: 17 mob and player level pairs at 24-28, mobs 5 below "
-    .. "to 2 above). UNVERIFIED: the zero differences and grey levels outside 20-29, the stop at 4 above, and the elite double; "
+    .. "to 2 above). UNVERIFIED: the zero differences and gray levels outside 20-29, the stop at 4 above, and the elite double; "
     .. "check: node tools/calibrate.mjs at other levels",
   rested = "measured: every solo kill paid twice Fill.MobXp until the client said You are no longer rested (Turok, 2026-11-19 and "
     .. "2026-12-03), then exactly Fill.MobXp; the kill line names no bonus. UNVERIFIED: that the client's pool counts the "
@@ -32,7 +32,7 @@ Fill.BASIS = {
     .. "as a hold does a kill, and a lighter pull is killed for each pickup, each mob taking as much longer as Threat.Health "
     .. "gives its rank and its levels above the player, with Threat.Warning on the stop. Check: stand at the object and "
     .. "count what aggroes",
-  grind = "judgment: the mobs within 300 yards are the ones a player grinds without travelling",
+  grind = "judgment: the mobs within 300 yards are the ones a player grinds without traveling",
   camp = "judgment: away from a guide's spot the camp is the one whose trip and grind to the target take the fewest minutes, in the "
     .. "player's zone or a zone whose guide spans his level on his continent; one creature the store lists at several points "
     .. "(data/overrides/mobs.json alone) stands at one",
@@ -45,7 +45,7 @@ Fill.BASIS = {
   ttl = "judgment: a plan is reused for 10 seconds while the step, level, quest log, choices and 100-yard square stay",
   work = "RoutePort.REALIGN_WORK: a minute at each quest giver",
   reach = "RoutePort.REALIGN_FAR: a quest whose first place is more than a quarter hour away is not nearby",
-  band = "the walk's own bounds: quests below the grey range or more than RoutePort.REALIGN_RED above are left (RoutePort.Element)",
+  band = "the walk's own bounds: quests below the gray range or more than RoutePort.REALIGN_RED above are left (RoutePort.Element)",
 }
 
 local ZERO_DIFFERENCE = { { 7, 5 }, { 9, 6 }, { 11, 7 }, { 15, 8 }, { 19, 9 }, { 29, 11 }, { 39, 12 }, { 44, 13 }, { 49, 14 },
@@ -59,7 +59,7 @@ local function zeroDifference(level)
   return 17
 end
 
-local function greyLevel(level)
+local function grayLevel(level)
   if level <= 5 then return 0 end
   if level < 40 then return level - math.floor(level / 10) - 5 end
   if level < 60 then return level - math.floor(level / 5) - 1 end
@@ -67,7 +67,7 @@ local function greyLevel(level)
 end
 
 function Fill.MobXp(mobLevel, level, rank)
-  if not mobLevel or mobLevel <= greyLevel(level) then return 0 end
+  if not mobLevel or mobLevel <= grayLevel(level) then return 0 end
   local xp
   if mobLevel >= level then
     xp = (5 * level + 45) * (20 + math.min(mobLevel - level, 4)) / 20

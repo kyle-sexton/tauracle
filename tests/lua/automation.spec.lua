@@ -203,7 +203,7 @@ describe("The Ctrl latch", function()
 end)
 
 describe("Junk selling", function()
-  it("sells grey items at a merchant when switched on, and journals how many", function()
+  it("sells gray items at a merchant when switched on, and journals how many", function()
     reset()
     ns.Features:Set("sellJunk", true)
     game.junk = 3

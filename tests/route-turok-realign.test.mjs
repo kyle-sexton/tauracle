@@ -76,7 +76,7 @@ local function situation(log, mark, gone, skippedGuide)
     Objective = function(_, q, i) local o = have[q] and have[q][i] return o ~= nil and o.done == true end,
     Objectives = function(_, q) return have[q] and #have[q] or nil end,
     Level = function() return LEVEL end, Xp = function() return __into, __max end,
-    Grey = function(_, q) return R.IsGrey(q, Q[q] and Q[q].level, LEVEL, GREEN) end,
+    Gray = function(_, q) return R.IsGray(q, Q[q] and Q[q].level, LEVEL, GREEN) end,
     QuestLevel = function(_, q) return Q[q] and Q[q].level end, Worth = function(_, q) return xp(q) end,
     Held = function(_, q) return __held[q] and 1 or nil end }
   return ctx, st, from, have
@@ -92,7 +92,7 @@ end
 -- Port.Realign as it was before this fix: a "log" step before the mark landed on when worth at least look.least.
 local function oldRealign(ctx, st, l)
   local level = LEVEL
-  local grey, red = level - GREEN, level + P.REALIGN_RED
+  local gray, red = level - GREEN, level + P.REALIGN_RED
   local best = {}
   for i, step in ipairs(steps) do
     local serves, fit, tooHigh, worth, counted = false, false, false, 0, {}
@@ -106,7 +106,7 @@ local function oldRealign(ctx, st, l)
         if st:InLog(id) then
           if e.kind ~= "accept" and q ~= nil and q >= level - P.REALIGN_FULL then serves, pays = true, true end
         else
-          if q ~= nil and q >= grey then fit, pays = true, true end
+          if q ~= nil and q >= gray then fit, pays = true, true end
           if q ~= nil and q > red then tooHigh = true end
         end
         if pays and not counted[id] then counted[id] = true worth = worth + xp(id) end
@@ -148,7 +148,7 @@ __out = { presses = {} }
 local presses = {
   { line = 131, mark = __save.mark, pos = { uiMapId = 1441, x = 0.164, y = 0.227 }, gone = {} },
   { line = 141, mark = "__GUIDE__#181", pos = { uiMapId = 1441, x = 0.462, y = 0.507 }, gone = { [5064] = true, [4767] = true, [4904] = true } },
-  -- After the Ashenvale turn-ins Turok abandoned the three greys the old triage offered (Unending Torment, Serena
+  -- After the Ashenvale turn-ins Turok abandoned the three grays the old triage offered (Unending Torment, Serena
   -- Bloodfeather, WANTED: Bruuz); the frame then showed 22-25 Hillsbrad / South Barrens #17 (owner screenshot).
   { line = "after abandoning", log = __ashenvale.quests, mark = "__GUIDE__#45", pos = __ashenvale.position,
     gone = { [97291] = true, [876] = true, [92706] = true }, skipped = "22-25 Hillsbrad / South Barrens" },
@@ -213,12 +213,12 @@ do
   for _, q in ipairs(log) do
     local info = Q[q.id]
     local c = info and F.Candidate(q.id, complete[q.id] and "turnin" or "complete", info, { look = fl, player = player, ctx = ctx })
-    local grey = info and info.level and info.level < LEVEL - GREEN or false
-    local item = { grey = grey, perMinute = c and c.perMinute or 0 }
+    local gray = info and info.level and info.level < LEVEL - GREEN or false
+    local item = { gray = gray, perMinute = c and c.perMinute or 0 }
     local worth = P.Worth(item, bar)
     local bucket, reason = R.Triage({ id = q.id, name = info and info.name or ("quest " .. q.id), level = info and info.level, xp = xp(q.id),
       complete = complete[q.id], onRoute = false, followers = {}, reward = { value = 0 }, near = true, worth = worth }, who)
-    __out.ashenvale.quests[#__out.ashenvale.quests + 1] = { id = q.id, name = info and info.name, level = info and info.level, grey = grey,
+    __out.ashenvale.quests[#__out.ashenvale.quests + 1] = { id = q.id, name = info and info.name, level = info and info.level, gray = gray,
       perMinute = math.floor(item.perMinute), worth = worth, bucket = bucket, reason = reason, zone = c and c.zone }
   end
 end
@@ -306,7 +306,7 @@ test(
     );
     for (const q of out.ashenvale.quests) {
       t.diagnostic(
-        `  [${q.level}] ${q.name} (${q.id})${q.grey ? ' grey' : ''}: ${q.perMinute} xp/min${q.zone ? ` (${q.zone})` : ''} -> ${q.worth ? 'worth it' : 'not worth it'}; triage ${q.bucket}: ${q.reason}`,
+        `  [${q.level}] ${q.name} (${q.id})${q.gray ? ' gray' : ''}: ${q.perMinute} xp/min${q.zone ? ` (${q.zone})` : ''} -> ${q.worth ? 'worth it' : 'not worth it'}; triage ${q.bucket}: ${q.reason}`,
       );
     }
 

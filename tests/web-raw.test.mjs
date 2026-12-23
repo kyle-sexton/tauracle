@@ -56,7 +56,7 @@ test('raw mode spends from the same credit ledger and daily cap as the markdown 
   );
 });
 
-test('raw mode honours --max-age: a fresh raw page is served from its cache, an older one is read again', async (t) => {
+test('raw mode honors --max-age: a fresh raw page is served from its cache, an older one is read again', async (t) => {
   const { calls, opts } = sandbox(t, { limits: { dailyCap: null, researchBudget: 3, floor: 150 } });
   const url = 'https://www.wowhead.com/forever/npc=3337';
   await fetchPage(url, { ...opts, raw: true });

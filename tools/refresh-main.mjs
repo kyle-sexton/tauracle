@@ -28,7 +28,7 @@ export function parseRaw(text) {
 }
 
 /** The run's own open data pull requests into `base` ([{ number, branch }]): a refresh/ branch of this repository,
- *  labelled DATA_LABEL and neither REVIEW_LABEL nor REPAIR_LABEL; null when gh cannot list them. No other pull request
+ *  labeled DATA_LABEL and neither REVIEW_LABEL nor REPAIR_LABEL; null when gh cannot list them. No other pull request
  *  is ever touched. */
 export async function openPulls({ gh, base }) {
   const r = await gh([
@@ -152,9 +152,9 @@ export async function publish({ git, gh, log, sleep, base, sha, branch, date, da
   return { outcome: 'merged', url };
 }
 
-/** Opens a pull request of the repair already pushed to `branch` at `sha`, labelled REPAIR_LABEL, and squash-merges it
- *  once the online tests pass on that very commit. { url, merged: true }; { url, merged: false, why, labelled, labelCode }
- *  when it stays open for a person, labelled REVIEW_LABEL too unless gh refused (labelCode its exit); { why } when no pull
+/** Opens a pull request of the repair already pushed to `branch` at `sha`, labeled REPAIR_LABEL, and squash-merges it
+ *  once the online tests pass on that very commit. { url, merged: true }; { url, merged: false, why, labeled, labelCode }
+ *  when it stays open for a person, labeled REVIEW_LABEL too unless gh refused (labelCode its exit); { why } when no pull
  *  request opened. */
 export async function proposeRepair({ gh, log, sleep, base, branch, sha, title, body }) {
   await gh([
@@ -197,9 +197,9 @@ export async function proposeRepair({ gh, log, sleep, base, branch, sha, title, 
     '--force',
   ]);
   log('repair', `label create ${REVIEW_LABEL} exit=${made.code}`);
-  const labelled = await gh(['pr', 'edit', url, '--add-label', REVIEW_LABEL]);
-  log('repair', `pr edit --add-label ${REVIEW_LABEL} exit=${labelled.code}`);
-  return { url, merged: false, why, labelled: !labelled.code, labelCode: labelled.code };
+  const labeled = await gh(['pr', 'edit', url, '--add-label', REVIEW_LABEL]);
+  log('repair', `pr edit --add-label ${REVIEW_LABEL} exit=${labeled.code}`);
+  return { url, merged: false, why, labeled: !labeled.code, labelCode: labeled.code };
 }
 
 /** Waits for the online tests of pull request `url` on `sha`, the head of `branch`, then squash-merges it at that very

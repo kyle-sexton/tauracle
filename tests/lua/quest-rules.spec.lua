@@ -113,7 +113,7 @@ describe("Quest rules", function()
 end)
 
 describe("Quest display filters", function()
-  it("hides a grey quest below the trivial range unless asked, and keeps one at its edge", function()
+  it("hides a gray quest below the trivial range unless asked, and keeps one at its edge", function()
     expect(Rules.Shown(quest({ level = 6 }), {}, who, { greenRange = 5 })).to_equal(false)
     expect(Rules.Shown(quest({ level = 7 }), {}, who, { greenRange = 5 })).to_equal(true)
     expect(Rules.Shown(quest({ level = 6 }), {}, who, { greenRange = 5, trivial = true })).to_equal(true)
@@ -230,17 +230,17 @@ describe("Quest log triage", function()
     expect(triage({ level = 20, complete = true })).to_equal({ "elsewhere", "ready to turn in, its finisher not known" })
   end)
 
-  it("never abandons a quest ready to turn in, however grey", function()
+  it("never abandons a quest ready to turn in, however gray", function()
     expect(triage({ level = 9, xp = 10, complete = true })[1]).to_equal("elsewhere")
     expect(triage({ level = 9, xp = 10, complete = true, here = true, where = "The Barrens" })[1]).to_equal("turnin")
   end)
 
-  it("abandons a grey quest off the route with no chain worth taking, and says why", function()
+  it("abandons a gray quest off the route with no chain worth taking, and says why", function()
     expect(triage({ name = "A Missing Hand", level = 9, xp = 10 })).to_equal({ "abandon", "grey, 10 xp, off the route" })
     expect(triage({ name = "Traditions of the Bluff", level = 10, xp = 0 })).to_equal({ "abandon", "grey, off the route" })
   end)
 
-  it("abandons a near-grey quest (low experience at your level) only when its objectives are far from the route", function()
+  it("abandons a near-gray quest (low experience at your level) only when its objectives are far from the route", function()
     expect(triage({ level = 18, xp = 400 })).to_equal({ "abandon", "low xp (400), off the route, its objectives far from it" })
     expect(triage({ level = 18, xp = 400, near = true })).to_equal({ "keep", "its objectives are on your way" })
   end)
@@ -252,20 +252,20 @@ describe("Quest log triage", function()
 
   local splintertree = { level = 28, greenRange = 8, needed = 30000 }
   local ON_THE_WAY = {
-    { "grey, objectives on the route (Naga at the Zoram Strand, Ashenvale, Horde)",
+    { "gray, objectives on the route (Naga at the Zoram Strand, Ashenvale, Horde)",
       { name = "Naga at the Zoram Strand", level = 19, xp = 725, near = true }, splintertree,
       { "keep", "its objectives are on your way" } },
-    { "grey, partial progress, objectives on the route (9/20 Wrathtail Head)",
+    { "gray, partial progress, objectives on the route (9/20 Wrathtail Head)",
       { name = "Naga at the Zoram Strand", level = 19, xp = 725, near = true, progress = { done = 9, of = 20 } }, splintertree,
       { "keep", "9/20 done, its objectives are on your way" } },
-    { "grey, partial progress, turn-in on the route (Zoram'gar Outpost)",
+    { "gray, partial progress, turn-in on the route (Zoram'gar Outpost)",
       { name = "Naga at the Zoram Strand", level = 19, xp = 725, endNear = true, progress = { done = 9, of = 20 } }, splintertree,
       { "keep", "9/20 done, its turn-in is on your way" } },
-    { "grey, objectives and turn-in on the route",
+    { "gray, objectives and turn-in on the route",
       { level = 19, xp = 725, near = true, endNear = true }, splintertree, { "keep", "its objectives and turn-in are on your way" } },
-    { "grey far away (A Missing Hand, Durotar, Horde)", { name = "A Missing Hand", level = 9, xp = 10 }, nil,
+    { "gray far away (A Missing Hand, Durotar, Horde)", { name = "A Missing Hand", level = 9, xp = 10 }, nil,
       { "abandon", "grey, 10 xp, off the route" } },
-    { "grey far away with partial progress says what is lost", { level = 9, xp = 10, progress = { done = 3, of = 8 } }, nil,
+    { "gray far away with partial progress says what is lost", { level = 9, xp = 10, progress = { done = 3, of = 8 } }, nil,
       { "abandon", "grey, 10 xp, off the route, 3/8 done" } },
     { "low xp, objectives on the route (Elwynn Forest, Alliance)", { name = "Princess Must Die!", level = 18, xp = 400, near = true }, nil,
       { "keep", "its objectives are on your way" } },
@@ -291,9 +291,9 @@ describe("Quest log triage", function()
   end
 
   local WORTH = {
-    { "grey on the way, not worth the trip (Goblin Invaders, Stonetalon)", { name = "Goblin Invaders", level = 19, xp = 725, near = true, worth = false },
+    { "gray on the way, not worth the trip (Goblin Invaders, Stonetalon)", { name = "Goblin Invaders", level = 19, xp = 725, near = true, worth = false },
       { "abandon", "grey, 725 xp, off the route" } },
-    { "not grey, full experience, but a flight away for less than the route makes (Egg Hunt, The Barrens)",
+    { "not gray, full experience, but a flight away for less than the route makes (Egg Hunt, The Barrens)",
       { name = "Egg Hunt", level = 22, xp = 1750, near = true, worth = false }, { "keep", "worth 1750 xp, not on your way now" } },
     { "the same quest worth the trip", { name = "Egg Hunt", level = 22, xp = 1750, worth = true }, { "keep", "worth 1750 xp" } },
     { "the same quest with no weighing (no position or route step)", { name = "Egg Hunt", level = 22, xp = 1750 }, { "keep", "worth 1750 xp" } },
@@ -334,13 +334,13 @@ describe("Quest log triage", function()
     expect(triage({ level = 9, xp = 10 }, "reward")).to_equal({ "keep", "reward not known yet" })
   end)
 
-  it("keeps a quest whose chain leads to a quest on the route or to a higher one not grey, not to another grey one", function()
+  it("keeps a quest whose chain leads to a quest on the route or to a higher one not gray, not to another gray one", function()
     local onRoute = { { id = 2, name = "The Next One", level = 10, onRoute = true } }
     expect(triage({ level = 9, xp = 10, followers = onRoute })).to_equal({ "keep", "leads to The Next One, on the route" })
     local higher = { { id = 3, name = "Big Finish", level = 20 } }
     expect(triage({ level = 9, xp = 10, followers = higher })).to_equal({ "keep", "leads to Big Finish (level 20)" })
-    local grey = { { id = 4, name = "Still Grey", level = 12 } }
-    expect(triage({ level = 9, xp = 10, followers = grey })[1]).to_equal("abandon")
+    local gray = { { id = 4, name = "Still Gray", level = 12 } }
+    expect(triage({ level = 9, xp = 10, followers = gray })[1]).to_equal("abandon")
   end)
 
   it("keeps a quest whose level is unknown", function()

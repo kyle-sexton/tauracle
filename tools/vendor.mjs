@@ -36,7 +36,7 @@ const LIBS = [
   'HereBeDragons/HereBeDragons-Pins-2.0.lua',
 ];
 // RXPGuides ships its Ace3 copies without Ace3's BSD notice; GatherLite (a source already) ships it.
-const ACE_LICENCE = join('GatherLite', 'scripts', 'libraries', 'Ace3-LICENSE.txt');
+const ACE_LICENSE = join('GatherLite', 'scripts', 'libraries', 'Ace3-LICENSE.txt');
 
 function vendorQuestieDB(addonsDir, outRoot) {
   const dest = join(outRoot, 'Tauracle_QuestieDB');
@@ -83,10 +83,10 @@ export function vendorLibs(addonsDir, outRoot) {
       text.replace(/"HereBeDragons-(2\.0|Pins-2\.0)"/g, '"HereBeDragonsTauracle-$1"'),
     );
   }
-  const aceLicence = join(addonsDir, ACE_LICENCE);
-  if (!existsSync(aceLicence))
-    throw new Error(`${ACE_LICENCE} is missing; Ace3's notice must travel with its copy`);
-  cpSync(aceLicence, join(outRoot, 'Tauracle', 'Vendor', 'Libs', 'Ace3-LICENSE.txt'));
+  const aceLicense = join(addonsDir, ACE_LICENSE);
+  if (!existsSync(aceLicense))
+    throw new Error(`${ACE_LICENSE} is missing; Ace3's notice must travel with its copy`);
+  cpSync(aceLicense, join(outRoot, 'Tauracle', 'Vendor', 'Libs', 'Ace3-LICENSE.txt'));
   const arrow = join(addonsDir, 'RXPGuides', 'Textures', 'rxp_navigation_arrow-1.blp');
   if (existsSync(arrow)) {
     mkdirSync(join(outRoot, 'Tauracle', 'Vendor', 'Textures'), { recursive: true });
@@ -428,7 +428,7 @@ export async function rxpTravel(dir) {
 }
 
 // MIT asks that its notice travel with every copy: the source's LICENSE goes beside the vendored files.
-function copyLicence(src, dest, source) {
+function copyLicense(src, dest, source) {
   const file = join(src, 'LICENSE');
   if (!existsSync(file)) throw new Error(`${source} has no LICENSE file; update tools/vendor.mjs`);
   mkdirSync(dest, { recursive: true });
@@ -701,7 +701,7 @@ async function vendorGatherLite(addonsDir, outRoot) {
   rmSync(dest, { recursive: true, force: true });
   mkdirSync(dest, { recursive: true });
   cpSync(join(src, 'icons'), join(dest, 'icons'), { recursive: true });
-  copyLicence(src, dest, 'GatherLite');
+  copyLicense(src, dest, 'GatherLite');
   return { source: 'GatherLite-Icons', version: 'copied' };
 }
 
