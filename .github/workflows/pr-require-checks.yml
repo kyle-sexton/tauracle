@@ -22,7 +22,6 @@ jobs:
     with:
       runner: ubuntu-24.04
       run-zizmor: true
-      options-json: '{"zizmor-paths":".","check-jsonschema":true,"check-jsonschema-files":".github/workflows/*.yml","check-jsonschema-builtin-schema":"vendor.github-workflows"}'
 
   test-node:
     name: Test Node

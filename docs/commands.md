@@ -4,7 +4,7 @@ The main commands and flags of the Node tooling under `tools/`. A tool's source 
 
 - `lefthook install`: run once per clone to install the pre-commit and pre-push hooks.
 - `npm test`: every test, including the Lua specs, the Lua 5.1 lint and compile limits (`tools/lua51-limits.mjs`), and the acting-call scan. The pre-push hook runs it.
-- `gh actions-lock --no-narrow --no-interactive`: update `.github/workflows/actions.lock`. Run it after a workflow change, and to take newer versions of the shared actions; no sync refreshes the lock here.
+- `gh actions-lock --no-narrow --no-interactive`: update `.github/workflows/actions.lock` after a workflow change. Add `--relock` to take newer versions of the shared actions, which no sync brings here.
 - `node tools/link.mjs [--check]`: link each `addon/*` folder into the game's `Interface/AddOns`, except the build inputs `tools/link.mjs` names (an earlier link to one is removed).
 - `node tools/vendor.mjs`: copy the quest database, the settings, options-dialog and map libraries (with the arrow texture) and the gathering icons from the install.
 - `node tools/plan.mjs [--overrides <quests.json>]`: write `addon/Tauracle/Generated/Plan.lua` for every spec in `data/specs.json`, each from the newer of `data/research/` and the refresh job's `data/live/research/` (live wins a tie, so an edit to the tracked file alone can change nothing), plus the quest corrections in `data/overrides/quests.json`. It refuses to write research older than the plan on disk.
