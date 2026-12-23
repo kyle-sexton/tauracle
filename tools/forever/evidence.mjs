@@ -32,12 +32,16 @@ export const placedBySources = (outDir, log) =>
  * sourcesOf(itemId) what an item's page says it comes from: [{ kind: vendor | drop | object | quest | craft | item, id,
  * chance? }], `item` the one it is found inside. A damaged line is left out and named through `log`.
  */
-export function loadEvidence(outDir = join(foreverRoot, 'out'), log = console.error) {
+export function loadEvidence(
+  outDir = join(foreverRoot, 'out'),
+  log = console.error,
+  placed = placedBySources(outDir, log),
+) {
   const places = new Map();
   const seen = new Map();
   const guide = new Map();
   const add = (map, key, points) => (map.get(key) ?? map.set(key, []).get(key)).push(...points);
-  for (const { source, kind, id, points } of placedBySources(outDir, log)) {
+  for (const { source, kind, id, points } of placed) {
     add(places, keyOf(kind, id), points);
     if (SEEN.has(source)) add(seen, keyOf(kind, id), points);
   }

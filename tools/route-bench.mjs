@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { addonRoot, repoRoot } from './config.mjs';
+import { addonRoot, defaultStoreDir, repoRoot } from './config.mjs';
 import { globalAsJson } from './lua.mjs';
 import { auditFaction, defaultFrames, toLua } from './route-audit.mjs';
 import { CLASS_IDS } from './forever/extract/whatstraining.mjs';
@@ -53,7 +53,7 @@ export function allStarts(faction, dir = join(repoRoot, 'data', 'quests')) {
   return starts;
 }
 
-export function storeFacts(store = join(repoRoot, 'data', 'forever', 'store')) {
+export function storeFacts(store = defaultStoreDir) {
   const xp = {},
     counts = {};
   const file = join(store, 'quest.jsonl');
@@ -71,7 +71,7 @@ export function storeFacts(store = join(repoRoot, 'data', 'forever', 'store')) {
 }
 
 /** { [class token]: { [spell id]: the level the class learns it } } for `ids`, from the store. */
-export function spellLevels(ids, store = join(repoRoot, 'data', 'forever', 'store')) {
+export function spellLevels(ids, store = defaultStoreDir) {
   const out = {},
     wanted = new Set(ids);
   const file = join(store, 'spell.jsonl');
@@ -265,7 +265,12 @@ export function formatRuns(faction, runs, rules) {
     for (const source of ['route', 'aggregate']) {
       const run = pair[source];
       if (!run) continue;
-      const bands = run.from >= 30 ? [[run.from, run.to - 1]] : BANDS;
+      const bands =
+        run.from >= 30
+          ? [[run.from, run.to - 1]]
+          : run.to > 30
+            ? [...BANDS, [30, run.to - 1]]
+            : BANDS;
       for (const r of bandRows(run, bands)) {
         lines.push(
           `${key} | ${r.band} | ${source} | ${f1(r.hours)} | ${f0(r.xpPerHour)} | ${r.turnins} | ${r.zones} | ${r.crossings} | ${r.flights} | ${f1(r.perStop)} | ${r.held}/${r.accepts} | ${f0(100 * r.grindShare)} | ${f0(100 * r.travelShare)}`,

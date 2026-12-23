@@ -16,12 +16,19 @@ import {
   questieIndex,
   settle,
   staleness,
+  toLua,
 } from '../tools/route-audit.mjs';
 import { uiMapFrames } from '../tools/forever/maps.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 import { readForeverFacts } from '../tools/route.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { skipIf } from './skip-if.mjs';
+
+test('a table written as a Lua literal reads back the same, control characters and negative keys included', async () => {
+  const value = { text: 'a"\\\n\r\t\u0001\u001f\u00e9', '-3': [1, true], 7: { 'x\u0002': 'y' } };
+  const { back } = await readGlobals(`back = ${toLua(value)}`, ['back']);
+  assert.deepEqual(back, value);
+});
 
 const UI_MAP = [
   'Name_lang,ID,ParentUiMapID,Flags,System,Type,BountySetID,BountyDisplayLocation,VisibilityPlayerConditionID,HelpTextPosition,BkgAtlasID,AlternateUiMapGroup,ContentTuningID,AdventureMapTextureKitID,MapArtZoneTextPosition',

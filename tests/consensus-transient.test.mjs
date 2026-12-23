@@ -2,9 +2,11 @@
 // page) is tried again on the next run; a permanent one (404, ...) waits RETRY_DAYS unless the quest's inputs change.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RETRY_DAYS, areaMap, runConsensus } from '../tools/consensus.mjs';
+import { fetchPage } from '../tools/web.mjs';
 
 const dir = join(import.meta.dirname, 'fixtures', 'consensus');
 const fixture = (name) => readFileSync(join(dir, name), 'utf8').replace(/^--[^\n]*\n/, '');
@@ -63,6 +65,38 @@ for (const [code, nextDay, retried] of [
       assert.ok(b.lines.some((l) => l.includes(`page=${QUEST} reason="failed ${at(0)}`)));
   });
 }
+
+test('a quest page whose firecrawl command never ran is tried again on the next run', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tauracle-consensus-web-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  let scrapes = 0;
+  const run = (day, state) => {
+    const { deps } = harness({ day, code: 'HTTP_404' });
+    const read = (url) =>
+      url === QUEST
+        ? fetchPage(url, {
+            cacheRoot: join(dir, 'cache'),
+            rawCacheRoot: join(dir, 'raw'),
+            ledgerPath: join(dir, 'refresh.json'),
+            now: () => new Date(at(day)),
+            retries: 0,
+            raw: true,
+            maxAgeDays: 0,
+            limits: { floor: 0 },
+            plain: async () => ({ status: 403, text: '' }),
+            remainingCredits: async () => 500,
+            firecrawl: async () => {
+              scrapes += 1;
+              throw Object.assign(new Error('firecrawl CLI not found'), { reached: false });
+            },
+          })
+        : deps.read(url);
+    return runConsensus({ ...deps, read, state });
+  };
+  const first = await run(0, {});
+  await run(1, first.state);
+  assert.equal(scrapes, 2);
+});
 
 test('the tooltip max age and the fresh set: a gated day asks only for tooltips the Forever pipeline saw change', async () => {
   const TIP = 'https://nether.wowhead.com/forever/tooltip/quest/33';

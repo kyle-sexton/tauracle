@@ -5,6 +5,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -688,6 +689,12 @@ test('a build without QuestieDB keeps the last Quests.lua in the TOC, and one wi
   writeFileSync(join(out, 'Tauracle_Data', 'Quests.lua'), 'TauracleData.quests = {}\n');
   const second = await buildData({ storeDir: store, outRoot: out });
   assert.deepEqual(second.domains.quests, { kept: true, bytes: 25 });
+  const cli = spawnSync(
+    process.execPath,
+    [join(repoRoot, 'tools', 'data.mjs'), '--store', store, '--out', out, '--addons', out],
+    { encoding: 'utf8', timeout: 120000 },
+  );
+  assert.match(cli.stderr, /^\[data\] domain quests kept bytes=25$/m);
   assert.match(
     readFileSync(join(out, 'Tauracle_Data', 'Tauracle_Data.toc'), 'utf8'),
     /^Quests\.lua$/m,

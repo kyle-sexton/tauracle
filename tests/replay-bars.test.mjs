@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig, repoRoot } from '../tools/config.mjs';
 import { savePath } from '../tools/journal.mjs';
@@ -8,6 +9,44 @@ import { formatReplay, readCharacter, replayBars } from '../tools/replay-bars.mj
 import { skipIf } from './skip-if.mjs';
 
 const CHARACTER = 'Turok';
+
+test('a journal with no trainer visit takes the level the leveling tracker saved, so a noticed spell gets the rank of that level', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tauracle-replay-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const folder = join(dir, 'WTF', 'Account', '1', 'Realm', 'Testchar-Realm');
+  mkdirSync(join(folder, 'SavedVariables'), { recursive: true });
+  writeFileSync(join(folder, 'macros-cache.txt'), '');
+  writeFileSync(
+    join(folder, 'SavedVariables', 'Tauracle.lua'),
+    `TauracleCharacter = { leveling = { snap = { level = 5 } }, barLayout = { seen = { Wrath = 5176 }, noticed = "Moonfire" } }
+TauracleJournal = { entries = {
+  { kind = "bars", data = { slots = "1=spell:Wrath:5176" } },
+  { kind = "bar-layout-preview", data = { slots = "1=spell:Wrath:5176", spec = "Balance (0 points)" } },
+  { kind = "macro-branch", data = { stances = "" } },
+} }`,
+  );
+  const list = join(dir, 'forever', 'out', 'wowhead-list');
+  mkdirSync(list, { recursive: true });
+  writeFileSync(
+    join(list, 'spell.jsonl'),
+    [
+      [5176, 'Wrath', 1],
+      [8921, 'Moonfire', 4],
+      [8924, 'Moonfire', 10],
+    ]
+      .map(([id, name, level]) => JSON.stringify({ id, fields: { name, level, classMask: 1024 } }))
+      .join('\n'),
+  );
+  const real = await readCharacter('Testchar', {
+    config: { wowRoot: dir },
+    foreverDir: join(dir, 'forever'),
+  });
+  assert.equal(real.level, 5);
+  assert.deepEqual(real.book, [
+    { name: 'Wrath', id: 5176 },
+    { name: 'Moonfire', id: 8921 },
+  ]);
+});
 
 const inputs = [];
 

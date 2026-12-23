@@ -14,12 +14,12 @@ import { join } from 'node:path';
 import {
   buildData,
   compileMobs,
-  defaultStoreDir,
   readAbsentMobs,
   readGroupedMobs,
   readLoneMobs,
   summonNames,
 } from '../tools/data.mjs';
+import { defaultStoreDir } from '../tools/config.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 import { skipIf } from './skip-if.mjs';
 

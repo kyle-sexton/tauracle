@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 export const repoRoot = join(import.meta.dirname, '..');
 export const addonRoot = join(repoRoot, 'addon');
+export const defaultStoreDir = join(repoRoot, 'data', 'forever', 'store');
 const configPath = join(repoRoot, 'tauracle.config.json');
 
 /** tauracle.config.json, or {} when it is absent. */
