@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-21",
+  "asOf": "2026-12-23",
   "class": "WARRIOR",
   "spec": "Protection",
   "sources": [
@@ -35,7 +35,7 @@
       "id": "S7",
       "title": "Icy Veins - World of Warcraft: Forever Protection Warrior Leveling Guide",
       "url": "https://www.icy-veins.com/wow-forever/protection-warrior-leveling",
-      "published": "2026-11-16 (updated)",
+      "published": "2026-12-20 (updated)",
       "forever": true
     },
     {
@@ -599,7 +599,7 @@
       "sides": [
         "S11: order used here; ends Piercing Howl 56, Improved Shield Wall 2 at 57, Improved Rend 58-60.",
         "S4 (from Mobalytics): same through 55, then Improved Rend 56-58, Deflection 59-60.",
-        "S7: Last Stand at 23, Defiance 24, 29 and 34, Vanguard 25, Focused Rage 30-32, Concussion Blow 33, Shield Slam 40, Reckless Swings 59; S7's prose does not give every level.",
+        "S7: Last Stand at 23, Defiance 24, 29 and 34, Vanguard 25, Focused Rage 30-32, Concussion Blow 33, Shield Slam 40, Improved Rend 41-43, Enrage 54-58, Reckless Swings 59, Piercing Howl 60; S7's prose does not give every level.",
         "S8: Shield Specialization first, then Improved Thunder Clap and Improved Bloodrage, Master of Defense and Improved Revenge from 20, Vanguard, then Bastion and Focused Rage; no levels given.",
         "S9 (1/15/35 at level 60, order not given): prefers Improved Bloodrage and Anticipation over Improved Shield Wall."
       ]
