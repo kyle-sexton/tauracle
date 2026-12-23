@@ -42,6 +42,7 @@ every file outside `addon/`, `data/`, `tests/` and `tools/`; and `data/research/
 `tools/acting-apis.json`, `tools/addon-scan.mjs`, `tools/lua51-limits.mjs`, `tools/lua-spec.mjs` and `tools/lua.mjs`. A
 branch that changes one of those files is not landed.
 
-After you stop, `tools/refresh-run.mjs` builds and runs `npm test` itself, and lands the branch when they pass.
+After you stop, `tools/refresh-run.mjs` builds and runs `npm test` itself. When they pass and the review finds the
+change sound, it opens a pull request, which merges once the online tests pass.
 
 Final message: the cause, the fix, and each test you changed with the record that proves the change.
