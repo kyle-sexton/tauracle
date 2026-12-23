@@ -41,4 +41,14 @@ describe("CombatQueue", function()
     ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
     expect(ran).to_equal(1)
   end)
+
+  it("runs the changes held after one that fails", function()
+    local ran = 0
+    inCombat = true
+    ns.CombatQueue:Run(function() error("broken change") end)
+    ns.CombatQueue:Run(function() ran = ran + 1 end)
+    inCombat = false
+    ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
+    expect(ran).to_equal(1)
+  end)
 end)

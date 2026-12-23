@@ -48,7 +48,7 @@ local step = { id = "1-12 Mulgore#3", elements = { { kind = "accept", questId = 
 local refreshed = 0
 ns.Facade:Register("Route", {
   Current = function() return step and { value = step } or nil end,
-  Refresh = function() refreshed = refreshed + 1 end,
+  Redraw = function() refreshed = refreshed + 1 end,
   Ahead = function() return {} end,
   Loading = function() return false end,
   Orphans = function() return {} end,

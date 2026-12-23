@@ -514,7 +514,7 @@ end
 
 local function always(slot) return slot >= 25 and slot <= 72 end
 local function pageOf(slot) return math.floor((slot - 1) / 12) + 1 end
-local function actionKey(a) return a.kind .. ":" .. tostring(a.name) end
+local function actionKey(a) return a.kind .. ":" .. tostring(a.kind ~= "spell" and a.id or a.name) end
 
 --- Where the macros go. One with a `bar` button takes that button on each page env.pagesOf(m) gives (the main bar
 --- alone without it, or for a macro with no page list); bar = "free" takes the first empty main-bar slot while the macro is on no bar; bar = false

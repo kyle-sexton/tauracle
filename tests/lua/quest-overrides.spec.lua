@@ -164,4 +164,23 @@ describe("QuestieDB port with the aggregated quest data", function()
     expect({ #on, on[1].id, on[1].starts }).to_equal({ 1, 9, { SILVERPINE } })
     expect(source:QuestsOn(1438)).to_equal(nil)
   end)
+
+  it("a quest an NPC starts by the override keeps no item or object QuestieDB starts it with", function()
+    local start = { [11] = { start = { kind = "npc", id = 310, name = "New Giver", points = { SILVERPINE } } } }
+    for _, startedBy in ipairs({ { {}, {}, { 400 } }, { {}, { 200 } } }) do
+      quests[11] = { name = "Found Thing", startedBy = startedBy }
+      local q = quest(11, start)
+      expect({ q.starters, q.startItems, q.startObject }).to_equal({ { 310 }, {}, nil })
+    end
+    quests[11] = nil
+  end)
+
+  it("a quest QuestieDB gives no start names the override's NPC with its spots, the other faction's too", function()
+    local faction = ns.ClientApi.PlayerFaction
+    ns.ClientApi.PlayerFaction = function() return "Horde" end
+    npcs[311] = { name = "Far Giver", friendlyToFaction = "A" }
+    local q = quest(10, { [10] = { start = { kind = "npc", id = 311, name = "Far Giver", points = { SILVERPINE } } } })
+    ns.ClientApi.PlayerFaction, npcs[311] = faction, nil
+    expect({ q.starts, q.starters }).to_equal({ { SILVERPINE }, { 311 } })
+  end)
 end)

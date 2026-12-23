@@ -228,8 +228,11 @@ local function facts(self, id, used, path, who)
   local points = {}
   local progress = api.QuestObjectives(id)
   local home = ns.Zones and ns.Zones:UiMap(info.sort)
-  for i, o in ipairs(info.objectives or {}) do
-    if not (progress[i] and progress[i].finished) then
+  local objectives = info.objectives or {}
+  local indexes = ns.QuestObjectives.GameIndexes(objectives, progress)
+  for i, o in ipairs(objectives) do
+    local line = progress[indexes[i]]
+    if not (line and line.finished) then
       for _, p in ipairs(o.points or {}) do
         points[#points + 1] = p
         if p.x < 0 and p.uiMapId == home then q.inside = true end

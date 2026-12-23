@@ -21,6 +21,7 @@
 -- loads: addon/Tauracle/Features/Quests/Rules.lua
 -- loads: addon/Tauracle/Features/Quests/LogView.lua
 -- loads: addon/Tauracle/Features/Quests/Service.lua
+-- loads: addon/Tauracle/Features/Quests/Objectives.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Features/Route/Guide.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
@@ -304,6 +305,20 @@ describe("Quest log triage", function()
       "abandon: grey, off the route, 5/13 done",
     })
     for i = #log, n + 1, -1 do log[i] = nil end
+  end)
+
+  it("reads an objective's progress from the log line that names it, not the line in its place", function()
+    setup()
+    api.QuestObjectives = function(id)
+      return id == 7201 and { { text = "Far Ore: 5/5", fulfilled = 5, required = 5, finished = true },
+        { text = "Near Ore: 0/8", fulfilled = 0, required = 8, finished = false } } or {}
+    end
+    local n = #log
+    entry(7201, { name = "Two Ores", level = 9, objectives = { { name = "Near Ore", points = { point(0.5, 0.1) } },
+      { name = "Far Ore", points = { point(5, 5) } } } })
+    local got = sorted(Tauracle.Quests:Triage(), 7201)
+    for i = #log, n + 1, -1 do log[i] = nil end
+    expect(got).to_equal("keep: 5/13 done, its objectives are on your way")
   end)
 
   it("keeps every quest with no route to compare with", function()

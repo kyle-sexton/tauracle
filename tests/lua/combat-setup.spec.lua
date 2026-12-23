@@ -334,6 +334,12 @@ describe("Combat setup templates", function()
     expect(out.places[1]).to_equal({ name = "TAUR_Finisher", slot = 2, was = "Wrath", move = 61 })
   end)
 
+  it("moves a flyout whose side bar holds only another flyout", function()
+    local slots = { [2] = { kind = "flyout", id = 9, name = "flyout" }, [49] = { kind = "flyout", id = 12, name = "flyout" } }
+    local out = CS.Layout({ { name = "TAUR_Finisher", bar = 2 } }, bars(slots, {}, {}))
+    expect(out.places[1]).to_equal({ name = "TAUR_Finisher", slot = 2, was = "flyout", move = 61 })
+  end)
+
   it("leaves a spell a macro casts on its own buttons, clearing only the macro's own slot off its button", function()
     local FIN, RIP = { kind = "macro", name = "TAUR_Finisher" }, { kind = "spell", name = "Rip" }
     local slots = { [2] = FIN, [74] = FIN, [76] = RIP, [6] = RIP, [64] = RIP }

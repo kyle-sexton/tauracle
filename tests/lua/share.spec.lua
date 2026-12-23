@@ -13,6 +13,7 @@
 -- loads: addon/Tauracle/Adapters/Settings/Memory.lua
 -- loads: addon/Tauracle/Features/Quests/Options.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
+-- loads: addon/Tauracle/Features/Quests/Objectives.lua
 -- loads: addon/Tauracle/Features/Quests/Spots.lua
 -- loads: addon/Tauracle/Features/Quests/Share.lua
 -- loads: addon/Tauracle/Features/Quests/Sync.lua
@@ -37,12 +38,17 @@ local gameSend = api.SendAddon
 api.SendAddon = function(prefix, text, channel) sent[#sent + 1] = { prefix = prefix, text = text, channel = channel } end
 api.MapToWorld = function(uiMapId, x, y) if uiMapId == 1413 then return x * 1000, y * 1000, 1 end end
 
+api.PlayerMapId = function() return nil end
+local lines, quests = {}, {}
+api.QuestObjectives = function(id) return lines[id] or {} end
+
 TauracleJournal = nil
 ns.Journal:Init()
 local registry = ns.SourceRegistry.New()
 registry:Register({ id = "Quests", trust = "verified", probe = function() return true end, provides = { QuestSource = {
   Quest = function(_, id)
     if id == 50 then return { id = 50, objectives = { { points = { { uiMapId = 1413, x = 0.3, y = 0.3 } } }, { points = {} } }, extraObjectives = {} } end
+    return quests[id]
   end,
 } } })
 registry:Load()
@@ -118,6 +124,16 @@ describe("A shared spot", function()
     expect(receive("T1~S;50;2;1;310;310;", "PARTY", "Ann")).to_equal(0)
     expect(receive("T1~S;51;1;1;310;310;", "PARTY", "Ann")).to_equal(0)
     expect(receive(spot(590, 300), "PARTY", "Ann")).to_equal(1)
+  end)
+
+  it("is checked against the objective the log lists at its index, once the quest data is there", function()
+    reset()
+    lines[52] = { { text = "Raptor slain: 0/6" }, { text = "Claw: 0/4" } }
+    expect(receive("T1~S;52;1;1;810;810;", "PARTY", "Ann")).to_equal(0)
+    quests[52] = { id = 52, objectives = { { name = "Claw", points = { { uiMapId = 1413, x = 0.1, y = 0.1 } } },
+      { name = "Raptor", points = { { uiMapId = 1413, x = 0.8, y = 0.8 } } } } }
+    expect(receive("T1~S;52;1;1;810;810;", "PARTY", "Ann")).to_equal(1)
+    expect(receive("T1~S;52;1;1;110;110;", "PARTY", "Bob")).to_equal(0)
   end)
 
   it("shows at once, unverified, while one sender alone has it, and stays off the route", function()

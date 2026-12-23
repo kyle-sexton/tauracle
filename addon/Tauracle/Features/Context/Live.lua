@@ -66,20 +66,18 @@ function Context:Settle(reason)
   return read
 end
 
-local queued, deferred = false, false
+local deferred = false
+local queueSettle = api.Coalesced(DEBOUNCE, function()
+  if deferred then return end
+  deferred = true
+  ns.CombatQueue:Run(function()
+    deferred = false
+    Context:Settle(Context.reason)
+  end)
+end)
 function Context:Queue(reason)
   self.reason = reason
-  if queued then return end
-  queued = true
-  api.After(DEBOUNCE, function()
-    queued = false
-    if deferred then return end
-    deferred = true
-    ns.CombatQueue:Run(function()
-      deferred = false
-      Context:Settle(Context.reason)
-    end)
-  end)
+  queueSettle()
 end
 
 local function finishRead()

@@ -163,6 +163,8 @@ describe("a macro body with its group conditions settled", function()
       "#showtooltip {75}\n/petautocastoff Growl\n/petfollow [@target,noexists]\n/petattack [@pettarget,noexists]\n/cast !{75}" },
     { "the hunter builder without one, Growl on", macro(__hunter.macros, "TAUR_Builder"), false,
       "#showtooltip {75}\n/petautocaston Growl\n/petfollow [@target,noexists]\n/petattack [@pettarget,noexists]\n/cast !{75}" },
+    { "a condition that always holds after one that picks a target, which stays", "/cast [@mouseover,help][group] {2061}; {585}", true,
+      "/cast [@mouseover,help][] {2061}" },
   }
   for _, c in ipairs(cases) do
     it("writes " .. c[1], function() expect(Plan.Specialize(c[2], c[3])).to_equal(c[4]) end)

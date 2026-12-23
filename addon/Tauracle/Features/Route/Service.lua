@@ -2330,8 +2330,7 @@ function Route:Realign(trigger)
     ns.Journal:Append("route-aside", table.concat(plan.aside, ","), { at = plan.steps[plan.from] and plan.steps[plan.from].id,
       trigger = trigger, level = state:Level() })
   end
-  self.lastId = false
-  self:Refresh()
+  self:Redraw()
   return plan
 end
 
@@ -2345,8 +2344,7 @@ function Route:Unrealign(variant)
   saved[variant] = not undo.none and { id = undo.id, from = undo.from } or nil
   ns.Plan:Character().route.aside = nil
   ns.Journal:Append("route-mark", tostring(undo.id or "none"), { from = m.id, to = undo.id, why = "undo", level = state:Level() })
-  self.lastId = false
-  self:Refresh()
+  self:Redraw()
   return true
 end
 
@@ -2553,14 +2551,12 @@ function Route:Refresh()
   return current
 end
 
-function Route:Schedule()
-  if self.scheduled then return end
-  self.scheduled = true
-  api.After(0.2, function()
-    Route.scheduled = false
-    Route:Refresh()
-  end)
+function Route:Redraw()
+  self.lastId = false
+  return self:Refresh()
 end
+
+Route.Schedule = api.Coalesced(0.2, function() Route:Refresh() end)
 
 local function schedule() Route:Schedule() end
 for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "QUEST_ACCEPTED",
@@ -2620,12 +2616,9 @@ function Route:Loading()
   return (ns.RouteData ~= nil and ns.RouteData:Loading()) or (self.current == nil and ns.ThreatHolds ~= nil and ns.ThreatHolds.warming == true)
 end
 
-local function redraw()
-  Route.lastId = false
-  Route:Refresh()
-end
+local function redraw() Route:Redraw() end
 for _, option in ipairs({ "routeLine", "routeArrow", "deathArrow", "trainingStops", "classQuests", "routeTurnIns", "routeGroupQuests",
-  "routeGrindFill" }) do
+  "routeGrindFill", "routeFlightPaths" }) do
   ns.Features:OnChange(option, redraw)
 end
 for _, event in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_MONEY" }) do

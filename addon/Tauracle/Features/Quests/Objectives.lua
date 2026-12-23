@@ -164,6 +164,12 @@ local function logLines(questId)
   return {}
 end
 
+function Objectives.At(questId, objectives, index)
+  for i, at in ipairs(Objectives.GameIndexes(objectives or {}, logLines(questId))) do
+    if at == index then return objectives[i] end
+  end
+end
+
 --- Every objective still open in the log: { { quest, provenance, index, objective } }, index being the game's.
 function Objectives:Open()
   local out = {}

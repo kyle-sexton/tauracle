@@ -130,18 +130,8 @@ function QuestLog:WriteFinished()
   TauracleCharacter.questsDone = { at = api.Now(), ids = ids }
 end
 
-function QuestLog:RequestFinished()
-  if self.finishedPending then return end
-  self.finishedPending = true
-  api.After(self.FINISHED_WAIT, api.Protect("finished quests", function()
-    QuestLog.finishedPending = false
-    QuestLog:WriteFinished()
-  end))
-end
-
-for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_TURNED_IN" }) do
-  ns.Events:On(event, function() QuestLog:RequestFinished() end)
-end
+local requestFinished = api.Coalesced(QuestLog.FINISHED_WAIT, api.Protect("finished quests", function() QuestLog:WriteFinished() end))
+for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_TURNED_IN" }) do ns.Events:On(event, requestFinished) end
 
 local function questXp(questId, xpReward)
   questId = tonumber(questId)

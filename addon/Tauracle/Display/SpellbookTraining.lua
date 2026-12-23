@@ -159,18 +159,12 @@ function View:Attach()
   self:Mark()
 end
 
-local queued = false
-local function changed()
-  if queued then return end
-  queued = true
-  api.After(0.2, function()
-    queued = false
-    View:Mark()
-    if View.root and View.root:IsShown() then View:Draw() end
-    local window = ns.Facade.Window
-    if window and window.tab == "training" then window:Refresh() end
-  end)
-end
+local changed = api.Coalesced(0.2, function()
+  View:Mark()
+  if View.root and View.root:IsShown() then View:Draw() end
+  local window = ns.Facade.Window
+  if window and window.tab == "training" then window:Refresh() end
+end)
 
 ns.Events:On("PLAYER_LOGIN", function()
   api.OnSpellBookLoaded(function() ns.CombatQueue:Run(function() View:Attach() end) end)

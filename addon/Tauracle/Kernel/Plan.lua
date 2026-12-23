@@ -61,12 +61,14 @@ local function settleConditions(conds, grouped)
       end
     end
     if alive then
-      if #parts == 0 then return "always" end
+      if #parts == 0 then
+        if #kept > 0 then kept[#kept + 1] = "[]" end
+        return kept, true
+      end
       kept[#kept + 1] = "[" .. table.concat(parts, ",") .. "]"
     end
   end
-  if #kept == 0 then return "never" end
-  return kept
+  return kept, false
 end
 
 local function hasGroupToken(text)
@@ -101,13 +103,11 @@ local function settleLine(line, grouped)
     if not hasGroupToken(clause) then
       out[#out + 1] = trim(clause)
     else
-      local settled = settleConditions(conds, grouped)
-      if settled == "always" then
-        out[#out + 1] = action
-        break
-      elseif settled ~= "never" then
-        out[#out + 1] = table.concat(settled) .. (action ~= "" and (" " .. action) or "")
+      local settled, always = settleConditions(conds, grouped)
+      if always or #settled > 0 then
+        out[#out + 1] = table.concat(settled) .. ((#settled > 0 and action ~= "") and " " or "") .. action
       end
+      if always then break end
     end
   end
   if #out == 0 then return nil end
