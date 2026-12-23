@@ -4,14 +4,15 @@
 // in forever-wowhead-parse.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { listFetcher } from '../tools/forever/lists.mjs';
 import { isPageOf, needsFetch, pageFetcher, runPages } from '../tools/forever/pages.mjs';
+import { fetchPage } from '../tools/web.mjs';
+import { fixtureText, readLines, writeLines } from './jsonl-files.mjs';
+import { tempDir } from './temp-dir.mjs';
 
-const dir = join(import.meta.dirname, 'fixtures', 'forever', 'wowhead-page');
-const page = (name) => readFileSync(join(dir, name), 'utf8').replace(/^--[^\n]*\n/, '');
+const page = (name) => fixtureText('forever', 'wowhead-page', name);
 const PAGES = {
   'npc=157': page('npc-157.html'),
   'npc=999': page('npc-157.html'),
@@ -52,8 +53,7 @@ test('every listed entity is read once, again only when envChange or the tooltip
 });
 
 function setup(t) {
-  const root = mkdtempSync(join(tmpdir(), 'forever-pages-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, 'forever-pages-');
   const out = join(root, 'forever');
   const calls = [];
   const opts = {
@@ -69,13 +69,12 @@ function setup(t) {
     },
     remainingCredits: async () => 1e6,
   };
-  const writeList = (type, rows) => {
-    mkdirSync(join(out, 'out', 'wowhead-list'), { recursive: true });
-    writeFileSync(
-      join(out, 'out', 'wowhead-list', `${type}.jsonl`),
-      rows.map((r) => `${JSON.stringify(r)}\n`).join(''),
-    );
-  };
+  const writeList = (type, rows) =>
+    writeLines(join(out, 'out', 'wowhead-list', `${type}.jsonl`), rows);
+  const output = (file) => join(out, 'out', 'wowhead-page', file);
+  const text = (type) => readFileSync(output(`${type}.jsonl`), 'utf8');
+  const records = (type) => readLines(output(`${type}.jsonl`));
+  const manifest = () => JSON.parse(readFileSync(output('manifest.json'), 'utf8'));
   const run = (max, extra = {}) =>
     runPages({
       types: ['npc', 'object'],
@@ -85,7 +84,7 @@ function setup(t) {
       log: () => {},
       ...extra,
     });
-  return { root, out, calls, opts, writeList, run };
+  return { root, out, calls, opts, writeList, text, records, manifest, run };
 }
 
 test('a --max that is no number is refused by both paid readers instead of lifting the cap', () => {
@@ -104,9 +103,7 @@ test('--max bounds the pages read; a rerun reads only what is left, and a third 
   const first = await s.run(2);
   assert.deepEqual([...s.calls].sort(), ['npc=157', 'npc=999']);
   assert.equal(first.stopped, 'BUDGET');
-  let manifest = JSON.parse(
-    readFileSync(join(s.out, 'out', 'wowhead-page', 'manifest.json'), 'utf8'),
-  );
+  let manifest = s.manifest();
   assert.deepEqual(
     [manifest.types.npc.expected, manifest.types.npc.collected, manifest.types.npc.missingCount],
     [2, 2, 0],
@@ -122,15 +119,12 @@ test('--max bounds the pages read; a rerun reads only what is left, and a third 
 
   await s.run(5);
   assert.deepEqual([...s.calls].sort(), ['npc=157', 'npc=999', 'object=119']);
-  const npc = readFileSync(join(s.out, 'out', 'wowhead-page', 'npc.jsonl'), 'utf8');
+  const npc = s.text('npc');
   await s.run(5);
   assert.equal(s.calls.length, 3, 'nothing changed: no page is read again');
-  assert.equal(readFileSync(join(s.out, 'out', 'wowhead-page', 'npc.jsonl'), 'utf8'), npc);
+  assert.equal(s.text('npc'), npc);
 
-  const records = npc
-    .trim()
-    .split('\n')
-    .map((l) => JSON.parse(l));
+  const records = s.records('npc');
   assert.deepEqual(
     records.map((r) => r.id),
     [157, 999],
@@ -138,7 +132,7 @@ test('--max bounds the pages read; a rerun reads only what is left, and a third 
   assert.equal(records[0].source, 'wowhead-page');
   assert.deepEqual(records[0].fields.loot[0], { itemId: 723, chance: 32.3907 });
   assert.match(records[0].hash, /^[0-9a-f]{64}$/);
-  manifest = JSON.parse(readFileSync(join(s.out, 'out', 'wowhead-page', 'manifest.json'), 'utf8'));
+  manifest = s.manifest();
   assert.deepEqual([manifest.types.object.collected, manifest.types.object.missingCount], [1, 0]);
 });
 
@@ -159,21 +153,18 @@ test('a changed envChange or tooltip hash reads that one page again', async (t) 
   await s.run(5);
   assert.deepEqual(s.calls.slice(2), ['npc=157']);
 
-  mkdirSync(join(s.out, 'out', 'wowhead-tooltip'), { recursive: true });
-  writeFileSync(
-    join(s.out, 'out', 'wowhead-tooltip', 'npc.jsonl'),
-    `${JSON.stringify({ id: 999, type: 'npc', source: 'wowhead-tooltip', fields: {}, hash: 't1' })}\n`,
-  );
+  const writeTooltip = (hash) =>
+    writeLines(join(s.out, 'out', 'wowhead-tooltip', 'npc.jsonl'), [
+      { id: 999, type: 'npc', source: 'wowhead-tooltip', fields: {}, hash },
+    ]);
+  writeTooltip('t1');
   await s.run(5);
   assert.equal(
     s.calls.length,
     3,
     'a tooltip hash first seen is recorded, not a reason to read the page',
   );
-  writeFileSync(
-    join(s.out, 'out', 'wowhead-tooltip', 'npc.jsonl'),
-    `${JSON.stringify({ id: 999, type: 'npc', source: 'wowhead-tooltip', fields: {}, hash: 't2' })}\n`,
-  );
+  writeTooltip('t2');
   await s.run(5);
   assert.deepEqual(s.calls.slice(3), ['npc=999']);
 });
@@ -187,15 +178,11 @@ test('a run killed before it saved its state resumes from the page cache without
   rmSync(join(s.out, 'out', 'wowhead-page'), { recursive: true, force: true });
   await s.run(5);
   assert.deepEqual([...s.calls].sort(), ['npc=157', 'npc=999', 'object=119']);
-  const records = readFileSync(join(s.out, 'out', 'wowhead-page', 'npc.jsonl'), 'utf8')
-    .trim()
-    .split('\n');
-  assert.equal(records.length, 2);
+  assert.equal(s.records('npc').length, 2);
 });
 
 test('a page another tool already cached (data/web-cache/.raw) is read from there, not bought again', async (t) => {
   const s = setup(t);
-  const { fetchPage } = await import('../tools/web.mjs');
   await fetchPage('https://www.wowhead.com/forever/object=119', {
     ...s.opts,
     rawCacheRoot: join(s.root, 'shared'),
@@ -206,10 +193,7 @@ test('a page another tool already cached (data/web-cache/.raw) is read from ther
   s.writeList('object', [listRow('object', 119, 'new')]);
   await s.run(5);
   assert.deepEqual(s.calls, []);
-  const [record] = readFileSync(join(s.out, 'out', 'wowhead-page', 'object.jsonl'), 'utf8')
-    .trim()
-    .split('\n')
-    .map((l) => JSON.parse(l));
+  const [record] = s.records('object');
   assert.deepEqual(record.fields.contains, [{ itemId: 1349, chance: 100 }]);
 });
 
@@ -236,22 +220,11 @@ test('a cached page of another entity is read again fresh; a fresh one of anothe
         : { html: canonical('npc', 31), via: 'cache', hash: 'x' };
     return { html: canonical('npc', 38), via: 'firecrawl', hash: 'b' };
   };
-  const result = await runPages({
-    types: ['npc'],
-    fetchEntity,
-    outDir: s.out,
-    now: s.opts.now,
-    log: () => {},
-    concurrency: 1,
-  });
+  const result = await s.run(undefined, { types: ['npc'], fetchEntity, concurrency: 1 });
   assert.deepEqual(reads, ['29:any', '29:fresh', '31:any']);
   assert.deepEqual(result.types.npc.failed, [{ id: 31, code: 'MISMATCH' }]);
-  const records = readFileSync(join(s.out, 'out', 'wowhead-page', 'npc.jsonl'), 'utf8')
-    .trim()
-    .split('\n')
-    .map((l) => JSON.parse(l));
   assert.deepEqual(
-    records.map((r) => [r.id, r.hash]),
+    s.records('npc').map((r) => [r.id, r.hash]),
     [[29, 'a']],
   );
 });

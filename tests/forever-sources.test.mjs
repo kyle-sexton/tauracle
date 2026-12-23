@@ -3,13 +3,11 @@ import assert from 'node:assert/strict';
 import {
   appendFileSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EXTRACTORS } from '../tools/forever/extract.mjs';
 import { writeSource } from '../tools/forever/extract/lib.mjs';
@@ -24,12 +22,9 @@ import {
   runSources,
   sourceReport,
 } from '../tools/forever/sources.mjs';
+import { tempDir } from './temp-dir.mjs';
 
-const sandbox = (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-sources-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-};
+const sandbox = (t) => tempDir(t, 'tauracle-sources-');
 const T0 = new Date('2026-12-12T10:00:00Z');
 const T1 = new Date('2026-12-13T10:00:00Z');
 const quest = (id, level) => ({ id, fields: { name: `Quest ${id}`, level } });
@@ -136,6 +131,16 @@ const release = (displayName, date, gameVersions = ['1.60.1'], releaseType = 1) 
   releaseType,
 });
 
+const curseforge =
+  (lists, status, asked = []) =>
+  async (url) => {
+    const id = /mods\/(\d+)\//.exec(url)[1];
+    asked.push(id);
+    return lists[id]
+      ? { status: 200, text: JSON.stringify({ data: lists[id] }) }
+      : { status, text: '' };
+  };
+
 test('the newest release for this client is compared with the installed one; one request per project; nothing is installed', async () => {
   const asked = [];
   const lists = {
@@ -148,15 +153,8 @@ test('the newest release for this client is compared with the installed one; one
     2: [release('3.0', '2026-12-01')],
     3: [release('9.9', '2026-12-01')],
   };
-  const plain = async (url) => {
-    const id = /mods\/(\d+)\//.exec(url)[1];
-    asked.push(id);
-    return lists[id]
-      ? { status: 200, text: JSON.stringify({ data: lists[id] }) }
-      : { status: 403, text: '' };
-  };
   const releases = await newestReleases({
-    plain,
+    plain: curseforge(lists, 403, asked),
     addons: {
       A: { version: 'v1.8', curse: 1 },
       APart: { version: 'v1.8', curse: 1 },
@@ -203,13 +201,7 @@ test('the run reports a newer release, an installed version the list does not ca
     1: [release('1.1', '2026-12-08'), release('1.0', '2026-12-01')],
     2: [release('358', '2026-12-08')],
   };
-  const plain = async (url) => {
-    const id = /mods\/(\d+)\//.exec(url)[1];
-    return data[id]
-      ? { status: 200, text: JSON.stringify({ data: data[id] }) }
-      : { status: 500, text: '' };
-  };
-  const lines = await runSources({ root, addonsDir, plain });
+  const lines = await runSources({ root, addonsDir, plain: curseforge(data, 500) });
   assert.ok(
     lines.includes('  addon Pawn: 1.0 installed, 1.1 released 2026-12-08'),
     lines.join('\n'),

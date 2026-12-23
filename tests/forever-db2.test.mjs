@@ -4,22 +4,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TABLE_MAP, TYPES, runDb2 } from '../tools/forever/db2.mjs';
+import { fixtureText, readLines } from './jsonl-files.mjs';
+import { tempDir } from './temp-dir.mjs';
 
-const FIXTURES = join(import.meta.dirname, 'fixtures', 'forever', 'db2');
-const fixture = (table) =>
-  readFileSync(join(FIXTURES, `${table}.csv`), 'utf8').replace(/^--[^\n]*\n/, '');
+const fixture = (table) => fixtureText('forever', 'db2', `${table}.csv`);
 const KEY = '11111111222222223333333344444444';
 const buildInfo = (version, key = KEY) =>
   `Branch!STRING:0|Active!DEC:1|Build Key!HEX:16|Version!STRING:0|Product!STRING:0\nus|1|${key}|${version}|wowf\n`;
@@ -48,8 +39,7 @@ const sha = (text) => createHash('sha256').update(text).digest('hex');
  * per table to force other replies.
  */
 function sandbox(t, { absent = [], status = {} } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-db2-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, 'tauracle-db2-');
   const wowRoot = join(dir, 'game', '_forever_');
   mkdirSync(wowRoot, { recursive: true });
   writeFileSync(join(dir, 'game', '.build.info'), buildInfo('1.60.1.71139'));
@@ -60,6 +50,7 @@ function sandbox(t, { absent = [], status = {} } = {}) {
     rawCacheRoot: join(dir, 'raw'),
     ledgerPath: join(dir, 'refresh.json'),
     now: () => new Date('2026-12-03T12:00:00Z'),
+    sleep: async () => {},
     plain: async (url, { headers = {} } = {}) => {
       calls.push({ url, headers });
       if (url === 'https://wago.tools/api/builds')
@@ -76,13 +67,9 @@ function sandbox(t, { absent = [], status = {} } = {}) {
   const root = join(dir, 'forever');
   const run = (opts = {}) =>
     runDb2({ wowRoot, web, root, log: (line) => lines.push(line), ...opts });
-  const out = (type) => readFileSync(join(root, 'out', 'db2', `${type}.jsonl`), 'utf8');
-  const records = (type) =>
-    out(type)
-      .trim()
-      .split('\n')
-      .filter(Boolean)
-      .map((l) => JSON.parse(l));
+  const file = (type) => join(root, 'out', 'db2', `${type}.jsonl`);
+  const out = (type) => readFileSync(file(type), 'utf8');
+  const records = (type) => readLines(file(type));
   const manifest = () =>
     JSON.parse(readFileSync(join(root, 'out', 'db2', 'manifest.json'), 'utf8'));
   return { dir, root, wowRoot, calls, lines, run, out, records, manifest };
