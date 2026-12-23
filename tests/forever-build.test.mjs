@@ -2,8 +2,7 @@
 // /api/builds, and whether it changed since data/forever/state/build.json.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot, tocInterface } from '../tools/config.mjs';
 import {
@@ -14,6 +13,7 @@ import {
   localBuild,
   parseBuildInfo,
 } from '../tools/forever/build.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const BUILD_INFO = [
   'Branch!STRING:0|Active!DEC:1|Build Key!HEX:16|CDN Key!HEX:16|Version!STRING:0|Product!STRING:0',
@@ -47,8 +47,7 @@ const BUILDS = {
 };
 
 function sandbox(t, { buildInfo = BUILD_INFO, builds = BUILDS } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-build-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, 'tauracle-build-');
   const wowRoot = join(dir, 'game', '_forever_');
   mkdirSync(wowRoot, { recursive: true });
   writeFileSync(join(dir, 'game', '.build.info'), buildInfo);

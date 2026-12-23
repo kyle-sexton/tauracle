@@ -3,28 +3,13 @@
 // and overrides that a page it could not read never deletes or shrinks.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { allQuestIds, areaMap, runConsensus, stableJson } from '../tools/consensus.mjs';
+import { allQuestIds, runConsensus, stableJson } from '../tools/consensus.mjs';
+import { PAGES, WH, areas, fixture, questieRows } from './consensus-fixtures.mjs';
 
-const dir = join(import.meta.dirname, 'fixtures', 'consensus');
-const fixture = (name) => readFileSync(join(dir, name), 'utf8').replace(/^--[^\n]*\n/, '');
-const questieRows = JSON.parse(readFileSync(join(dir, 'questie-quests.json'), 'utf8')).quests;
-const areas = areaMap(fixture('questie-zones.lua'));
-const WH = 'https://www.wowhead.com/forever';
 const DAY = 86400000;
 const T0 = Date.UTC(2026, 11, 4);
 const at = (day) => new Date(T0 + day * DAY).toISOString();
 
-const PAGES = {
-  'https://nether.wowhead.com/forever/tooltip/quest/30': 'wowhead-tooltip-30.txt',
-  'https://nether.wowhead.com/forever/tooltip/quest/33': 'wowhead-tooltip-33.txt',
-  [`${WH}/quest=30`]: 'wowhead-quest-30.html',
-  [`${WH}/quest=33`]: 'wowhead-quest-33.html',
-  [`${WH}/item=15882`]: 'wowhead-item-15882.html',
-  [`${WH}/item=750`]: 'wowhead-item-750.html',
-  [`${WH}/object=177844`]: 'wowhead-object-177844.html',
-};
 /** The pages quest 30's run tries and the fixtures lack: each fetch of them fails with 'no fixture'. */
 const MISSING_30 = [`${WH}/item=15883`, `${WH}/item=15885`, `${WH}/object=177790`];
 

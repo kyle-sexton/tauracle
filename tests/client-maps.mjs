@@ -18,6 +18,6 @@ export function clientMaps() {
   return { maps, names };
 }
 
-export const MISSING_MAPS = clientMaps()
+export const MISSING_MAPS = defaultFrames()
   ? []
   : ['the client map tables (node tools/forever/db2.mjs)'];

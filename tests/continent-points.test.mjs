@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decide, decideQuest } from '../tools/consensus.mjs';
 import { compileQuestOverrides } from '../tools/plan.mjs';
 import { mergeEntity, normalize } from '../tools/forever/normalize.mjs';
 import { loadUiMapTypes, uiMapTypes, WIDE_ONLY, zonePositions } from '../tools/forever/maps.mjs';
 import { slug } from '../tools/web.mjs';
+import { candidate as at } from './consensus-fixtures.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const FOREVER_UI_MAP_ROWS = [
   'Name_lang,ID,ParentUiMapID,Flags,System,Type,BountySetID,BountyDisplayLocation,VisibilityPlayerConditionID,HelpTextPosition,BkgAtlasID,AlternateUiMapGroup,ContentTuningID,AdventureMapTextureKitID,MapArtZoneTextPosition',
@@ -39,8 +40,7 @@ test('the client UiMap table (rows of wago.tools db2/UiMap/csv?build=1.60.1.7113
 });
 
 test('loadUiMapTypes reads the UiMap CSV the db2 run fetched, by its manifest url, from the raw web cache', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-maps-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, 'tauracle-maps-');
   const url = 'https://wago.tools/db2/UiMap/csv?build=1.60.1.71139';
   const db2Dir = join(dir, 'db2');
   const rawCacheRoot = join(dir, 'raw');
@@ -122,12 +122,7 @@ for (const c of ZONE_CASES) {
   });
 }
 
-const at = (source, value, extra = {}) => ({
-  value,
-  url: `https://src/${source}`,
-  checkedAt: 't',
-  ...extra,
-});
+const decideOn = (field, candidates) => decide(field, candidates, undefined, MAPS);
 const questie = (points) => ({ value: { kind: null, id: null, points }, file: 'q' });
 const KINDS = [
   ['npc', 5767, 'Nalpak'],
@@ -139,45 +134,30 @@ for (const field of ['start', 'end']) {
   for (const [kind, id, name] of KINDS) {
     const e = (points, n) => ({ kind, id, ...(n && { name: n }), points });
     test(`${field} ${kind}: a continent point gives way to the same ${kind}'s zone point; the winner keeps its identity`, () => {
-      const d = decide(
-        field,
-        {
-          foreverdb: at('foreverdb', e([KALIMDOR], name), { seen: true }),
-          wowhead: at('wowhead', e([ASHENVALE], name)),
-          questie: questie([BARRENS]),
-        },
-        undefined,
-        MAPS,
-      );
+      const d = decideOn(field, {
+        foreverdb: at('foreverdb', e([KALIMDOR], name), { seen: true }),
+        wowhead: at('wowhead', e([ASHENVALE], name)),
+        questie: questie([BARRENS]),
+      });
       assert.equal(d.winner, 'foreverdb');
       assert.deepEqual(d.override.value, e([ASHENVALE], name));
       assert.equal(d.override.lowConfidence, undefined);
     });
     test(`${field} ${kind}: with continent points only, the winner keeps them and its override is low-confidence`, () => {
-      const d = decide(
-        field,
-        {
-          foreverdb: at('foreverdb', e([KALIMDOR]), { seen: true }),
-          wowhead: at('wowhead', e([], name)),
-          questie: questie([BARRENS]),
-        },
-        undefined,
-        MAPS,
-      );
+      const d = decideOn(field, {
+        foreverdb: at('foreverdb', e([KALIMDOR]), { seen: true }),
+        wowhead: at('wowhead', e([], name)),
+        questie: questie([BARRENS]),
+      });
       assert.equal(d.winner, 'foreverdb');
       assert.deepEqual(d.override.value, e([KALIMDOR], name));
       assert.equal(d.override.lowConfidence, WIDE_ONLY);
     });
     test(`${field} ${kind}: a winner with zone and continent points keeps its zone points`, () => {
-      const d = decide(
-        field,
-        {
-          foreverdb: at('foreverdb', e([DARKSHORE, KALIMDOR], name), { seen: true }),
-          questie: questie([BARRENS]),
-        },
-        undefined,
-        MAPS,
-      );
+      const d = decideOn(field, {
+        foreverdb: at('foreverdb', e([DARKSHORE, KALIMDOR], name), { seen: true }),
+        questie: questie([BARRENS]),
+      });
       assert.deepEqual(d.override.value, e([DARKSHORE], name));
       assert.equal(d.override.lowConfidence, undefined);
     });
@@ -187,57 +167,45 @@ for (const field of ['start', 'end']) {
 for (const key of ['item:9308', 'npc:261786', 'object:4']) {
   const field = `location:${key}`;
   test(`${field}: a Wowhead continent spot gives way to QuestieDB's zone spot, so nothing overrides QuestieDB`, () => {
-    const d = decide(
-      field,
-      { wowhead: at('wowhead', [EK, EK]), questie: { value: [DUSKWOOD], file: 'q' } },
-      undefined,
-      MAPS,
-    );
+    const d = decideOn(field, {
+      wowhead: at('wowhead', [EK, EK]),
+      questie: { value: [DUSKWOOD], file: 'q' },
+    });
     assert.equal(d.override, null);
     assert.deepEqual(d.value, [DUSKWOOD]);
   });
   test(`${field}: continent spots alone are low-confidence`, () => {
-    const d = decide(field, { wowhead: at('wowhead', [EK]) }, undefined, MAPS);
+    const d = decideOn(field, { wowhead: at('wowhead', [EK]) });
     assert.deepEqual(d.override.value, [EK]);
     assert.equal(d.override.lowConfidence, WIDE_ONLY);
   });
   test(`${field}: zone spots of the winner are kept, its continent spots dropped`, () => {
-    const d = decide(field, { wowhead: at('wowhead', [EK, DUSKWOOD]) }, undefined, MAPS);
+    const d = decideOn(field, { wowhead: at('wowhead', [EK, DUSKWOOD]) });
     assert.deepEqual(d.override.value, [DUSKWOOD]);
     assert.equal(d.override.lowConfidence, undefined);
   });
   test(`${field}: QuestieDB's continent spot yields to Wowhead's zone spots, written as an override`, () => {
-    const d = decide(
-      field,
-      { wowhead: at('wowhead', [DUSKWOOD]), questie: { value: [EK], file: 'q' } },
-      undefined,
-      MAPS,
-    );
+    const d = decideOn(field, {
+      wowhead: at('wowhead', [DUSKWOOD]),
+      questie: { value: [EK], file: 'q' },
+    });
     assert.equal(d.override.source, 'wowhead');
     assert.deepEqual(d.override.value, [DUSKWOOD]);
     assert.deepEqual(d.override.others, { questie: [EK] });
   });
   test(`${field}: QuestieDB's own zone spots beside a continent spot agree with the winner, so no override is written`, () => {
-    const d = decide(
-      field,
-      {
-        wowhead: at('wowhead', [DUSKWOOD]),
-        questie: { value: [EK, DUSKWOOD, ASHENVALE], file: 'q' },
-      },
-      undefined,
-      MAPS,
-    );
+    const d = decideOn(field, {
+      wowhead: at('wowhead', [DUSKWOOD]),
+      questie: { value: [EK, DUSKWOOD, ASHENVALE], file: 'q' },
+    });
     assert.equal(d.override, null);
   });
 }
 
 for (const field of ['start', 'end']) {
   test(`${field}: QuestieDB alone is the baseline and writes no override, whatever maps its points are on`, () => {
-    assert.equal(
-      decide(field, { questie: questie([EK, BARRENS]) }, undefined, MAPS).override,
-      null,
-    );
-    assert.equal(decide(field, { questie: questie([EK]) }, undefined, MAPS).override, null);
+    assert.equal(decideOn(field, { questie: questie([EK, BARRENS]) }).override, null);
+    assert.equal(decideOn(field, { questie: questie([EK]) }).override, null);
   });
 }
 
@@ -340,8 +308,7 @@ test("decideQuest: quest 1486's ForeverDB start and end on Kalimdor are low-conf
 });
 
 test('normalize: a store npc whose only spawn is on a continent keeps it, marked low-confidence, and the manifest counts it', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'tauracle-maps-store-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, 'tauracle-maps-store-');
   const dir = join(root, 'out', 'foreverdb');
   mkdirSync(dir, { recursive: true });
   const line = (id, spawns) =>

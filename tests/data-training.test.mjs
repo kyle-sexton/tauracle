@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { addonRoot } from '../tools/config.mjs';
 import { buildData } from '../tools/data.mjs';
 import { compileTraining } from '../tools/data/training.mjs';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { run } from '../tools/questie.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const root = join(import.meta.dirname, '..');
 const DRUID = 1024;
@@ -313,8 +315,7 @@ test("profession ranks take the store trainer's price and weapon masters the sto
 });
 
 async function built(t) {
-  const out = mkdtempSync(join(tmpdir(), 'tauracle-training-'));
-  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const out = tempDir(t, 'tauracle-training-');
   const store = join(out, 'store');
   const wt = join(out, 'out', 'whatstraining');
   mkdirSync(store);
@@ -345,10 +346,8 @@ async function built(t) {
     'Core/ClientApi/Frames.lua',
     'Sources/TauracleData/Adapter.lua',
     'Sources/TauracleData/Trainer.lua',
-  ]) {
-    lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-    await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
-  }
+  ])
+    await run(lua, join(addonRoot, 'Tauracle', f), f, '"Tauracle"', '__addon_ns');
   return { lua, report };
 }
 
@@ -412,8 +411,7 @@ test('the built TrainerSource answers each port method from Tauracle_Data', asyn
 });
 
 test('a store with spells but no WhatsTraining records fails the build, keeping the last good one', async (t) => {
-  const out = mkdtempSync(join(tmpdir(), 'tauracle-training-'));
-  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const out = tempDir(t, 'tauracle-training-');
   const store = join(out, 'store');
   mkdirSync(store);
   writeFileSync(join(store, 'zone.jsonl'), '');
@@ -424,8 +422,7 @@ test('a store with spells but no WhatsTraining records fails the build, keeping 
 });
 
 test("given the installed addons, the build extracts WhatsTraining's records itself before compiling", async (t) => {
-  const out = mkdtempSync(join(tmpdir(), 'tauracle-training-'));
-  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const out = tempDir(t, 'tauracle-training-');
   const store = join(out, 'forever', 'store');
   mkdirSync(store, { recursive: true });
   writeFileSync(join(store, 'zone.jsonl'), '');

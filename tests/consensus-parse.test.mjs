@@ -3,12 +3,9 @@
 // Lockbox 177844 and 177790; 177844 in Silverpine Forest, uiMapId 1421, at 29.6,29.4).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import {
   NotFoundError,
   ParseError,
-  areaMap,
   itemSources,
   parseForeverDb,
   parseListviews,
@@ -16,11 +13,7 @@ import {
   parseQuestPage,
   parseTooltip,
 } from '../tools/consensus.mjs';
-
-const dir = join(import.meta.dirname, 'fixtures', 'consensus');
-/** A fixture's text without its license line. */
-const fixture = (name) => readFileSync(join(dir, name), 'utf8').replace(/^--[^\n]*\n/, '');
-const areas = areaMap(fixture('questie-zones.lua'));
+import { areas, fixture } from './consensus-fixtures.mjs';
 
 test('areaMap reads QuestieDB area id -> uiMapId rows', () => {
   assert.deepEqual(

@@ -2,16 +2,12 @@
 // page) is tried again on the next run; a permanent one (404, ...) waits RETRY_DAYS unless the quest's inputs change.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { RETRY_DAYS, areaMap, runConsensus } from '../tools/consensus.mjs';
+import { RETRY_DAYS, runConsensus } from '../tools/consensus.mjs';
 import { fetchPage } from '../tools/web.mjs';
+import { WH, areas, fixture, questieRows } from './consensus-fixtures.mjs';
+import { tempDir } from './temp-dir.mjs';
 
-const dir = join(import.meta.dirname, 'fixtures', 'consensus');
-const fixture = (name) => readFileSync(join(dir, name), 'utf8').replace(/^--[^\n]*\n/, '');
-const questieRows = JSON.parse(readFileSync(join(dir, 'questie-quests.json'), 'utf8')).quests;
-const WH = 'https://www.wowhead.com/forever';
 const QUEST = `${WH}/quest=33`;
 const PAGES = { 'https://nether.wowhead.com/forever/tooltip/quest/33': 'wowhead-tooltip-33.txt' };
 const at = (day) => new Date(Date.UTC(2026, 11, 4) + day * 86400000).toISOString();
@@ -25,7 +21,7 @@ function harness({ day, code, cache = new Set() }) {
       questIds: [33],
       questie: new Map(questieRows.map((q) => [q.id, q])),
       questieVersion: '1.1.10',
-      areas: areaMap(fixture('questie-zones.lua')),
+      areas,
       now: () => at(day),
       cached: (url) => cache.has(url),
       read: async (url) => {
@@ -67,8 +63,7 @@ for (const [code, nextDay, retried] of [
 }
 
 test('a quest page whose firecrawl command never ran is tried again on the next run', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-consensus-web-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, 'tauracle-consensus-web-');
   let scrapes = 0;
   const run = (day, state) => {
     const { deps } = harness({ day, code: 'HTTP_404' });
