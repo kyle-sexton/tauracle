@@ -14,17 +14,13 @@
 -- defer: addon/Tauracle/Features/Survival/Recorder.lua
 -- defer: addon/Tauracle/Features/Leveling/Tracker.lua
 
-local FILES = { "Core/Boot", "Core/Facade", "Core/ClientApi/Base", "Core/Events", "Core/CombatQueue", "Kernel/Journal", "Kernel/Plan",
-  "Kernel/Settings", "Kernel/Features", "Adapters/Settings/Memory", "Features/Route/Options", "Features/Route/Fill",
-  "Features/Route/Pace", "Features/Survival/Recorder", "Features/Leveling/Tracker" }
-
 local now, level, size, target, plates, pool = 100000, 28, 1, nil, {}, nil
 function GetXPExhaustion() return pool end
 local ns
 
 local function login()
   ns = {}
-  for _, file in ipairs(FILES) do __deferred["addon/Tauracle/" .. file .. ".lua"]("Tauracle", ns) end
+  for _, file in ipairs(__deferred) do __deferred[file]("Tauracle", ns) end
   local api = ns.ClientApi
   api.Now = function() return now end
   api.InCombat = function() return false end

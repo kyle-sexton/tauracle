@@ -76,6 +76,16 @@ registry:Register({ id = "Snapshot", trust = "verified", probe = function() retu
 registry:Load()
 ns.Sources = registry
 
+local function withView(fn)
+  local view = {}
+  local renderer = ns.MapPins.renderer
+  ns.MapPins.renderer = { Clear = function(_, layer) if layer == "quests:view" then view = {} end end,
+    Draw = function(_, layer, pin) if layer == "quests:view" then view[#view + 1] = pin end end }
+  local ok, err = pcall(fn, function() return view end)
+  ns.MapPins.renderer = renderer
+  if not ok then error(err, 0) end
+end
+
 describe("Quest pins", function()
   it("draws a pin per quest start on the player's map, labeled with the quest level and the experience it gives", function()
     ns.QuestPins:Refresh()
@@ -181,33 +191,29 @@ describe("Quest pins", function()
   end)
 
   it("draws the quests of the zone the world map shows, and none for the player's own map", function()
-    local view = {}
-    local renderer = ns.MapPins.renderer
-    ns.MapPins.renderer = { Clear = function(_, layer) if layer == "quests:view" then view = {} end end,
-      Draw = function(_, layer, pin) if layer == "quests:view" then view[#view + 1] = pin end end }
-    ns.QuestPins:View(1439)
-    expect(#view).to_equal(1)
-    expect(view[1].title).to_equal("Far Quest")
-    expect(view[1].lines()[2]).to_equal({ "Starts from Gold Pickup Schedule (drops from Riverpaw Runt)", 1, 1, 1 })
-    ns.QuestPins:View(1438)
-    expect(#view).to_equal(0)
-    ns.MapPins.renderer = renderer
+    withView(function(view)
+      ns.QuestPins:View(1439)
+      expect(#view()).to_equal(1)
+      expect(view()[1].title).to_equal("Far Quest")
+      expect(view()[1].lines()[2]).to_equal({ "Starts from Gold Pickup Schedule (drops from Riverpaw Runt)", 1, 1, 1 })
+      ns.QuestPins:View(1438)
+      expect(#view()).to_equal(0)
+    end)
   end)
 
   it("names the quest that hands out a start item, and shows its quest only while the item is in the bags", function()
-    local view = {}
-    local renderer, itemCount = ns.MapPins.renderer, api.ItemCount
-    ns.MapPins.renderer = { Clear = function(_, layer) if layer == "quests:view" then view = {} end end,
-      Draw = function(_, layer, pin) if layer == "quests:view" then view[#view + 1] = pin end end }
-    api.ItemCount = function(id) return id == 6775 and 1 or 0 end
-    ns.QuestPins:View(1440)
-    expect(#view).to_equal(1)
-    expect(view[1].lines()[2]).to_equal({ "Starts from Tome of Divinity (reward of The Tome of Divinity)", 1, 1, 1 })
-    api.ItemCount = function() return 0 end
-    ns.QuestPins:View(1440)
-    expect(#view).to_equal(0)
-    expect(ns.QuestRules.Why({ id = 4, startItem = { id = 6775, name = "Tome of Divinity", rewardOf = { 1641 } } }, {}, ns.Facade.Quests:Player())[1])
-      .to_equal({ "item", "needs Tome of Divinity, the reward of quest 1641" })
-    api.ItemCount, ns.MapPins.renderer = itemCount, renderer
+    local itemCount = api.ItemCount
+    withView(function(view)
+      api.ItemCount = function(id) return id == 6775 and 1 or 0 end
+      ns.QuestPins:View(1440)
+      expect(#view()).to_equal(1)
+      expect(view()[1].lines()[2]).to_equal({ "Starts from Tome of Divinity (reward of The Tome of Divinity)", 1, 1, 1 })
+      api.ItemCount = function() return 0 end
+      ns.QuestPins:View(1440)
+      expect(#view()).to_equal(0)
+      expect(ns.QuestRules.Why({ id = 4, startItem = { id = 6775, name = "Tome of Divinity", rewardOf = { 1641 } } }, {}, ns.Facade.Quests:Player())[1])
+        .to_equal({ "item", "needs Tome of Divinity, the reward of quest 1641" })
+    end)
+    api.ItemCount = itemCount
   end)
 end)

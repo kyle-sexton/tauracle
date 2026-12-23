@@ -10,6 +10,7 @@
 -- loads: addon/Tauracle/Adapters/Settings/Memory.lua
 -- loads: addon/Tauracle/Features/Quests/Spots.lua
 -- loads: addon/Tauracle/Features/Quests/Observed.lua
+-- loads: tests/lua/support/Journal.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -33,13 +34,7 @@ local function row(text, kind, done, required)
   return { text = text, type = kind, finished = done >= required, numFulfilled = done, numRequired = required }
 end
 
-local function entries(kind)
-  local out = {}
-  for _, e in ipairs(TauracleJournal.entries) do
-    if e.kind == kind then out[#out + 1] = e end
-  end
-  return out
-end
+local entries = ns.TestJournal.Entries
 
 local function stored() return account._observedQuests end
 

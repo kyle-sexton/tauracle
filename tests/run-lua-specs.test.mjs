@@ -37,6 +37,7 @@ function setupFor(specSource) {
     const chunk = readFileSync(join(root, file), 'utf8');
     lines.push(
       `__deferred[ ${luaString(file)} ] =assert(load(${luaString(chunk)}, ${luaString(`@${file}`)}))`,
+      `__deferred[#__deferred + 1] = ${luaString(file)}`,
     );
   }
   return lines.join('\n');

@@ -10,6 +10,7 @@
 -- loads: addon/Tauracle/Adapters/Settings/Memory.lua
 -- loads: addon/Tauracle/Features/Quests/Spots.lua
 -- loads: addon/Tauracle/Features/Quests/Observed.lua
+-- loads: tests/lua/support/Journal.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -43,13 +44,7 @@ local function row(text, kind, done, required)
   return { text = text, type = kind, finished = done >= required, numFulfilled = done, numRequired = required }
 end
 
-local function entries(kind)
-  local out = {}
-  for _, e in ipairs(TauracleJournal.entries) do
-    if e.kind == kind then out[#out + 1] = e end
-  end
-  return out
-end
+local entries = ns.TestJournal.Entries
 
 local function runTimers()
   local due = timers
@@ -58,14 +53,16 @@ local function runTimers()
 end
 
 describe("ClientApi.QuestLogEntries", function()
+  local LISTED = {
+    { id = 747, title = "The Hunt Begins", level = 2, complete = true, failed = false },
+    { id = 750, title = "The Hunt Continues", level = 3, complete = false, failed = false },
+    { id = 752, title = "A Humble Task", level = 2, complete = false, failed = true },
+  }
+
   it("lists each quest in the log with its title, level and state, headers left out", function()
     rows = { header("Mulgore"), quest(747, "The Hunt Begins", 2), quest(750, "The Hunt Continues", 3), quest(752, "A Humble Task", 2) }
     complete, failed = { [747] = true }, { [752] = true }
-    expect(api.QuestLogEntries()).to_equal({
-      { id = 747, title = "The Hunt Begins", level = 2, complete = true, failed = false },
-      { id = 750, title = "The Hunt Continues", level = 3, complete = false, failed = false },
-      { id = 752, title = "A Humble Task", level = 2, complete = false, failed = true },
-    })
+    expect(api.QuestLogEntries()).to_equal(LISTED)
   end)
 
   it("reads GetQuestLogTitle where C_QuestLog.GetInfo is missing: 1 is complete, -1 failed", function()
@@ -82,11 +79,7 @@ describe("ClientApi.QuestLogEntries", function()
       local t = titles[i]
       return t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8]
     end
-    expect(api.QuestLogEntries()).to_equal({
-      { id = 747, title = "The Hunt Begins", level = 2, complete = true, failed = false },
-      { id = 750, title = "The Hunt Continues", level = 3, complete = false, failed = false },
-      { id = 752, title = "A Humble Task", level = 2, complete = false, failed = true },
-    })
+    expect(api.QuestLogEntries()).to_equal(LISTED)
     C_QuestLog.GetInfo = saved
     C_QuestLog.GetNumQuestLogEntries = function() return #rows end
     GetQuestLogTitle = nil
