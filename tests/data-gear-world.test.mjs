@@ -1,23 +1,23 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { addonRoot } from '../tools/config.mjs';
 import { buildData } from '../tools/data.mjs';
 import { luaLiteral } from '../tools/data/literal.mjs';
 import { compileSurvival } from '../tools/data/world.mjs';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { run } from '../tools/questie.mjs';
 import { at, redrawn } from './redrawn-maps.mjs';
 import { skipIf } from './skip-if.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const root = join(import.meta.dirname, '..');
 const addonsDir = join(import.meta.dirname, 'fixtures', 'vendor', 'AddOns');
@@ -34,9 +34,7 @@ const ADDON_FILES = [
   'Sources/RestedXP/Travel.lua',
 ];
 
-async function build(t, opts = { addonsDir }) {
-  const out = mkdtempSync(join(tmpdir(), 'tauracle-gearworld-'));
-  t.after(() => rmSync(out, { recursive: true, force: true }));
+async function build(out, opts = {}) {
   const store = join(out, 'store');
   mkdirSync(store);
   writeFileSync(join(store, 'zone.jsonl'), '');
@@ -44,16 +42,25 @@ async function build(t, opts = { addonsDir }) {
   return { dir: join(out, 'Tauracle_Data'), report };
 }
 
+const sharedOut = tempDir({ after }, 'tauracle-gearworld-');
+let shared;
+function sharedBuild() {
+  shared ??= build(sharedOut, { addonsDir });
+  return shared;
+}
+
+async function runAddonFiles(lua, files) {
+  await lua.doString('__addon_ns = {}');
+  for (const f of files)
+    await run(lua, join(addonRoot, 'Tauracle', f), f, '"Tauracle"', '__addon_ns');
+}
+
 async function load(t) {
-  const { dir } = await build(t);
+  const { dir } = await sharedBuild();
   const lua = await createEngine();
   t.after(() => lua.global.close());
   for (const f of DATA_FILES) await lua.doString(readFileSync(join(dir, f), 'utf8'));
-  await lua.doString('__addon_ns = {}');
-  for (const f of ADDON_FILES) {
-    lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-    await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
-  }
+  await runAddonFiles(lua, ADDON_FILES);
   return lua;
 }
 
@@ -62,8 +69,8 @@ const get = async (lua, expr) => {
   return globalAsJson(lua, '__got');
 };
 
-test("each gear and world domain is compiled from the source addons, measured, and carries its source's license", async (t) => {
-  const { dir, report } = await build(t);
+test("each gear and world domain is compiled from the source addons, measured, and carries its source's license", async () => {
+  const { dir, report } = await sharedBuild();
   assert.deepEqual(
     Object.fromEntries(
       ['gear', 'gather', 'travel', 'survival'].map((d) => [d, report.domains[d].rows]),
@@ -88,7 +95,7 @@ test("each gear and world domain is compiled from the source addons, measured, a
 });
 
 test('without the source addons the gear and world domains are left out, not written empty', async (t) => {
-  const { dir, report } = await build(t, {});
+  const { dir, report } = await build(tempDir(t, 'tauracle-gearworld-'));
   assert.deepEqual(Object.keys(report.domains), ['zones']);
   assert.doesNotMatch(
     readFileSync(join(dir, 'Tauracle_Data.toc'), 'utf8'),
@@ -278,8 +285,7 @@ test('a mob seen at many places is written once and each place points at it', ()
 
 /** A store and source addons holding NPC 11896's patrol and a node of object 176584 on the old Eastern Plaguelands map, and their clean places. */
 function oldMapInputs(t) {
-  const out = mkdtempSync(join(tmpdir(), 'tauracle-oldmap-'));
-  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const out = tempDir(t, 'tauracle-oldmap-');
   const store = join(out, 'store');
   const addons = join(out, 'AddOns');
   cpSync(addonsDir, addons, { recursive: true });
@@ -345,16 +351,12 @@ test('the data build puts old-map dangers, patrols and gather nodes on the new m
     ],
   ]);
   assert.deepEqual(await get(lua, 'TauracleData.gather.nodes[176584]'), { 1423: [0.716, 0.498] });
-  await lua.doString('__addon_ns = {}');
-  for (const f of [
+  await runAddonFiles(lua, [
     'Core/Boot.lua',
     'Core/ClientApi/Base.lua',
     'Core/ClientApi/Frames.lua',
     'Sources/TauracleData/Adapter.lua',
-  ]) {
-    lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-    await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
-  }
+  ]);
   const [patrol] = await get(lua, '__addon_ns.Mobs:Patrols(1423)');
   assert.deepEqual(
     patrol.points.map((p) => [Math.round(p.x * 1000), Math.round(p.y * 1000)]),
@@ -413,10 +415,8 @@ for (const pin of PINS) {
         const lua = await createEngine();
         try {
           await lua.doString('__addon_ns = {}');
-          for (const [name, chunk] of files) {
-            lua.global.set('__src', readFileSync(chunk, 'utf8'));
-            await lua.doString(`assert(load(__src, "@${name}"))("Tauracle", __addon_ns)`);
-          }
+          for (const [name, chunk] of files)
+            await run(lua, chunk, name, '"Tauracle"', '__addon_ns');
           await lua.doString(
             `__answers = { ${pin.keys.map((k) => `${k} = __addon_ns.${k}`).join(', ')} }`,
           );

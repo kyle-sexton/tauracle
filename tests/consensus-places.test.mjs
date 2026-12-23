@@ -1,19 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decide, decideQuest, madeAt } from '../tools/consensus.mjs';
 import { loadEvidence } from '../tools/forever/evidence.mjs';
+import { candidate as from } from './consensus-fixtures.mjs';
 import { pts, redrawn } from './redrawn-maps.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const at = (uiMapId, x, y) => ({ uiMapId, x, y });
-const from = (source, value, extra = {}) => ({
-  value,
-  url: `https://src/${source}`,
-  checkedAt: 't',
-  ...extra,
-});
 const plant = (points, id = 174598) => ({ kind: 'object', id, points });
 const OURS = [at(1448, 0.506, 0.139)];
 const PAGE = [at(1448, 0.344, 0.522)];
@@ -163,6 +158,17 @@ test('a page that puts the object on several maps places nothing: one stands per
   assert.deepEqual([d.value.points, d.override?.placedBy], [OURS, undefined]);
 });
 
+const wowheadPage = (rest) => ({
+  url: 'u',
+  checkedAt: 't',
+  objectives: [],
+  start: null,
+  end: null,
+  items: {},
+  spots: {},
+  spawnless: [],
+  ...rest,
+});
 const EPL = new Map([[1423, [0.8998, -1.6465, 0.9004, -3.779]]]);
 const collected = (rows) => ({
   redrawn: EPL,
@@ -197,16 +203,7 @@ const lightsHope = (evidence) =>
       url: 'f',
       checkedAt: 't',
     },
-    wowhead: {
-      url: 'u',
-      checkedAt: 't',
-      objectives: [],
-      start: dosantos,
-      end: null,
-      items: {},
-      spots: {},
-      spawnless: [],
-    },
+    wowhead: wowheadPage({ start: dosantos }),
   });
 
 test("a page still on the old Eastern Plaguelands map moves no giver at Light's Hope (quest 9121, NPC 16116)", () => {
@@ -220,27 +217,22 @@ test("a page still on the old Eastern Plaguelands map moves no giver at Light's 
   );
 });
 
+const mulgoreEvidence = (place) =>
+  collected({
+    placesOf: (kind, id) => (kind === 'npc' && id === 2989 ? [place] : []),
+    redrawn: new Map([[1412, [0.8348, 7.0075, 0.8349, 13.1539]]]),
+  });
+
 test('a page objective place on the old map is written on the new one (item 4702, Mulgore)', () => {
   const spots = { 'item:4702': { points: [at(1412, 0.31, 0.492)], url: 'u', checkedAt: 't' } };
-  const wowhead = {
-    url: 'u',
-    checkedAt: 't',
+  const wowhead = wowheadPage({
     objectives: [{ kind: 'item', id: 4702, name: 'Pick', count: 1 }],
-    start: null,
-    end: null,
     spots,
     items: {
       4702: { sources: [{ kind: 'npc', id: 2989, name: 'Digger' }], url: 'i', checkedAt: 't' },
     },
-    spawnless: [],
-  };
-  const evidence = {
-    ...collected({
-      placesOf: (kind, id) =>
-        kind === 'npc' && id === 2989 ? [{ uiMapId: 1412, x: 32.9, y: 54.2 }] : [],
-    }),
-    redrawn: new Map([[1412, [0.8348, 7.0075, 0.8349, 13.1539]]]),
-  };
+  });
+  const evidence = mulgoreEvidence(at(1412, 32.9, 54.2));
   assert.deepEqual(
     decideQuest({ questId: 746, wowhead, evidence }).overrides['location:item:4702'].value,
     [at(1412, 0.329, 0.542)],
@@ -249,28 +241,17 @@ test('a page objective place on the old map is written on the new one (item 4702
 
 test("a mob's places do not go by the holders of the quest's item that shares its id", () => {
   const spot = { points: [at(1412, 0.31, 0.492)], url: 'u', checkedAt: 't' };
-  const wowhead = {
-    url: 'u',
-    checkedAt: 't',
+  const wowhead = wowheadPage({
     objectives: [
       { kind: 'npc', id: 4702, name: 'Miner', count: 1 },
       { kind: 'item', id: 4702, name: 'Pick', count: 1 },
     ],
-    start: null,
-    end: null,
     spots: { 'npc:4702': spot },
     items: {
       4702: { sources: [{ kind: 'npc', id: 2989, name: 'Digger' }], url: 'i', checkedAt: 't' },
     },
-    spawnless: [],
-  };
-  const evidence = {
-    ...collected({
-      placesOf: (kind, id) =>
-        kind === 'npc' && id === 2989 ? [{ uiMapId: 1412, x: 60, y: 60 }] : [],
-    }),
-    redrawn: new Map([[1412, [0.8348, 7.0075, 0.8349, 13.1539]]]),
-  };
+  });
+  const evidence = mulgoreEvidence(at(1412, 60, 60));
   assert.deepEqual(
     decideQuest({ questId: 1, wowhead, evidence }).overrides['location:npc:4702'].value,
     spot.points,
@@ -284,16 +265,7 @@ test('a page giver on the old map is written on the new one (quest 8836, NPC 157
     name: 'Officer Maloof',
     points: [at(1453, 0.548, 0.656), at(1453, 0.55, 0.644), at(1453, 0.55, 0.646)],
   };
-  const wowhead = {
-    url: 'u',
-    checkedAt: 't',
-    objectives: [],
-    start: officer,
-    end: officer,
-    items: {},
-    spots: {},
-    spawnless: [],
-  };
+  const wowhead = wowheadPage({ start: officer, end: officer });
   const evidence = {
     ...collected({ placesOf: () => [{ uiMapId: 1453, x: 62.43, y: 74.53 }] }),
     redrawn: redrawn(),
@@ -310,12 +282,8 @@ test("a page's item places go by the holder's clean spawns, page points on the n
   const points = pts(
     '33.4,64 36.4,54.8 39.4,49.6 66.2,42.9 67.9,39.9 71.8,34.3 77.4,53.8 79.4,44.4 84.4,40.4 87.8,43.8',
   ).map((p) => at(1423, p.x / 100, p.y / 100));
-  const wowhead = {
-    url: 'u',
-    checkedAt: 't',
+  const wowhead = wowheadPage({
     objectives: [{ kind: 'item', id: 13157, name: 'Fetid Skull', count: 1 }],
-    start: null,
-    end: null,
     spots: { 'item:13157': { points, url: 'u', checkedAt: 't' } },
     items: {
       13157: {
@@ -324,8 +292,7 @@ test("a page's item places go by the holder's clean spawns, page points on the n
         checkedAt: 't',
       },
     },
-    spawnless: [],
-  };
+  });
   const evidence = {
     ...collected({ placesOf: (_kind, id) => (id === 8529 ? champion : []) }),
     redrawn: redrawn(),
@@ -342,16 +309,10 @@ test("a page's item places go by the holder's clean spawns, page points on the n
 
 test('an item place on the old map is found by who the item page says holds it (item 18792, Eastern Plaguelands)', () => {
   const spots = { 'item:18792': { points: [at(1423, 0.814, 0.582)], url: 'u', checkedAt: 't' } };
-  const wowhead = {
-    url: 'u',
-    checkedAt: 't',
+  const wowhead = wowheadPage({
     objectives: [{ kind: 'item', id: 18792, name: 'Barding', count: 1 }],
-    start: null,
-    end: null,
     spots,
-    items: {},
-    spawnless: [],
-  };
+  });
   const evidence = {
     ...collected({
       placesOf: (kind, id) =>
@@ -365,8 +326,7 @@ test('an item place on the old map is found by who the item page says holds it (
 });
 
 test('the evidence reads where each source places a giver, who was seen there and where the guide goes', (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'tauracle-evidence-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, 'tauracle-evidence-');
   const spot = (x) => ({ uiMapId: 1423, x, y: 50 });
   for (const [source, type, fields] of [
     ['questie', 'npc', { spawns: [spot(1)] }],
@@ -405,7 +365,6 @@ const partsOf = (from, places) => ({
   ...collected({ placesOf: (kind, id) => places[`${kind}:${id}`] ?? [] }),
   sourcesOf: (id) => from[id] ?? [],
 });
-const spotAt = (uiMapId, x, y) => ({ uiMapId, x, y });
 const made = [{ kind: 'craft', id: 1 }];
 
 test('an item the player makes is placed where its parts come from (quests 97485, 95951)', () => {
@@ -415,7 +374,7 @@ test('an item the player makes is placed where its parts come from (quests 97485
       278079: [{ kind: 'vendor', id: 3014 }],
       278080: [{ kind: 'vendor', id: 3012 }],
     },
-    { 'npc:3014': [spotAt(1456, 49.2, 39.4)], 'npc:3012': [spotAt(1456, 45, 39)] },
+    { 'npc:3014': [at(1456, 49.2, 39.4)], 'npc:3012': [at(1456, 45, 39)] },
   );
   assert.deepEqual(madeAt(278078, { sourceItems: [278079, 278080], given: null }, sellers), [
     at(1456, 0.492, 0.394),
@@ -423,7 +382,7 @@ test('an item the player makes is placed where its parts come from (quests 97485
   ]);
   const piles = partsOf(
     { 271630: made, 271629: [{ kind: 'object', id: 645516, chance: 56.77 }] },
-    { 'object:645516': [spotAt(2548, 37.2, 63.5)] },
+    { 'object:645516': [at(2548, 37.2, 63.5)] },
   );
   assert.deepEqual(madeAt(271630, { sourceItems: [271629], given: null }, piles), [
     at(2548, 0.372, 0.635),
@@ -434,8 +393,8 @@ test('a place two parts of a made item share is named once', () => {
   const shared = partsOf(
     { 1: made, 2: [{ kind: 'vendor', id: 5 }], 3: [{ kind: 'vendor', id: 6 }] },
     {
-      'npc:5': [spotAt(1440, 10, 20), spotAt(1440, 30, 40)],
-      'npc:6': [spotAt(1440, 10, 20), spotAt(1441, 10, 20)],
+      'npc:5': [at(1440, 10, 20), at(1440, 30, 40)],
+      'npc:6': [at(1440, 10, 20), at(1441, 10, 20)],
     },
   );
   assert.deepEqual(madeAt(1, { sourceItems: [2, 3], given: null }, shared), [
@@ -448,17 +407,14 @@ test('a place two parts of a made item share is named once', () => {
 test('an item with a part no place gives one time in twenty is placed nowhere (quest 6504)', () => {
   const pages = partsOf(
     { 16642: made, 16645: [{ kind: 'drop', id: 3711, chance: 0.32 }] },
-    { 'npc:3711': [spotAt(1440, 10, 10)] },
+    { 'npc:3711': [at(1440, 10, 10)] },
   );
   assert.equal(madeAt(16642, { sourceItems: [16645], given: null }, pages), null);
   assert.equal(
     madeAt(
       16642,
       { sourceItems: [16645, 2], given: null },
-      partsOf(
-        { 16642: made, 16645: [{ kind: 'vendor', id: 5 }] },
-        { 'npc:5': [spotAt(1440, 1, 1)] },
-      ),
+      partsOf({ 16642: made, 16645: [{ kind: 'vendor', id: 5 }] }, { 'npc:5': [at(1440, 1, 1)] }),
     ),
     null,
   );
@@ -467,7 +423,7 @@ test('an item with a part no place gives one time in twenty is placed nowhere (q
 test('an item the player makes that something also drops is not placed by its parts', () => {
   const sources = partsOf(
     { 1: [...made, { kind: 'drop', id: 3 }], 2: [{ kind: 'vendor', id: 5 }] },
-    { 'npc:5': [spotAt(1440, 1, 1)] },
+    { 'npc:5': [at(1440, 1, 1)] },
   );
   assert.equal(madeAt(1, { sourceItems: [2], given: null }, sources), null);
 });
@@ -491,18 +447,11 @@ test("what the quest's own pack holds is had where the quest starts (quest 3845)
 test("the made item's places are the quest's own override, unless the quest database places every target", () => {
   const evidence = partsOf(
     { 20: made, 21: [{ kind: 'vendor', id: 5 }] },
-    { 'npc:5': [spotAt(1411, 10, 10)] },
+    { 'npc:5': [at(1411, 10, 10)] },
   );
-  const wowhead = {
-    url: 'u',
-    checkedAt: 't',
+  const wowhead = wowheadPage({
     objectives: [{ kind: 'item', id: 20, name: 'Incense', count: 1 }],
-    start: null,
-    end: null,
-    spots: {},
-    items: {},
-    spawnless: [],
-  };
+  });
   const of = (points) =>
     decideQuest({
       questId: 7,

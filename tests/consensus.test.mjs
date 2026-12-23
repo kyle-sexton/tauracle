@@ -2,10 +2,7 @@
 // bullets of .work/tauracle/research-forever-sources.md section 5; page values come from tests/fixtures/consensus.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import {
-  areaMap,
   compareEndpoint,
   compareObjectives,
   comparePoints,
@@ -16,12 +13,7 @@ import {
   spotsOnce,
   stableJson,
 } from '../tools/consensus.mjs';
-
-const dir = join(import.meta.dirname, 'fixtures', 'consensus');
-const fixture = (name) => readFileSync(join(dir, name), 'utf8').replace(/^--[^\n]*\n/, '');
-const questieRows = JSON.parse(readFileSync(join(dir, 'questie-quests.json'), 'utf8')).quests;
-const areas = areaMap(fixture('questie-zones.lua'));
-const WH = 'https://www.wowhead.com/forever';
+import { PAGES, WH, areas, fixture, questieRows } from './consensus-fixtures.mjs';
 
 const ROWS = [
   [
@@ -327,16 +319,6 @@ test('item sources: equal (kind, id) sets agree, any difference disagrees', () =
   );
 });
 
-const PAGES = {
-  'https://nether.wowhead.com/forever/tooltip/quest/30': 'wowhead-tooltip-30.txt',
-  'https://nether.wowhead.com/forever/tooltip/quest/33': 'wowhead-tooltip-33.txt',
-  [`${WH}/quest=30`]: 'wowhead-quest-30.html',
-  [`${WH}/quest=33`]: 'wowhead-quest-33.html',
-  [`${WH}/item=15882`]: 'wowhead-item-15882.html',
-  [`${WH}/item=750`]: 'wowhead-item-750.html',
-  [`${WH}/object=177844`]: 'wowhead-object-177844.html',
-};
-
 /** runConsensus deps over the fixtures; `reads` records each read as `<url> <maxAgeDays>`. */
 function harness({
   pages = PAGES,
@@ -471,12 +453,14 @@ const seen = (texts) => ({
   },
 });
 
+const PENDANTS = [
+  'Half Pendant of Aquatic Agility: 0/1',
+  'Half Pendant of Aquatic Endurance: 1/1',
+  'Pendant of the Sea Lion: 0/1',
+];
+
 test('the game outranks Wowhead: an observed objective list wins, takes ids by name and cites data/observed/quests.json', async () => {
-  const observed = seen([
-    'Half Pendant of Aquatic Agility: 0/1',
-    'Half Pendant of Aquatic Endurance: 1/1',
-    'Pendant of the Sea Lion: 0/1',
-  ]);
+  const observed = seen(PENDANTS);
   const r = await runConsensus(harness({ observed }).deps);
   const o = r.overrides[30].objectives;
   assert.equal(o.source, 'game');
@@ -490,11 +474,7 @@ test('the game outranks Wowhead: an observed objective list wins, takes ids by n
 });
 
 test("a game override's checkedAt is an ISO date: seenAt is the game's time(), epoch seconds (ClientApi/Base.lua Now)", async () => {
-  const observed = seen([
-    'Half Pendant of Aquatic Agility: 0/1',
-    'Half Pendant of Aquatic Endurance: 1/1',
-    'Pendant of the Sea Lion: 0/1',
-  ]);
+  const observed = seen(PENDANTS);
   observed[30].seenAt = 1796349601;
   const r = await runConsensus(harness({ observed }).deps);
   assert.equal(r.overrides[30].objectives.checkedAt, '2026-12-04T02:00:01.000Z');
@@ -521,27 +501,17 @@ test('page reads: a quest new to the cache is read, a cached one with the same t
   assert.ok(!again.reads.includes(`${WH}/quest=33 0`));
 });
 
-const STALE = [
-  [
-    'the tooltip hash changed',
-    (s) => ({ ...s, tooltipHash: '0000000000000000' }),
-    '1.1.10',
-    'tooltip-changed',
-  ],
-];
-for (const [name, edit, version, why] of STALE) {
-  test(`page reads: the cached quest page is read again when ${name}`, async () => {
-    const first = await runConsensus(harness().deps);
-    const h = harness({ questieVersion: version });
-    const r = await runConsensus({
-      ...h.deps,
-      questIds: [33],
-      state: { 33: edit(first.state[33]) },
-    });
-    assert.ok(h.reads.includes(`${WH}/quest=33 0`));
-    assert.ok(r.lines.some((l) => l.startsWith(`quest=33 page=${why} `)));
+test('page reads: the cached quest page is read again when the tooltip hash changed', async () => {
+  const first = await runConsensus(harness().deps);
+  const h = harness();
+  const r = await runConsensus({
+    ...h.deps,
+    questIds: [33],
+    state: { 33: { ...first.state[33], tooltipHash: '0000000000000000' } },
   });
-}
+  assert.ok(h.reads.includes(`${WH}/quest=33 0`));
+  assert.ok(r.lines.some((l) => l.startsWith('quest=33 page=tooltip-changed ')));
+});
 
 test('page reads: a new QuestieDB version decides the quest again from the cached page', async () => {
   const first = await runConsensus(harness().deps);
@@ -593,6 +563,14 @@ test("a quest whose tooltip is Wowhead's Entity not found is no failure: no Wowh
   assert.ok(r.lines.some((l) => /^quest=33 page=none sources=questie overrides=0$/.test(l)));
 });
 
+function tooltipFails(error) {
+  const h = harness();
+  const read = h.deps.read;
+  h.deps.read = async (url, o) =>
+    url.endsWith('/tooltip/quest/33') ? Promise.reject(error) : read(url, o);
+  return h;
+}
+
 for (const [name, error] of [
   ['a 404', Object.assign(new Error('HTTP 404'), { code: 'HTTP_404' })],
   [
@@ -605,10 +583,7 @@ for (const [name, error] of [
   ],
 ]) {
   test(`a quest whose tooltip read fails with ${name} (tools/web.mjs) has no Wowhead entry: no page is read`, async () => {
-    const h = harness();
-    const read = h.deps.read;
-    h.deps.read = async (url, o) =>
-      url.endsWith('/tooltip/quest/33') ? Promise.reject(error) : read(url, o);
+    const h = tooltipFails(error);
     const r = await runConsensus(h.deps);
     assert.equal(r.code, 0);
     assert.ok(
@@ -621,12 +596,7 @@ for (const [name, error] of [
 }
 
 test('a quest whose tooltip read fails with a 503 still reads its page', async () => {
-  const h = harness();
-  const read = h.deps.read;
-  h.deps.read = async (url, o) =>
-    url.endsWith('/tooltip/quest/33')
-      ? Promise.reject(Object.assign(new Error('HTTP 503'), { code: 'HTTP_503' }))
-      : read(url, o);
+  const h = tooltipFails(Object.assign(new Error('HTTP 503'), { code: 'HTTP_503' }));
   await runConsensus(h.deps);
   assert.ok(h.reads.some((l) => l.startsWith(`${WH}/quest=33 `)));
 });

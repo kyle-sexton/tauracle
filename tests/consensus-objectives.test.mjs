@@ -16,8 +16,8 @@ import { skipIf } from './skip-if.mjs';
 
 const cacheDir = join(import.meta.dirname, '..', 'data', 'web-cache', '.raw', 'www.wowhead.com');
 const pagePath = (id) => join(cacheDir, `forever_quest=${id}.html`);
-const page = (id) =>
-  parseQuestPage(rawBody(readFileSync(pagePath(id), 'utf8')), new Map()).objectives;
+const parsed = (id) => parseQuestPage(rawBody(readFileSync(pagePath(id), 'utf8')), new Map());
+const page = (id) => parsed(id).objectives;
 const cached = (...ids) =>
   ids.every((id) => existsSync(pagePath(id))) ? false : 'no cached Wowhead quest page';
 const brief = (list) => list.map((o) => `${o.kind}:${o.id ?? o.name}`);
@@ -194,9 +194,8 @@ test(
   'of several finishers on the map, the one Forever adds ends the quest; a start stays the first',
   skipIf(cached(5639, 1505)),
   () => {
-    const ends = (id) => parseQuestPage(rawBody(readFileSync(pagePath(id), 'utf8')), new Map());
-    assert.equal(ends(5639).end.name, 'High Priest Rohan');
-    assert.equal(ends(1505).start.name, 'Tarshaw Jaggedscar');
+    assert.equal(parsed(5639).end.name, 'High Priest Rohan');
+    assert.equal(parsed(1505).start.name, 'Tarshaw Jaggedscar');
   },
 );
 
@@ -205,7 +204,7 @@ test(
   skipIf(cached(5639)),
   () => {
     const wowhead = {
-      ...parseQuestPage(rawBody(readFileSync(pagePath(5639), 'utf8')), new Map()),
+      ...parsed(5639),
       url: 'u',
       checkedAt: 'c',
       items: {},

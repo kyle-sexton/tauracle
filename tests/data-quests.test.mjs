@@ -6,8 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   compileQuests,
@@ -22,11 +21,12 @@ import {
   storeSideRaces,
   storeWinner,
 } from '../tools/data/quests.mjs';
-import { overrideObjectIds } from '../tools/data.mjs';
+import { buildData, overrideObjectIds } from '../tools/data.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
 import { loadAdapter, run, stubEngine, tauracleDataRows } from '../tools/questie.mjs';
 import { skipIf } from './skip-if.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const questie = (faction) => ({
   quest: {
@@ -141,9 +141,8 @@ __out = {
 }
 `;
 
-async function ask(t, faction, body, script = ASK) {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-data-quests-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+function dataAddon(t, body) {
+  const dir = tempDir(t, 'tauracle-data-quests-');
   writeFileSync(join(dir, 'Begin.lua'), 'TauracleData = {}\n');
   writeFileSync(
     join(dir, 'Zones.lua'),
@@ -151,6 +150,11 @@ async function ask(t, faction, body, script = ASK) {
   );
   writeFileSync(join(dir, 'End.lua'), '\n');
   writeFileSync(join(dir, 'Quests.lua'), body);
+  return dir;
+}
+
+async function ask(t, faction, body, script = ASK) {
+  const dir = dataAddon(t, body);
   const lua = await stubEngine({ faction });
   try {
     await loadAdapter(lua, { dataAddon: dir });
@@ -170,18 +174,10 @@ async function ask(t, faction, body, script = ASK) {
 }
 
 test('tauracleDataRows reads the quest rows of a data addon for the faction asked, with their givers and objects', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-data-rows-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const c = compiled();
+  const dir = dataAddon(t, renderQuestsLua(c.rows, c));
   const plan = join(dir, 'Plan.lua');
   writeFileSync(plan, '\n');
-  writeFileSync(join(dir, 'Begin.lua'), 'TauracleData = {}\n');
-  writeFileSync(
-    join(dir, 'Zones.lua'),
-    'TauracleData.zones = { [12] = { 1411, 0, 0, 0, "Zone" } }\n',
-  );
-  writeFileSync(join(dir, 'End.lua'), '\n');
-  const c = compiled();
-  writeFileSync(join(dir, 'Quests.lua'), renderQuestsLua(c.rows, c));
   const summary = async (faction) =>
     (await tauracleDataRows({ dataAddon: dir, faction, plan })).map((m) => ({
       map: m.uiMapId,
@@ -498,20 +494,14 @@ test('a quest given at one object spawned on several maps starts and ends only o
 });
 
 test("a giver spawned on several maps keeps those of the quest's other givers, and a quest for one side's races loses the other side's starting zones and capitals", () => {
-  const rows = (npcs, objects = {}) => ({
-    npc: new Map(
-      Object.entries(npcs).map(([id, maps]) => [
+  const spawnsOn = (byId) =>
+    new Map(
+      Object.entries(byId).map(([id, maps]) => [
         Number(id),
         { spawns: Object.fromEntries(maps.map((m) => [m, 'x'])) },
       ]),
-    ),
-    object: new Map(
-      Object.entries(objects).map(([id, maps]) => [
-        Number(id),
-        { spawns: Object.fromEntries(maps.map((m) => [m, 'x'])) },
-      ]),
-    ),
-  });
+    );
+  const rows = (npcs, objects = {}) => ({ npc: spawnsOn(npcs), object: spawnsOn(objects) });
   const earth = rows({ 5887: [1411], 5891: [1411, 1412, 1426] });
   assert.deepEqual(
     questMaps({ requiredRaces: 2 | 128, startedBy: [[5887]], finishedBy: [[5891]] }, earth),
@@ -664,10 +654,7 @@ test('the object ids the quest overrides name are found wherever they sit', () =
 });
 
 test('a build without QuestieDB keeps the last Quests.lua in the TOC, and one with no last build leaves quests out', async (t) => {
-  const { buildData } = await import('../tools/data.mjs');
-  const { mkdirSync, readFileSync } = await import('node:fs');
-  const out = mkdtempSync(join(tmpdir(), 'tauracle-data-kept-'));
-  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const out = tempDir(t, 'tauracle-data-kept-');
   const store = join(out, 'store');
   mkdirSync(store);
   writeFileSync(
@@ -796,8 +783,7 @@ test('the compiled creature carries the cleaned name', () => {
 });
 
 test("the store is read with the amounts the players' clients recorded", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-store-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, 'tauracle-store-');
   const wants = [{ kind: 'npc', id: 221928, count: 1 }];
   writeFileSync(
     join(dir, 'quest.jsonl'),
