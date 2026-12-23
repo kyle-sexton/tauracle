@@ -1,7 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import {
   adviceForOtherQuests,
   compileGuideText,
@@ -9,8 +7,8 @@ import {
   keepKnownQuests,
 } from '../tools/route.mjs';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { loadAddon, PORT_FILES } from './route-lua.mjs';
 
-const root = join(import.meta.dirname, '..');
 const guideOf = (steps) =>
   compileGuideText(
     ['#name 26-30 Test', ...steps.flatMap((s) => ['step', ...s.map((l) => `    ${l}`)])].join('\n'),
@@ -187,11 +185,7 @@ for (const c of RUNTIME) {
   test(`dropped steps keep their labels at runtime: ${c.shape}`, async () => {
     const lua = await createEngine();
     try {
-      await lua.doString('__addon_ns = {}');
-      for (const f of ['Core/Boot.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua']) {
-        lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-        await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
-      }
+      await loadAddon(lua, PORT_FILES);
       await lua.doString(`__carried, __faction = ${c.carried}, ${JSON.stringify(c.faction)}`);
       await lua.doString(ALSO);
       assert.deepEqual(await globalAsJson(lua, '__out'), c.want);

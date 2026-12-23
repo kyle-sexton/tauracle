@@ -4,17 +4,24 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { writePlan } from '../tools/plan.mjs';
 import { checkDue, readLedger } from '../tools/refresh.mjs';
+import {
+  baseDeps,
+  feral,
+  liveFeral,
+  pick,
+  refreshCheckout,
+  SPEC,
+  write,
+} from './refresh-sandbox.mjs';
 import { tempDir } from './temp-dir.mjs';
 import {
   copyBuildInputs,
@@ -35,16 +42,6 @@ import {
 } from '../tools/refresh-run.mjs';
 
 const root = join(import.meta.dirname, '..');
-const feral = JSON.parse(readFileSync(join(root, 'data', 'research', 'druid-feral.json'), 'utf8'));
-const SPEC = {
-  classId: 11,
-  specId: 2,
-  scaleName: 'Feral (Damage)',
-  research: 'data/research/druid-feral.json',
-  leveling: true,
-  tab: 2,
-  primaryForTab: true,
-};
 const URL_A = 'https://www.icy-veins.com/wow-forever/feral-druid-leveling';
 const hasExactUrl = (text, target) => {
   const expected = new URL(target).href;
@@ -57,17 +54,11 @@ const hasExactUrl = (text, target) => {
   });
 };
 
-const write = (path, text) => {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, typeof text === 'string' ? text : `${JSON.stringify(text, null, 2)}\n`);
-};
-
 const BRANCH = 'refresh/2026-12-04';
 const PULL = 'https://github.example/pull/9';
 /** `git diff --raw -z` of plain data files, `mode` being the newer side's. */
 const RAW = (files, mode = '100644') =>
   files.map((f) => `:100644 ${mode} ${'0'.repeat(40)} ${'1'.repeat(40)} M\0${f}\0`).join('');
-const liveFeral = (ctx) => join(ctx.liveDir, 'druid-feral.json');
 const EDITED = { ...feral, asOf: '2026-12-04' };
 const BUILT_FILES = [
   'addon/Tauracle_Data/Zones.lua',
@@ -75,6 +66,9 @@ const BUILT_FILES = [
   'addon/Tauracle_RouteHorde/Route.lua',
   'addon/Tauracle_RouteHorde/Aggregate.lua',
 ];
+const assertBuilt = (dir, text) => {
+  for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), text, f);
+};
 
 /** A checkout in a temp folder with stubbed processes; `changed` lists the urls the stub research reports changed.
  *  Steps: a node script's file name, `npm test main|worktree|repair`, `git <args after -C repo>` (`git@worktree` and
@@ -92,7 +86,6 @@ function sandbox(t, options = {}) {
     claudeCode = 0,
     claudeSays = 'changed=druid-feral.json facts=asOf\n',
     changed = [],
-    failStep,
     fail = {},
     out = {},
     store = false,
@@ -101,7 +94,7 @@ function sandbox(t, options = {}) {
     gameEnds = false,
     specs = [SPEC],
   } = options;
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-run-'));
+  const { dir, ctx } = refreshCheckout(t, 'tauracle-run-', { specs });
   const worktree = join(dirname(dir), `${basename(dir)}-refresh-2026-12-04`).replaceAll('\\', '/');
   const checkouts = {
     [dir]: '',
@@ -113,9 +106,6 @@ function sandbox(t, options = {}) {
   t.after(() => {
     for (const d of Object.keys(checkouts)) rmSync(d, { recursive: true, force: true });
   });
-  cpSync(join(root, 'tests', 'fixtures', 'addons'), join(dir, 'AddOns'), { recursive: true });
-  write(join(dir, 'data', 'specs.json'), { specs });
-  for (const s of specs) write(join(dir, s.research), { ...feral, asOf: '2026-11-17' });
   if (store) {
     write(join(dir, 'data', 'forever', 'store', 'zone.jsonl'), '');
     for (const f of BUILT_FILES.filter((f) => !realPlan || basename(f) !== 'Plan.lua'))
@@ -128,7 +118,7 @@ function sandbox(t, options = {}) {
     claudeCode,
     claudeSays,
     changed,
-    fail: { ...(failStep && { [failStep]: 2 }), ...fail },
+    fail: { ...fail },
     out: {
       'git symbolic-ref': 'main\n',
       'git status': '',
@@ -149,34 +139,14 @@ function sandbox(t, options = {}) {
       ...out,
     },
   };
-  const pick = (map, step, cwd) => {
-    const found = Object.entries(map)
-      .filter(([k]) => step.startsWith(k))
-      .sort((a, b) => b[0].length - a[0].length)[0]?.[1];
-    return typeof found === 'function' ? found(cwd) : found;
-  };
-  const ctx = {
-    addonsDir: join(dir, 'AddOns'),
-    ledgerPath: join(dir, 'data', 'refresh.json'),
-    specsPath: join(dir, 'data', 'specs.json'),
-    repo: dir,
-    liveDir: join(dir, 'data', 'live', 'research'),
-    cacheRoot: join(dir, 'data', 'web-cache'),
-    now: () => new Date('2026-12-04T05:00:00Z'),
-  };
   const deps = {
-    ctx,
-    repo: dir,
+    ...baseDeps(ctx),
     gameRunning: () => state.game,
     findClaudePath: async () => state.claude,
-    claudeExtra: [],
-    workBranch: 'main',
-    fetchOptions: () => ({}),
     waitForGame: async () => {
       if (gameEnds) state.game = false;
       return gameEnds;
     },
-    sleep: async () => {},
     prepareWorktree: (path, repo) => calls.push({ step: 'prepare', args: [path, repo] }),
     prepareRepair: (path, repo) => {
       calls.push({ step: 'prepare repair', args: [path, repo] });
@@ -260,7 +230,7 @@ function sandbox(t, options = {}) {
         url: URL_A,
         files: [SPEC.research],
         via: 'firecrawl',
-        changed: state.changed.some((u) => u === URL_A),
+        changed: state.changed.includes(URL_A),
       },
       { url: 'https://www.method.gg/x', files: [SPEC.research], via: 'plain', changed: false },
     ],
@@ -378,7 +348,7 @@ test('while Wow.exe runs vendor, route and plan are skipped with the reason, and
 });
 
 test('a failed build step stops the build, leaves the versions unrecorded and fails the run', async (t) => {
-  const { ctx, deps, calls } = sandbox(t, { failStep: 'route.mjs' });
+  const { ctx, deps, calls } = sandbox(t, { fail: { 'route.mjs': 2 } });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 1);
   assert.deepEqual(steps(calls), ['vendor.mjs', 'route.mjs']);
@@ -723,7 +693,19 @@ const CHANGED_OVERRIDES = { [OUTPUTS_STATUS]: ' M data/overrides/quests.json\n' 
 const COMMIT_OVERRIDES =
   'git commit -m chore(consensus): quest overrides 2026-12-04 -- data/overrides';
 const ghCalls = (calls) => calls.filter((c) => c.file === 'gh');
-const ghArg = (call, flag) => call.args[call.args.indexOf(flag) + 1];
+const argAfter = (args, flag) => args[args.indexOf(flag) + 1];
+const ghArg = (call, flag) => argAfter(call.args, flag);
+const ghVerb = (c) => c.args.slice(0, 2).join(' ');
+const alertOf = (calls) =>
+  ghArg(
+    ghCalls(calls).find((c) => ghVerb(c) === 'issue create' && c.args.includes('nightly-refresh')),
+    '--body',
+  );
+const pullBody = (calls) =>
+  ghArg(
+    ghCalls(calls).find((c) => ghVerb(c) === 'pr create'),
+    '--body',
+  );
 const withoutRepo = (call) =>
   ghArg(call, '--repo') === 'kyle-sexton/tauracle' ? call.args.slice(0, -2) : call.args;
 
@@ -761,10 +743,7 @@ test('tests failing on changed outputs commit them only on a held refresh/<date>
   );
   assert.equal(readLedger(ctx.ledgerPath).pendingPush, undefined, 'nothing waits to be pushed');
   const gh = ghCalls(calls);
-  assert.deepEqual(
-    gh.map((c) => c.args.slice(0, 2).join(' ')),
-    ['issue list', 'label create', 'issue create'],
-  );
+  assert.deepEqual(gh.map(ghVerb), ['issue list', 'label create', 'issue create']);
   assert.ok(gh.every((c) => ghArg(c, '--repo') === 'kyle-sexton/tauracle'));
   assert.equal(ghArg(gh[0], '--label'), 'nightly-refresh');
   assert.equal(gh[1].args[2], 'nightly-refresh');
@@ -875,11 +854,7 @@ test('a run that stopped before its end is found in the log and named on the iss
   assert.deepEqual(cutOffRun(ended + waits, takesLock), []);
   const { calls, deps } = sandbox(t);
   await runRefresh({ ...deps, cutOff: cutOffRun(ended + cut, day) });
-  const created = ghCalls(calls).find((c) => c.args.slice(0, 2).join(' ') === 'issue create');
-  assert.match(
-    ghArg(created, '--body'),
-    /started 2026-12-14T10:00:00.000Z, stopped before its end/,
-  );
+  assert.match(alertOf(calls), /started 2026-12-14T10:00:00.000Z, stopped before its end/);
 });
 
 test('every run that died before its end is reported once, also one that died waiting for the lock', async (t) => {
@@ -919,9 +894,8 @@ test('every run that died before its end is reported once, also one that died wa
   assert.deepEqual(cutOffRun(waitedAndRan, day), []);
   const { calls, deps } = sandbox(t);
   await runRefresh({ ...deps, cutOff: cutOffRun(gaveUp, day) });
-  const created = ghCalls(calls).find((c) => c.args.slice(0, 2).join(' ') === 'issue create');
   assert.match(
-    ghArg(created, '--body'),
+    alertOf(calls),
     /started 2026-12-14T10:00:00.000Z and 2026-12-14T10:30:00.000Z, stopped before their end/,
   );
 });
@@ -929,10 +903,7 @@ test('every run that died before its end is reported once, also one that died wa
 test('a clean run with no open issue makes no issue', async (t) => {
   const { calls, deps } = sandbox(t);
   assert.equal((await runRefresh(deps)).code, 0);
-  assert.deepEqual(
-    ghCalls(calls).map((c) => c.args.slice(0, 2).join(' ')),
-    ['issue list'],
-  );
+  assert.deepEqual(ghCalls(calls).map(ghVerb), ['issue list']);
 });
 
 test('a push refused on two runs moves the unpushed commits to refresh/<date>-push, comments on the open issue, and is not retried again', async (t) => {
@@ -1089,8 +1060,7 @@ test('a checkout left on a refresh branch is not switched back under the running
 });
 
 test("a gh failure is logged and leaves the run's outcome alone", async (t) => {
-  const { deps, state } = sandbox(t, { failStep: 'route.mjs' });
-  state.fail['gh issue list'] = 1;
+  const { deps } = sandbox(t, { fail: { 'route.mjs': 2, 'gh issue list': 1 } });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 1);
   assert.ok(lines.some((l) => / alert failed: gh issue list exit=1 boom$/.test(l)));
@@ -1115,14 +1085,10 @@ test('a store change rebuilds data, plan, routes and aggregate before the one np
       'npm test main',
     ],
   );
-  for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), 'new', f);
+  assertBuilt(dir, 'new');
   assert.ok(!existsSync(join(dir, 'data', 'forever', 'last-good')));
   assert.ok(lines.some((l) => / data released Tauracle_Data, plan and routes$/.test(l)));
-  assert.deepEqual(
-    ghCalls(calls).map((c) => c.args.slice(0, 2).join(' ')),
-    ['issue list'],
-    'no hold added, no review issue',
-  );
+  assert.deepEqual(ghCalls(calls).map(ghVerb), ['issue list'], 'no hold added, no review issue');
 });
 
 const HELD = 'route|accept-held||5-11 Dun Morogh|96390|accept|';
@@ -1142,7 +1108,7 @@ test('a new build whose audit holds a new accept commits the known lists with th
     'the known lists are committed with the outputs',
   );
   const create = ghCalls(calls).find(
-    (c) => c.args.slice(0, 2).join(' ') === 'issue create' && c.args.includes('threat-hold-review'),
+    (c) => ghVerb(c) === 'issue create' && c.args.includes('threat-hold-review'),
   );
   assert.ok(create, 'a review issue is opened');
   assert.match(
@@ -1183,7 +1149,7 @@ test('a failed audit of the new build restores the known lists, runs no test, pu
     ),
   );
   assert.ok(!calls.some((c) => c.step.startsWith('npm test')));
-  for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), 'old', f);
+  assertBuilt(dir, 'old');
   assert.equal(calls.find((c) => c.step.startsWith('git add --')).head, 'refresh/2026-12-04-data');
 });
 
@@ -1213,8 +1179,8 @@ for (const [kind, said] of [
       [added.step, added.head],
       ['git add -- data/overrides tests/fixtures/route-audit', 'refresh/2026-12-04-data'],
     );
-    for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), 'old', f);
-    const created = ghCalls(calls).filter((c) => c.args.slice(0, 2).join(' ') === 'issue create');
+    assertBuilt(dir, 'old');
+    const created = ghCalls(calls).filter((c) => ghVerb(c) === 'issue create');
     assert.deepEqual(
       created.map((c) => ghArg(c, '--label')),
       ['nightly-refresh'],
@@ -1246,7 +1212,7 @@ test('tests failing on a rebuild put back every built file: data, plan, routes a
   const { dir, deps } = sandbox(t, { claude: null, store: true, fail: { 'npm test main': 1 } });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 1);
-  for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), 'old', f);
+  assertBuilt(dir, 'old');
   assert.ok(!existsSync(join(dir, 'data', 'forever', 'last-good')));
   assert.ok(
     lines.some((l) =>
@@ -1260,7 +1226,7 @@ test('a failed route compile in the rebuild puts the last good build back and ru
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 1);
   assert.ok(!calls.some((c) => c.step.startsWith('npm test')));
-  for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), 'old', f);
+  assertBuilt(dir, 'old');
   assert.ok(
     lines.some((l) =>
       / data failed: the build chain stopped; the last good build is back$/.test(l),
@@ -1279,10 +1245,9 @@ test('a test skipped for missing data in the main checkout fails the run, names 
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 1);
   assert.ok(lines.some((l) => / test failed: 1 test\(s\) skipped for missing data$/.test(l)));
-  for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), 'old', f);
-  const create = ghCalls(calls).find((c) => c.args.slice(0, 2).join(' ') === 'issue create');
+  assertBuilt(dir, 'old');
   assert.match(
-    ghArg(create, '--body'),
+    alertOf(calls),
     /\*\*Failing tests:\*\*\n- `route replay: Horde \(skipped: missing <path>\)`/,
   );
 });
@@ -1576,13 +1541,6 @@ const committedFiles = (calls) =>
     .find((c) => c.step.startsWith('git@worktree commit'))
     .args.filter((a) => a.startsWith('data/research/'))
     .map((f) => basename(f));
-const alertOf = (calls) =>
-  ghArg(
-    ghCalls(calls).find(
-      (c) => c.args[1] === 'create' && c.args[0] === 'issue' && c.args.includes('nightly-refresh'),
-    ),
-    '--body',
-  );
 
 test('claude gets the failing tests of its edits and repairs them, and the files land the same night', async (t) => {
   const prompts = [];
@@ -1748,15 +1706,13 @@ const FIX = { 'git@repair diff --name-only': 'tools/route.mjs\n' };
 const ONTO = { 'git merge-tree': 'ttt0000\n', 'git commit-tree': 'rrr0000\n' };
 const BROKEN_BUILD = `${failedOutput('the Horde route has no far step')}    at TestContext (file:///D:/r/tauracle/tests/route.test.mjs:12:5)\n  note: 'a guide said so'\n`;
 /** A sandbox whose new build fails npm test in the main checkout. */
-const brokenBuild = (t, { out = {}, fail = {}, ...opts } = {}) => {
-  const s = sandbox(t, {
+const brokenBuild = (t, { out = {}, fail = {}, ...opts } = {}) =>
+  sandbox(t, {
     store: true,
     fail: { 'npm test main': 1, ...fail },
     out: { ...CHANGED_OVERRIDES, ...FIX, ...ONTO, 'npm test main': BROKEN_BUILD, ...out },
     ...opts,
   });
-  return s;
-};
 
 test('a build that fails its tests gets a repair on a branch of its own, tested and judged sound, then squash-merged by a pull request once its checks pass; this checkout keeps the last good build', async (t) => {
   const { dir, deps, calls, worktree } = brokenBuild(t, {
@@ -1792,7 +1748,7 @@ test('a build that fails its tests gets a repair on a branch of its own, tested 
     !steps(calls).some((s) => /^git (merge --|reset|push origin abc)/.test(s)),
     steps(calls).join('\n'),
   );
-  for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), 'old', f);
+  assertBuilt(dir, 'old');
   const gh = ghCalls(calls)
     .filter((c) => c.args[0] !== 'issue' && c.args[2] !== 'nightly-refresh')
     .map(withoutRepo);
@@ -1813,14 +1769,14 @@ test('a build that fails its tests gets a repair on a branch of its own, tested 
     ['--label', 'nightly-repair'],
     ['--title', 'fix(refresh): repair npm test on the new data'],
   ])
-    assert.equal(ghArg({ args: gh[1] }, flag), value, flag);
-  assert.ok(ghArg({ args: gh[1] }, '--body').endsWith('\n\nRefs: #31'));
+    assert.equal(argAfter(gh[1], flag), value, flag);
+  assert.ok(argAfter(gh[1], '--body').endsWith('\n\nRefs: #31'));
   assert.deepEqual(
     [
-      ghArg({ args: gh[2] }, '--workflow'),
-      ghArg({ args: gh[2] }, '--branch'),
-      ghArg({ args: gh[2] }, '--commit'),
-      ghArg({ args: gh[2] }, '--event'),
+      argAfter(gh[2], '--workflow'),
+      argAfter(gh[2], '--branch'),
+      argAfter(gh[2], '--commit'),
+      argAfter(gh[2], '--event'),
     ],
     ['pr-require-checks.yml', 'refresh/2026-12-04-repair', 'rrr0000', 'pull_request'],
   );
@@ -1852,7 +1808,7 @@ test('a build that fails its tests gets a repair on a branch of its own, tested 
   assert.ok(prompt.includes(stoppedAfter(claude)), 'the prompt states the limit the runner sets');
   assert.match(prompt, /- tests\/route\.test\.mjs:12\n/);
   assert.ok(
-    prompt.includes(`.github/workflows/${ghArg({ args: gh[2] }, '--workflow')}`),
+    prompt.includes(`.github/workflows/${argAfter(gh[2], '--workflow')}`),
     'the prompt names the workflow the merge waits for',
   );
   assert.doesNotMatch(
@@ -2004,7 +1960,7 @@ for (const [name, opts, why] of [
       lines.some((l) => / repair failed: /.test(l) && why.test(l)),
       lines.filter((l) => / repair /.test(l)).join('\n'),
     );
-    for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), 'old', f);
+    assertBuilt(dir, 'old');
     assert.ok(
       !steps(calls).some((s) => /^git (push origin abc|merge --|reset)/.test(s)),
       steps(calls).join('\n'),
@@ -2034,7 +1990,7 @@ test('a repair lands once a second claude, shown the diff and every changed file
   assert.equal((await runRefresh(deps)).code, 1);
   const review = calls.find((c) => c.step === 'review claude');
   assert.deepEqual(
-    [review.cwd, review.args[review.args.indexOf('--tools') + 1]],
+    [review.cwd, argAfter(review.args, '--tools')],
     [`${worktree}-repair`, 'Read,Glob,Grep'],
   );
   assert.equal(
@@ -2048,12 +2004,7 @@ test('a repair lands once a second claude, shown the diff and every changed file
     alertOf(calls),
     /judged it sound: the store has 6 It changes tests; look at them: tests\/route\.test\.mjs\./,
   );
-  assert.ok(
-    ghArg(
-      ghCalls(calls).find((c) => c.args[1] === 'create' && c.args[0] === 'pr'),
-      '--body',
-    ).includes('It changes tests; look at them: tests/route.test.mjs.'),
-  );
+  assert.ok(pullBody(calls).includes('It changes tests; look at them: tests/route.test.mjs.'));
 });
 
 test('what the repair claude left uncommitted is committed before its files are checked', async (t) => {
@@ -2243,11 +2194,11 @@ test('a publish opens a pull request of the tested commit into main, waits for t
   );
   const [list, label, create, close, runs] = gh;
   assert.deepEqual(
-    [ghArg({ args: list }, '--label'), ghArg({ args: list }, '--base'), label[2], label.at(-1)],
+    [argAfter(list, '--label'), argAfter(list, '--base'), label[2], label.at(-1)],
     ['nightly-data', 'main', 'nightly-data', '--force'],
   );
   assert.match(
-    ghArg({ args: list }, '--jq'),
+    argAfter(list, '--jq'),
     /startswith\("refresh\/"\).*index\("needs-review"\) or index\("nightly-repair"\)\) \| not/,
   );
   for (const [flag, value] of [
@@ -2256,8 +2207,8 @@ test('a publish opens a pull request of the tested commit into main, waits for t
     ['--label', 'nightly-data'],
     ['--title', 'chore(refresh): nightly refresh 2026-12-04'],
   ])
-    assert.equal(ghArg({ args: create }, flag), value, flag);
-  const body = ghArg({ args: create }, '--body');
+    assert.equal(argAfter(create, flag), value, flag);
+  const body = argAfter(create, '--body');
   for (const part of [
     '- `data/research/druid-feral.json`',
     'at commit abc1234',
@@ -2274,11 +2225,7 @@ test('a publish opens a pull request of the tested commit into main, waits for t
     `${PULL} holds these changes too.`,
   ]);
   assert.deepEqual(
-    [
-      ghArg({ args: runs }, '--workflow'),
-      ghArg({ args: runs }, '--branch'),
-      ghArg({ args: runs }, '--commit'),
-    ],
+    [argAfter(runs, '--workflow'), argAfter(runs, '--branch'), argAfter(runs, '--commit')],
     ['pr-require-checks.yml', 'refresh/2026-12-04-0500', 'abc1234'],
   );
   assert.deepEqual(gh.at(-1), [
@@ -2530,12 +2477,7 @@ test('a publish that deletes a data file sends it', async (t) => {
     },
   });
   assert.equal((await runRefresh(deps)).code, 0);
-  assert.ok(
-    ghArg(
-      ghCalls(calls).find((c) => c.args[1] === 'create' && c.args[0] === 'pr'),
-      '--body',
-    ).includes('- `data/research/old.json`'),
-  );
+  assert.ok(pullBody(calls).includes('- `data/research/old.json`'));
 });
 
 test('a branch name an open pull request of the run has already holds the publish, so its branch is never closed under the new one', async (t) => {
@@ -2567,10 +2509,7 @@ test('a pull request body lists what its commits change, not what main got since
     },
   });
   assert.equal((await runRefresh(deps)).code, 0);
-  const body = ghArg(
-    ghCalls(calls).find((c) => c.args[1] === 'create' && c.args[0] === 'pr'),
-    '--body',
-  );
+  const body = pullBody(calls);
   assert.ok(body.includes('- `data/overrides/quests.json`'));
   assert.ok(!body.includes('theirs'));
 });
@@ -2609,7 +2548,7 @@ test('the game running at the start: what waited for it runs when it closes, the
   assert.ok(closed > 0);
   assert.ok(lines.findIndex((l) => / vendor exit=0$/.test(l)) > closed);
   assert.ok(steps(calls).includes(`git merge --ff-only ${BRANCH}`), 'the tested research lands');
-  for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), 'new', f);
+  assertBuilt(dir, 'new');
   assert.deepEqual(checkDue(ctx).due, []);
   assert.equal(ran(calls, 'forever.mjs').length, 1, 'the sources are read once');
 });

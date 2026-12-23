@@ -2,11 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SOURCES as CONSENSUS_SOURCES, routeIds, stableJson } from '../tools/consensus.mjs';
 import { put, putMapTables, putPage } from './redrawn-maps.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const root = join(import.meta.dirname, '..');
 const overridesPath = join(root, 'data', 'overrides', 'quests.json');
@@ -87,8 +87,7 @@ test('quest 30 has no objectives override, and both pendant halves carry their W
  * data/web-cache and data/forever never reach it. `seed(dir)` adds files there and returns more arguments.
  */
 function runCli(t, extra, seed = () => []) {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-consensus-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, 'tauracle-consensus-');
   const fixtures = join(root, 'tests', 'fixtures', 'consensus');
   const questie = join(dir, 'QuestieDB');
   mkdirSync(join(questie, 'support', 'Forever', 'Zones'), { recursive: true });
@@ -137,8 +136,7 @@ function runCli(t, extra, seed = () => []) {
 }
 
 test("ForeverDB comes from the collector's output (--foreverdb), skipped with one line when there is none", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-consensus-fdb-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, 'tauracle-consensus-fdb-');
   const rec = (type, id, fields) =>
     JSON.stringify({ id, type, source: 'foreverdb', fields, hash: 'h' });
   writeFileSync(

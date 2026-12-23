@@ -31,6 +31,13 @@ local function input(o)
 end
 
 local bite = training({ key = { { spellId = 1328618, level = 24 } }, keyNames = { "Ferocious Bite" }, waited = 0 })
+local function biteAfter(levels, extra)
+  local o = { key = bite.key, keyNames = bite.keyNames, waited = levels }
+  for k, v in pairs(extra or {}) do o[k] = v end
+  return training(o)
+end
+local both = biteAfter(0, { minor = { { spellId = 782 } }, minorNames = { "Thorns" } })
+local thorns = training({ minor = { { spellId = 782, level = 24 } }, minorNames = { "Thorns" } })
 
 describe("Training stops", function()
   it("measures a detour as the extra walk through a point", function()
@@ -40,7 +47,7 @@ describe("Training stops", function()
   end)
 
   it("sends the player to the trainer at once when a key spell has waited three levels, however far", function()
-    local waited = training({ key = bite.key, keyNames = bite.keyNames, waited = 3 })
+    local waited = biteAfter(3)
     local s = Port.Priority(input({ training = waited, trainers = { trainer(3033, 20000) } }))
     expect(s.id).to_equal("tauracle:train:3033")
     expect(s.text).to_equal("Train at Trainer 3033")
@@ -60,27 +67,25 @@ describe("Training stops", function()
   end)
 
   it("leaves a minor spell for a trainer on the way: none for one across town, a stop for one beside the route", function()
-    local thorns = training({ minor = { { spellId = 782, level = 24 } }, minorNames = { "Thorns" } })
     expect(Port.Priority(input({ training = thorns, trainers = { trainer(1, 400) } }))).to_be_nil()
     local s = Port.Priority(input({ training = thorns, trainers = { trainer(1, 50) } }))
     expect(s.reason).to_equal("1 skill, 10s: Thorns")
   end)
 
   it("trains the minor spells too on a key stop the player can pay for, at the cost of every spell it names", function()
-    local both = training({ key = bite.key, keyNames = bite.keyNames, waited = 0, minor = { { spellId = 782 } }, minorNames = { "Thorns" } })
     expect(Port.Priority(input({ training = both, trainers = { trainer(1, 100) } })).reason)
       .to_equal("2 skills, 1g 10s: Ferocious Bite (key for your plan), also Thorns")
   end)
 
   it("makes no stop without the money, and says how much is missing", function()
-    local poor = training({ key = bite.key, keyNames = bite.keyNames, waited = 3, affordable = false, needText = "40s" })
+    local poor = biteAfter(3, { affordable = false, needText = "40s" })
     local s, note = Port.Priority(input({ training = poor, trainers = { trainer(1, 0) } }))
     expect(s).to_be_nil()
     expect(note).to_equal("Train Ferocious Bite once you have 1g (need 40s more)")
   end)
 
   it("inserts nothing with the switch off", function()
-    local waited = training({ key = bite.key, keyNames = bite.keyNames, waited = 3 })
+    local waited = biteAfter(3)
     expect(Port.Priority(input({ stops = false, training = waited, trainers = { trainer(1, 0) } }))).to_be_nil()
   end)
 end)
@@ -111,7 +116,6 @@ describe("Training stops a hearth or flight away", function()
     for k, v in pairs(o or {}) do t[k] = v end
     return t
   end
-  local both = training({ key = bite.key, keyNames = bite.keyNames, waited = 0, minor = { { spellId = 782 } }, minorNames = { "Thorns" } })
 
   it("takes the trainer on the player's own map over a nearer one on another map, however far, with no trip", function()
     local sheal = far(3034, "Thunder Bluff", { here = true, flight = "Thunder Bluff, Mulgore" })
@@ -172,7 +176,7 @@ describe("Training stops a hearth or flight away", function()
   end)
 
   it("still offers the quick trip a level after the spell came due, and keeps a near trainer's plain stop", function()
-    local later = training({ key = bite.key, keyNames = bite.keyNames, waited = 1 })
+    local later = biteAfter(1)
     expect(Port.Priority(input({ training = later, trainers = { far(3033, "Thunder Bluff", { flight = true }) } })).text)
       .to_equal("Train Ferocious Bite: fly to Thunder Bluff")
     local near = far(1, "Thunder Bluff", { flight = true })
@@ -181,7 +185,7 @@ describe("Training stops a hearth or flight away", function()
   end)
 
   it("says the hearth or flight first for a long-waited key spell whose trainer is far, and names the travel leg", function()
-    local waited = training({ key = bite.key, keyNames = bite.keyNames, waited = 3 })
+    local waited = biteAfter(3)
     local s = Port.Priority(input({ training = waited, hearth = { ready = true, place = "Thunder Bluff" }, trainers = { far(3034, "Thunder Bluff") } }))
     expect({ s.text, s.travel }).to_equal({ "Train Ferocious Bite: hearth to Thunder Bluff",
       "Use your hearthstone: it is bound in Thunder Bluff" })
@@ -193,12 +197,11 @@ describe("Training stops a hearth or flight away", function()
   end)
 
   it("labels an inserted stop by what it is instead of a step number", function()
-    local waited = training({ key = bite.key, keyNames = bite.keyNames, waited = 3 })
+    local waited = biteAfter(3)
     expect(Port.Priority(input({ training = waited, trainers = { trainer(1, 0) } })).label).to_equal("Train")
   end)
 
   it("makes no quick trip for minor spells alone", function()
-    local thorns = training({ minor = { { spellId = 782, level = 24 } }, minorNames = { "Thorns" } })
     expect(Port.Priority(input({ training = thorns, hearth = { ready = true, place = "Thunder Bluff" }, trainers = { far(1, "Thunder Bluff") } })))
       .to_be_nil()
   end)
@@ -346,7 +349,7 @@ describe("Class quests", function()
   it("ranks a reachable key class quest above a key spell just due, and a long-waited key spell's trainer above a far quest", function()
     local cat = at(fixtures[2].q, 600)
     expect(Port.Priority(input({ quests = { cat }, training = bite, trainers = { trainer(1, 100) } })).id).to_equal("tauracle:classquest:98397")
-    local waited = training({ key = bite.key, keyNames = bite.keyNames, waited = 2 })
+    local waited = biteAfter(2)
     expect(Port.Priority(input({ quests = { at(cat, 30000) }, training = waited, trainers = { trainer(1, 100) } })).id).to_equal("tauracle:train:1")
   end)
 
@@ -386,9 +389,12 @@ describe("Flight paths on the way", function()
       world = { x = 500, y = off, inst = 1 } }
   end
 
+  local function paths(unlearned, on)
+    return Port.Priority(input({ stops = false, classQuests = "off", flightPaths = on ~= false, unlearned = unlearned }))
+  end
+
   it("gets a flight path the character lacks whose flight master is a short detour, the arrow on him", function()
-    local s = Port.Priority(input({ stops = false, classQuests = "off", flightPaths = true,
-      unlearned = { fm(4312, "Tharm", "Sun Rock Retreat", 20) } }))
+    local s = paths({ fm(4312, "Tharm", "Sun Rock Retreat", 20) })
     expect(s.id).to_equal("tauracle:fp:4312")
     expect(s.label).to_equal("Flight path")
     expect(s.reason).to_equal("Get the Sun Rock Retreat flight path (Tharm)")
@@ -397,8 +403,7 @@ describe("Flight paths on the way", function()
   end)
 
   it("works the same for an Alliance flight master, and takes the nearer of two", function()
-    local s = Port.Priority(input({ stops = false, classQuests = "off", flightPaths = true,
-      unlearned = { fm(4407, "Teloren", "Stonetalon Peak", 150), fm(4267, "Daelyshia", "Astranaar", 50) } }))
+    local s = paths({ fm(4407, "Teloren", "Stonetalon Peak", 150), fm(4267, "Daelyshia", "Astranaar", 50) })
     expect(s.reason).to_equal("Get the Astranaar flight path (Daelyshia)")
   end)
 
@@ -412,16 +417,14 @@ describe("Flight paths on the way", function()
   }
   for _, c in ipairs(towns) do
     it("says the article once in the stop for " .. c.town, function()
-      local s = Port.Priority(input({ stops = false, classQuests = "off", flightPaths = true, unlearned = { fm(9, c.master, c.town, 20) } }))
+      local s = paths({ fm(9, c.master, c.town, 20) })
       expect(s.reason).to_equal(c.want)
     end)
   end
 
   it("leaves one far off the route, and all with the switch off", function()
-    expect(Port.Priority(input({ stops = false, classQuests = "off", flightPaths = true, unlearned = { fm(1, "Far", "Far Town", 2000) } })))
-      .to_be_nil()
-    expect(Port.Priority(input({ stops = false, classQuests = "off", flightPaths = false, unlearned = { fm(4312, "Tharm", "Sun Rock Retreat", 20) } })))
-      .to_be_nil()
+    expect(paths({ fm(1, "Far", "Far Town", 2000) })).to_be_nil()
+    expect(paths({ fm(4312, "Tharm", "Sun Rock Retreat", 20) }, false)).to_be_nil()
   end)
 end)
 

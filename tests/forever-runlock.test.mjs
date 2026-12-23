@@ -2,8 +2,7 @@
 // process blocks a second run (logged, exit 0), a dead holder's lock is taken over, and child runners inherit it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   LOCK_ENV,
@@ -14,10 +13,10 @@ import {
   takeSharedLock,
   withRunLock,
 } from '../tools/forever/lib/runlock.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 function sandbox(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-runlock-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, 'tauracle-runlock-');
   return { path: join(dir, 'state', 'run.lock') };
 }
 const NOW = () => new Date('2026-12-04T03:00:00Z');

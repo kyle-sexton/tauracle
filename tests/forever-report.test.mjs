@@ -4,30 +4,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { formatReport, reportOf, runForever } from '../tools/forever.mjs';
 import { normalize } from '../tools/forever/normalize.mjs';
+import { putSource } from './jsonl-files.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const TOOL = join(import.meta.dirname, '..', 'tools', 'forever.mjs');
 const rec = (source, id, fields) => ({ id, type: 'item', source, fields, hash: 'h' });
 
-function sandbox(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-forever-report-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-}
+const sandbox = (t) => tempDir(t, 'tauracle-forever-report-');
 
-function writeSource(root, source, records, manifestType) {
-  const dir = join(root, 'out', source);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'item.jsonl'), `${records.map((r) => JSON.stringify(r)).join('\n')}\n`);
-  writeFileSync(
-    join(dir, 'manifest.json'),
-    JSON.stringify({ source, types: { item: manifestType } }),
-  );
-}
+const report = (root, ...flags) =>
+  execFileSync(process.execPath, [TOOL, '--report', ...flags, '--out', root], { encoding: 'utf8' });
 
 /**
  * db2 says 7 items exist (2 hidden in the client) and has 1-3; the list says 4 and has 2-4; the tooltip has 3, failed
@@ -35,15 +25,17 @@ function writeSource(root, source, records, manifestType) {
  * max(1 named id, 7 - 4) = 3, single-source 1 (db2 only) and 4 (list only), not in the client 1 (id 4).
  */
 function world(root) {
-  writeSource(
+  putSource(
     root,
     'db2',
+    'item',
     [rec('db2', 1, { name: 'A' }), rec('db2', 2, { name: 'B' }), rec('db2', 3, { name: 'C' })],
     { expected: 7, collected: 3, hiddenInClient: 2 },
   );
-  writeSource(
+  putSource(
     root,
     'wowhead-list',
+    'item',
     [
       rec('wowhead-list', 2, { name: 'B' }),
       rec('wowhead-list', 3, { name: 'Cee' }),
@@ -51,7 +43,7 @@ function world(root) {
     ],
     { expected: 4, collected: 3 },
   );
-  writeSource(root, 'wowhead-tooltip', [rec('wowhead-tooltip', 3, { name: 'C' })], {
+  putSource(root, 'wowhead-tooltip', 'item', [rec('wowhead-tooltip', 3, { name: 'C' })], {
     expected: 4,
     collected: 1,
     missing: [2, 9],
@@ -138,24 +130,16 @@ test('the text report lists at most 20 missing ids per type', () => {
 
 test('node tools/forever.mjs --report --json prints the report and exits 0; with no store it says so and exits 0', async (t) => {
   const root = sandbox(t);
-  const empty = execFileSync(process.execPath, [TOOL, '--report', '--out', root], {
-    encoding: 'utf8',
-  });
+  const empty = report(root);
   assert.match(empty, /no store manifest/);
   world(root);
   await normalize({ inRoot: root, outRoot: root, log: () => {} });
-  const json = JSON.parse(
-    execFileSync(process.execPath, [TOOL, '--report', '--json', '--out', root], {
-      encoding: 'utf8',
-    }),
-  );
+  const json = JSON.parse(report(root, '--json'));
   assert.deepEqual(
     [json.types[0].type, json.types[0].collected, json.types[0].missingCount],
     ['item', 4, 3],
   );
-  const text = execFileSync(process.execPath, [TOOL, '--report', '--out', root], {
-    encoding: 'utf8',
-  });
+  const text = report(root);
   assert.match(
     text,
     /^item expected=7 collected=4 missing=3 single=2 hidden=2 notInClient=1 conflicts=1$/m,

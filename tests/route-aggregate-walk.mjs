@@ -5,13 +5,12 @@ import { defaultFrames } from '../tools/route-audit.mjs';
 import { readForeverFacts } from '../tools/route.mjs';
 import { XP_TO_LEVEL } from '../tools/route-bench.mjs';
 
-export const root = join(import.meta.dirname, '..');
+const root = join(import.meta.dirname, '..');
 export const storeDir = join(root, 'data/forever/store');
-export const aggregateFile = (faction) =>
-  join(root, `addon/Tauracle_Route${faction}/Aggregate.lua`);
+const aggregateFile = (faction) => join(root, `addon/Tauracle_Route${faction}/Aggregate.lua`);
 const questDir = (faction) => join(root, 'data/quests', faction);
 
-export const walkInputs = (faction) => [
+const walkInputs = (faction) => [
   aggregateFile(faction),
   questDir(faction),
   join(storeDir, 'zone.jsonl'),
@@ -63,7 +62,7 @@ local state = {
     return l < L - range
   end,
 }
-local out = { dry = 0, dryLevels = {}, crossings = 0, steps = 0, quests = 0, empty = 0, total = 0, kinds = {} }
+local out = { dry = 0, dryLevels = {}, crossings = 0, steps = 0, quests = 0, empty = 0, total = 0 }
 for L = start, stop - 1 do out.total = out.total + NEED[L] end
 local function gain(n)
   S.into = S.into + n
@@ -84,8 +83,6 @@ while S.level < stop and guard < 20000 do
       local before, after = __continent[S.map], __continent[step.point.uiMapId]
       if before and after and before ~= after then
         out.crossings = out.crossings + 1
-        out.crossed = out.crossed or {}
-        out.crossed[#out.crossed + 1] = S.level .. " " .. S.map .. ">" .. step.id .. " " .. step.elements[1].kind .. " " .. step.point.uiMapId
       end
       S.map, S.x, S.y = step.point.uiMapId, step.point.zx, step.point.zy
     end
@@ -93,7 +90,6 @@ while S.level < stop and guard < 20000 do
       local st = Port.Element(e, ctx, state)
       if st == "open" or (st == "unfinished" and not e.skipIfIncomplete) then
         local q = e.questId
-        out.kinds[e.kind] = (out.kinds[e.kind] or 0) + 1
         if e.kind == "accept" then S.inlog[q] = true
         elseif e.kind == "complete" or e.kind == "turnin" then
           if not S.complete[q] then S.complete[q] = true; gain(math.floor((k - 1) * (base[q] or 0))) end
@@ -130,9 +126,7 @@ export async function walkAggregate({
   start = 30,
   stop = 60,
   startMap,
-  files = {},
 }) {
-  const read = (rel) => files[rel] ?? readFileSync(join(root, rel), 'utf8');
   const levels = {};
   const objectives = {};
   for (const f of readdirSync(questDir(faction)).filter((x) => x.endsWith('.json'))) {
@@ -180,10 +174,10 @@ export async function walkAggregate({
       'addon/Tauracle/Features/Route/Fill.lua',
       'addon/Tauracle/Sources/Aggregate/Adapter.lua',
     ]) {
-      lua.global.set('__src', read(rel));
+      lua.global.set('__src', readFileSync(join(root, rel), 'utf8'));
       await lua.doString(`assert(load(__src, "@${rel}"))("Tauracle", NS)`);
     }
-    lua.global.set('__src', files.aggregate ?? readFileSync(aggregateFile(faction), 'utf8'));
+    lua.global.set('__src', readFileSync(aggregateFile(faction), 'utf8'));
     await lua.doString(
       'local s = {}; assert(load(__src, "@Aggregate.lua"))("R", s); NS.GeneratedAggregate = s.GeneratedAggregate; __src = nil',
     );

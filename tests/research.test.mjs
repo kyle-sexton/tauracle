@@ -7,6 +7,18 @@ import { buildPlan, strayCommand } from '../tools/plan.mjs';
 const root = join(import.meta.dirname, '..');
 const { classes, specs } = JSON.parse(readFileSync(join(root, 'data', 'specs.json'), 'utf8'));
 const read = (path) => JSON.parse(readFileSync(join(root, path), 'utf8'));
+const barRoles = read('data/research/bar-roles.json');
+const shared = read('data/research/shared-macros.json');
+
+const citesKnown = (source, ids) => {
+  const refs = String(source ?? '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return refs.length > 0 && refs.every((id) => ids.has(id));
+};
+const hasSpellIds = (b) =>
+  b.spells.length > 0 && b.spells.every(Number.isInteger) && b.names.every(Number.isInteger);
 
 test('specs.json lists every Pawn Forever class and spec once (28 over 9 classes)', () => {
   assert.equal(Object.keys(classes).length, 9);
@@ -52,12 +64,8 @@ for (const [s, file] of files) {
     );
     const cited = (list, what) => {
       for (const item of list) {
-        const refs = String(item.source ?? '')
-          .split(',')
-          .map((x) => x.trim())
-          .filter(Boolean);
         assert.ok(
-          refs.length > 0 && refs.every((id) => ids.has(id)),
+          citesKnown(item.source, ids),
           `${what} ${JSON.stringify(item).slice(0, 80)} cites known sources`,
         );
       }
@@ -78,10 +86,7 @@ for (const [s, file] of files) {
     if (r.macros?.some((m) => m.body.includes('{buff}')))
       assert.ok(r.buffs?.length > 0, 'a {buff} macro has buffs to cast');
     for (const b of r.buffs ?? []) {
-      assert.ok(
-        b.spells.length > 0 && b.spells.every(Number.isInteger) && b.names.every(Number.isInteger),
-        `buff ${b.name} spell ids`,
-      );
+      assert.ok(hasSpellIds(b), `buff ${b.name} spell ids`);
     }
     cited(r.buffs ?? [], 'buff');
     if (r.comboPoints !== undefined) {
@@ -97,7 +102,6 @@ for (const [s, file] of files) {
 }
 
 const ROLES = ['builder', 'finisher', 'opener', 'utility'];
-const barRoles = read('data/research/bar-roles.json');
 const SPELL_COMMANDS = /^\/(cast|use|castrandom)\b/;
 const TOKEN =
   /^(\{\??(item:|food:|drink:|hpotion:|mpotion:)?\d+(\|\d+)*\}|\{\??(item|food|drink|hpotion|mpotion):@\w+(\.\w+)?\}|\{buff\})$/;
@@ -117,11 +121,7 @@ function checkMacro(m, ids) {
   assert.ok(m.name.length <= 16, `${what} name fits 16 characters`);
   assert.ok(ROLES.includes(m.role), `${what} role ${m.role}`);
   assert.ok(Number.isInteger(m.learnedAt) && m.learnedAt >= 1, `${what} learnedAt`);
-  const refs = String(m.source ?? '')
-    .split(',')
-    .map((x) => x.trim())
-    .filter(Boolean);
-  assert.ok(refs.length > 0 && refs.every((id) => ids.has(id)), `${what} cites known sources`);
+  assert.ok(citesKnown(m.source, ids), `${what} cites known sources`);
   assert.equal(typeof m.body, 'string');
   assert.ok(boundLength(m.body) <= 255, `${what} body fits 255 characters once its tokens resolve`);
   assert.equal(m.body, m.body.trim(), `${what} body has no leading or trailing blank`);
@@ -175,8 +175,7 @@ function checkMacro(m, ids) {
 test('the two played specs carry a cited macro set: a builder each, the Feral finisher and its combo points', () => {
   const feral = read('data/research/druid-feral.json');
   const hunter = read('data/research/hunter-beast-mastery.json');
-  const sharedFile = read('data/research/shared-macros.json');
-  const feralMacros = sharedFile.classes.DRUID.macros.filter((m) => m.specs?.includes(feral.spec));
+  const feralMacros = shared.classes.DRUID.macros.filter((m) => m.specs?.includes(feral.spec));
   for (const [cls, macros] of [
     [feral.class, feralMacros],
     [hunter.class, hunter.macros],
@@ -199,15 +198,13 @@ test('the two played specs carry a cited macro set: a builder each, the Feral fi
   assert.equal(feral.comboPoints.finisherAt, 5);
 });
 
-const shared = read('data/research/shared-macros.json');
 const sharedIds = new Set(shared.sources.map((x) => x.id));
-const sharedNames = new Set(
-  [...shared.macros, ...Object.values(shared.classes).flatMap((c) => c.macros ?? [])].map(
-    (m) => m.name,
-  ),
-);
-const roles = read('data/research/bar-roles.json');
-const plans = specs.map((s) => [s, buildPlan(s, read(s.research), shared, roles.items)]);
+const sharedMacros = [
+  ...shared.macros,
+  ...Object.values(shared.classes).flatMap((c) => c.macros ?? []),
+];
+const sharedNames = new Set(sharedMacros.map((m) => m.name));
+const plans = specs.map((s) => [s, buildPlan(s, read(s.research), shared, barRoles.items)]);
 
 test("the shared macros are cited and checked like a class file's, and each class's buffs are its own buff spells", () => {
   for (const m of shared.macros) checkMacro(m, sharedIds);
@@ -232,27 +229,17 @@ test("the shared macros are cited and checked like a class file's, and each clas
     if ((c.macros ?? []).some((m) => m.body.includes('{buff}')))
       assert.ok(c.buffs?.length > 0, `${cls} TAUR_Buff has buffs to cast`);
     const own = new Set(
-      (roles.classes[cls].roles.buff?.spells ?? []).map((x) =>
+      (barRoles.classes[cls].roles.buff?.spells ?? []).map((x) =>
         typeof x === 'string' ? x : x.name,
       ),
     );
     for (const b of c.buffs ?? []) {
-      assert.ok(
-        b.spells.length > 0 && b.spells.every(Number.isInteger) && b.names.every(Number.isInteger),
-        `${cls} buff ${b.name} spell ids`,
-      );
+      assert.ok(hasSpellIds(b), `${cls} buff ${b.name} spell ids`);
       assert.ok(
         own.has(b.name),
         `${cls} buff ${b.name} is one of the class's buff spells (bar-roles.json)`,
       );
-      const refs = String(b.source ?? '')
-        .split(',')
-        .map((x) => x.trim())
-        .filter(Boolean);
-      assert.ok(
-        refs.length > 0 && refs.every((id) => sharedIds.has(id)),
-        `${cls} buff ${b.name} cites known sources`,
-      );
+      assert.ok(citesKnown(b.source, sharedIds), `${cls} buff ${b.name} cites known sources`);
     }
   }
 });
@@ -262,11 +249,11 @@ test('TAUR_Panic lists every Classic potion and its Forever copies by strength, 
   assert.match(panic.body, /\{\?hpotion:@consumable\.healing\}/);
   assert.match(panic.body, /\{\?mpotion:@consumable\.mana\}/);
   assert.equal(
-    roles.items.consumable.healing.join('|'),
+    barRoles.items.consumable.healing.join('|'),
     '241650|223913|13446|247242|247241|3928|288896|247240|223914|1710|287977|929|247239|858|287967|4596|118|287966|282011',
   );
   assert.equal(
-    roles.items.consumable.mana.join('|'),
+    barRoles.items.consumable.mana.join('|'),
     '13444|13443|288897|6149|3827|3385|287969|2455|287968|282013',
   );
 });
@@ -278,16 +265,11 @@ test('TAUR_Panic: a press a healthstone and the strongest healing potion, shift 
     ['/use [nomod:shift] item', '/use [mod:shift] mpotion', '/use [nomod:shift] hpotion'],
   );
   assert.match(panic.body.split('\n')[0], /\{\?item:@healthstone\}$/);
-  const potions = new Set(roles.items.consumable.potions);
-  for (const id of [...roles.items.consumable.healing, ...roles.items.consumable.mana])
+  const potions = new Set(barRoles.items.consumable.potions);
+  for (const id of [...barRoles.items.consumable.healing, ...barRoles.items.consumable.mana])
     assert.ok(potions.has(id), `${id} is a potion of bar-roles.json`);
   assert.equal(panic.key, 'BUTTON5');
-  const done = [...sharedNames].map(
-    (n) =>
-      [...shared.macros, ...Object.values(shared.classes).flatMap((c) => c.macros ?? [])].find(
-        (m) => m.name === n,
-      ).doneIcon,
-  );
+  const done = [...sharedNames].map((n) => sharedMacros.find((m) => m.name === n).doneIcon);
   assert.equal(
     done.filter((icon) => icon === panic.doneIcon).length,
     1,

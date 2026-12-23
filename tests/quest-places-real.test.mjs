@@ -4,23 +4,22 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { HOME_MAPS, homeSpawn, raceSide } from '../tools/data/quests.mjs';
 import { readArrowQuestData } from '../tools/route.mjs';
-import { skipIf } from './skip-if.mjs';
+import { missingFiles, skipIf } from './skip-if.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
 const DATA = join(addonRoot, 'Tauracle_Data');
-const missing = [
-  join(DATA, 'Quests.lua'),
-  join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua'),
-  join(STORE, 'quest.jsonl'),
-].filter((f) => !existsSync(f));
-const skip = missing.length
-  ? `missing ${missing.join(', ')} (node tools/data.mjs, tools/plan.mjs)`
-  : false;
+const skip = missingFiles(
+  [
+    join(DATA, 'Quests.lua'),
+    join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua'),
+    join(STORE, 'quest.jsonl'),
+  ],
+  'node tools/data.mjs, tools/plan.mjs',
+);
 
 const read = {};
 const questsOf = (faction) =>

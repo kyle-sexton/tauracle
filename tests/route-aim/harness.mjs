@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../../tools/lua.mjs';
+import { toLua } from '../../tools/route-audit.mjs';
 
 const root = join(import.meta.dirname, '..', '..');
 const at = (...p) => join(root, ...p);
@@ -93,36 +94,19 @@ function maps() {
   return out;
 }
 
-const toLua = (v) => {
-  if (v === null || v === undefined) return 'nil';
-  if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (typeof v === 'object')
-    return `{${Object.entries(v)
-      .map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`)
-      .join(',')}}`;
-  return typeof v === 'string' ? JSON.stringify(v) : String(v);
-};
-
 export async function harness(faction = 'Horde', { patch } = {}) {
   const lua = await createEngine();
   await lua.doString('__ns = {}');
   await lua.doString(`__faction = ${JSON.stringify(faction)}; __maps = ${toLua(maps())}`);
-  for (const f of DATA) {
-    lua.global.set('__src', readFileSync(at(f), 'utf8'));
-    await lua.doString(`assert(load(__src, "@${f}"))("Tauracle_Data", {})`);
-  }
-  for (const f of FILES) {
-    let src = readFileSync(at(f), 'utf8');
-    if (patch) src = patch(f, src);
+  const load = async (file, src, args) => {
     lua.global.set('__src', src);
-    await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __ns)`);
-  }
-  for (const f of route(faction)) {
-    lua.global.set('__src', readFileSync(at(f), 'utf8'));
-    await lua.doString(`assert(load(__src, "@${f}"))("x", __ns)`);
-  }
-  lua.global.set('__src', readFileSync(join(import.meta.dirname, 'harness.lua'), 'utf8'));
-  await lua.doString('assert(load(__src, "@harness.lua"))(); __src = nil');
+    await lua.doString(`assert(load(__src, "@${file}"))(${args}); __src = nil`);
+  };
+  const read = (f) => readFileSync(at(f), 'utf8');
+  for (const f of DATA) await load(f, read(f), '"Tauracle_Data", {}');
+  for (const f of FILES) await load(f, patch ? patch(f, read(f)) : read(f), '"Tauracle", __ns');
+  for (const f of route(faction)) await load(f, read(f), '"x", __ns');
+  await load('harness.lua', readFileSync(join(import.meta.dirname, 'harness.lua'), 'utf8'), '');
   return {
     async run(code) {
       await lua.doString(`__out = nil; ${code}`);

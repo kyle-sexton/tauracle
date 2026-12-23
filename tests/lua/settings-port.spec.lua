@@ -33,10 +33,7 @@ S:Define(hint)
 local memory = ns.SettingsAdapters.Memory.New()
 S:Use(memory, S.CombatDeferred, S.Journaled)
 
-local function errorOf(fn)
-  local ok, err = pcall(fn)
-  return (not ok) and tostring(err) or nil
-end
+local function fails(fn) return not pcall(fn) end
 
 local function account()
   local values = {}
@@ -53,11 +50,11 @@ describe("The settings port", function()
   end)
 
   it("refuses an unknown key, a second definition and an option missing a field", function()
-    expect(errorOf(function() S:Get("nope") end) ~= nil).to_equal(true)
-    expect(errorOf(function() S:Set("nope", true) end) ~= nil).to_equal(true)
-    expect(errorOf(function() S:Define(option("pins", "Questing", true)) end) ~= nil).to_equal(true)
-    expect(errorOf(function() S:Define({ key = "bare", group = "Questing", label = "Bare", default = true }) end) ~= nil).to_equal(true)
-    expect(errorOf(function() S:Define(option("odd", "Nowhere", true)) end) ~= nil).to_equal(true)
+    expect(fails(function() S:Get("nope") end)).to_equal(true)
+    expect(fails(function() S:Set("nope", true) end)).to_equal(true)
+    expect(fails(function() S:Define(option("pins", "Questing", true)) end)).to_equal(true)
+    expect(fails(function() S:Define({ key = "bare", group = "Questing", label = "Bare", default = true }) end)).to_equal(true)
+    expect(fails(function() S:Define(option("odd", "Nowhere", true)) end)).to_equal(true)
   end)
 
   it("saves a set value for the account and tells the key's listeners", function()
@@ -137,7 +134,7 @@ describe("Account values and character overrides", function()
 
   it("refuse a write to a target that is neither the account nor the character", function()
     account()
-    expect(errorOf(function() S:Set("pins", false, "realm") end) ~= nil).to_equal(true)
+    expect(fails(function() S:Set("pins", false, "realm") end)).to_equal(true)
     expect(S:Get("pins")).to_equal(true)
   end)
 
@@ -280,7 +277,7 @@ describe("Reset", function()
   end)
 
   it("refuses a scope that is no key, group or all", function()
-    expect(errorOf(function() S:Reset("Elsewhere") end) ~= nil).to_equal(true)
+    expect(fails(function() S:Reset("Elsewhere") end)).to_equal(true)
   end)
 end)
 

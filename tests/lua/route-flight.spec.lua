@@ -109,10 +109,19 @@ local function guide(uiMapId, x, y)
   return route:Guide({ id = "tauracle:turnin:1483", variant = "inserted", elements = {}, point = { uiMapId = uiMapId, zx = x / 100, zy = y / 100 } })
 end
 
+local function knows(...)
+  local known = {}
+  for _, name in ipairs({ ... }) do known[name] = true end
+  TauracleCharacter = { flights = { seen = true, known = known } }
+end
+local function inWestfall()
+  knows("Sentinel Hill, Westfall", "Lakeshire, Redridge", "Stormwind, Elwynn")
+  player, mapId = at(1436, 56.0, 49.0), 1436
+end
+
 describe("A far step, flown or walked by the zones between", function()
   it("walks from the Crossroads to Ziz Fizziks in Stonetalon, never flying to Thunder Bluff past a border with no road", function()
-    TauracleCharacter = { flights = { seen = true, known = { ["Camp Taurajo, The Barrens"] = true, ["Crossroads, The Barrens"] = true,
-      ["Ratchet, The Barrens"] = true, ["Thunder Bluff, Mulgore"] = true } } }
+    knows("Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens", "Thunder Bluff, Mulgore")
     player, mapId = at(1413, 51.6, 30.4), 1413
     local p = guide(1442, 59.0, 62.6)
     expect({ p.kind, p.text }).to_equal({ "crossing", "Walk into Stonetalon Mountains (the stop is at Stonetalon Mountains 59.0, 62.6)" })
@@ -122,7 +131,7 @@ describe("A far step, flown or walked by the zones between", function()
   end)
 
   it("plans from the flight master a taxi lands at, never from the player's place in the air", function()
-    TauracleCharacter = { flights = { seen = true, known = { ["Crossroads, The Barrens"] = true, ["Thunder Bluff, Mulgore"] = true } } }
+    knows("Crossroads, The Barrens", "Thunder Bluff, Mulgore")
     masters[1].names = { "Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens" }
     api.OnTaxi = function() return true end
     player, mapId = at(1413, 45.0, 45.0), 1413
@@ -139,25 +148,19 @@ describe("A far step, flown or walked by the zones between", function()
   end)
 
   it("walks a Westfall player into Duskwood rather than fly to Lakeshire across the mountains", function()
-    TauracleCharacter = { flights = { seen = true, known = { ["Sentinel Hill, Westfall"] = true, ["Lakeshire, Redridge"] = true,
-      ["Stormwind, Elwynn"] = true } } }
-    player, mapId = at(1436, 56.0, 49.0), 1436
+    inWestfall()
     local p = guide(1431, 85.0, 30.0)
     expect({ p.kind, p.text }).to_equal({ "crossing", "Walk into Duskwood (the stop is at Duskwood 85.0, 30.0)" })
   end)
 
   it("still flies from Sentinel Hill to Lakeshire when the walk goes the long way round through Elwynn", function()
-    TauracleCharacter = { flights = { seen = true, known = { ["Sentinel Hill, Westfall"] = true, ["Lakeshire, Redridge"] = true,
-      ["Stormwind, Elwynn"] = true } } }
-    player, mapId = at(1436, 56.0, 49.0), 1436
+    inWestfall()
     local p = guide(1433, 30.0, 44.0)
     expect({ p.kind, p.text, p.to }).to_equal({ "flight", "Fly to Lakeshire from Thor, Sentinel Hill", "Lakeshire, Redridge" })
   end)
 
   it("rides to Lakeshire once the character's mount beats the flight, and flies again from indoors or with no mount", function()
-    TauracleCharacter = { flights = { seen = true, known = { ["Sentinel Hill, Westfall"] = true, ["Lakeshire, Redridge"] = true,
-      ["Stormwind, Elwynn"] = true } } }
-    player, mapId = at(1436, 56.0, 49.0), 1436
+    inWestfall()
     times["Sentinel Hill, Westfall"] = { ["Lakeshire, Redridge"] = 400 }
     local now, rank, owned, inside = 1000, 0, {}, false
     local saved = { api.Now, api.SkillRank, api.KnownMounts, api.InInstance }
@@ -179,7 +182,7 @@ describe("A far step, flown or walked by the zones between", function()
   end)
 
   it("looks for a flight past a longer walk when the character rides", function()
-    TauracleCharacter = { flights = { seen = true, known = { ["Crossroads, The Barrens"] = true, ["Ratchet, The Barrens"] = true } } }
+    knows("Crossroads, The Barrens", "Ratchet, The Barrens")
     local names = masters[1].names
     masters[1].names = { "Crossroads, The Barrens" }
     masters[#masters + 1] = master(1, "Beside", { "Ratchet, The Barrens" }, 1413, 60.9, 30.4)

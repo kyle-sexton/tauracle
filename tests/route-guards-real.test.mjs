@@ -1,40 +1,27 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { toLua } from '../tools/route-audit.mjs';
+import { loadAddon, loadRoute, PORT_FILES, questsById } from './route-lua.mjs';
 
 const root = join(import.meta.dirname, '..');
 const routeFile = (faction) => join(root, `addon/Tauracle_Route${faction}/Route.lua`);
 const questDir = (faction) => join(root, 'data/quests', faction);
 const missing = (faction) => [routeFile(faction), questDir(faction)].filter((f) => !existsSync(f));
 
-const toLua = (v) => {
-  if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object')
-    return `{${Object.entries(v)
-      .map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`)
-      .join(',')}}`;
-  return v === null || v === undefined
-    ? 'nil'
-    : typeof v === 'string'
-      ? JSON.stringify(v)
-      : String(v);
-};
-
-function prerequisites(faction) {
-  const out = {};
-  for (const f of readdirSync(questDir(faction)).filter((x) => x.endsWith('.json'))) {
-    for (const q of JSON.parse(readFileSync(join(questDir(faction), f), 'utf8')).quests ?? []) {
-      out[q.id] ??= {
+const prerequisites = (faction) =>
+  Object.fromEntries(
+    Object.entries(questsById(faction)).map(([id, q]) => [
+      id,
+      {
         single: q.preQuestSingle ?? [],
         group: q.preQuestGroup ?? [],
         exclusive: q.exclusiveTo ?? [],
-      };
-    }
-  }
-  return out;
-}
+      },
+    ]),
+  );
 
 const WALK = String.raw`
 local Port, c = __addon_ns.RoutePort, __case
@@ -93,15 +80,8 @@ async function walk(c) {
   const faction = c.faction;
   if (!engines[faction]) {
     const lua = await createEngine();
-    await lua.doString('__addon_ns = {}');
-    for (const f of ['Core/Boot.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua']) {
-      lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-      await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
-    }
-    lua.global.set('__src', readFileSync(routeFile(faction), 'utf8'));
-    await lua.doString(
-      'local s = {}; assert(load(__src, "@Route.lua"))("Tauracle_Route", s); __route = s.GeneratedRoute; __src = nil',
-    );
+    await loadAddon(lua, PORT_FILES);
+    await loadRoute(lua, readFileSync(routeFile(faction), 'utf8'));
     await lua.doString(`__quests = ${toLua(prerequisites(faction))}`);
     engines[faction] = lua;
   }

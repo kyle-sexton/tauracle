@@ -302,6 +302,28 @@ describe("Route service", function()
   end)
 end)
 
+local function overlaySources(real, answer)
+  return {
+    Answers = function(_, ...) return real:Answers(...) end,
+    Ask = function(_, port, method, q, ...)
+      local value = port == "QuestSource" and answer(method, q)
+      if value then return { value = value } end
+      return real:Ask(port, method, q, ...)
+    end,
+  }
+end
+
+local function withWorld(answer, detour, fn)
+  local real, toWorld, at, guide = ns.Sources, api.MapToWorld, api.PlayerWorldPosition, ns.RouteGuide
+  ns.Sources = overlaySources(real, answer)
+  api.MapToWorld = function(_, x, y) return x * 1000, y * 1000, 1 end
+  api.PlayerWorldPosition = function() return 0, 0, 1 end
+  if detour then ns.RouteGuide = { Detour = detour } end
+  local ok, err = pcall(fn)
+  ns.Sources, api.MapToWorld, api.PlayerWorldPosition, ns.RouteGuide = real, toWorld, at, guide
+  if not ok then error(err, 0) end
+end
+
 describe("Route steps the player cannot do yet", function()
   local before = {
     [752] = { name = "Betrayal from Within", single = { 9002 }, group = {}, exclusive = {} },
@@ -310,13 +332,7 @@ describe("Route steps the player cannot do yet", function()
   }
   local function withPrerequisites(fn)
     local real = ns.Sources
-    ns.Sources = {
-      Answers = function(_, ...) return real:Answers(...) end,
-      Ask = function(_, port, method, q, ...)
-        if port == "QuestSource" and method == "Prerequisites" then return before[q] and { value = before[q] } or nil end
-        return real:Ask(port, method, q, ...)
-      end,
-    }
+    ns.Sources = overlaySources(real, function(method, q) return method == "Prerequisites" and before[q] end)
     fn()
     ns.Sources = real
   end
@@ -433,25 +449,18 @@ describe("Route training stops and class quests", function()
     ns.Events:Dispatch("SPELLS_CHANGED")
   end
 
+  local function giver(method, q)
+    if method == "Quest" and (q == 98362 or q == 31) then
+      return { id = q, starts = { { uiMapId = 1450, x = 0.4, y = 0.5 } } }
+    end
+  end
+
   local function withGiver(yards, fn)
-    local real, toWorld, at, name, bind, ready, shown = ns.Sources, api.MapToWorld, api.PlayerWorldPosition, api.MapName, api.BindLocation, api.HearthReady, Route.current
-    local map, sub, zone, guide = api.PlayerMapId, api.SubZoneText, api.MapZone, ns.RouteGuide
+    local name, bind, ready, shown = api.MapName, api.BindLocation, api.HearthReady, Route.current
+    local map, sub, zone = api.PlayerMapId, api.SubZoneText, api.MapZone
     api.PlayerMapId, api.SubZoneText, api.MapZone = function() return 1412 end, function() return "" end, function(id) return id end
-    if yards then ns.RouteGuide = { Detour = function(_, via) return via and yards or math.huge end } end
-    ns.Sources = {
-      Answers = function(_, ...) return real:Answers(...) end,
-      Ask = function(_, port, method, q, ...)
-        if port == "QuestSource" and method == "Quest" and (q == 98362 or q == 31) then
-          return { value = { id = q, starts = { { uiMapId = 1450, x = 0.4, y = 0.5 } } } }
-        end
-        return real:Ask(port, method, q, ...)
-      end,
-    }
-    api.MapToWorld = function(_, x, y) return x * 1000, y * 1000, 1 end
-    api.PlayerWorldPosition = function() return 0, 0, 1 end
     api.MapName = function(uiMapId) return uiMapId == 1450 and "Moonglade" or name(uiMapId) end
-    local ok, err = pcall(fn)
-    ns.Sources, api.MapToWorld, api.PlayerWorldPosition, ns.RouteGuide = real, toWorld, at, guide
+    local ok, err = pcall(withWorld, giver, yards and function(_, via) return via and yards or math.huge end, fn)
     api.MapName, api.BindLocation, api.HearthReady, Route.current, ns.Facade.Training = name, bind, ready, shown, nil
     api.PlayerMapId, api.SubZoneText, api.MapZone = map, sub, zone
     ns.Features:Set("trainingStops", true)
@@ -545,26 +554,20 @@ describe("Route training stops and class quests", function()
 end)
 
 describe("Route turn-ins on the way", function()
+  local function finisher(method, q)
+    if method == "Quest" and q == 865 then
+      return { id = 865, name = "Raptor Horns", ends = { { uiMapId = 1412, x = 0.01, y = 0.01 } }, finishers = { 3065 } }
+    end
+    if method == "Npc" and q == 3065 then
+      return { id = 3065, name = "Yaw Sharpmane", points = { { uiMapId = 1412, x = 0.01, y = 0.01 } } }
+    end
+  end
+
   local function withFinished(fn)
-    local real, toWorld, at = ns.Sources, api.MapToWorld, api.PlayerWorldPosition
-    ns.RouteGuide = { Detour = function() return 0 end }
-    ns.Sources = {
-      Answers = function(_, ...) return real:Answers(...) end,
-      Ask = function(_, port, method, q, ...)
-        if port == "QuestSource" and method == "Quest" and q == 865 then
-          return { value = { id = 865, name = "Raptor Horns", ends = { { uiMapId = 1412, x = 0.01, y = 0.01 } }, finishers = { 3065 } } }
-        end
-        if port == "QuestSource" and method == "Npc" and q == 3065 then
-          return { value = { id = 3065, name = "Yaw Sharpmane", points = { { uiMapId = 1412, x = 0.01, y = 0.01 } } } }
-        end
-        return real:Ask(port, method, q, ...)
-      end,
-    }
-    api.MapToWorld = function(_, x, y) return x * 1000, y * 1000, 1 end
-    api.PlayerWorldPosition = function() return 0, 0, 1 end
     ns.Facade.Quests = { Finished = function() return { 865 } end, Xp = function() return 0 end }
-    fn()
-    ns.Sources, api.MapToWorld, api.PlayerWorldPosition, ns.Facade.Quests, ns.RouteGuide = real, toWorld, at, nil, nil
+    local ok, err = pcall(withWorld, finisher, function() return 0 end, fn)
+    ns.Facade.Quests = nil
+    if not ok then error(err, 0) end
   end
 
   it("puts the turn-in ahead of the guide's step, keeping the guide's place behind it", function()

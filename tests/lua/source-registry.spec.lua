@@ -26,6 +26,13 @@ local function source(id, trust, value, probe)
   }
 end
 
+local function loaded(...)
+  local registry = ns.SourceRegistry.New()
+  for _, s in ipairs({ ... }) do registry:Register(s) end
+  registry:Load()
+  return registry
+end
+
 describe("Provenance", function()
   it("rejects a trust value other than verified or unverified", function()
     expect(pcall(ns.Provenance.New, "x", "maybe", "name")).to_equal(false)
@@ -34,10 +41,7 @@ end)
 
 describe("SourceRegistry", function()
   it("marks a source down when its probe fails, and logs both results", function()
-    local registry = ns.SourceRegistry.New()
-    registry:Register(source("Good", "verified", "A"))
-    registry:Register(source("Bad", "verified", "B", function() error("no data") end))
-    registry:Load()
+    local registry = loaded(source("Good", "verified", "A"), source("Bad", "verified", "B", function() error("no data") end))
     expect(registry:Status("Good")).to_equal("up")
     expect(registry:Status("Bad")).to_equal("down")
     local last = TauracleJournal.entries[#TauracleJournal.entries]
@@ -46,10 +50,7 @@ describe("SourceRegistry", function()
   end)
 
   it("answers a field from the first up source in the plan's priority, with provenance", function()
-    local registry = ns.SourceRegistry.New()
-    registry:Register(source("First", "verified", nil))
-    registry:Register(source("Second", "unverified", "From second"))
-    registry:Load()
+    local registry = loaded(source("First", "verified", nil), source("Second", "unverified", "From second"))
     local answer = registry:Ask("QuestSource", "QuestName", 2)
     expect(answer.value).to_equal("From second")
     expect(answer.provenance).to_equal({ sourceId = "Second", trust = "unverified", field = "QuestName" })
@@ -57,10 +58,7 @@ describe("SourceRegistry", function()
 
   it("follows Plan.sourcePriority when the plan names an order for the field", function()
     ns.Plan:Use({ sourcePriority = { QuestSource = { QuestName = { "Second", "First" } } } })
-    local registry = ns.SourceRegistry.New()
-    registry:Register(source("First", "verified", "From first"))
-    registry:Register(source("Second", "verified", "From second"))
-    registry:Load()
+    local registry = loaded(source("First", "verified", "From first"), source("Second", "verified", "From second"))
     expect(registry:Ask("QuestSource", "QuestName", 2).value).to_equal("From second")
     ns.Plan:Use(nil)
   end)
@@ -82,11 +80,10 @@ describe("SourceRegistry", function()
   end)
 
   it("collects the answer of every up source that has one, in order, with provenance", function()
-    local registry = ns.SourceRegistry.New()
-    registry:Register(source("First", "verified", "From first"))
-    registry:Register(source("Empty", "verified", nil))
-    registry:Register(source("Second", "unverified", "From second"))
-    registry:Load()
+    local registry = loaded(
+      source("First", "verified", "From first"),
+      source("Empty", "verified", nil),
+      source("Second", "unverified", "From second"))
     expect(registry:Answers("QuestSource", "QuestName", 2)).to_equal({
       { value = "From first", provenance = { sourceId = "First", trust = "verified", field = "QuestName" } },
       { value = "From second", provenance = { sourceId = "Second", trust = "unverified", field = "QuestName" } },
@@ -94,16 +91,14 @@ describe("SourceRegistry", function()
   end)
 
   it("skips a source that is down", function()
-    local registry = ns.SourceRegistry.New()
-    registry:Register(source("Down", "verified", "From down", function() return false, "empty" end))
-    registry:Register(source("Up", "verified", "From up"))
-    registry:Load()
+    local registry = loaded(
+      source("Down", "verified", "From down", function() return false, "empty" end),
+      source("Up", "verified", "From up"))
     expect(registry:Ask("QuestSource", "QuestName", 2).value).to_equal("From up")
   end)
 
   it("returns nil when no up source has the field", function()
-    local registry = ns.SourceRegistry.New()
-    registry:Load()
+    local registry = loaded()
     expect(registry:Ask("QuestSource", "QuestName", 2)).to_be_nil()
   end)
 end)

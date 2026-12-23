@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readForeverFacts } from '../tools/route.mjs';
 import { clientMaps } from './client-maps.mjs';
+import { questsById } from './route-lua.mjs';
 import { formatStep, lastTracked, missing, recordedDone, TUROK, walk } from './route-walk/run.mjs';
 import { skipIf } from './skip-if.mjs';
 
@@ -26,21 +27,11 @@ const MOVING_GIVER = {
 };
 const MEASURED_CROSSINGS = 13;
 
-function questData() {
-  const dir = join(root, 'data/quests/Horde');
-  const out = new Map();
-  for (const f of readdirSync(dir).filter((x) => x.endsWith('.json'))) {
-    for (const q of JSON.parse(readFileSync(join(dir, f), 'utf8')).quests ?? [])
-      if (!out.has(q.id)) out.set(q.id, q);
-  }
-  return out;
-}
-
 /** The class quests of each chain whose last quest teaches a spell: { spell -> Set<questId> }, prerequisites followed. */
 function abilityChains(quests, facts) {
   const out = new Map();
   for (const [id, fact] of facts.quests) {
-    const q = quests.get(id);
+    const q = quests[id];
     if (
       !fact.ability ||
       !q?.classes ||
@@ -50,7 +41,7 @@ function abilityChains(quests, facts) {
       continue;
     const chain = new Set();
     const walkBack = (qid) => {
-      const p = quests.get(qid);
+      const p = quests[qid];
       if (!p?.classes || chain.has(qid)) return;
       chain.add(qid);
       for (const pre of [...(p.preQuestSingle ?? []), ...(p.preQuestGroup ?? [])]) walkBack(pre);
@@ -71,6 +62,18 @@ function storeSpawns() {
   }
   return out;
 }
+
+let spawns;
+const onStoreSpawn = (ids, aim) => {
+  spawns ??= storeSpawns();
+  return ids.some((id) =>
+    (spawns.get(id) ?? []).some(
+      (p) =>
+        p.uiMapId === aim.uiMapId &&
+        Math.hypot(p.x / 100 - aim.x, p.y / 100 - aim.y) <= STORE_MAP_SHARE,
+    ),
+  );
+};
 
 const skip = missing.length
   ? `runs on the locally built Tauracle_Data, Generated/Plan.lua and Tauracle_RouteHorde Route.lua and Aggregate.lua (git-ignored); rebuild them: node tools/data.mjs, tools/plan.mjs, tools/route.mjs, tools/route.mjs --aggregate (missing ${missing.join(', ')})`
@@ -168,7 +171,7 @@ test(
       'no druid class quest teaching a spell he knows, or one a spell he knows replaces (Abolish Poison over Cure Poison)',
       async () => {
         const chains = abilityChains(
-          questData(),
+          questsById('Horde'),
           await readForeverFacts(join(root, 'data/forever/store')),
         );
         const known = new Set([
@@ -217,19 +220,8 @@ test(
           ),
           [],
         );
-        const spawns = storeSpawns();
         const offStore = measured.filter(
-          (s) =>
-            s.aim &&
-            s.npcIds?.length &&
-            !moving(s) &&
-            !s.npcIds.some((id) =>
-              (spawns.get(id) ?? []).some(
-                (p) =>
-                  p.uiMapId === s.aim.uiMapId &&
-                  Math.hypot(p.x / 100 - s.aim.x, p.y / 100 - s.aim.y) <= STORE_MAP_SHARE,
-              ),
-            ),
+          (s) => s.aim && s.npcIds?.length && !moving(s) && !onStoreSpawn(s.npcIds, s.aim),
         );
         assert.deepEqual(
           offStore.map(
@@ -246,19 +238,10 @@ test(
       'Singing Blue Shards (605) are taken from the basilisks near his level, not from the ones of 41',
       () => {
         const hunts = steps.filter((s) => s.questId === 605 && s.kind === 'complete');
-        const spawns = storeSpawns();
-        const near = (ids, aim) =>
-          ids.some((id) =>
-            (spawns.get(id) ?? []).some(
-              (p) =>
-                p.uiMapId === aim.uiMapId &&
-                Math.hypot(p.x / 100 - aim.x, p.y / 100 - aim.y) <= STORE_MAP_SHARE,
-            ),
-          );
         assert.ok(hunts.length > 0);
         assert.deepEqual(
           hunts
-            .filter((s) => !near([688, 689], s.aim))
+            .filter((s) => !onStoreSpawn([688, 689], s.aim))
             .map((s) => `${s.aim.name} ${s.aim.x},${s.aim.y} at ${s.level}`),
           [],
           'Stone Maw (31-32) or Crystal Spine Basilisk (34-35)',

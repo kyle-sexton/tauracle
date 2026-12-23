@@ -34,7 +34,10 @@ function setupFor(specSource) {
   }
   lines.push('__deferred = {}');
   for (const [, file] of specSource.matchAll(/^-- defer: (\S+)$/gm)) {
-    lines.push(`__deferred[ ${luaString(file)} ] =${loadChunk(file)}`);
+    lines.push(
+      `__deferred[ ${luaString(file)} ] =${loadChunk(file)}`,
+      `__deferred[#__deferred + 1] = ${luaString(file)}`,
+    );
   }
   return lines.join('\n');
 }

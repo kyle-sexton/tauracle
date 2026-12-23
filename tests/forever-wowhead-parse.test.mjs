@@ -3,17 +3,15 @@
 // count and outof (4 decimals), spawn points are the g_mapperData coords as printed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import {
   listRecord,
   looseJsonAt,
   parseEntityPage,
   parseListPage,
 } from '../tools/forever/lib/wowhead.mjs';
+import { fixtureText } from './jsonl-files.mjs';
 
-const dir = join(import.meta.dirname, 'fixtures', 'forever');
-const fixture = (name) => readFileSync(join(dir, name), 'utf8').replace(/^--[^\n]*\n/, '');
+const fixture = (name) => fixtureText('forever', name);
 
 test('a capped JSON-keyed Listview gives its rows and the total its note states', () => {
   const page = parseListPage(fixture('wowhead-list/npcs.html'), 'npcs');

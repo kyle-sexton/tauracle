@@ -16,15 +16,15 @@ import {
 import { readGlobals } from '../tools/lua.mjs';
 import { skipIf } from './skip-if.mjs';
 
-const research = JSON.parse(
-  readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'druid-feral.json'), 'utf8'),
-);
-const shared = JSON.parse(
-  readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'shared-macros.json'), 'utf8'),
-);
-const { items } = JSON.parse(
-  readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'bar-roles.json'), 'utf8'),
-);
+const readResearch = (file) =>
+  JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', file), 'utf8'));
+const readPlan = (lua, names, read = '') =>
+  readGlobals(`ns = {}\nassert(load([==[${lua}]==]))("Tauracle", ns)\n${read}`, names);
+
+const research = readResearch('druid-feral.json');
+const shared = readResearch('shared-macros.json');
+const barRoles = readResearch('bar-roles.json');
+const { items } = barRoles;
 const character = {
   classId: 11,
   specId: 2,
@@ -55,31 +55,23 @@ test('the plan names the Pawn scale, usable gear, talent order and source priori
   }
 });
 
+const usableBy = (file, classId, specId) => {
+  const spec = readResearch(file);
+  return buildPlan({ classId, specId, scaleName: spec.spec }, spec).usable;
+};
+
 test('a warrior of any spec may carry the ranged weapons the class trains, which a spec guide leaves out', () => {
   for (const [specId, name] of [
     [1, 'arms'],
     [2, 'fury'],
     [3, 'protection'],
   ]) {
-    const spec = JSON.parse(
-      readFileSync(
-        join(import.meta.dirname, '..', 'data', 'research', `warrior-${name}.json`),
-        'utf8',
-      ),
-    );
-    const { weapons } = buildPlan({ classId: 1, specId, scaleName: spec.spec }, spec).usable;
+    const { weapons } = usableBy(`warrior-${name}.json`, 1, specId);
     for (const [type, subclass] of Object.entries({ bow: 2, gun: 3, thrown: 16, crossbow: 18 }))
       assert.ok(weapons.includes(subclass), `${name} ${type}`);
     assert.equal(new Set(weapons).size, weapons.length, name);
   }
 });
-
-const usableBy = (file, classId, specId) => {
-  const spec = JSON.parse(
-    readFileSync(join(import.meta.dirname, '..', 'data', 'research', file), 'utf8'),
-  );
-  return buildPlan({ classId, specId, scaleName: spec.spec }, spec).usable;
-};
 
 test('a spec that swings one type of two-hand or one-hand weapon may take up every other its class trains', () => {
   const twoHand = { axe: 1, mace: 5, polearm: 6, sword: 8, staff: 10 },
@@ -164,9 +156,10 @@ test("the plan carries the shared macros and its class's, and finisher point cou
   const bare = buildPlan(character, { ...research, macros: undefined, comboPoints: undefined });
   assert.equal(bare.macros, undefined);
   assert.equal(bare.comboPoints, undefined);
-  const { body } = await readGlobals(
-    `ns = {}\nassert(load([==[${renderPlanLua([plan])}]==]))("Tauracle", ns)\nbody = ns.GeneratedPlan.plans[11][2].macros[${attackAt + 1}].body`,
+  const { body } = await readPlan(
+    renderPlanLua([plan]),
     ['body'],
+    `body = ns.GeneratedPlan.plans[11][2].macros[${attackAt + 1}].body`,
   );
   assert.equal(body, attackRow.body);
 });
@@ -179,17 +172,7 @@ test('the druid attack, finisher and interrupt macros reach both Feral specs fro
     Restoration: 'druid-restoration',
   };
   const planFor = (scaleName) =>
-    buildPlan(
-      { ...character, scaleName },
-      JSON.parse(
-        readFileSync(
-          join(import.meta.dirname, '..', 'data', 'research', `${FILES[scaleName]}.json`),
-          'utf8',
-        ),
-      ),
-      shared,
-      items,
-    );
+    buildPlan({ ...character, scaleName }, readResearch(`${FILES[scaleName]}.json`), shared, items);
   const names = (scaleName) => (planFor(scaleName).macros ?? []).map((m) => m.name);
   const feral = ['TAUR_Attack', 'TAUR_Finisher', 'TAUR_Interrupt'];
   for (const spec of ['Feral (Damage)', 'Feral (Tank)']) {
@@ -224,7 +207,7 @@ test('an unknown weapon type in the research fails instead of being dropped', ()
 test("the rendered Lua keys plans by class and spec, with each class's leveling spec as its default", async () => {
   const tank = { ...character, specId: 3, scaleName: 'Feral (Tank)', leveling: false };
   const lua = renderPlanLua([buildPlan(character, research), buildPlan(tank, research)]);
-  const { ns } = await readGlobals(`ns = {}\nassert(load([==[${lua}]==]))("Tauracle", ns)`, ['ns']);
+  const { ns } = await readPlan(lua, ['ns']);
   assert.equal(ns.GeneratedPlan.plans['11']['2'].scale.name, 'Feral (Damage)');
   assert.equal(ns.GeneratedPlan.plans['11']['3'].scale.name, 'Feral (Tank)');
   assert.equal(ns.GeneratedPlan.plans['11']['2'].talentBuild.length, 51);
@@ -233,9 +216,10 @@ test("the rendered Lua keys plans by class and spec, with each class's leveling 
 
 test('class and spec ids are numeric keys in Lua, the way the game looks them up', async () => {
   const lua = renderPlanLua([buildPlan(character, research)]);
-  const { found } = await readGlobals(
-    `ns = {}\nassert(load([==[${lua}]==]))("Tauracle", ns)\nlocal p = ns.GeneratedPlan\nfound = p.plans[11] ~= nil and p.plans[11][2] ~= nil and p.defaults[11] == 2`,
+  const { found } = await readPlan(
+    lua,
     ['found'],
+    'local p = ns.GeneratedPlan\nfound = p.plans[11] ~= nil and p.plans[11][2] ~= nil and p.defaults[11] == 2',
   );
   assert.equal(found, true);
 });
@@ -253,7 +237,7 @@ test("the rendered Lua lists each class's specs with name and talent tab, for th
     buildPlan({ ...character, tab: 2, primaryForTab: true }, research),
     buildPlan(tank, research),
   ]);
-  const { ns } = await readGlobals(`ns = {}\nassert(load([==[${lua}]==]))("Tauracle", ns)`, ['ns']);
+  const { ns } = await readPlan(lua, ['ns']);
   assert.deepEqual(ns.GeneratedPlan.specs['11'], {
     2: { name: 'Feral (Damage)', tab: 2, primaryForTab: true },
     3: { name: 'Feral (Tank)', tab: 2, primaryForTab: false },
@@ -277,14 +261,8 @@ test('two leveling defaults for one class fail instead of picking one silently',
 });
 
 test('the rendered Lua carries the bar roles of data/research/bar-roles.json, sources left out', async () => {
-  const barRoles = JSON.parse(
-    readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'bar-roles.json'), 'utf8'),
-  );
   const lua = renderPlanLua([buildPlan(character, research)], { barRoles });
-  const { roles } = await readGlobals(
-    `ns = {}\nassert(load([==[${lua}]==]))("Tauracle", ns)\nroles = ns.GeneratedPlan.barRoles`,
-    ['roles'],
-  );
+  const { roles } = await readPlan(lua, ['roles'], 'roles = ns.GeneratedPlan.barRoles');
   assert.equal(roles.classes.DRUID.pages[1].page, 7);
   assert.equal(roles.zones.utility.first, 61);
   assert.equal(roles.items.travel.ids[0], 6948);
@@ -295,16 +273,11 @@ test('the rendered Lua carries the bar roles of data/research/bar-roles.json, so
 });
 
 test("the rendered Lua carries each class's best armor (data/research/best-armor.json) by armor subclass id", async () => {
-  const data = JSON.parse(
-    readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'best-armor.json'), 'utf8'),
-  );
+  const data = readResearch('best-armor.json');
   const lua = renderPlanLua([buildPlan(character, research)], { bestArmor: data });
   const read =
     'b = ns.GeneratedPlan.bestArmor\nbest = { w = b.WARRIOR[4], h = b.HUNTER[3], m = b.MAGE[2], c = b.MAGE[1] }';
-  const { best } = await readGlobals(
-    `ns = {}\nassert(load([==[${lua}]==]))("Tauracle", ns)\n${read}`,
-    ['best'],
-  );
+  const { best } = await readPlan(lua, ['best'], read);
   assert.deepEqual(best, { w: 40, h: 40, c: 1 });
   assert.throws(
     () => compileBestArmor({ classes: { MAGE: { from: { Silk: 1 } } } }),
@@ -315,7 +288,7 @@ test("the rendered Lua carries each class's best armor (data/research/best-armor
 
 test('best-armor.json names every class in specs.json, each citing known sources', () => {
   const root = join(import.meta.dirname, '..');
-  const data = JSON.parse(readFileSync(join(root, 'data', 'research', 'best-armor.json'), 'utf8'));
+  const data = readResearch('best-armor.json');
   const { classes } = JSON.parse(readFileSync(join(root, 'data', 'specs.json'), 'utf8'));
   const ids = new Set(data.sources.map((x) => x.id));
   assert.deepEqual(
@@ -342,9 +315,7 @@ test(
   'best-armor.json rests on Forever sources and agrees with the store on who wears each armor and when a trainer teaches it',
   skipIf(!existsSync(spellStore) && 'no Forever store'),
   () => {
-    const data = JSON.parse(
-      readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'best-armor.json'), 'utf8'),
-    );
+    const data = readResearch('best-armor.json');
     assert.deepEqual(
       data.sources.filter((s) => !s.url || /classic/i.test(s.title)),
       [],
@@ -416,9 +387,10 @@ test('an item token naming a bar-roles.json items list by @key becomes the ids o
   };
   const plan = buildPlan(character, withItems, undefined, items);
   assert.equal(plan.macros[0].body, '#showtooltip\n/use {?item:279974|279961|279981}');
-  const { body } = await readGlobals(
-    `ns = {}\nassert(load([==[${renderPlanLua([plan])}]==]))("Tauracle", ns)\nbody = ns.GeneratedPlan.plans[11][2].macros[1].body`,
+  const { body } = await readPlan(
+    renderPlanLua([plan]),
     ['body'],
+    'body = ns.GeneratedPlan.plans[11][2].macros[1].body',
   );
   assert.equal(body, '#showtooltip\n/use {?item:279974|279961|279981}');
 });
@@ -495,12 +467,12 @@ test("a macro's per-profile body, pages and skip, a buff's profiles and the play
     classes: {},
     modes: { basis: 'S1', list: [{ key: 'tank', select: 'profile', label: 'Tank' }] },
   };
-  const { out } = await readGlobals(
-    `ns = {}\nassert(load([==[${renderPlanLua([plan], { barRoles: roles })}]==]))("Tauracle", ns)
-local g = ns.GeneratedPlan
+  const { out } = await readPlan(
+    renderPlanLua([plan], { barRoles: roles }),
+    ['out'],
+    `local g = ns.GeneratedPlan
 local m = g.plans[11][2].macros[1]
 out = m.modes.tank.body .. "|" .. m.modes.healer .. "|" .. g.plans[11][2].buffs[1].modes[1] .. "|" .. g.barRoles.modes.list[1].label`,
-    ['out'],
   );
   assert.equal(out, '/use {?item:291005}|skip|tank|Tank');
 });
@@ -517,11 +489,11 @@ test('the group contexts reach Generated/Plan.lua without their basis', async ()
       contexts: { basis: 'S53', default: { 'group-tank': 'group' }, tankClasses: ['WARRIOR'] },
     },
   };
-  const { out } = await readGlobals(
-    `ns = {}\nassert(load([==[${renderPlanLua([buildPlan(character, research)], { barRoles: roles })}]==]))("Tauracle", ns)
-local c = ns.GeneratedPlan.barRoles.modes.contexts
-out = tostring(c.basis) .. "|" .. c.default["group-tank"] .. "|" .. c.tankClasses[1] .. "|" .. ns.GeneratedPlan.barRoles.classes.HUNTER.contexts["group-no-tank"]`,
+  const { out } = await readPlan(
+    renderPlanLua([buildPlan(character, research)], { barRoles: roles }),
     ['out'],
+    `local c = ns.GeneratedPlan.barRoles.modes.contexts
+out = tostring(c.basis) .. "|" .. c.default["group-tank"] .. "|" .. c.tankClasses[1] .. "|" .. ns.GeneratedPlan.barRoles.classes.HUNTER.contexts["group-no-tank"]`,
   );
   assert.equal(out, 'nil|group|WARRIOR|solo');
 });

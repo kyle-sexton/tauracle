@@ -2,20 +2,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { auditFaction, defaultFrames, questieIndex, settle } from '../tools/route-audit.mjs';
-import { compileInstalled, readQuestData, routeQuestIds } from '../tools/route.mjs';
+import { auditFaction, defaultFrames, questieIndex, settle, toLua } from '../tools/route-audit.mjs';
+import {
+  compileInstalled,
+  installedAddons,
+  readQuestData,
+  routeQuestIds,
+} from '../tools/route.mjs';
+import { readGlobals } from '../tools/lua.mjs';
 import { onMaps, questItemObjects, readEntrances } from '../tools/data/quests.mjs';
-import { addonRoot, loadConfig, repoRoot } from '../tools/config.mjs';
+import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { skipIf } from './skip-if.mjs';
 
 const frames = defaultFrames();
-const wowAddons = (() => {
-  try {
-    return join(loadConfig().wowRoot, 'Interface', 'AddOns');
-  } catch {
-    return null;
-  }
-})();
+const wowAddons = installedAddons();
 const store = join(repoRoot, 'data', 'forever', 'store');
 const questDir = join(repoRoot, 'data', 'quests');
 const noCompile = !frames
@@ -43,20 +43,18 @@ const stepsNaming = (name, variant, npc) =>
     .find((x) => x.name === name && x.variant === variant)
     .steps.filter((s) => s.elements.some((e) => e.kind === 'target' && e.name === npc));
 
+const storeLines = {};
 const storeRecord = (kind, id) => {
-  for (const line of readFileSync(join(store, `${kind}.jsonl`), 'utf8').split('\n')) {
-    if (line.startsWith(`{"id":${id},`)) return JSON.parse(line);
-  }
-  return null;
+  storeLines[kind] ??= readFileSync(join(store, `${kind}.jsonl`), 'utf8').split('\n');
+  const line = storeLines[kind].find((l) => l.startsWith(`{"id":${id},`));
+  return line ? JSON.parse(line) : null;
 };
+let questieNpcs;
 const questieNpc = (id) => {
-  for (const faction of ['Alliance', 'Horde']) {
-    for (const rows of readQuestData(questDir, faction)) {
-      const n = (rows.npcs ?? []).find((x) => x.id === id);
-      if (n) return n;
-    }
-  }
-  return null;
+  questieNpcs ??= ['Alliance', 'Horde'].flatMap((faction) =>
+    readQuestData(questDir, faction).flatMap((rows) => rows.npcs ?? []),
+  );
+  return questieNpcs.find((n) => n.id === id) ?? null;
 };
 const storeMaps = (kind, id) => [
   ...new Set((storeRecord(kind, id)?.fields.spawns ?? []).map((s) => s.uiMapId)),
@@ -97,11 +95,13 @@ test(
       ],
     ];
     for (const [guide, variant, npcId, what] of cases) {
-      const both = questieMaps(npcId).filter((m) => storeMaps('npc', npcId).includes(m));
+      const questie = questieMaps(npcId);
+      const stored = storeMaps('npc', npcId);
+      const both = questie.filter((m) => stored.includes(m));
       assert.equal(
         both.length,
         1,
-        `${what}: QuestieDB ${questieMaps(npcId)} and the store ${storeMaps('npc', npcId)} agree on one map`,
+        `${what}: QuestieDB ${questie} and the store ${stored} agree on one map`,
       );
       const steps = stepsNaming(guide, variant, questieNpc(npcId).name).filter((s) => s.point);
       assert.ok(steps.length > 0, `${what}: ${guide} has a step with a place for it`);
@@ -219,29 +219,31 @@ const noData = !frames
     ? `missing ${need.join(', ')}`
     : false;
 
-const luaOf = (v) => {
-  if (Array.isArray(v)) return `{${v.map(luaOf).join(',')}}`;
-  if (v && typeof v === 'object')
-    return `{${Object.entries(v)
-      .map(([k, x]) => `[${/^-?\d+$/.test(k) ? k : JSON.stringify(k)}]=${luaOf(x)}`)
-      .join(',')}}`;
-  return v === null || v === undefined
-    ? 'nil'
-    : typeof v === 'string'
-      ? JSON.stringify(v)
-      : String(v);
+const kinds = (findings) => findings.map((f) => `${f.kind} #${f.step} ${f.element} ${f.questId}`);
+
+const questies = {};
+const settled = (faction, findings) => {
+  questies[faction] ??= questieIndex(join(questDir, faction));
+  return settle(findings, questies[faction], frames).map((f) => `${f.kind} ${f.wrong}`);
+};
+
+const routes = {};
+const routeOf = (faction) => {
+  routes[faction] ??= readGlobals(
+    `ns = {}\nassert(load([==[${readFileSync(join(addonRoot, `Tauracle_Route${faction}`, 'Route.lua'), 'utf8')}]==]))("x", ns)`,
+    ['ns'],
+  ).then(({ ns }) => ns.GeneratedRoute);
+  return routes[faction];
 };
 
 async function auditSteps(faction, guideName, from, to, variant) {
-  const { readGlobals } = await import('../tools/lua.mjs');
-  const src = readFileSync(join(addonRoot, `Tauracle_Route${faction}`, 'Route.lua'), 'utf8');
-  const { ns } = await readGlobals(`ns = {}\nassert(load([==[${src}]==]))("x", ns)`, ['ns']);
-  const guide = ns.GeneratedRoute.guides.find(
+  const { guides: compiledGuides } = await routeOf(faction);
+  const guide = compiledGuides.find(
     (g) => g.name === guideName && (!variant || g.variant === variant),
   );
   const steps = guide.steps.filter((s, i) => (s.n ?? i + 1) >= from && (s.n ?? i + 1) <= to);
   return auditFaction(faction, {
-    routes: `{ { source = "route", guides = { ${luaOf({ ...guide, steps })} } } }`,
+    routes: `{ { source = "route", guides = { ${toLua({ ...guide, steps })} } } }`,
     frames,
     threat: false,
   });
@@ -252,10 +254,7 @@ test(
   skipIf(noData),
   async () => {
     const { findings } = await auditSteps('Alliance', '5-11 Dun Morogh', 245, 248);
-    assert.deepEqual(
-      findings.map((f) => `${f.kind} #${f.step} ${f.element} ${f.questId}`),
-      [],
-    );
+    assert.deepEqual(kinds(findings), []);
   },
 );
 
@@ -270,8 +269,6 @@ test(
     );
   },
 );
-
-const kinds = (findings) => findings.map((f) => `${f.kind} #${f.step} ${f.element} ${f.questId}`);
 
 const ROHAN_PAGE = join(
   repoRoot,
@@ -379,16 +376,15 @@ test(
   "QuestieDB's own walk and objective settle a spot against the guide",
   skipIf(noData),
   async () => {
-    const questie = questieIndex(join(repoRoot, 'data', 'quests', 'Alliance'));
     const vagash = await auditSteps('Alliance', '14-16 Loch Modan', 35, 35);
     assert.deepEqual(
-      settle(vagash.findings, questie, frames).map((f) => `${f.kind} ${f.wrong}`),
+      settled('Alliance', vagash.findings),
       ['giver-off guide'],
       'the guide points where to kite Vagash, not where he walks',
     );
     const sleeper = await auditSteps('Alliance', '20-21 Darkshore/Ashenvale', 53, 53, 'survival');
     assert.deepEqual(
-      settle(sleeper.findings, questie, frames).map((f) => `${f.kind} ${f.wrong}`),
+      settled('Alliance', sleeper.findings),
       ['objective-off guide'],
       'Forever ends the escort at his bag in Darkshore',
     );
@@ -402,17 +398,9 @@ test(
     const glaive = await auditSteps('Alliance', '12-18 Darkshore Mage AoE', 112, 114);
     assert.deepEqual(kinds(glaive.findings), []);
     const spells = await auditSteps('Alliance', '1-6 Shadowglen', 67, 67);
-    const alliance = questieIndex(join(repoRoot, 'data', 'quests', 'Alliance'));
-    assert.deepEqual(
-      settle(spells.findings, alliance, frames).map((f) => `${f.kind} ${f.wrong}`),
-      ['no-arrow nowhere'],
-    );
+    assert.deepEqual(settled('Alliance', spells.findings), ['no-arrow nowhere']);
     const fish = await auditSteps('Horde', '6-12 Mulgore', 228, 228);
-    const horde = questieIndex(join(repoRoot, 'data', 'quests', 'Horde'));
-    assert.deepEqual(
-      settle(fish.findings, horde, frames).map((f) => `${f.kind} ${f.wrong}`),
-      ['no-arrow nowhere'],
-    );
+    assert.deepEqual(settled('Horde', fish.findings), ['no-arrow nowhere']);
   },
 );
 
@@ -459,9 +447,8 @@ test(
       123,
       'survival',
     );
-    const questie = questieIndex(join(repoRoot, 'data', 'quests', 'Horde'));
     assert.deepEqual(
-      settle(findings, questie, frames).map((f) => `${f.kind} ${f.wrong}`),
+      settled('Horde', findings),
       ['objective-off guide'],
       'the arrow leads to a Bristleback, not across into Mulgore for a vein Forever does not list',
     );

@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { describeSnapshot } from '../tools/ask.mjs';
 import { formatBoot, formatEntry, readBoot, readJournal } from '../tools/journal.mjs';
 import { writeSnapshots } from '../tools/snapshot.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const wtfDir = join(import.meta.dirname, 'fixtures', 'wtf');
 
@@ -76,8 +77,7 @@ test('formatBoot says when no boot trace was saved', () => {
   ]);
 });
 
-test('describeSnapshot lists level, scale, equipped items by slot and bag items by name', async () => {
-  const { describeSnapshot } = await import('../tools/ask.mjs');
+test('describeSnapshot lists level, scale, equipped items by slot and bag items by name', () => {
   const lines = describeSnapshot({
     subject: 'Turok',
     data: {
@@ -102,8 +102,7 @@ test('describeSnapshot lists level, scale, equipped items by slot and bag items 
 });
 
 test('writeSnapshots turns dump-quests entries into one fixture file per map', async (t) => {
-  const out = mkdtempSync(join(tmpdir(), 'tauracle-snap-'));
-  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const out = tempDir(t, 'tauracle-snap-');
   const entries = await readJournal(wtfDir, 'Turok', { kind: 'dump-quests' });
   assert.deepEqual(writeSnapshots(entries, out), ['1438.json']);
   const rows = JSON.parse(readFileSync(join(out, '1438.json'), 'utf8'));

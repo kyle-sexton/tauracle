@@ -91,6 +91,17 @@ ns.Sources = registry
 
 local Route = ns.Facade.Route
 
+local function standAt(id, extra)
+  TauracleCharacter.route = { mark = { standard = { id = id } } }
+  for k, v in pairs(extra or {}) do TauracleCharacter.route[k] = v end
+end
+
+local function later()
+  Route:Refresh()
+  local line = Route:Current().later
+  return line and line.text or "none"
+end
+
 local function journal(kind)
   local out = {}
   for _, e in ipairs(TauracleJournal.entries) do
@@ -103,7 +114,7 @@ describe("Route service: red accepts (D51)", function()
   it("passes the red accept, moves the mark on, remembers it and journals route-skip reason red", function()
     reset(1)
     game.done[747] = true
-    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
+    standAt("1-6 Mulgore#2")
     Route:Refresh()
     expect(Route:Current().value.id).to_equal("1-6 Mulgore#7")
     expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#7")
@@ -115,7 +126,7 @@ describe("Route service: red accepts (D51)", function()
 
   it("passes an accept below the quest's required level too, and remembers it", function()
     reset(1)
-    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
+    standAt("1-6 Mulgore#2")
     Route:Refresh()
     expect(Route:Current().value.id).to_equal("1-6 Mulgore#7")
     expect(TauracleCharacter.route.red).to_equal({ [747] = true, [752] = true })
@@ -124,7 +135,7 @@ describe("Route service: red accepts (D51)", function()
   it("never moves the mark back at the quest's level - 3: it comes back on the Later: line", function()
     reset(1)
     game.done[747] = true
-    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
+    standAt("1-6 Mulgore#2")
     Route:Refresh()
     expect(Route:Current().later).to_be_nil()
     game.level = 2
@@ -137,7 +148,7 @@ describe("Route service: red accepts (D51)", function()
 
   it("lets a remembered red accept go once the quest is taken", function()
     reset(2)
-    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#7" } }, red = { [752] = true } }
+    standAt("1-6 Mulgore#7", { red = { [752] = true } })
     game.log[752] = true
     Route:Current()
     expect(TauracleCharacter.route.red).to_equal({})
@@ -146,14 +157,9 @@ describe("Route service: red accepts (D51)", function()
   it("brings the follow-ups of a passed red quest back one after the other as he does each, though they were never red", function()
     reset(1)
     for _, q in ipairs({ 747, 750, 3094 }) do game.done[q] = true end
-    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
+    standAt("1-6 Mulgore#2")
     PRE[753], PRE[755] = { 752 }, { 753 }
     ns.Sources = setmetatable({}, { __index = registry })
-    local function later()
-      Route:Refresh()
-      local line = Route:Current().later
-      return line and line.text or "none"
-    end
     local passed = later()
     local mark = Route:Mark("standard").id
     game.level = 2
@@ -191,12 +197,7 @@ describe("Route service: red accepts (D51)", function()
     ns.Sources = guarded
     reset(14)
     game.done[747] = true
-    TauracleCharacter.route = { mark = { standard = { id = "g#1" } } }
-    local function later()
-      Route:Refresh()
-      local line = Route:Current().later
-      return line and line.text or "none"
-    end
+    standAt("g#1")
     local passed, kept = later(), {}
     for q, why in pairs(TauracleCharacter.route.red) do kept[q] = why end
     game.level = 16
@@ -216,7 +217,7 @@ describe("Route service: red accepts (D51)", function()
   it("never passes the accept of a red quest already in the log: its turn-in stays", function()
     reset(1)
     game.done[747], game.log[752] = true, true
-    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
+    standAt("1-6 Mulgore#2")
     expect(Route:Current().value.id).to_equal("1-6 Mulgore#7")
     Route:Refresh()
     expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#7")

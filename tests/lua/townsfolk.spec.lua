@@ -76,6 +76,11 @@ local function kinds()
   table.sort(out)
   return out
 end
+local function kindSet()
+  local has = {}
+  for _, k in ipairs(kinds()) do has[k] = true end
+  return has
+end
 
 describe("Towns and services on the map", function()
   it("marks the kinds switched on by default for a Horde warrior: mailbox, innkeeper, flight master, repair, class trainer, spirit healer", function()
@@ -100,17 +105,14 @@ describe("Towns and services on the map", function()
     end
     skills[182] = 1 -- Herbalism
     ns.Townsfolk:Refresh()
-    local list = kinds()
-    local has = {}
-    for _, k in ipairs(list) do has[k] = true end
+    local has = kindSet()
     expect({ has["General goods and reagents:Grawnal"], has["Profession trainer:Herbalist Fen"], has["Profession trainer:Cook Grub"],
       has["Profession trainer:Miner"], has["Banker:Banker"], has["Auctioneer:Auctioneer"], has["Battlemaster:Battlemaster"],
       has["Stable master:Stable Master"], has["Profession trainer:Pets"] })
       .to_equal({ true, true, true, nil, true, true, true, nil, nil })
     class, className = "HUNTER", "Hunter"
     ns.Townsfolk:Refresh()
-    has = {}
-    for _, k in ipairs(kinds()) do has[k] = true end
+    has = kindSet()
     expect({ has["Stable master:Stable Master"], has["Hunter trainer:Holt"], has["Warrior trainer:Tepa"] }).to_equal({ true, true, nil })
     class, className = "WARRIOR", "Warrior"
   end)

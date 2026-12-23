@@ -8,16 +8,17 @@
 // QuestieDB copy are machine-local (git-ignored): the test is skipped without them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { toLua } from '../tools/route-audit.mjs';
+import { classicXp, loadAddon, loadRoute, questsById, XP_FILE } from './route-lua.mjs';
 import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
 const routeFile = join(root, 'addon/Tauracle_RouteHorde/Route.lua');
 const questDir = join(root, 'data/quests/Horde');
-const xpFile = join(root, 'addon/Tauracle_QuestieDB/support/Forever/QuestXP/xpDB-classic.lua');
-const missing = [routeFile, questDir, xpFile].filter((f) => !existsSync(f));
+const missing = [routeFile, questDir, XP_FILE].filter((f) => !existsSync(f));
 
 const MARK = '17-22 Stonetalon/Barrens/Ashenvale#268';
 const BEFORE = '26-30 Ashenvale / Thousand Needles#123';
@@ -66,54 +67,30 @@ __out.realign = { from = from, old = old, oldId = steps[old].id, new = new, newI
   w6562 = worth(6562) }
 `;
 
-const toLua = (v) => {
-  if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object')
-    return `{${Object.entries(v)
-      .map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`)
-      .join(',')}}`;
-  return v === null || v === undefined
-    ? 'nil'
-    : typeof v === 'string'
-      ? JSON.stringify(v)
-      : String(v);
-};
-
 test(
   'route: Turok (27) at Muglash, the overnight audit case',
   skipIf(missing.length ? `missing ${missing.join(', ')}` : false),
   async (t) => {
-    t.diagnostic(`real data: ${[routeFile, questDir, xpFile].join(', ')}`);
-    const Q = {};
-    for (const f of readdirSync(questDir).filter((x) => x.endsWith('.json'))) {
-      for (const q of JSON.parse(readFileSync(join(questDir, f), 'utf8')).quests ?? [])
-        Q[q.id] ??= q;
-    }
-    const XP = {};
-    for (const m of readFileSync(xpFile, 'utf8').matchAll(/\[(\d+)\] = \{(\d+), (\d+)\}/g))
-      XP[m[1]] = [Number(m[2]), Number(m[3])];
+    t.diagnostic(`real data: ${[routeFile, questDir, XP_FILE].join(', ')}`);
+    const Q = questsById('Horde');
+    const XP = classicXp();
     const log = JSON.parse(
       readFileSync(join(root, 'tests/fixtures/route/turok-27-questlog.json'), 'utf8'),
     ).quests;
     const lua = await createEngine();
     let out;
     try {
-      await lua.doString(
-        '__addon_ns = { ClientApi = { QuestGreenRange = function() return 7 end } }',
+      await loadAddon(
+        lua,
+        [
+          'Core/Boot.lua',
+          'Features/Route/Filter.lua',
+          'Features/Route/Port.lua',
+          'Features/Quests/Rules.lua',
+        ],
+        '{ ClientApi = { QuestGreenRange = function() return 7 end } }',
       );
-      for (const f of [
-        'Core/Boot.lua',
-        'Features/Route/Filter.lua',
-        'Features/Route/Port.lua',
-        'Features/Quests/Rules.lua',
-      ]) {
-        lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-        await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
-      }
-      lua.global.set('__src', readFileSync(routeFile, 'utf8'));
-      await lua.doString(
-        'local s = {}; assert(load(__src, "@Route.lua"))("R", s); __route = s.GeneratedRoute; __src = nil',
-      );
+      await loadRoute(lua, readFileSync(routeFile, 'utf8'));
       await lua.doString(
         `__levels = ${toLua(Object.fromEntries(Object.entries(Q).map(([k, q]) => [k, q.level])))}`,
       );

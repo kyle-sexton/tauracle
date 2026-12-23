@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { toLua } from '../tools/route-audit.mjs';
 import { clientMaps, MISSING_MAPS } from './client-maps.mjs';
+import { loadAddon, loadRoute, questsById } from './route-lua.mjs';
 import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
@@ -16,19 +18,6 @@ const missing = [routeFile, questDir, join(dataDir, 'Mobs.lua')]
 
 const STEELSNAP = 1131,
   NEEDLES = 1441;
-
-const toLua = (v) => {
-  if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object')
-    return `{${Object.entries(v)
-      .map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`)
-      .join(',')}}`;
-  return v === null || v === undefined
-    ? 'nil'
-    : typeof v === 'string'
-      ? JSON.stringify(v)
-      : String(v);
-};
 
 const REPLAY = String.raw`
 local ns = __addon_ns
@@ -127,11 +116,7 @@ test(
   'threat: Turok (28) is held off Steelsnap and its pull, told why, and released at the level the score allows',
   skipIf(missing.length ? `missing ${missing.join(', ')}` : false),
   async (t) => {
-    const Q = {};
-    for (const f of readdirSync(questDir).filter((x) => x.endsWith('.json'))) {
-      for (const q of JSON.parse(readFileSync(join(questDir, f), 'utf8')).quests ?? [])
-        Q[q.id] ??= q;
-    }
+    const Q = questsById('Horde');
     const log = JSON.parse(
       readFileSync(join(root, 'tests/fixtures/route/turok-28-questlog.json'), 'utf8'),
     ).quests;
@@ -146,25 +131,20 @@ test(
         [4400, 2933],
         'Thousand Needles is 4400 by 2933 yards',
       );
-      await lua.doString(
-        '__addon_ns = { ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end } }',
+      await loadAddon(
+        lua,
+        [
+          'Core/Boot.lua',
+          'Core/ClientApi/Base.lua',
+          'Core/ClientApi/Frames.lua',
+          'Sources/TauracleData/Adapter.lua',
+          'Features/Survival/Threat.lua',
+          'Features/Route/Filter.lua',
+          'Features/Route/Port.lua',
+        ],
+        '{ ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end } }',
       );
-      for (const f of [
-        'Core/Boot.lua',
-        'Core/ClientApi/Base.lua',
-        'Core/ClientApi/Frames.lua',
-        'Sources/TauracleData/Adapter.lua',
-        'Features/Survival/Threat.lua',
-        'Features/Route/Filter.lua',
-        'Features/Route/Port.lua',
-      ]) {
-        lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-        await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
-      }
-      lua.global.set('__src', readFileSync(routeFile, 'utf8'));
-      await lua.doString(
-        'local s = {}; assert(load(__src, "@Route.lua"))("R", s); __route = s.GeneratedRoute; __src = nil',
-      );
+      await loadRoute(lua, readFileSync(routeFile, 'utf8'));
       const wanted = new Set([STEELSNAP, ...log.map((q) => q.id)]);
       await lua.doString(
         `__quests = ${toLua(

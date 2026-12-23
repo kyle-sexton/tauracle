@@ -10,6 +10,7 @@
 -- loads: addon/Tauracle/Sources/Quests/Port.lua
 -- loads: addon/Tauracle/Sources/QuestieDB/Adapter.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
+-- loads: tests/lua/support/QuestieDBEntity.lua
 
 local ns = __addon_ns
 
@@ -47,12 +48,7 @@ for i = 1, 2000 do npcs[311].spawns[141][i] = { 10 + (i % 50) * 0.3, 10 + math.f
 npcs[311].spawns[141][2001] = { 90, 90 }
 local objects = { [200] = { name = "Chest", spawns = { [141] = { { 20, 80 }, { 21, 81 } } } } }
 local items = { [400] = { name = "Claw", npcDrops = { 300 }, objectDrops = {} }, [401] = { name = "Journal", objectDrops = { 200 } } }
-local function entity(rows)
-  return {
-    Get = function(id, key) return rows[id] and rows[id][key] end,
-    GetAllIds = function() local ids = {} for id in pairs(rows) do ids[#ids + 1] = id end table.sort(ids) return ids end,
-  }
-end
+local entity = ns.QuestieDBEntity
 local support = {
   QuestXP = { db = { [5] = { 12, 875 } } },
   QuestieClassicItemDrops = { wowheadData = "return { [400] = { [300] = 35.5 } }", cmangosData = "return { [400] = { [300] = 20, [301] = 4 } }" },
@@ -63,6 +59,7 @@ ns.ClientApi.Global = function(name) return _G[name] end
 TauracleData = { zones = { [141] = { 1438 }, [1] = { 1426 } } }
 
 local adapter = ns.SourceAdapters.QuestieDB
+local source = adapter.provides.QuestSource
 
 describe("QuestieDB adapter", function()
   it("probes by decoding quest 2 and reports its name", function()
@@ -72,7 +69,7 @@ describe("QuestieDB adapter", function()
   end)
 
   it("lists the quests whose starters stand on a map, with points converted to 0-1", function()
-    local list = adapter.provides.QuestSource:QuestsOn(1438)
+    local list = source:QuestsOn(1438)
     expect(#list).to_equal(4)
     expect(list[4].id).to_equal(7)
     expect(list[1].id).to_equal(2)
@@ -84,17 +81,17 @@ describe("QuestieDB adapter", function()
   end)
 
   it("returns nil for a map with no starters, so another source can answer", function()
-    expect(adapter.provides.QuestSource:QuestsOn(9999)).to_be_nil()
+    expect(source:QuestsOn(9999)).to_be_nil()
   end)
 
   it("gives one quest with its turn-in points from finishedBy, NPCs and objects", function()
-    local q = adapter.provides.QuestSource:Quest(2)
+    local q = source:Quest(2)
     expect({ q.starters, q.finishers }).to_equal({ { 100 }, { 101 } })
     expect(q.ends).to_equal({ { uiMapId = 1426, x = 0.1, y = 0.1 }, { uiMapId = 1438, x = 0.2, y = 0.8 }, { uiMapId = 1438, x = 0.21, y = 0.81 } })
   end)
 
   it("gives one quest's objectives with their spawns, elite when every source creature is elite, rare-only not", function()
-    local o = adapter.provides.QuestSource:Quest(2).objectives
+    local o = source:Quest(2).objectives
     expect(#o).to_equal(4)
     expect(o[1]).to_equal({ kind = "creature", id = 300, name = "Sharptalon", text = "Kill Sharptalon", elite = true,
       points = { { uiMapId = 1438, x = 0.4, y = 0.4 } }, npcs = { 300 } })
@@ -111,41 +108,40 @@ describe("QuestieDB adapter", function()
   end)
 
   it("names the objects that hold a collect objective's item, with their spawns, and none for an item only NPCs drop", function()
-    local o = adapter.provides.QuestSource:Quest(6).objectives[1]
+    local o = source:Quest(6).objectives[1]
     expect(o.objects).to_equal({ { id = 200, name = "Chest", points = { { uiMapId = 1438, x = 0.2, y = 0.8 }, { uiMapId = 1438, x = 0.21, y = 0.81 } } } })
     expect({ o.npcs, #o.points }).to_equal({ {}, 2 })
-    expect(adapter.provides.QuestSource:Quest(2).objectives[3].objects).to_be_nil()
+    expect(source:Quest(2).objectives[3].objects).to_be_nil()
   end)
 
   it("names each mob that drops a collect objective's item, with its own spawns, and none for an item from objects only", function()
-    expect(adapter.provides.QuestSource:Quest(2).objectives[3].mobs).to_equal({
+    expect(source:Quest(2).objectives[3].mobs).to_equal({
       { name = "Sharptalon", points = { { uiMapId = 1438, x = 0.4, y = 0.4 } } } })
-    expect(adapter.provides.QuestSource:Quest(6).objectives[1].mobs).to_be_nil()
+    expect(source:Quest(6).objectives[1].mobs).to_be_nil()
   end)
 
   it("gives one quest's type and flag fields", function()
-    local q = adapter.provides.QuestSource:Quest(2)
+    local q = source:Quest(2)
     expect({ q.flags, q.special, q.sort, q.skill, q.exclusiveTo }).to_equal({ 64, 1, 141, { 186, 50 }, { 4 } })
-    expect(adapter.provides.QuestSource:Quest(3).objectives).to_equal({})
+    expect(source:Quest(3).objectives).to_equal({})
   end)
 
   it("gives an NPC's levels, rank, friendliness and its spawns one per map cell, at most 200 per map", function()
-    local qs = adapter.provides.QuestSource
-    local npc = qs:Npc(300)
+    local npc = source:Npc(300)
     expect(npc).to_equal({ id = 300, name = "Sharptalon", minLevel = 31, maxLevel = 32, rank = 1, points = { { uiMapId = 1438, x = 0.4, y = 0.4 } } })
-    local crowd = qs:Npc(310)
+    local crowd = source:Npc(310)
     expect(crowd.friendly).to_equal("A")
     expect(#crowd.points).to_equal(45)
-    local swarm = qs:Npc(311).points
+    local swarm = source:Npc(311).points
     expect(#swarm <= 200).to_equal(true)
     expect(#swarm >= 50).to_equal(true)
     local lone = false
     for _, p in ipairs(swarm) do lone = lone or (p.x == 0.9 and p.y == 0.9) end
     expect(lone).to_equal(true)
     expect(npc.paths).to_be_nil()
-    expect(qs:Npc(100).paths).to_equal({ { uiMapId = 1438, points = { { 0.5, 0.25 }, { 0.52, 0.25 }, { 0.52, 0.3 } } } })
-    expect(qs:Npc(9999)).to_be_nil()
-    expect(qs:NpcIds()).to_equal({ 100, 101, 300, 301, 302, 303, 310, 311 })
+    expect(source:Npc(100).paths).to_equal({ { uiMapId = 1438, points = { { 0.5, 0.25 }, { 0.52, 0.25 }, { 0.52, 0.3 } } } })
+    expect(source:Npc(9999)).to_be_nil()
+    expect(source:NpcIds()).to_equal({ 100, 101, 300, 301, 302, 303, 310, 311 })
   end)
 
   it("gives a vendor-sold collect objective the spawns of the vendors the player can use, and the placeless objectives whole", function()
@@ -155,7 +151,7 @@ describe("QuestieDB adapter", function()
     items[402] = { name = "Flour", vendors = { 320, 321 } }
     npcs[320] = { name = "Baker", friendlyToFaction = "H", spawns = { [141] = { { 30, 30 } } } }
     npcs[321] = { name = "Other Baker", friendlyToFaction = "A", spawns = { [141] = { { 70, 70 } } } }
-    local o = adapter.provides.QuestSource:Quest(20).objectives
+    local o = source:Quest(20).objectives
     quests[20], items[402], npcs[320], npcs[321], ns.ClientApi.PlayerFaction = nil, nil, nil, nil, saved
     expect(o).to_equal({
       { kind = "item", id = 402, name = "Flour", text = "Buy it", elite = false, npcs = {}, vendors = { 320 },
@@ -166,65 +162,61 @@ describe("QuestieDB adapter", function()
   end)
 
   it("orders objectives as the game does: QuestieDB's ObjectiveFirst moves the item to the front; reputation, spell and event follow", function()
-    local o = adapter.provides.QuestSource:Quest(5).objectives
+    local o = source:Quest(5).objectives
     local kinds = {}
     for i, x in ipairs(o) do kinds[i] = x.kind end
     expect(kinds).to_equal({ "item", "creature", "reputation", "spell", "event" })
     expect(o[3].id).to_equal(76)
     expect({ o[5].text, o[5].points }).to_equal({ "Find the camp", { { uiMapId = 1438, x = 0.6, y = 0.6 } } })
-    expect(adapter.provides.QuestSource:Quest(2).objectives[4].kind).to_equal("killcredit")
+    expect(source:Quest(2).objectives[4].kind).to_equal("killcredit")
   end)
 
   it("gives the extra objectives that have spawns, each with the game's objective index", function()
-    expect(adapter.provides.QuestSource:Quest(5).extraObjectives).to_equal({
+    expect(source:Quest(5).extraObjectives).to_equal({
       { kind = "extra", text = "Use the totem", index = 2, points = { { uiMapId = 1438, x = 0.7, y = 0.7 } } } })
   end)
 
   it("gives the fields the eligibility rules read, with each starter's friendliness", function()
-    local r = adapter.provides.QuestSource:Rules(5)
+    local r = source:Rules(5)
     expect({ r.maxLevel, r.nextInChain, r.parent, r.breadcrumbFor, r.breadcrumbs, r.children, r.reputation, r.starterFactions, r.spell, r.disabledBy, r.untilDone })
       .to_equal({ 20, 6, 7, 8, { 9 }, { 10 }, { { 76, 250 } }, { "AH", "A" }, -133, 11, 12 })
   end)
 
   it("gives a quest's base experience, an NPC's quests and an item's drop rate, Wowhead's before cmangos'", function()
-    local qs = adapter.provides.QuestSource
-    expect(qs:Xp(5)).to_equal({ level = 12, xp = 875 })
-    expect(qs:Xp(2)).to_be_nil()
-    expect(qs:NpcQuests(303)).to_equal({ starts = { 5 }, ends = { 2, 5 } })
-    expect(qs:NpcQuests(9999)).to_be_nil()
-    expect({ qs:DropRate(400, 300), qs:DropRate(400, 301), qs:DropRate(400, 302) }).to_equal({ 35.5, 4 })
+    expect(source:Xp(5)).to_equal({ level = 12, xp = 875 })
+    expect(source:Xp(2)).to_be_nil()
+    expect(source:NpcQuests(303)).to_equal({ starts = { 5 }, ends = { 2, 5 } })
+    expect(source:NpcQuests(9999)).to_be_nil()
+    expect({ source:DropRate(400, 300), source:DropRate(400, 301), source:DropRate(400, 302) }).to_equal({ 35.5, 4 })
   end)
 
   it("gives the quests that come before a quest, with its name, and nil for a quest it does not know", function()
-    local qs = adapter.provides.QuestSource
-    expect(qs:Prerequisites(6)).to_equal({ name = "Betrayal from Within", single = { 4, 5 }, group = { 3 }, exclusive = { 7 } })
-    expect(qs:Prerequisites(4)).to_equal({ name = "Elsewhere", single = {}, group = {}, exclusive = {} })
-    expect(qs:Prerequisites(9999)).to_be_nil()
+    expect(source:Prerequisites(6)).to_equal({ name = "Betrayal from Within", single = { 4, 5 }, group = { 3 }, exclusive = { 7 } })
+    expect(source:Prerequisites(4)).to_equal({ name = "Elsewhere", single = {}, group = {}, exclusive = {} })
+    expect(source:Prerequisites(9999)).to_be_nil()
   end)
 
   it("names the quest that must be in the log, and none where the data says 0", function()
-    local qs = adapter.provides.QuestSource
-    expect({ qs:Prerequisites(5).parent, qs:Prerequisites(8).parent or "none" }).to_equal({ 7, "none" })
+    expect({ source:Prerequisites(5).parent, source:Prerequisites(8).parent or "none" }).to_equal({ 7, "none" })
   end)
 
   it("lists the quests a quest opens: its next in chain and every quest that names it as a prerequisite", function()
-    local qs = adapter.provides.QuestSource
-    expect(qs:Followers(5)).to_equal({ 6 })
-    expect(qs:Followers(3)).to_equal({ 6 })
-    expect(qs:Followers(4)).to_equal({ 6 })
-    expect(qs:Followers(6)).to_equal({})
+    expect(source:Followers(5)).to_equal({ 6 })
+    expect(source:Followers(3)).to_equal({ 6 })
+    expect(source:Followers(4)).to_equal({ 6 })
+    expect(source:Followers(6)).to_equal({})
   end)
 
   it("names the items that start a quest", function()
-    expect(adapter.provides.QuestSource:Quest(7).startItems).to_equal({ 401 })
-    expect(adapter.provides.QuestSource:Quest(4).startItems).to_equal({})
+    expect(source:Quest(7).startItems).to_equal({ 401 })
+    expect(source:Quest(4).startItems).to_equal({})
   end)
 
   it("places a quest an item starts where the item comes from, naming the item and its source", function()
-    local q = adapter.provides.QuestSource:Quest(7)
+    local q = source:Quest(7)
     expect(q.starts).to_equal({ { uiMapId = 1438, x = 0.2, y = 0.8 }, { uiMapId = 1438, x = 0.21, y = 0.81 } })
     expect(q.startItem).to_equal({ id = 401, name = "Journal", from = { { kind = "object", id = 200, name = "Chest" } } })
-    expect(adapter.provides.QuestSource:Quest(2).startItem).to_be_nil()
+    expect(source:Quest(2).startItem).to_be_nil()
   end)
 
   it("fails the probe when the copy is missing", function()

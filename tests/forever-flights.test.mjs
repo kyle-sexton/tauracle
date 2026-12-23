@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildData } from '../tools/data.mjs';
 import { withStoreFlights } from '../tools/data/world.mjs';
@@ -10,12 +9,9 @@ import { extract as leatrix, flightRoutes } from '../tools/forever/extract/leatr
 import { taxiNodes, writeSource } from '../tools/forever/extract/lib.mjs';
 import { mergeFlights } from '../tools/forever/flights.mjs';
 import { mergeEntity } from '../tools/forever/normalize.mjs';
+import { tempDir } from './temp-dir.mjs';
 
-const sandbox = (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-flights-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-};
+const sandbox = (t) => tempDir(t, 'tauracle-flights-');
 const node = (id, name, flags, mapId = 0, paths = [{ id: 1, to: 2 }]) => ({
   id,
   fields: { name, extra: { mapId, flags, ...(paths ? { paths } : {}) } },

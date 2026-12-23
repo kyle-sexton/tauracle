@@ -61,6 +61,16 @@ local function reset()
   Share:Clear()
   Share.ResetRates()
 end
+local function resetSending()
+  sent = {}
+  Sync.queue, Sync.sending = {}, false
+end
+local function keysOf(t)
+  local keys = {}
+  for key in pairs(t) do keys[#keys + 1] = key end
+  table.sort(keys)
+  return keys
+end
 
 describe("A shared spot", function()
   it("is refused on a channel other than party, raid or guild", function()
@@ -90,10 +100,7 @@ describe("A shared spot", function()
     expect(receive(spot(312, 310), "PARTY", "Ann Homerealm")).to_equal(1)
     expect(receive(spot(312, 310), "PARTY", "Cid Otherrealm")).to_equal(1)
     guild[#guild] = nil
-    local senders = {}
-    for name in pairs(Share:Store()["50:o1"]) do senders[#senders + 1] = name end
-    table.sort(senders)
-    expect(senders).to_equal({ "Ann", "Cid-Otherrealm", "Hal" })
+    expect(keysOf(Share:Store()["50:o1"])).to_equal({ "Ann", "Cid-Otherrealm", "Hal" })
   end)
 
   it("drops the player's own spots kept under \"Name Realm\" on login, and files the rest under one name each", function()
@@ -104,9 +111,7 @@ describe("A shared spot", function()
     store["50:o2"] = { ["Me-Homerealm"] = { x = 300, y = 300, inst = 1, t = clock } }
     expect(Share.Tidy(store, "Me", "Homerealm")).to_equal(2)
     expect(store["50:o2"]).to_be_nil()
-    local senders = {}
-    for name in pairs(store["50:o1"]) do senders[#senders + 1] = name end
-    expect({ senders, store["50:o1"].Bob.x }).to_equal({ { "Bob" }, 310 })
+    expect({ keysOf(store["50:o1"]), store["50:o1"].Bob.x }).to_equal({ { "Bob" }, 310 })
   end)
 
   it("reads the realm from GetRealmName when the normalized name is missing", function()
@@ -195,8 +200,7 @@ describe("A shared spot", function()
     expect(ns.QuestSpots:Best(50, 1, true)).to_be_nil()
     receive(spot(302, 300), "PARTY", "Ann")
     expect(ns.QuestSpots:Best(50, 1, true)).to_be_nil()
-    sent = {}
-    Sync.queue, Sync.sending = {}, false
+    resetSending()
     Sync:Offer(dispute)
     expect(sent[1].text).to_equal("T1~D;50;1;1;300.0;300.0;")
     expect(Share.Decode("T1~S;50;1;1;300;300;Den~D;50;1;1;300;300;")).to_equal({
@@ -247,10 +251,8 @@ describe("A shared spot", function()
 
   it("is taken at most 30 a minute and 300 a session from one sender", function()
     reset()
-    local entries = {}
-    for i = 1, 40 do entries[i] = string.format("S;50;1;1;%d;300;", 300 + i % 2) end
     local kept = 0
-    for i = 1, 40 do kept = kept + receive("T1~" .. entries[i], "PARTY", "Ann") end
+    for i = 1, 40 do kept = kept + receive(string.format("T1~S;50;1;1;%d;300;", 300 + i % 2), "PARTY", "Ann") end
     expect(kept).to_equal(30)
     clock = clock + 61
     expect(receive(spot(300, 300), "PARTY", "Ann")).to_equal(1)
@@ -266,16 +268,11 @@ describe("A shared spot", function()
     for i, name in ipairs({ "Ann", "Bob", "Cid" }) do
       Share.Receive(store, string.format("T1~S;%d;1;1;300;300;", 60 + i), { channel = "PARTY", sender = name, now = clock + i }, deps)
     end
-    local keys = {}
-    for key in pairs(store) do keys[#keys + 1] = key end
-    table.sort(keys)
-    expect(keys).to_equal({ "62:o1", "63:o1" })
+    expect(keysOf(store)).to_equal({ "62:o1", "63:o1" })
     Share.CAP = cap
     store = {}
     for i = 1, 7 do Share.Receive(store, "T1~S;70;1;1;300;300;", { channel = "PARTY", sender = "P" .. i, now = clock }, deps) end
-    local senders = 0
-    for _ in pairs(store["70:o1"]) do senders = senders + 1 end
-    expect(senders).to_equal(5)
+    expect(#keysOf(store["70:o1"])).to_equal(5)
   end)
 
   it("is forgotten after 30 days", function()
@@ -332,8 +329,7 @@ describe("Sending", function()
   end)
 
   it("offers a spot the player learned to the group and the guild, one message each", function()
-    sent = {}
-    Sync.queue, Sync.sending = {}, false
+    resetSending()
     Sync:Offer({ questId = 50, index = 1, inst = 1, x = 300, y = 300 })
     expect(#sent).to_equal(1)
     expect({ sent[1].prefix, sent[1].channel, sent[1].text }).to_equal({ "Tauracle", "PARTY", "T1~S;50;1;1;300.0;300.0;" })
@@ -349,8 +345,7 @@ describe("Sending", function()
       sent[#sent + 1] = { channel = channel }
     end }
     api.SendAddon = gameSend
-    sent = {}
-    Sync.queue, Sync.sending = {}, false
+    resetSending()
     Sync:Offer({ questId = 50, index = 1, inst = 1, x = 300, y = 300 })
     expect({ calls, #sent }).to_equal({ 1, 0 })
     table.remove(scheduled, 1)()
@@ -363,8 +358,8 @@ describe("Sending", function()
   end)
 
   it("sends the player's own spots to the group only when the group grows, at most every ten minutes", function()
-    sent = {}
-    Sync.queue, Sync.sending, Sync.groupSize, Sync.lastFull = {}, false, 0, nil
+    resetSending()
+    Sync.groupSize, Sync.lastFull = 0, nil
     ns.QuestSpots:Record(50, 1, { inst = 1, x = 300, y = 300 }, nil)
     Sync:Roster()
     expect(sent).to_equal({ { prefix = "Tauracle", channel = "PARTY", text = "T1~S;50;1;1;300.0;300.0;" } })
@@ -376,8 +371,7 @@ describe("Sending", function()
   end)
 
   it("sends nothing with the switch off", function()
-    sent = {}
-    Sync.queue, Sync.sending = {}, false
+    resetSending()
     ns.Features:Set("shareSpots", false)
     expect(Sync:Offer({ questId = 50, index = 1, inst = 1, x = 300, y = 300 })).to_equal(0)
     expect(#sent).to_equal(0)

@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   BASE,
@@ -10,6 +9,8 @@ import {
   recordsOf,
   wantedFiles,
 } from '../tools/forever/eglink.mjs';
+import { readLines, writeLines } from './jsonl-files.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const OLD = '1.60.1.71309';
 const NEW = '1.60.1.71346';
@@ -75,18 +76,10 @@ function host() {
   return { index, files, asked, down, plain };
 }
 
-const sandbox = (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-eglink-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-};
+const sandbox = (t) => tempDir(t, 'tauracle-eglink-');
 const run = (root, h) =>
   collect({ plain: h.plain, root, now: () => new Date('2026-12-12T10:00:00Z'), log: () => {} });
-const lines = (root, type) =>
-  readFileSync(join(root, 'out', 'eglink', `${type}.jsonl`), 'utf8')
-    .trim()
-    .split('\n')
-    .map((l) => JSON.parse(l));
+const lines = (root, type) => readLines(join(root, 'out', 'eglink', `${type}.jsonl`));
 
 test("every build's files are wanted, the prerequisites only from the newest build, other products never", () => {
   assert.deepEqual(
@@ -251,11 +244,7 @@ const placesWith = (t, want, { fields = {}, questItems = [], pages = [] } = {}) 
     ['wowhead-list', 'item', questItems.map((id) => ({ id, fields: { class: 12 } }))],
     ['wowhead-page', 'item', pages],
   ]) {
-    mkdirSync(join(root, source), { recursive: true });
-    writeFileSync(
-      join(root, source, `${type}.jsonl`),
-      rows.map((r) => `${JSON.stringify(r)}\n`).join(''),
-    );
+    writeLines(join(root, source, `${type}.jsonl`), rows);
   }
   writeFileSync(join(root, 'eglink', 'manifest.json'), JSON.stringify({ ranAt: '2026-12-12' }));
   const got = objectivePlaces(join(root, 'eglink')).get(1);
@@ -309,7 +298,6 @@ test('a quest item the player makes or unpacks is not placed where he did (items
 
 test("the items the players' clients say a quest wants are kept, placed or not, and with no giver seen", (t) => {
   const root = sandbox(t);
-  mkdirSync(join(root, 'eglink'), { recursive: true });
   const rows = {
     quest: [
       {
@@ -329,10 +317,7 @@ test("the items the players' clients say a quest wants are kept, placed or not, 
     object: [],
   };
   for (const [type, list] of Object.entries(rows))
-    writeFileSync(
-      join(root, 'eglink', `${type}.jsonl`),
-      list.map((r) => `${JSON.stringify(r)}\n`).join(''),
-    );
+    writeLines(join(root, 'eglink', `${type}.jsonl`), list);
   const got = objectivePlaces(join(root, 'eglink'));
   assert.deepEqual(
     [got.get(94829).wants, got.get(94829).order, got.get(94829).spots, got.has(2)],

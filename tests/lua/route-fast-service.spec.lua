@@ -35,6 +35,8 @@
 -- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
 -- loads: addon/Tauracle/Features/Route/Choices.lua
+-- loads: tests/lua/support/RouteClient.lua
+-- loads: tests/lua/support/JournalRows.lua
 
 -- The route service's speed rules on tests/fixtures/route/Route.lua's "1-6 Mulgore" guide (read by hand: #2 accepts 747,
 -- #3 accepts 752, #4 and #5 are for warriors, #6 completes with the next, #7 turns in 752 and accepts 753): a quest
@@ -53,27 +55,17 @@ local function reset(level)
   ns.Facade.Route.lastId = false
 end
 api.Now = function() return 1 end
-api.InCombat = function() return false end
-api.After = function(_, fn) fn() end
 api.PlayerClass = function() return "DRUID" end
 api.PlayerRaceFile = function() return "Tauren" end
 api.PlayerFaction = function() return "Horde" end
-api.PlayerGender = function() return "MALE" end
-api.Locale = function() return "enUS" end
 api.PlayerLevel = function() return game.level end
 api.PlayerXP = function() return 0, 1000 end
 api.IsQuestCompleted = function(q) return game.done[q] == true end
 api.IsQuestInLog = function(q) return game.log[q] == true end
-api.IsQuestComplete = function() return false end
 api.QuestObjectiveDone = function() return false end
-api.MapPosFromWorld = function() return nil end
 api.HearthReady = function() return false end
-api.MapName = function() return nil end
 api.PlayerMapPosition = function() return 1412, 0.5, 0.5 end
 api.QuestGreenRange = function() return 5 end
-ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
-ns.RouteLine.Show = function() end
-ns.Arrow.SetTarget = function() end
 reset()
 
 local LEVELS = { [747] = 1, [752] = 1, [753] = 3 }
@@ -87,13 +79,7 @@ ns.Sources = registry
 
 local Route = ns.Facade.Route
 
-local function journal(kind)
-  local out = {}
-  for _, e in ipairs(TauracleJournal.entries) do
-    if e.kind == kind then out[#out + 1] = { subject = e.subject, data = e.data } end
-  end
-  return out
-end
+local journal = ns.JournalRows
 
 describe("Fast route service: abandoned quests", function()
   it("keeps a quest that leaves the log without a turn-in as abandoned, journals it, and leaves its accept", function()

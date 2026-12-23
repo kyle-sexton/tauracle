@@ -6,6 +6,13 @@ import { readGlobals } from '../tools/lua.mjs';
 import { OUT, readNextStep, seedLua, stripComments } from '../tools/nextstep.mjs';
 
 const fixture = join(import.meta.dirname, 'fixtures', 'nextstep', 'QuestRoute');
+const readSeed = async (text) =>
+  (
+    await readGlobals(
+      `local ns = { Boot = { Step = function() end } }\nassert(load(${JSON.stringify(text)}))(nil, ns)\n__seed = ns.NextStepSeed`,
+      ['__seed'],
+    )
+  ).__seed;
 
 test('comments go, quotes inside strings stay', () => {
   assert.equal(
@@ -49,10 +56,7 @@ test('the generated Lua hands the same seed to the addon and ends with its boot 
   const seed = await readNextStep(fixture);
   const text = seedLua(seed);
   assert.ok(text.trimEnd().endsWith('ns.Boot:Step("Sources\\\\NextStep\\\\Data.lua")'));
-  const { __seed } = await readGlobals(
-    `local ns = { Boot = { Step = function() end } }\nassert(load(${JSON.stringify(text)}))(nil, ns)\n__seed = ns.NextStepSeed`,
-    ['__seed'],
-  );
+  const __seed = await readSeed(text);
   assert.deepEqual(__seed.spots['200:o1'], {
     x: 5,
     y: 6,
@@ -65,10 +69,7 @@ test('the generated Lua hands the same seed to the addon and ends with its boot 
 
 test('the committed seed parses and holds the shipped release', async () => {
   const text = readFileSync(OUT, 'utf8');
-  const { __seed } = await readGlobals(
-    `local ns = { Boot = { Step = function() end } }\nassert(load(${JSON.stringify(text)}))(nil, ns)\n__seed = ns.NextStepSeed`,
-    ['__seed'],
-  );
+  const __seed = await readSeed(text);
   assert.ok(Object.keys(__seed.spots).length > 100, 'spots');
   assert.ok(__seed.ports.length > 0 && __seed.crossings.length > 0, 'travel tables');
 });

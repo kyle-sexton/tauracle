@@ -50,29 +50,39 @@ local function ids(list)
   return out
 end
 
+local function shown(t) return ids((Helpers.QuestItems(input(t)))) end
+
+local function check(cases)
+  for _, c in ipairs(cases) do
+    it(c.name, function() expect(shown(c.t)).to_equal(c.want) end)
+  end
+end
+
+local function itemOf(side, role) return { [side.quest] = { { itemId = side.item, role = role } } } end
+
 describe("Which bag items the quest item bar shows", function()
   local cases = {
     { name = "the route step's item, first even when another quest is nearer",
       t = { route = { itemId = HORDE.item, questId = HORDE.quest, text = "Use the horn" },
         bag = { { id = HORDE.item, spell = "Horn" }, { id = ALLIANCE.item, spell = "Fill" } },
         log = { { id = HORDE.quest, title = "Echeyakee" }, { id = ALLIANCE.quest, title = "The Blackwood Corrupted" } },
-        questItems = { [ALLIANCE.quest] = { { itemId = ALLIANCE.item, role = "source" } } }, distance = { [ALLIANCE.quest] = 0.0001 } },
+        questItems = itemOf(ALLIANCE, "source"), distance = { [ALLIANCE.quest] = 0.0001 } },
       want = { HORDE.item .. ":route", ALLIANCE.item .. ":source" } },
     { name = "an objective item with a use spell for a quest in the log",
       t = { bag = { { id = ALLIANCE.item, spell = "Fill" } }, log = { { id = ALLIANCE.quest, title = "The Blackwood Corrupted" } },
-        questItems = { [ALLIANCE.quest] = { { itemId = ALLIANCE.item, role = "objective" } } } },
+        questItems = itemOf(ALLIANCE, "objective") },
       want = { ALLIANCE.item .. ":objective" } },
     { name = "no objective item without a use spell",
       t = { bag = { { id = ALLIANCE.item } }, log = { { id = ALLIANCE.quest } },
-        questItems = { [ALLIANCE.quest] = { { itemId = ALLIANCE.item, role = "objective" } } } },
+        questItems = itemOf(ALLIANCE, "objective") },
       want = {} },
     { name = "no item for a quest that is not in the log",
       t = { bag = { { id = HORDE.item, spell = "Horn" } }, log = { { id = ALLIANCE.quest } },
-        questItems = { [HORDE.quest] = { { itemId = HORDE.item, role = "objective" } } } },
+        questItems = itemOf(HORDE, "objective") },
       want = {} },
     { name = "no item for a quest already complete in the log",
       t = { bag = { { id = HORDE.item, spell = "Horn" } }, log = { { id = HORDE.quest, complete = true } },
-        questItems = { [HORDE.quest] = { { itemId = HORDE.item, role = "objective" } } } },
+        questItems = itemOf(HORDE, "objective") },
       want = {} },
     { name = "an item the client says starts a quest not yet taken, with no use spell",
       t = { bag = { { id = SHARD.item, questId = SHARD.quest, active = false } }, names = { [SHARD.quest] = "The Glowing Shard" } },
@@ -91,17 +101,15 @@ describe("Which bag items the quest item bar shows", function()
       want = { HORDE.item .. ":log" } },
     { name = "no item hidden with a right-click",
       t = { bag = { { id = ALLIANCE.item, spell = "Fill" } }, log = { { id = ALLIANCE.quest } }, hidden = { [tostring(ALLIANCE.item)] = true },
-        questItems = { [ALLIANCE.quest] = { { itemId = ALLIANCE.item, role = "objective" } } } },
+        questItems = itemOf(ALLIANCE, "objective") },
       want = {} },
   }
-  for _, c in ipairs(cases) do
-    it(c.name, function() expect(ids((Helpers.QuestItems(input(c.t))))).to_equal(c.want) end)
-  end
+  check(cases)
 
   for _, f in ipairs({ { "Horde", HORDE }, { "Alliance", ALLIANCE } }) do
     it("shows a " .. f[1] .. " quest's item the same way", function()
       local list = Helpers.QuestItems(input({ bag = { { id = f[2].item, spell = "Use" } }, log = { { id = f[2].quest, title = f[1] .. " quest" } },
-        questItems = { [f[2].quest] = { { itemId = f[2].item, role = "spell" } } } }))
+        questItems = itemOf(f[2], "spell") }))
       expect({ list[1].itemId, list[1].questId, list[1].title, list[1].role }).to_equal({ f[2].item, f[2].quest, f[1] .. " quest", "spell" })
     end)
   end
@@ -120,7 +128,7 @@ describe("Which bag items the quest item bar shows", function()
     local list, total = Helpers.QuestItems(input(t))
     expect({ ids(list), total }).to_equal({ { "500:route", "104:objective", "102:objective" }, 6 })
     t.limit = 6
-    expect(ids((Helpers.QuestItems(input(t))))).to_equal({ "500:route", "104:objective", "102:objective", "101:objective",
+    expect(shown(t)).to_equal({ "500:route", "104:objective", "102:objective", "101:objective",
       "103:objective", "300:start" })
   end)
 
@@ -137,7 +145,7 @@ describe("Which bag items the quest item bar shows", function()
 end)
 
 describe("Which items the bar leaves to the game's quest tracker", function()
-  local objective = { [ALLIANCE.quest] = { { itemId = ALLIANCE.item, role = "objective" } } }
+  local objective = itemOf(ALLIANCE, "objective")
   local bag, log = { { id = ALLIANCE.item, spell = "Fill" } }, { { id = ALLIANCE.quest, title = "The Blackwood Corrupted" } }
   local special, watched = { [ALLIANCE.quest] = ALLIANCE.item }, { [ALLIANCE.quest] = true }
   local cases = {
@@ -158,16 +166,14 @@ describe("Which items the bar leaves to the game's quest tracker", function()
       t = { bag = { { id = HORDE.item } }, log = { { id = HORDE.quest } }, special = { [HORDE.quest] = HORDE.item },
         tracker = { [HORDE.quest] = true } }, want = {} },
   }
-  for _, c in ipairs(cases) do
-    it(c.name, function() expect(ids((Helpers.QuestItems(input(c.t))))).to_equal(c.want) end)
-  end
+  check(cases)
 
   it("treats every item as not on the tracker on a client without GetQuestLogSpecialItemInfo", function()
     local saved = GetQuestLogSpecialItemInfo
     GetQuestLogSpecialItemInfo = nil
     local none = clientSpecialItems()
     GetQuestLogSpecialItemInfo = saved
-    expect(ids((Helpers.QuestItems(input({ bag = bag, log = log, questItems = objective, special = none, tracker = watched })))))
+    expect(shown({ bag = bag, log = log, questItems = objective, special = none, tracker = watched }))
       .to_equal({ ALLIANCE.item .. ":objective" })
   end)
 
@@ -176,7 +182,7 @@ describe("Which items the bar leaves to the game's quest tracker", function()
     C_QuestLog = {}
     local tracker = clientTrackerQuests({ ALLIANCE.quest })
     C_QuestLog = saved
-    expect(ids((Helpers.QuestItems(input({ bag = bag, log = log, questItems = objective, special = special, tracker = tracker })))))
+    expect(shown({ bag = bag, log = log, questItems = objective, special = special, tracker = tracker }))
       .to_equal({ ALLIANCE.item .. ":objective" })
   end)
 end)

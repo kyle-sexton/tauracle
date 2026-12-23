@@ -4,14 +4,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decide } from '../tools/consensus.mjs';
 import { validateAuthority } from '../tools/forever/vet.mjs';
+import { candidate as at } from './consensus-fixtures.mjs';
 
 const P = (uiMapId, x, y) => ({ uiMapId, x, y });
-const at = (source, value, extra = {}) => ({
-  value,
-  url: `https://src/${source}`,
-  checkedAt: 't',
-  ...extra,
-});
 
 const KINDS = [
   ['npc', 240, 'Marshal Dughan'],

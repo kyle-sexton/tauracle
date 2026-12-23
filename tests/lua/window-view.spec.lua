@@ -71,6 +71,11 @@ local toggled, closed = 0, 0
 ns.Facade.Window = { Toggle = function() toggled = toggled + 1 end, Closed = function() closed = closed + 1 end,
   Open = function() end, Run = function() end }
 
+local function reopen(tab, sections)
+  V.frame = nil
+  V:Show(tab, sections)
+end
+
 describe("Window rows", function()
   it("draw a heading, its lines without the chat prefix, plain buttons three to a row and an input button on its own", function()
     local rows = V.Rows({
@@ -120,9 +125,8 @@ describe("Window position", function()
   end)
 
   it("tells the slice when the frame closes, and only then", function()
-    V.frame = nil
     closed = 0
-    V:Show("now", {})
+    reopen("now", {})
     expect(closed).to_equal(0)
     V:Hide()
     expect(closed).to_equal(1)
@@ -157,8 +161,7 @@ describe("Window choice", function()
       d.GenerateMenu = function() generated = generated + 1 end
       return d
     end
-    V.frame = nil
-    V:Show("log", { { title = "Journal", lines = {}, choice = { label = "Show", value = "all",
+    reopen("log", { { title = "Journal", lines = {}, choice = { label = "Show", value = "all",
       choices = { { value = "all", label = "All kinds" }, { value = "load", label = "load" } }, command = "log" } } })
     expect(selectedAtCreation).to_equal(true)
     expect(generated).to_equal(1)
@@ -187,8 +190,7 @@ describe("Window spell list", function()
     api.SpellName = function(id) return id == 5232 and "Mark of the Wild" or nil end
     ns.Facade.Route = { Train = function(_, name) trained[#trained + 1] = name end }
     ns.Facade.Window.SetTrainingFilter = function(_, text) filter = text end
-    V.frame = nil
-    V:Show("training", sections)
+    reopen("training", sections)
     local first, second = V.pools.spell[1], V.pools.spell[2]
     first.scripts.OnEnter(first)
     expect(shown).to_equal({ 768, cat.tooltip })
@@ -217,8 +219,7 @@ describe("Window spell list", function()
     api.OpenWorldMap = function(id) opened = id end
     api.SpellName = function(id) return id == 768 and "Cat Form" or nil end
     ns.Facade.Training = { SetIgnored = function(_, key, on) ignored = { key, on } end }
-    V.frame = nil
-    V:Show("training", sections)
+    reopen("training", sections)
     local first = V.pools.spell[1]
     first.scripts.OnClick(first, "LeftButton")
     expect(linked).to_equal(768)
@@ -264,8 +265,7 @@ describe("Window quest log", function()
     local ran, tips = {}, {}
     ns.Facade.Window.Run = function(_, action) ran[#ran + 1] = action end
     api.ShowTextTooltip = function(_, lines) tips[#tips + 1] = lines[1] end
-    V.frame = nil
-    V:Show("quests", sections)
+    reopen("quests", sections)
     local header, first, second = V.pools.toggle[1], V.pools.quest[1], V.pools.quest[2]
     expect(header.label.text).to_equal("[-] The Barrens (2)")
     expect(first.label.text).to_equal("[18] Raptor Horns  |cff9d9d9d3/8 done|r")
@@ -285,14 +285,11 @@ describe("Window quest log", function()
     local picked, onSelect
     api.RadioDropdown = function(_, _, _, select)
       onSelect = select
-      local d = fake()
-      d.GenerateMenu = function() end
-      return d
+      return fake()
     end
     ns.Facade.Window.Run = function(_, action, value) picked = { action, value } end
     local action = { run = function() end }
-    V.frame = nil
-    V:Show("quests", { { title = "Quest log (0)", lines = {}, choice = { label = "View", value = "next",
+    reopen("quests", { { title = "Quest log (0)", lines = {}, choice = { label = "View", value = "next",
       choices = { { value = "next", label = "Next up" }, { value = "zone", label = "By zone" } }, action = action } } })
     onSelect("zone")
     expect(picked).to_equal({ action, "zone" })

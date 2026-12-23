@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { toLua } from '../tools/route-audit.mjs';
+import { loadRoute } from './route-lua.mjs';
 import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
@@ -89,7 +91,7 @@ api.MapName = function() return "" end
 api.PlayerClass, api.PlayerRaceFile, api.PlayerFaction = function() return c.class end, function() return c.race end, function() return c.faction end
 api.PlayerGender, api.Locale, api.PlayerLevel = function() return "MALE" end, function() return "enUS" end, function() return c.level end
 api.PlayerXP = function() return 0, 1000 end
-api.ItemCount = function(item) return (c.items or {})[tostring(item)] or 0 end
+api.ItemCount = function(item) return (c.items or {})[tonumber(item)] or 0 end
 api.IsQuestCompleted = function() return false end
 api.IsQuestInLog = function(q) return q == c.quest end
 api.IsQuestComplete = function() return false end
@@ -137,10 +139,7 @@ async function serve(c) {
         `assert(load(__src, ${JSON.stringify(`@${file}`)}))("Tauracle", __addon_ns)`,
       );
     }
-    lua.global.set('__src', readFileSync(routeFile(c.faction), 'utf8'));
-    await lua.doString(
-      'local s = {}; assert(load(__src, "@Route.lua"))("Tauracle_Route", s); __route = s.GeneratedRoute; __src = nil',
-    );
+    await loadRoute(lua, readFileSync(routeFile(c.faction), 'utf8'));
     await lua.doString(`__case = ${toLua(c)}`);
     await lua.doString(SETUP);
     return await globalAsJson(lua, '__result');
@@ -148,19 +147,6 @@ async function serve(c) {
     lua.global.close();
   }
 }
-
-const toLua = (v) => {
-  if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object')
-    return `{${Object.entries(v)
-      .map(([k, x]) => `[${JSON.stringify(k)}]=${toLua(x)}`)
-      .join(',')}}`;
-  return v === null || v === undefined
-    ? 'nil'
-    : typeof v === 'string'
-      ? JSON.stringify(v)
-      : String(v);
-};
 
 const near = (a, b) =>
   a.uiMapId === b.uiMapId && Math.abs(a.x - b.x) < 0.001 && Math.abs(a.y - b.y) < 0.001;

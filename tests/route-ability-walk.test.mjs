@@ -1,59 +1,33 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
+import { CLASS_IDS } from '../tools/forever/extract/whatstraining.mjs';
+import { hasBit, RACES } from '../tools/races.mjs';
 import { defaultFrames } from '../tools/route-audit.mjs';
 import { allStarts, benchFaction } from '../tools/route-bench.mjs';
 import { readArrowQuestData, readForeverFacts } from '../tools/route.mjs';
-import { skipIf } from './skip-if.mjs';
+import { missingFiles, skipIf } from './skip-if.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
 const DATA = join(addonRoot, 'Tauracle_Data');
 const frames = defaultFrames();
-const NEED = [
-  'Tauracle_Data/Quests.lua',
-  'Tauracle/Generated/Plan.lua',
-  'Tauracle_RouteHorde/Aggregate.lua',
-  'Tauracle_RouteAlliance/Aggregate.lua',
-]
-  .map((f) => join(addonRoot, f))
-  .concat([
-    join(STORE, 'quest.jsonl'),
-    join(STORE, 'spell.jsonl'),
-    join(repoRoot, 'data', 'quests'),
-  ])
-  .filter((f) => !existsSync(f));
 const noData = frames
-  ? NEED.length
-    ? `missing ${NEED.join(', ')} (node tools/data.mjs, tools/plan.mjs, tools/route.mjs --aggregate)`
-    : false
+  ? missingFiles(
+      [
+        join(DATA, 'Quests.lua'),
+        join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua'),
+        join(addonRoot, 'Tauracle_RouteHorde', 'Aggregate.lua'),
+        join(addonRoot, 'Tauracle_RouteAlliance', 'Aggregate.lua'),
+        join(STORE, 'quest.jsonl'),
+        join(STORE, 'spell.jsonl'),
+        join(repoRoot, 'data', 'quests'),
+      ],
+      'node tools/data.mjs, tools/plan.mjs, tools/route.mjs --aggregate',
+    )
   : 'missing the db2 UiMap tables (node tools/forever/db2.mjs)';
 
-const RACE_BIT = {
-  Human: 1,
-  Orc: 2,
-  Dwarf: 4,
-  NightElf: 8,
-  Scourge: 16,
-  Tauren: 32,
-  Gnome: 64,
-  Troll: 128,
-};
-const SKYBORNE_BIT = { Alliance: 2 ** 32, Horde: 2 ** 33 };
-const CLASS_BIT = {
-  WARRIOR: 1,
-  PALADIN: 2,
-  HUNTER: 4,
-  ROGUE: 8,
-  PRIEST: 16,
-  SHAMAN: 64,
-  MAGE: 128,
-  WARLOCK: 256,
-  DRUID: 1024,
-};
-const LETTER = { Horde: 'H', Alliance: 'A' };
-const hasBit = (mask, bit) => Math.floor(mask / bit) % 2 === 1;
+const OTHER_LETTER = { Horde: 'A', Alliance: 'H' };
 
 const GIVEN_INSIDE =
   'Arcane Refreshment: its giver stands inside Dire Maul, which the route has no point outside of';
@@ -71,8 +45,6 @@ const UNREACHABLE = {
   },
 };
 
-const ALLOWED_MISSES = [];
-
 for (const faction of ['Horde', 'Alliance']) {
   test(
     `on real data, every ${faction} start's aggregate walk turns in, where the quest ends, a class quest for each ability its class quests teach, 1-30 and 30-60`,
@@ -87,9 +59,7 @@ for (const faction of ['Horde', 'Alliance']) {
           q.classes &&
           facts.quests.get(q.id)?.ability &&
           !UNREACHABLE[faction][q.id] &&
-          ![LETTER.Horde, LETTER.Alliance]
-            .filter((l) => l !== LETTER[faction])
-            .includes(facts.quests.get(q.id)?.faction),
+          facts.quests.get(q.id).faction !== OTHER_LETTER[faction],
       );
       assert.ok(
         taught.length > 40,
@@ -108,7 +78,7 @@ for (const faction of ['Horde', 'Alliance']) {
           from,
           to,
         })) {
-          const race = run.race === 'Skyborne' ? SKYBORNE_BIT[faction] : RACE_BIT[run.race];
+          const [race] = RACES.find(([, , f, token]) => f === faction && token === run.race);
           const turnins = new Map(
             run.trace.filter((t) => t.kind === 'turnin').map((t) => [t.questId, t.zone]),
           );
@@ -116,7 +86,10 @@ for (const faction of ['Horde', 'Alliance']) {
           for (const q of taught) {
             const level = q.level > 0 ? q.level : q.requiredLevel;
             if (level < from || level >= to || (q.requiredLevel ?? 1) >= to) continue;
-            if (!hasBit(q.classes, CLASS_BIT[run.class]) || (q.races && !hasBit(q.races, race)))
+            if (
+              !hasBit(q.classes, 2 ** (CLASS_IDS[run.class] - 1)) ||
+              (q.races && !hasBit(q.races, race))
+            )
               continue;
             const lesson = facts.quests.get(q.id).teaches.join(',');
             lessons.set(lesson, [...(lessons.get(lesson) ?? []), q]);
@@ -131,10 +104,7 @@ for (const faction of ['Horde', 'Alliance']) {
           }
         }
       }
-      assert.deepEqual(
-        missed.sort(),
-        ALLOWED_MISSES.filter((line) => line.startsWith(`${faction} `)).sort(),
-      );
+      assert.deepEqual(missed.sort(), []);
       assert.deepEqual(wrongPlace, []);
     },
   );

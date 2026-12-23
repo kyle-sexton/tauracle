@@ -21,6 +21,7 @@
 -- loads: addon/Tauracle/Features/Quests/Share.lua
 -- loads: addon/Tauracle/Features/Quests/Learn.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
+-- loads: tests/lua/support/Journal.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
@@ -79,12 +80,7 @@ registry:Register(ns.SourceAdapters.NextStep)
 registry:Load()
 ns.Sources = registry
 
-local function last(kind)
-  for i = #TauracleJournal.entries, 1, -1 do
-    local e = TauracleJournal.entries[i]
-    if e.kind == kind then return e end
-  end
-end
+local last = ns.TestJournal.Last
 
 local function pinsOn(map)
   local out = {}

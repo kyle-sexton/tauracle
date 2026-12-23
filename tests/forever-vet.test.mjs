@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   AuthorityError,
@@ -12,12 +11,10 @@ import {
 } from '../tools/forever/vet.mjs';
 import { mergeEntity, normalize } from '../tools/forever/normalize.mjs';
 import { formatReport, reportOf } from '../tools/forever.mjs';
+import { putSource } from './jsonl-files.mjs';
+import { tempDir } from './temp-dir.mjs';
 
-function sandbox(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-vet-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-}
+const sandbox = (t) => tempDir(t, 'tauracle-vet-');
 
 const table = (fields, extraTypes = {}) => ({
   version: 1,
@@ -348,24 +345,22 @@ test('mergeEntity ranks a ForeverDB record seen in Forever above Wowhead and an 
   assert.deepEqual(classic.unresolved, { name: { questie: 'Older', 'foreverdb-unseen': 'Old' } });
 });
 
-function writeSource(root, source, records) {
-  const dir = join(root, 'out', source);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, 'npc.jsonl'),
-    `${records.map((r) => JSON.stringify({ ...r, type: 'npc', source, hash: 'h' })).join('\n')}\n`,
+const putNpcs = (root, source, records) =>
+  putSource(
+    root,
+    source,
+    'npc',
+    records.map((r) => ({ ...r, type: 'npc', source, hash: 'h' })),
   );
-  writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ source, types: { npc: {} } }));
-}
 
 test('normalize counts unresolved fields per type with example ids, and the report lists them in its unresolved section', async (t) => {
   const root = sandbox(t);
-  writeSource(
+  putNpcs(
     root,
     'wowhead-page',
     [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, fields: { level: 10 } })),
   );
-  writeSource(
+  putNpcs(
     root,
     'wowhead-tooltip',
     [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, fields: { level: id === 7 ? 10 : 11 } })),

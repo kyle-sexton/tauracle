@@ -121,7 +121,8 @@ local NYSE = { x = W * 0.4514, y = H * 0.4911, inst = 1 }
 local LINE = "Get the flight path: Nyse, Freewind Post (35 yd)"
 local route = ns.Facade.Route
 
-local function turok()
+local function near(yards) return { x = NYSE.x + yards, y = NYSE.y, inst = 1 } end
+local function turok(list, yards)
   TauracleCharacter = { mode = "fast", flights = { seen = true, known = {
     ["Ratchet, The Barrens"] = true, ["Orgrimmar, Durotar"] = true, ["Crossroads, The Barrens"] = true,
     ["Camp Taurajo, The Barrens"] = true, ["Splintertree"] = true, ["Thunder Bluff, Mulgore"] = true,
@@ -131,17 +132,13 @@ local function turok()
   accepted = {}
   route.lastId, route.nearby, route.nearbyAimed, route.guideKey = nil, nil, nil, nil
   ns.RouteLine.nearby = nil
+  steps, player = list, near(yards)
 end
 
 local function frameText() return frames.TauracleRouteLine.text.text end
 
-local function lines()
-  local out = {}
-  for line in string.gmatch(frameText(), "[^\n]+") do out[#out + 1] = line end
-  return out
-end
 local function has(line)
-  for _, l in ipairs(lines()) do if l == line then return true end end
+  for l in string.gmatch(frameText(), "[^\n]+") do if l == line then return true end end
   return false
 end
 local function nearbyEntries()
@@ -155,8 +152,7 @@ end
 describe("Freewind Post's flight path near Turok", function()
   it("is named on the step frame under step 96, on the route (step 98 gets it) and off it, and the arrow points at Nyse when asked", function()
     for _, list in ipairs({ onRoute, offRoute }) do
-      turok()
-      steps, player = list, { x = NYSE.x + 35, y = NYSE.y, inst = 1 }
+      turok(list, 35)
       local current = route:Refresh()
       expect(current.value.id).to_equal("26-30 Ashenvale / Thousand Needles#96")
       expect(has(LINE)).to_equal(true)
@@ -171,8 +167,7 @@ describe("Freewind Post's flight path near Turok", function()
   end)
 
   it("learned at step 96, leaves the route on step 96, then passes step 98 as done", function()
-    turok()
-    steps, player = onRoute, { x = NYSE.x + 35, y = NYSE.y, inst = 1 }
+    turok(onRoute, 35)
     accepted[1197] = true
     expect(route:Refresh().value.id).to_equal("26-30 Ashenvale / Thousand Needles#96")
     ns.Events:Dispatch("UI_INFO_MESSAGE", 0, "New flight path discovered!")
@@ -183,8 +178,7 @@ describe("Freewind Post's flight path near Turok", function()
   end)
 
   it("is not named past the reach, and the arrow keeps to the step", function()
-    turok()
-    steps, player = offRoute, { x = NYSE.x + 400, y = NYSE.y, inst = 1 }
+    turok(offRoute, 400)
     route:Refresh()
     expect(string.find(frameText(), "Get the flight path", 1, true)).to_be_nil()
     expect(ns.Arrow.target.leg).to_be_nil()
@@ -192,15 +186,14 @@ describe("Freewind Post's flight path near Turok", function()
   end)
 
   it("follows the player walking up to Nyse, the yards on the line kept current", function()
-    turok()
-    steps, player = offRoute, { x = NYSE.x + 400, y = NYSE.y, inst = 1 }
+    turok(offRoute, 400)
     route:Refresh()
-    player = { x = NYSE.x + 120, y = NYSE.y, inst = 1 }
+    player = near(120)
     route:Follow()
     expect(has("Get the flight path: Nyse, Freewind Post (120 yd)")).to_equal(true)
     route:AimNearby()
     expect(ns.Arrow.target.leg.name).to_equal("Flight path: Nyse")
-    player = { x = NYSE.x + 35, y = NYSE.y, inst = 1 }
+    player = near(35)
     route:Follow()
     expect(has(LINE)).to_equal(true)
     expect(ns.Arrow.target.leg.name).to_equal("Flight path: Nyse")
@@ -208,8 +201,7 @@ describe("Freewind Post's flight path near Turok", function()
   end)
 
   it("is not named twice once the guide's own Freewind Post step is the one shown", function()
-    turok()
-    steps, player = onRoute, { x = NYSE.x + 35, y = NYSE.y, inst = 1 }
+    turok(onRoute, 35)
     accepted[4821] = true
     local current = route:Refresh()
     expect(current.value.id).to_equal("26-30 Ashenvale / Thousand Needles#98")
@@ -218,8 +210,7 @@ describe("Freewind Post's flight path near Turok", function()
   end)
 
   it("goes once the path is learned, and the arrow returns to the step", function()
-    turok()
-    steps, player = offRoute, { x = NYSE.x + 35, y = NYSE.y, inst = 1 }
+    turok(offRoute, 35)
     route:Refresh()
     expect(has(LINE)).to_equal(true)
     route:AimNearby()
@@ -233,17 +224,15 @@ describe("Freewind Post's flight path near Turok", function()
   end)
 
   it("is not named with the route's flight path option off", function()
-    turok()
+    turok(offRoute, 35)
     ns.Settings:Set("routeFlightPaths", false)
-    steps, player = offRoute, { x = NYSE.x + 35, y = NYSE.y, inst = 1 }
     route:Refresh()
     expect(string.find(frameText(), "Get the flight path", 1, true)).to_be_nil()
     ns.Settings:Set("routeFlightPaths", true)
   end)
 
   it("goes and comes back as soon as the option is switched", function()
-    turok()
-    steps, player = offRoute, { x = NYSE.x + 35, y = NYSE.y, inst = 1 }
+    turok(offRoute, 35)
     route:Refresh()
     ns.Settings:Set("routeFlightPaths", false)
     local off = has(LINE)

@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   CLEAR,
@@ -15,6 +14,7 @@ import {
 } from '../tools/forever/accuracy.mjs';
 import { writeSource } from '../tools/forever/extract/lib.mjs';
 import { validateAuthority } from '../tools/forever/vet.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const of = async (rows) =>
   measure(
@@ -181,8 +181,7 @@ test('a giver players did not see is not wrong when another source lists him bes
 });
 
 test('a damaged line is left out and named; every other line and source still counts', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'tauracle-accuracy-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, 'tauracle-accuracy-');
   const quests = (level) => ({ quest: [1, 2].map((id) => ({ id, fields: { level } })) });
   writeSource(root, 'client-cache', quests(5));
   writeSource(root, 'questie', quests(5));

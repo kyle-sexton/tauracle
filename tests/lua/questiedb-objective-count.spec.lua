@@ -24,6 +24,7 @@
 -- loads: addon/Tauracle/Sources/Quests/Port.lua
 -- loads: addon/Tauracle/Sources/QuestieDB/Adapter.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
+-- loads: tests/lua/support/QuestieDBEntity.lua
 
 -- QuestieDB stores no required amount for any objective: the number after an objective's text is a map-icon enum
 -- (src/corrections/enum/icons.lua: 3 EVENT, 5 TALK, 17 INTERACT; normalize.lua pads a missing one with 0), or for a
@@ -60,12 +61,7 @@ local npcs = {
 }
 local objects = { [200] = { name = "Water Pool", spawns = { [141] = { { 20, 80 } } } } }
 local items = { [400] = { name = "Raptor Horn", npcDrops = { 300 }, objectDrops = {} } }
-local function entity(rows)
-  return {
-    Get = function(id, key) return rows[id] and rows[id][key] end,
-    GetAllIds = function() local ids = {} for id in pairs(rows) do ids[#ids + 1] = id end table.sort(ids) return ids end,
-  }
-end
+local entity = ns.QuestieDBEntity
 TauracleQuestieDB = { Quest = entity(quests), Npc = entity(npcs), Object = entity(objects), Item = entity(items) }
 ns.ClientApi.Global = function(name) return _G[name] end
 TauracleData = { zones = { [141] = { 1438 } } }

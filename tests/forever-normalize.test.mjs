@@ -3,57 +3,24 @@
 // skipped type when its inputs are unchanged, and JSONL read a line at a time.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  createReadStream,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { createReadStream, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mergeEntity, normalize, precedenceFor } from '../tools/forever/normalize.mjs';
 import { readJsonl } from '../tools/forever/lib/jsonl.mjs';
+import { putSource, readLines } from './jsonl-files.mjs';
 import { at, pts, putMapTables } from './redrawn-maps.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const rec = (source, type, id, fields) => ({ id, type, source, fields, hash: `h-${source}-${id}` });
 
-function sandbox(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-normalize-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-}
+const sandbox = (t) => tempDir(t, 'tauracle-normalize-');
+const merge = (root, opts = {}) => normalize({ inRoot: root, log: () => {}, ...opts });
 
-/** Writes data/forever/out/<source>/<type>.jsonl (records as given) and the source's manifest. */
-function writeSource(root, source, type, records, manifestType = {}) {
-  const dir = join(root, 'out', source);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, `${type}.jsonl`),
-    `${records.map((r) => JSON.stringify(r)).join('\n')}\n`,
-  );
-  const path = join(dir, 'manifest.json');
-  let manifest = { source, types: {} };
-  try {
-    manifest = JSON.parse(readFileSync(path, 'utf8'));
-  } catch {
-    manifest = { source, types: {} };
-  }
-  manifest.types[type] = manifestType;
-  writeFileSync(path, JSON.stringify(manifest));
-}
-
-const storeLines = (root, type) =>
-  readFileSync(join(root, 'store', `${type}.jsonl`), 'utf8')
-    .trim()
-    .split('\n')
-    .map((l) => JSON.parse(l));
+const storeLines = (root, type) => readLines(join(root, 'store', `${type}.jsonl`));
 
 /** The item and npc sources the precedence tests read: each field's winner is named in the test. */
 function itemWorld(root) {
-  writeSource(
+  putSource(
     root,
     'db2',
     'item',
@@ -68,7 +35,7 @@ function itemWorld(root) {
     ],
     { expected: 2, collected: 2, hiddenInClient: 1 },
   );
-  writeSource(
+  putSource(
     root,
     'wowhead-list',
     'item',
@@ -83,7 +50,7 @@ function itemWorld(root) {
     ],
     { expected: 2, collected: 2 },
   );
-  writeSource(
+  putSource(
     root,
     'wowhead-tooltip',
     'item',
@@ -98,7 +65,7 @@ function itemWorld(root) {
     ],
     { expected: 2, collected: 2 },
   );
-  writeSource(
+  putSource(
     root,
     'wowhead-page',
     'item',
@@ -196,7 +163,7 @@ test('each field takes the first source in its precedence that has it; a field o
 test('a disagreement between sources of the same kind of value is a conflict naming every value; a label against a number is not', async (t) => {
   const root = sandbox(t);
   itemWorld(root);
-  await normalize({ inRoot: root, outRoot: root, log: () => {} });
+  await merge(root);
   const [r25, r40, r90] = storeLines(root, 'item');
   assert.deepEqual(r25.conflicts, [
     {
@@ -216,16 +183,16 @@ test('a disagreement between sources of the same kind of value is a conflict nam
 
 test("quests: the game's objectives win over Wowhead and QuestieDB; a QuestieDB-only quest still gets a record", async (t) => {
   const root = sandbox(t);
-  writeSource(root, 'wowhead-tooltip', 'quest', [
+  putSource(root, 'wowhead-tooltip', 'quest', [
     rec('wowhead-tooltip', 'quest', 30, {
       name: 'Sea Lion',
       objectives: [{ kind: 'text', text: 'Bring the pendant.' }],
     }),
   ]);
-  writeSource(root, 'wowhead-list', 'quest', [
+  putSource(root, 'wowhead-list', 'quest', [
     rec('wowhead-list', 'quest', 30, { name: 'Sea Lion', level: 20, minLevel: 15 }),
   ]);
-  writeSource(root, 'foreverdb', 'quest', [
+  putSource(root, 'foreverdb', 'quest', [
     rec('foreverdb', 'quest', 30, { seenInForever: true, level: 21 }),
   ]);
   const observedPath = join(root, 'observed.json');
@@ -279,7 +246,7 @@ test("quests: the game's objectives win over Wowhead and QuestieDB; a QuestieDB-
       npcs: [],
     }),
   );
-  await normalize({ inRoot: root, outRoot: root, observedPath, questsDir, log: () => {} });
+  await merge(root, { observedPath, questsDir });
   const [q30, q31] = storeLines(root, 'quest');
   assert.deepEqual(q30.fields.objectives, [
     { kind: 'item', text: 'Pendant of the Sea Lion', count: 1 },
@@ -353,9 +320,9 @@ test('--force gives the manifest a first run gives', async (t) => {
   const root = sandbox(t);
   itemWorld(root);
   const manifest = join(root, 'store', 'manifest.json');
-  await normalize({ inRoot: root, outRoot: root, log: () => {} });
+  await merge(root);
   const first = readFileSync(manifest, 'utf8');
-  await normalize({ inRoot: root, outRoot: root, force: true, log: () => {} });
+  await merge(root, { force: true });
   assert.equal(readFileSync(manifest, 'utf8'), first);
 });
 
@@ -364,8 +331,8 @@ test('the same inputs give byte-identical store files and manifest', async (t) =
   itemWorld(root);
   const a = join(root, 'a');
   const b = join(root, 'b');
-  await normalize({ inRoot: root, outRoot: a, log: () => {} });
-  await normalize({ inRoot: root, outRoot: b, log: () => {} });
+  await merge(root, { outRoot: a });
+  await merge(root, { outRoot: b });
   for (const file of ['item.jsonl', 'manifest.json'])
     assert.equal(
       readFileSync(join(a, 'store', file), 'utf8'),
@@ -377,38 +344,36 @@ test('the same inputs give byte-identical store files and manifest', async (t) =
 test('a type whose inputs are unchanged is skipped; a changed input or --force merges it again', async (t) => {
   const root = sandbox(t);
   itemWorld(root);
-  writeSource(root, 'wowhead-list', 'npc', [
-    rec('wowhead-list', 'npc', 3, { name: 'Flesh Eater' }),
-  ]);
-  await normalize({ inRoot: root, outRoot: root, log: () => {} });
+  putSource(root, 'wowhead-list', 'npc', [rec('wowhead-list', 'npc', 3, { name: 'Flesh Eater' })]);
+  await merge(root);
   const itemFile = join(root, 'store', 'item.jsonl');
   writeFileSync(itemFile, 'sentinel\n');
   const lines = [];
-  const second = await normalize({ inRoot: root, outRoot: root, log: (l) => lines.push(l) });
+  const second = await merge(root, { log: (l) => lines.push(l) });
   assert.equal(readFileSync(itemFile, 'utf8'), 'sentinel\n', 'the skipped type was not rewritten');
   assert.deepEqual([second.types.item.skipped, second.types.npc.skipped], [true, true]);
   assert.ok(lines.includes('skip item inputs unchanged'), lines.join('\n'));
 
-  writeSource(root, 'wowhead-list', 'npc', [
+  putSource(root, 'wowhead-list', 'npc', [
     rec('wowhead-list', 'npc', 3, { name: 'Flesh Eater' }),
     rec('wowhead-list', 'npc', 6, { name: 'Kobold Vermin' }),
   ]);
-  const third = await normalize({ inRoot: root, outRoot: root, log: () => {} });
+  const third = await merge(root);
   assert.deepEqual([third.types.item.skipped, third.types.npc.skipped], [true, false]);
   assert.equal(storeLines(root, 'npc').length, 2);
 
-  const forced = await normalize({ inRoot: root, outRoot: root, force: true, log: () => {} });
+  const forced = await merge(root, { force: true });
   assert.equal(forced.types.item.skipped, false);
   assert.equal(storeLines(root, 'item').length, 3);
 });
 
 test('an input out of id order stops its type with UNSORTED', async (t) => {
   const root = sandbox(t);
-  writeSource(root, 'db2', 'spell', [
+  putSource(root, 'db2', 'spell', [
     rec('db2', 'spell', 5, { name: 'B' }),
     rec('db2', 'spell', 4, { name: 'A' }),
   ]);
-  await assert.rejects(normalize({ inRoot: root, outRoot: root, log: () => {} }), {
+  await assert.rejects(merge(root), {
     code: 'UNSORTED',
   });
 });
@@ -439,13 +404,13 @@ test('readJsonl yields the first record of a 50k-line file before the file is re
 test('50k-line inputs from two sources merge into 50k store records in id order', async (t) => {
   const root = sandbox(t);
   const ids = Array.from({ length: 50000 }, (_, i) => i + 1);
-  writeSource(
+  putSource(
     root,
     'db2',
     'spell',
     ids.map((id) => rec('db2', 'spell', id, { name: `Spell ${id}` })),
   );
-  writeSource(
+  putSource(
     root,
     'wowhead-list',
     'spell',
@@ -453,7 +418,7 @@ test('50k-line inputs from two sources merge into 50k store records in id order'
       .filter((id) => id % 2 === 0)
       .map((id) => rec('wowhead-list', 'spell', id, { name: `Spell ${id}`, level: 1 })),
   );
-  const result = await normalize({ inRoot: root, outRoot: root, log: () => {} });
+  const result = await merge(root);
   assert.equal(result.types.spell.collected, 50000);
   const text = readFileSync(join(root, 'store', 'spell.jsonl'), 'utf8')
     .trim()
@@ -470,13 +435,13 @@ test("normalizing puts every source's old-map spawns on the maps the client's ta
   const rawCacheRoot = join(root, 'raw');
   putMapTables(root, rawCacheRoot);
   const source = (name, type, id, fields) =>
-    writeSource(root, name, type, [rec(name, type, id, fields)]);
+    putSource(root, name, type, [rec(name, type, id, fields)]);
   source('wowhead-tooltip', 'npc', 16116, { spawns: [at(81.4, 58.2)] });
   source('saves', 'npc', 16116, { extra: { seen: { at: [at(71.7, 48.69)] } } });
   const chest = pts('16.4,76.2 17,77.4 17,76.4');
   source('wowhead-page', 'object', 5, { spawns: chest });
   const spawns = async (type) => {
-    await normalize({ inRoot: root, rawCacheRoot, log: () => {} });
+    await merge(root, { rawCacheRoot });
     return JSON.parse(readFileSync(join(root, 'store', `${type}.jsonl`), 'utf8')).fields.spawns;
   };
   assert.deepEqual(await spawns('npc'), [at(71.7, 48.69)]);

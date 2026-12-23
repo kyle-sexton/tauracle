@@ -42,6 +42,7 @@
 -- loads: addon/Tauracle/Features/Route/Fill.lua
 -- loads: addon/Tauracle/Features/Quests/Rules.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
+-- loads: tests/lua/support/RouteClient.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
@@ -54,29 +55,22 @@ local function reset(level, class, race)
 end
 reset()
 api.Now = function() return 1 end
-api.InCombat = function() return false end
-api.After = function(_, fn) fn() end
 api.PlayerClass = function() return player.class end
 api.PlayerRaceFile = function() return player.race end
 api.PlayerFaction = function() return player.faction end
-api.PlayerGender = function() return "MALE" end
-api.Locale = function() return "enUS" end
 api.PlayerLevel = function() return game.level end
 api.PlayerXP = function() return game.xp, 1000 end
 api.IsQuestCompleted = function(q) return game.done[q] == true end
 api.IsQuestInLog = function(q) return game.log[q] == true end
-api.IsQuestComplete = function() return false end
 api.QuestObjectiveDone = function(q, i) return game.objectives[q .. ":" .. i] == true end
 api.QuestObjectiveCount = function(q)
   if not game.log[q] then return nil end
   return (game.counts or {})[q] or 0
 end
-api.MapPosFromWorld = function() return nil end
 api.MapSize = function() return 1000, 1000 end
 api.QuestObjectives = function() return {} end
 api.QuestLogIds = function() return {} end
 api.KnownSpell = function(id) return player.knows == id end
-api.MapName = function() return nil end
 api.PlayerMapPosition = function() return player.map, 0.5, 0.5 end
 local continents = { [1413] = 1414, [1442] = 1414, [1439] = 1414, [1411] = 1414, [1429] = 1415 }
 api.MapContinent = function(uiMapId) return continents[uiMapId] end
@@ -84,9 +78,6 @@ api.MapZone = function(uiMapId) return uiMapId end
 api.MapToWorld = function() return nil end
 api.Print = function() end
 ns.Notices = { Say = function() end }
-ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
-ns.RouteLine.Show = function() end
-ns.Arrow.SetTarget = function() end
 
 TauracleCharacter = { mode = "fast" }
 TauracleJournal = nil
@@ -102,6 +93,7 @@ ns.Sources = registry
 
 local Route = ns.Facade.Route
 local Port = ns.RoutePort
+local AggregateRoute = ns.SourceAdapters.Aggregate.provides.RouteSource
 
 local function act(step)
   local ctx = Route:Context()
@@ -127,123 +119,118 @@ describe("Aggregate adapter", function()
   end)
 
   it("gives the faction's steps band by band, each an aggregate step with its band's levels", function()
-    local steps = ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde", uiMapId = 1413 })
+    local steps = AggregateRoute:StepsFor({ faction = "Horde", uiMapId = 1413 })
     expect(#steps).to_equal(28 + 59)
     expect({ steps[1].id, steps[1].guide, steps[1].variant, steps[1].first, steps[1].top }).to_equal({ "10-17 The Barrens#1", "10-17 The Barrens", "aggregate", 10, 17 })
     expect(steps[26].guide).to_equal("18-21 Stonetalon Mountains")
     expect(steps[25].guide).to_equal("10-17 The Barrens")
-    local alliance = ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Alliance", uiMapId = 1439 })
+    local alliance = AggregateRoute:StepsFor({ faction = "Alliance", uiMapId = 1439 })
     expect(#alliance).to_equal(3 + 8 + 59)
     expect(alliance[1].guide).to_equal("10-16 Darkshore")
   end)
 
   it("ends the walk in one grind step per level, after every guide, with no band", function()
-    local steps = ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde", uiMapId = 1413 })
+    local steps = AggregateRoute:StepsFor({ faction = "Horde", uiMapId = 1413 })
     local first, last = steps[29], steps[#steps]
     expect({ first.id, first.guide, first.variant, first.top, first.text }).to_equal({ "Grind#2", "Grind", "aggregate", nil, "Grind to level 2" })
     expect(first.elements).to_equal({ { kind = "xp", level = 2, text = "Grind to level 2" } })
     expect(last.id).to_equal("Grind#60")
   end)
 
-  it("puts the guides of bands the player has reached on his continent before those elsewhere, later bands after", function()
+  local function withAggregate(route, body, zones)
     local saved = ns.GeneratedAggregate
-    local function guide(name, from, uiMapId) return { name = name, from = from, to = from + 2, uiMapId = uiMapId, steps = { { elements = {}, guards = {}, warnings = {} } } } end
-    ns.GeneratedAggregate = { factions = { Horde = {
+    ns.GeneratedAggregate = route
+    for id, continent in pairs(zones or {}) do continents[id] = continent end
+    local function finish(ok, ...)
+      for id in pairs(zones or {}) do continents[id] = nil end
+      ns.GeneratedAggregate = saved
+      if not ok then error((...), 0) end
+      return ...
+    end
+    return finish(pcall(body))
+  end
+
+  local function guide(name, from, uiMapId, to)
+    return { name = name, from = from, to = to or from + 2, uiMapId = uiMapId, steps = { { elements = {}, guards = {}, warnings = {} } } }
+  end
+
+  local function guideOrder(steps, mark)
+    local order = {}
+    for _, step in ipairs(steps) do
+      if step.guide ~= "Grind" and (mark == nil or step[mark]) then order[#order + 1] = step.guide end
+    end
+    return order
+  end
+
+  it("puts the guides of bands the player has reached on his continent before those elsewhere, later bands after", function()
+    local route = { factions = { Horde = {
       guide("28-29 Hillsbrad", 28, 1424), guide("30-32 Arathi", 30, 1417), guide("30-32 Barrens", 30, 1413), guide("33-34 Desolace", 33, 1443),
     } } }
-    continents[1424], continents[1443], continents[1417], continents[1446] = 1415, 1414, 1415, 1414
-    local order, seen = {}, {}
-    for _, step in ipairs(ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde", uiMapId = 1446, level = 30 })) do
-      if step.guide ~= "Grind" and not seen[step.guide] then order[#order + 1], seen[step.guide] = step.guide, true end
-    end
-    continents[1446] = nil
-    ns.GeneratedAggregate = saved
-    expect(order).to_equal({ "30-32 Barrens", "28-29 Hillsbrad", "30-32 Arathi", "33-34 Desolace" })
+    continents[1424], continents[1443], continents[1417] = 1415, 1414, 1415
+    local steps = withAggregate(route, function()
+      return AggregateRoute:StepsFor({ faction = "Horde", uiMapId = 1446, level = 30 })
+    end, { [1446] = 1414 })
+    expect(guideOrder(steps)).to_equal({ "30-32 Barrens", "28-29 Hillsbrad", "30-32 Arathi", "33-34 Desolace" })
   end)
 
   it("puts the guides of bands not reached on another continent after every band on the player's continent, marked away, and marks those on it near", function()
-    local saved = ns.GeneratedAggregate
-    local function guide(name, from, uiMapId) return { name = name, from = from, to = from + 2, uiMapId = uiMapId, steps = { { elements = {}, guards = {}, warnings = {} } } } end
-    ns.GeneratedAggregate = { factions = { Horde = {
+    local route = { factions = { Horde = {
       guide("30-32 Arathi", 30, 1417), guide("30-32 Barrens", 30, 1413), guide("33-34 Hillsbrad", 33, 1424), guide("35-37 Desolace", 35, 1443),
     } } }
-    continents[1424], continents[1443], continents[1417], continents[1446] = 1415, 1414, 1415, 1414
-    local order, away, near, seen = {}, {}, {}, {}
-    for _, step in ipairs(ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde", uiMapId = 1446, level = 30 })) do
-      if step.guide ~= "Grind" and not seen[step.guide] then
-        order[#order + 1], seen[step.guide] = step.guide, true
-        if step.away then away[#away + 1] = step.guide end
-        if step.near then near[#near + 1] = step.guide end
-      end
-    end
-    continents[1446] = nil
-    ns.GeneratedAggregate = saved
-    expect(order).to_equal({ "30-32 Barrens", "30-32 Arathi", "35-37 Desolace", "33-34 Hillsbrad" })
-    expect(away).to_equal({ "33-34 Hillsbrad" })
-    expect(near).to_equal({ "30-32 Barrens", "35-37 Desolace" })
+    continents[1424], continents[1443], continents[1417] = 1415, 1414, 1415
+    local steps = withAggregate(route, function()
+      return AggregateRoute:StepsFor({ faction = "Horde", uiMapId = 1446, level = 30 })
+    end, { [1446] = 1414 })
+    expect(guideOrder(steps)).to_equal({ "30-32 Barrens", "30-32 Arathi", "35-37 Desolace", "33-34 Hillsbrad" })
+    expect(guideOrder(steps, "away")).to_equal({ "33-34 Hillsbrad" })
+    expect(guideOrder(steps, "near")).to_equal({ "30-32 Barrens", "35-37 Desolace" })
   end)
 
   it("marks only the player's own zone near where his continent is unknown (no map, or a map with no continent), so held work elsewhere never holds the walk back", function()
-    local saved = ns.GeneratedAggregate
-    local function guide(name, from, uiMapId) return { name = name, from = from, to = from + 2, uiMapId = uiMapId, steps = { { elements = {}, guards = {}, warnings = {} } } } end
-    ns.GeneratedAggregate = { factions = { Horde = { guide("30-32 Barrens", 30, 1413), guide("33-34 Riverglades", 33, 2548), guide("35-37 Desolace", 35, 1443) } } }
+    local route = { factions = { Horde = { guide("30-32 Barrens", 30, 1413), guide("33-34 Riverglades", 33, 2548), guide("35-37 Desolace", 35, 1443) } } }
     continents[1443] = 1414
     local function marks(uiMapId)
       local near, away = 0, {}
-      for _, step in ipairs(ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde", uiMapId = uiMapId, level = 30 })) do
+      for _, step in ipairs(AggregateRoute:StepsFor({ faction = "Horde", uiMapId = uiMapId, level = 30 })) do
         if step.near then near = near + 1 end
         if step.away then away[#away + 1] = step.guide end
       end
       return near, away
     end
-    local inRiverglades, awayThere = marks(2548)
-    local nowhere, awayNowhere = marks(nil)
-    local _, awayFromBarrens = marks(1413)
-    ns.GeneratedAggregate = saved
-    expect({ inRiverglades, nowhere }).to_equal({ 1, 0 })
-    expect(awayThere).to_equal({ "35-37 Desolace" })
-    expect(awayNowhere).to_equal({ "33-34 Riverglades", "35-37 Desolace" })
-    expect(awayFromBarrens).to_equal({ "33-34 Riverglades" })
+    withAggregate(route, function()
+      local inRiverglades, awayThere = marks(2548)
+      local nowhere, awayNowhere = marks(nil)
+      local _, awayFromBarrens = marks(1413)
+      expect({ inRiverglades, nowhere }).to_equal({ 1, 0 })
+      expect(awayThere).to_equal({ "35-37 Desolace" })
+      expect(awayNowhere).to_equal({ "33-34 Riverglades", "35-37 Desolace" })
+      expect(awayFromBarrens).to_equal({ "33-34 Riverglades" })
+    end)
   end)
 
   it("puts the zone the player stands in first inside a band, then zones on the player's continent", function()
-    local saved = ns.GeneratedAggregate
-    local function guide(name, uiMapId) return { name = name, from = 10, to = 16, uiMapId = uiMapId, steps = { { elements = {}, guards = {}, warnings = {} } } } end
-    ns.GeneratedAggregate = { factions = { Alliance = {
-      guide("10-16 Westfall", 1436), guide("10-16 Loch Modan", 1432), guide("10-16 Darkshore", 1439), { name = "17-19 Ashenvale", from = 17, to = 19, uiMapId = 1440, steps = {} },
+    local route = { factions = { Alliance = {
+      guide("10-16 Westfall", 10, 1436, 16), guide("10-16 Loch Modan", 10, 1432, 16), guide("10-16 Darkshore", 10, 1439, 16), { name = "17-19 Ashenvale", from = 17, to = 19, uiMapId = 1440, steps = {} },
     } } }
     continents[1436], continents[1432], continents[1440] = 1415, 1415, 1414
-    local source = ns.SourceAdapters.Aggregate.provides.RouteSource
-    local function guidesFrom(uiMapId)
-      local order = {}
-      for _, step in ipairs(source:StepsFor({ faction = "Alliance", uiMapId = uiMapId })) do
-        if step.guide ~= "Grind" then order[#order + 1] = step.guide end
-      end
-      return order
-    end
-    local fromDurotar, fromLoch = guidesFrom(1411), guidesFrom(1432)
-    ns.GeneratedAggregate = saved
+    local function guidesFrom(uiMapId) return guideOrder(AggregateRoute:StepsFor({ faction = "Alliance", uiMapId = uiMapId })) end
+    local fromDurotar, fromLoch = withAggregate(route, function() return guidesFrom(1411), guidesFrom(1432) end)
     expect(fromDurotar).to_equal({ "10-16 Darkshore", "10-16 Westfall", "10-16 Loch Modan" })
     expect(fromLoch).to_equal({ "10-16 Loch Modan", "10-16 Westfall", "10-16 Darkshore" })
   end)
 
   local function abilityWalk(level)
-    local saved = ns.GeneratedAggregate
     local function at(id, ability) return { id = id, ability = ability, elements = { { kind = "accept", questId = id } }, guards = {}, warnings = {} } end
-    ns.GeneratedAggregate = { factions = { Horde = {
+    local route = { factions = { Horde = {
       { name = "1-9 The Barrens", from = 1, to = 9, uiMapId = 1413, steps = { at(9), at(10, true) } },
       { name = "10-17 The Barrens", from = 10, to = 17, uiMapId = 1413, steps = { at(1), at(2) } },
       { name = "10-17 Durotar", from = 10, to = 17, uiMapId = 1411, steps = { at(3), at(4, true) } },
       { name = "10-17 Silverpine Forest", from = 10, to = 17, uiMapId = 1421, steps = { at(5, true), at(6) } },
       { name = "18-21 Ashenvale", from = 18, to = 21, uiMapId = 1440, steps = { at(8, true) } },
     } } }
-    continents[1421], continents[1440] = 1415, 1414
-    local ok, steps = pcall(function()
-      return ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde", uiMapId = 1413, level = level })
-    end)
-    continents[1421], continents[1440] = nil, nil
-    ns.GeneratedAggregate = saved
-    assert(ok, steps)
+    local steps = withAggregate(route, function()
+      return AggregateRoute:StepsFor({ faction = "Horde", uiMapId = 1413, level = level })
+    end, { [1421] = 1415, [1440] = 1414 })
     local order, tops = {}, {}
     for _, step in ipairs(steps) do
       if step.guide ~= "Grind" then order[#order + 1], tops[#tops + 1] = step.elements[1].questId, step.top end
@@ -295,15 +282,9 @@ describe("Aggregate adapter", function()
   end
 
   local function chainSteps(route, level, state)
-    local saved = ns.GeneratedAggregate
-    ns.GeneratedAggregate = route
-    continents[1421] = 1415
-    local ok, steps = pcall(function()
-      return ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde", uiMapId = 1413, level = level, state = state })
-    end)
-    continents[1421] = nil
-    ns.GeneratedAggregate = saved
-    assert(ok, steps)
+    local steps = withAggregate(route, function()
+      return AggregateRoute:StepsFor({ faction = "Horde", uiMapId = 1413, level = level, state = state })
+    end, { [1421] = 1415 })
     local order, top = {}, nil
     for _, step in ipairs(steps) do
       if step.guide ~= "Grind" then order[#order + 1] = step.elements[1].questId end
@@ -408,7 +389,7 @@ describe("Aggregate adapter", function()
     st.HoldLimit = function() return player.limit end
     local function steps()
       local ctx = { faction = "Horde", uiMapId = player.uiMapId, x = player.x or 0.5, y = 0.5, level = player.level, state = st }
-      return ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor(ctx), ctx
+      return AggregateRoute:StepsFor(ctx), ctx
     end
     local function open(n)
       local list, ctx = steps()
@@ -672,11 +653,10 @@ describe("Aggregate adapter", function()
   it("drops a lead it chose while another source led", function()
     planned({ band(28, 32, ASHENVALE, { at("accept", 1, ASHENVALE, 0.5) }), band(28, 32, BARRENS, { at("accept", 2, BARRENS, 0.5) }) },
       { level = 30, uiMapId = ASHENVALE }, function(_, player, steps)
-        local source = ns.SourceAdapters.Aggregate.provides.RouteSource
         local ctx = select(2, steps())
         local function lead(uiMapId, led)
           ctx.uiMapId, ctx.led = uiMapId, led
-          return ns.RoutePort.Current(source:StepsFor(ctx), ctx, ctx.state).elements[1].questId
+          return ns.RoutePort.Current(AggregateRoute:StepsFor(ctx), ctx, ctx.state).elements[1].questId
         end
         expect({ lead(ASHENVALE, "RestedXP"), lead(BARRENS, "RestedXP"), lead(ASHENVALE, "Aggregate") }).to_equal({ 1, 2, 2 })
       end)
@@ -685,12 +665,11 @@ describe("Aggregate adapter", function()
   it("goes on to the stop saved before a reload", function()
     planned({ band(28, 32, ASHENVALE, { at("accept", 1, ASHENVALE, 0.5) }), band(28, 32, BARRENS, { at("accept", 2, BARRENS, 0.5) }) },
       { level = 30, uiMapId = ASHENVALE }, function(_, player, steps)
-        local source = ns.SourceAdapters.Aggregate.provides.RouteSource
         local ctx = select(2, steps())
         local function lead(uiMapId, saved)
           ctx.uiMapId, ctx.led, ctx.lead = uiMapId, "none", saved
           ns.GeneratedAggregate = { factions = ns.GeneratedAggregate.factions }
-          return ns.RoutePort.Current(source:StepsFor(ctx), ctx, ctx.state)
+          return ns.RoutePort.Current(AggregateRoute:StepsFor(ctx), ctx, ctx.state)
         end
         local first = ns.RoutePort.LeadKey(lead(ASHENVALE))
         expect({ lead(BARRENS).elements[1].questId, lead(BARRENS, first).elements[1].questId, lead(BARRENS, "gone").elements[1].questId }).to_equal({ 2, 1, 2 })
@@ -898,10 +877,7 @@ describe("Aggregate adapter", function()
   end)
 
   it("fails the probe when the aggregate route did not load", function()
-    local saved = ns.GeneratedAggregate
-    ns.GeneratedAggregate = nil
-    local ok, detail = ns.SourceAdapters.Aggregate.probe()
-    ns.GeneratedAggregate = saved
+    local ok, detail = withAggregate(nil, ns.SourceAdapters.Aggregate.probe)
     expect(ok).to_equal(false)
     expect(string.find(detail, "node tools/route.mjs --aggregate", 1, true) ~= nil).to_equal(true)
   end)
@@ -997,7 +973,7 @@ describe("Aggregate replay", function()
 
   it("holds a follow-up until its prerequisite is turned in, and drops a quest whose rival is done", function()
     reset(13)
-    local steps = ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde" })
+    local steps = AggregateRoute:StepsFor({ faction = "Horde" })
     local ctx, follow, oasis = Route:Context()
     for _, step in ipairs(steps) do
       local e = step.elements[1]
@@ -1101,7 +1077,6 @@ describe("Aggregate walk rules", function()
       if q == 9 then return s.heldHere end
       return s.held and s.held[q]
     end
-    st.Complete = function(_, q) return s.complete[q] == true end
     st.Gray = s.gray
     return Port.Current(steps, ctx, st).id
   end
@@ -1129,15 +1104,14 @@ describe("Aggregate walk rules", function()
 
   it("counts only turn-ins the walk can hand in there: not a filtered, uncounted or gray one", function()
     local held = { done = {}, log = {}, complete = {}, heldHere = 37 }
-    local function turnin(q)
+    local function with(change)
       return function(steps)
         for _, s in ipairs(steps) do
-          if s.elements[1].kind == "turnin" and s.elements[1].questId == q then return s.elements[1] end
+          local e = s.elements[1]
+          if e.kind == "turnin" and e.questId == 31 then return change(e) end
         end
+        error("no turn-in of quest 31")
       end
-    end
-    local function with(change)
-      return function(steps) change(turnin(31)(steps)) end
     end
     expect(crossingWalk(Port.AWAY_QUESTS, held)).to_equal("accept31")
     expect(crossingWalk(Port.AWAY_QUESTS, held, with(function(e) e.noCount = true end))).to_equal("Grind#36")
@@ -1181,7 +1155,7 @@ describe("Aggregate walk rules", function()
 end)
 
 local function stepFor(kind, questId)
-  for _, step in ipairs(ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde" })) do
+  for _, step in ipairs(AggregateRoute:StepsFor({ faction = "Horde" })) do
     if step.elements[1].kind == kind and step.elements[1].questId == questId then return step end
   end
 end
@@ -1283,6 +1257,20 @@ describe("Aggregate warnings", function()
     expect(careful(step)).to_equal({ "Old Windwalker (level 60 rare elite) nearby" })
   end)
 
+  local function huntStep(step, q)
+    return setmetatable({ elements = { { kind = "complete", questId = q, objective = 1 } } }, { __index = step })
+  end
+
+  local function withObjectives(byQuest, body)
+    local sources = ns.Sources
+    ns.Sources = { Ask = function(_, port, query, q)
+      return port == "QuestSource" and query == "Quest" and byQuest[q] and { value = { objectives = { byQuest[q] } } } or nil
+    end }
+    local ok, err = pcall(body)
+    ns.Sources = sources
+    if not ok then error(err, 0) end
+  end
+
   it("names the one creature the step sends the player to kill, listed at a spawn out of reach on its walk", function()
     local HOGGER = { kind = "creature", name = "Hogger", npcs = { 903 }, required = 1 }
     local CASES = {
@@ -1292,34 +1280,30 @@ describe("Aggregate warnings", function()
       { { kind = "object", npcs = { 903 }, required = 1 }, "nothing" },
       { HOGGER, "nothing", done = true },
     }
-    local step, sources = stepFor("complete", 101), ns.Sources
-    ns.Sources = { Ask = function(_, port, query, q)
-      return port == "QuestSource" and query == "Quest" and CASES[q - 9000] and { value = { objectives = { CASES[q - 9000][1] } } } or nil
-    end }
+    local step, objectives = stepFor("complete", 101), {}
+    for i, c in ipairs(CASES) do objectives[9000 + i] = c[1] end
     local got, expected = {}, {}
-    for i, c in ipairs(CASES) do
-      local hunt = setmetatable({ elements = { { kind = "complete", questId = 9000 + i, objective = 1 } } }, { __index = step })
-      reset(13)
-      game.log[9000 + i], game.objectives[(9000 + i) .. ":1"] = true, c.done
-      stand(at(step, 903, 160))
-      got[i], expected[i] = careful(hunt) or "nothing", c[2]
-    end
-    ns.Sources = sources
+    withObjectives(objectives, function()
+      for i, c in ipairs(CASES) do
+        reset(13)
+        game.log[9000 + i], game.objectives[(9000 + i) .. ":1"] = true, c.done
+        stand(at(step, 903, 160))
+        got[i], expected[i] = careful(huntStep(step, 9000 + i)) or "nothing", c[2]
+      end
+    end)
     expect(got).to_equal(expected)
   end)
 
   it("judges two steps at one point each by the creature it sends the player to kill", function()
-    local step, sources = stepFor("complete", 101), ns.Sources
-    ns.Sources = { Ask = function(_, port, query, q)
-      return port == "QuestSource" and query == "Quest" and q == 9000 and { value = { objectives = { { kind = "creature", npcs = { 903 }, required = 1 } } } } or nil
-    end }
-    local hunt = setmetatable({ elements = { { kind = "complete", questId = 9000, objective = 1 } } }, { __index = step })
-    reset(13)
-    game.log[9000] = true
-    stand(at(step, 903, 160))
-    local got = { careful(step) or "nothing", careful(hunt) or "nothing", careful(step) or "nothing" }
-    ns.Sources = sources
-    expect(got).to_equal({ "nothing", { "Hogger (level 13 elite) nearby" }, "nothing" })
+    local step = stepFor("complete", 101)
+    local hunt = huntStep(step, 9000)
+    withObjectives({ [9000] = { kind = "creature", npcs = { 903 }, required = 1 } }, function()
+      reset(13)
+      game.log[9000] = true
+      stand(at(step, 903, 160))
+      local got = { careful(step) or "nothing", careful(hunt) or "nothing", careful(step) or "nothing" }
+      expect(got).to_equal({ "nothing", { "Hogger (level 13 elite) nearby" }, "nothing" })
+    end)
   end)
 end)
 

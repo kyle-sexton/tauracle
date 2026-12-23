@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildInventory } from '../tools/inventory.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const fixtures = join(import.meta.dirname, 'fixtures', 'inventory');
 const inventory = buildInventory(join(fixtures, 'AddOns'), join(fixtures, 'WTF'));
@@ -91,8 +91,7 @@ test('metadata comes from a 16001 toc before the folder-named one', () => {
 });
 
 test('a toc with a leading UTF-8 BOM still reads its first header line', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-inv-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, 'tauracle-inv-');
   const addons = join(dir, 'AddOns');
   const wtf = join(dir, 'WTF');
   mkdirSync(join(addons, 'BomAddon'), { recursive: true });

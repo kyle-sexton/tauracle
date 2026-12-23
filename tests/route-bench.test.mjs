@@ -22,23 +22,22 @@ import {
   storeFacts,
   summary,
 } from '../tools/route-bench.mjs';
-import { skipIf } from './skip-if.mjs';
+import { missingFiles, skipIf } from './skip-if.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
 const frames = defaultFrames();
-const NEED = [
-  'Tauracle_Data/Quests.lua',
-  'Tauracle/Generated/Plan.lua',
-  'Tauracle_RouteHorde/Route.lua',
-  'Tauracle_RouteHorde/Aggregate.lua',
-]
-  .map((f) => join(addonRoot, f))
-  .concat([join(STORE, 'quest.jsonl'), join(STORE, 'npc.jsonl')])
-  .filter((f) => !existsSync(f));
 const noData = frames
-  ? NEED.length
-    ? `missing ${NEED.join(', ')} (node tools/route.mjs [--aggregate], tools/data.mjs, tools/plan.mjs)`
-    : false
+  ? missingFiles(
+      [
+        join(addonRoot, 'Tauracle_Data', 'Quests.lua'),
+        join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua'),
+        join(addonRoot, 'Tauracle_RouteHorde', 'Route.lua'),
+        join(addonRoot, 'Tauracle_RouteHorde', 'Aggregate.lua'),
+        join(STORE, 'quest.jsonl'),
+        join(STORE, 'npc.jsonl'),
+      ],
+      'node tools/route.mjs [--aggregate], tools/data.mjs, tools/plan.mjs',
+    )
   : 'missing the db2 UiMap tables (node tools/forever/db2.mjs)';
 
 const run = (levels, quests = []) => ({ source: 'route', from: 1, to: 30, levels, quests });
@@ -311,13 +310,15 @@ const druid = async (rules, { from = 28, to = 40, model, source = 'aggregate' } 
       model,
     })
   )[0];
+let plain;
+const plainDruid = () => (plain ??= druid({}));
 const totals = (r) => bandRows(r, [[r.from, r.to - 1]])[0];
 
 test(
   'on real data, a walk that obeys the holds makes no pull over the hold limit; one that does not makes some',
   skipIf(noData),
   async () => {
-    const free = await druid({}),
+    const free = await plainDruid(),
       obeyed = await druid({ holds: true });
     assert.ok(totals(free).overHold > 0, 'the walk without the rule pulls past the limit');
     assert.equal(totals(obeyed).overHold, 0, JSON.stringify(obeyed.risks));
@@ -361,7 +362,7 @@ test(
   'on real data, a full quest log takes no more quests and the walk goes on',
   skipIf(noData),
   async () => {
-    const free = await druid({}),
+    const free = await plainDruid(),
       capped = await druid({ logLimit: 5 });
     assert.ok(free.fullest > 5, `${free.fullest} quests at once without a limit`);
     assert.equal(capped.fullest, 5);
@@ -425,7 +426,7 @@ test(
   'on real data, a death costs its seconds and changes no step of the walk',
   skipIf(noData),
   async () => {
-    const free = await druid({}),
+    const free = await plainDruid(),
       paid = await druid({ deathSeconds: 3600 });
     assert.ok(totals(free).deaths > 0);
     assert.deepEqual(
@@ -455,7 +456,7 @@ test(
           .filter((t) => t.kind === 'accept')
           .map((t) => (level.get(t.questId) ?? 0) - t.level),
       );
-    assert.ok(above(await druid({})) > 0);
+    assert.ok(above(await plainDruid()) > 0);
     assert.ok(above(await druid({ ahead: 0 })) <= 0);
   },
 );

@@ -2,6 +2,7 @@
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Features/Route/Guide.lua
+-- loads: tests/lua/support/RouteSteps.lua
 
 -- The route levels the fastest (owner, 2026-12-03: "I want to level the fastest"): the walk leaves gray quests and
 -- accepts of quests the player abandoned; Realign goes to a full-experience quest already in the log first and never
@@ -32,19 +33,8 @@ local function stateOf(inLog, complete, abandoned, done)
   }
 end
 
-local function step(id, elements, extra)
-  local s = { id = id, elements = elements, guards = {}, warnings = {} }
-  for k, v in pairs(extra or {}) do s[k] = v end
-  return s
-end
-local function accept(q) return { kind = "accept", questId = q } end
-local function complete(q) return { kind = "complete", questId = q } end
-local function turnin(q) return { kind = "turnin", questId = q } end
-local function ids(items)
-  local out = {}
-  for i, item in ipairs(items) do out[i] = item.step.id end
-  return out
-end
+local Steps = ns.RouteSteps
+local step, accept, complete, turnin, ids = Steps.step, Steps.accept, Steps.complete, Steps.turnin, Steps.ids
 
 describe("Fast route: the walk leaves gray quests and abandoned accepts", function()
   local CASES = {

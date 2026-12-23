@@ -40,15 +40,26 @@ api.PlayerLevel = function() return 22 end
 api.EquippedLink = function(slot) return slot == 5 and "[Chest]" or nil end
 api.BagLinks = function() return { "[Boots]" } end
 api.ItemName = function(link) return link end
+api.ItemStats = function() return { ITEM_MOD_AGILITY_SHORT = 4 } end
 local printed = {}
 api.Print = function(text) printed[#printed + 1] = text end
 ns.Notices = { Say = function(_, text) api.Print(text) end }
 TauracleJournal = nil
 ns.Journal:Init()
+local function countSince(from, kind)
+  local n = 0
+  for i = from + 1, #TauracleJournal.entries do if TauracleJournal.entries[i].kind == kind then n = n + 1 end end
+  return n
+end
 
 local verified = { sourceId = "Pawn", trust = "verified" }
 
 describe("Gear tooltip line", function()
+  local function line(v)
+    v.usable, v.scale, v.provenance = true, "X", verified
+    return (ns.GearTooltip.Line(v))
+  end
+
   it("shows the gain as +N% vs the item it replaces, and the scale", function()
     local text = ns.GearTooltip.Line({ usable = true, score = 11.5, equippedScore = 4, percent = 1.875, versus = "Chest",
       isUpgrade = true, scale = "Feral (Damage)", provenance = verified })
@@ -69,23 +80,15 @@ describe("Gear tooltip line", function()
   end)
 
   it("names an empty slot, an equipped item, a trinket and an item still loading instead of a gain", function()
-    local base = { usable = true, score = 5, scale = "X", provenance = verified }
-    local function line(extra)
-      local v = {}
-      for k, x in pairs(base) do v[k] = x end
-      for k, x in pairs(extra) do v[k] = x end
-      return (ns.GearTooltip.Line(v))
-    end
-    expect(line({ isUpgrade = true, emptySlot = true })).to_equal("Tauracle: upgrade, fills an empty slot (X)")
-    expect(line({ isUpgrade = false, equipped = true })).to_equal("Tauracle: equipped (X)")
-    expect(line({ isUpgrade = false, trinket = true })).to_equal("Tauracle: trinkets get no verdict (X)")
+    expect(line({ score = 5, isUpgrade = true, emptySlot = true })).to_equal("Tauracle: upgrade, fills an empty slot (X)")
+    expect(line({ score = 5, isUpgrade = false, equipped = true })).to_equal("Tauracle: equipped (X)")
+    expect(line({ score = 5, isUpgrade = false, trinket = true })).to_equal("Tauracle: trinkets get no verdict (X)")
     expect((ns.GearTooltip.Line({ pending = true, usable = true }))).to_equal("Tauracle: reading item data, hover again")
   end)
 
   it("colors the tooltip border green on an upgrade and back to white otherwise, and journals each item once", function()
     local border
     api.TooltipBorder = function(_, r, g, b) border = { r, g, b } end
-    api.ItemStats = function() return { ITEM_MOD_AGILITY_SHORT = 4 } end
     local tip = { AddLine = function() end }
     local verdict = { itemId = 8, usable = true, score = 2, isUpgrade = true, percent = 1, versus = "Old", scale = "X", provenance = verified }
     ns.Facade.Gear = { EvaluateItem = function() return verdict end }
@@ -104,7 +107,6 @@ describe("Gear tooltip line", function()
   end)
 
   it("journals an item again once its verdict changes: not wearable yet, then an upgrade now", function()
-    api.ItemStats = function() return { ITEM_MOD_AGILITY_SHORT = 4 } end
     local tip = { AddLine = function() end }
     local verdict = { itemId = 12, usable = true, score = 6, isUpgrade = false, fromLevel = 35, scale = "X", provenance = verified }
     ns.Facade.Gear = { EvaluateItem = function() return verdict end }
@@ -124,15 +126,12 @@ describe("Gear tooltip line", function()
   end)
 
   it("journals the stats of each random suffix, which Forever's links carry as a bonus id", function()
-    api.ItemStats = function() return { ITEM_MOD_AGILITY_SHORT = 4 } end
     ns.Facade.Gear = { EvaluateItem = function() return { itemId = 15336, usable = true, score = 6, isUpgrade = false, scale = "X", provenance = verified } end }
     local before = #TauracleJournal.entries
     for _, bonus in ipairs({ "12722", "12728", "12722" }) do
       ns.GearTooltip.Handle({ AddLine = function() end }, "item:15336::::::::28:1484::1:1:" .. bonus .. ":1:28:5237:::::")
     end
-    local stats = 0
-    for i = before + 1, #TauracleJournal.entries do if TauracleJournal.entries[i].kind == "item-stats" then stats = stats + 1 end end
-    expect(stats).to_equal(2)
+    expect(countSince(before, "item-stats")).to_equal(2)
   end)
 
   it("journals nothing for an item whose data has not loaded, so its first loaded hover is the one recorded", function()
@@ -147,10 +146,6 @@ describe("Gear tooltip line", function()
   end)
 
   it("says why an item was not compared instead of calling it no upgrade", function()
-    local function line(v)
-      v.usable, v.scale, v.provenance = true, "X", verified
-      return (ns.GearTooltip.Line(v))
-    end
     expect(line({ wrongHand = true, equipLoc = "INVTYPE_WEAPON", score = 227.81, equippedScore = 114.27, versus = "Staff" }))
       .to_equal("Tauracle: one-hand scores 227.8, your two-hand weapon 114.3; not compared (X)")
     expect(line({ wrongHand = true, equipLoc = "INVTYPE_2HWEAPON", score = 120, equippedScore = 22, versus = "Mace" }))
@@ -170,10 +165,6 @@ describe("Gear tooltip line", function()
   end)
 
   it("says what the score left out on either side", function()
-    local function line(v)
-      v.usable, v.scale, v.provenance = true, "X", verified
-      return (ns.GearTooltip.Line(v))
-    end
     expect(line({ score = 1, effect = true })).to_equal("Tauracle: not an upgrade (X); its effect is not counted")
     expect(line({ score = 1, random = true })).to_equal("Tauracle: not an upgrade (X); its random stats are not counted")
     expect(line({ score = 9, isUpgrade = true, percent = 0.5, versus = "Chest", wornEffect = true }))
@@ -186,15 +177,11 @@ describe("Gear tooltip line", function()
   end)
 
   it("says what either score left out of two it does not compare", function()
-    local function line(v)
-      v.usable, v.scale, v.provenance, v.wrongHand = true, "X", verified, true
-      return (ns.GearTooltip.Line(v))
-    end
-    expect(line({ equipLoc = "INVTYPE_HOLDABLE", score = 0.7, equippedScore = 114.2, versus = "Staff", effect = true }))
+    expect(line({ wrongHand = true, equipLoc = "INVTYPE_HOLDABLE", score = 0.7, equippedScore = 114.2, versus = "Staff", effect = true }))
       .to_equal("Tauracle: off-hand scores 0.7, your two-hand weapon 114.2; not compared (X); its effect is not counted")
-    expect(line({ equipLoc = "INVTYPE_WEAPON", score = 50, equippedScore = 114.2, versus = "Staff", random = true, train = "Daggers" }))
+    expect(line({ wrongHand = true, equipLoc = "INVTYPE_WEAPON", score = 50, equippedScore = 114.2, versus = "Staff", random = true, train = "Daggers" }))
       .to_equal("Tauracle: one-hand scores 50.0, your two-hand weapon 114.2; not compared (X); its random stats are not counted; train Daggers first")
-    expect(line({ equipLoc = "INVTYPE_2HWEAPON", score = 120, equippedScore = 22, versus = "Mace", wornEffect = true }))
+    expect(line({ wrongHand = true, equipLoc = "INVTYPE_2HWEAPON", score = 120, equippedScore = 22, versus = "Mace", wornEffect = true }))
       .to_equal("Tauracle: two-hand scores 120.0, what you hold 22.0; not compared (X); the effect of what you hold is not counted")
   end)
 
@@ -224,10 +211,13 @@ describe("Reward highlight", function()
   local unloaded = {}
   api.ItemLoaded = function(link) return not unloaded[link] end
   api.QuestId = function() return 77 end
+  local function advise(advice)
+    ns.Facade.Gear = { AdviseRewards = function() return advice end }
+  end
 
   it("marks every upgrade and says which reward to take, without selecting it", function()
     buttons()
-    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = { { index = 1 }, { index = 2 } }, best = 2, trinkets = {} } end }
+    advise({ upgrades = { { index = 1 }, { index = 2 } }, best = 2, trinkets = {} })
     ns.Rewards:OnQuestComplete()
     expect(shown).to_equal({ "1:Interface\\Buttons\\CheckButtonHilight", "2:Interface\\Buttons\\CheckButtonHilight" })
     expect(printed[#printed]).to_equal("Tauracle: take reward 2, [Leather]")
@@ -235,25 +225,21 @@ describe("Reward highlight", function()
 
   it("says from which level the reward it picks is an upgrade when that is not yet", function()
     buttons()
-    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = { { index = 2 } }, best = 2, bestFrom = 35, trinkets = {} } end }
+    advise({ upgrades = { { index = 2 } }, best = 2, bestFrom = 35, trinkets = {} })
     ns.Rewards:OnQuestComplete()
     expect(printed[#printed]).to_equal("Tauracle: take reward 2, [Leather], an upgrade from level 35")
   end)
 
   it("says which weapon skill to train before the reward it picks can be used", function()
     buttons()
-    ns.Facade.Gear = { AdviseRewards = function()
-      return { upgrades = { { index = 2 } }, best = 2, bestFrom = 35, bestTrain = "Polearms", trinkets = {}, unsettled = { 1 } }
-    end }
+    advise({ upgrades = { { index = 2 } }, best = 2, bestFrom = 35, bestTrain = "Polearms", trinkets = {}, unsettled = { 1 } })
     ns.Rewards:OnQuestComplete()
     expect(printed[#printed])
       .to_equal("Tauracle: take reward 2, [Leather], an upgrade from level 35; train Polearms first; the score does not settle 1 (hover to see why)")
   end)
 
   it("marks a reward that is an upgrade only from a later level apart from one to wear now, when offered and when completed", function()
-    ns.Facade.Gear = { AdviseRewards = function()
-      return { upgrades = { { index = 1 }, { index = 2, fromLevel = 35 } }, best = 1, trinkets = {} }
-    end }
+    advise({ upgrades = { { index = 1 }, { index = 2, fromLevel = 35 } }, best = 1, trinkets = {} })
     for _, event in ipairs({ "QUEST_DETAIL", "QUEST_COMPLETE" }) do
       buttons()
       ns.Events:Dispatch(event)
@@ -265,14 +251,14 @@ describe("Reward highlight", function()
 
   it("names the choices its pick was not weighed against", function()
     buttons()
-    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = { { index = 2 } }, best = 2, trinkets = {}, unsettled = { 1 } } end }
+    advise({ upgrades = { { index = 2 } }, best = 2, trinkets = {}, unsettled = { 1 } })
     ns.Rewards:OnQuestComplete()
     expect(printed[#printed]).to_equal("Tauracle: take reward 2, [Leather]; the score does not settle 1 (hover to see why)")
   end)
 
   it("puts a coin on the reward that sells for most when none is an upgrade", function()
     buttons()
-    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = {}, trinkets = {}, vendor = 1 } end }
+    advise({ upgrades = {}, trinkets = {}, vendor = 1 })
     ns.Rewards:OnQuestComplete()
     expect(shown).to_equal({ "1:Interface\\MoneyFrame\\UI-GoldIcon" })
     expect(printed[#printed]).to_equal("Tauracle: no reward is an upgrade; reward 1, [Mail], sells for most")
@@ -280,19 +266,19 @@ describe("Reward highlight", function()
 
   it("flags a trinket and names it among the choices the score does not settle, beside a pick or without one", function()
     buttons()
-    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = { { index = 2 } }, best = 2, trinkets = { 1 }, unsettled = { 3 } } end }
+    advise({ upgrades = { { index = 2 } }, best = 2, trinkets = { 1 }, unsettled = { 3 } })
     ns.Rewards:OnQuestComplete()
     expect(shown).to_equal({ "2:Interface\\Buttons\\CheckButtonHilight", "1:Interface\\Icons\\INV_Jewelry_Talisman_07" })
     expect(printed[#printed]).to_equal("Tauracle: take reward 2, [Leather]; the score does not settle 1 and 3 (hover to see why)")
     buttons()
-    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = {}, trinkets = { 3 }, unsettled = {} } end }
+    advise({ upgrades = {}, trinkets = { 3 }, unsettled = {} })
     ns.Rewards:OnQuestComplete()
     expect(printed[#printed]).to_equal("Tauracle: no reward scores as an upgrade, but the score does not settle 3 (hover to see why)")
   end)
 
   it("claims no more than the score knows when a choice was not compared or has an effect", function()
     buttons()
-    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = {}, trinkets = {}, unsettled = { 2, 3 }, vendor = 1 } end }
+    advise({ upgrades = {}, trinkets = {}, unsettled = { 2, 3 }, vendor = 1 })
     ns.Rewards:OnQuestComplete()
     expect(printed[#printed]).to_equal("Tauracle: no reward scores as an upgrade, but the score does not settle 2 and 3 (hover to see why); reward 1, [Mail], sells for most")
   end)
@@ -300,7 +286,7 @@ describe("Reward highlight", function()
   it("marks the choices already when the quest is offered, and says nothing until it is completed", function()
     buttons()
     local said = #printed
-    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = { { index = 3 } }, best = 3, trinkets = {} } end }
+    advise({ upgrades = { { index = 3 } }, best = 3, trinkets = {} })
     ns.Events:Dispatch("QUEST_DETAIL")
     expect(shown).to_equal({ "3:Interface\\Buttons\\CheckButtonHilight" })
     expect(#printed).to_equal(said)
@@ -352,7 +338,7 @@ describe("Reward highlight", function()
     buttons()
     local picks = { [77] = 1 }
     ns.Facade.Route = { GuideReward = function(_, id) return picks[id] end }
-    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = { { index = 2 } }, best = 2, trinkets = {} } end }
+    advise({ upgrades = { { index = 2 } }, best = 2, trinkets = {} })
     local said = #printed
     ns.Rewards:OnQuestComplete()
     expect(shown).to_equal({ "2:Interface\\Buttons\\CheckButtonHilight", "1:Interface\\RaidFrame\\ReadyCheck-Ready" })
@@ -397,11 +383,7 @@ describe("Snapshot", function()
     expect(last.data.level).to_equal(22)
     local count = #TauracleJournal.entries
     ns.Events:Dispatch("PLAYER_LOGOUT")
-    local snapshots = 0
-    for i = count + 1, #TauracleJournal.entries do
-      if TauracleJournal.entries[i].kind == "snapshot" then snapshots = snapshots + 1 end
-    end
-    expect(snapshots).to_equal(0)
+    expect(countSince(count, "snapshot")).to_equal(0)
   end)
 
   it("saves nothing on a logout that reads no worn gear, so the last real snapshot stays the latest", function()
@@ -409,11 +391,7 @@ describe("Snapshot", function()
     api.EquippedLink = function() return nil end
     local count = #TauracleJournal.entries
     ns.Events:Dispatch("PLAYER_LOGOUT")
-    local snapshots = 0
-    for i = count + 1, #TauracleJournal.entries do
-      if TauracleJournal.entries[i].kind == "snapshot" then snapshots = snapshots + 1 end
-    end
-    expect(snapshots).to_equal(0)
+    expect(countSince(count, "snapshot")).to_equal(0)
     api.EquippedLink = worn
   end)
 end)
