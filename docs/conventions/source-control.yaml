@@ -1,0 +1,5 @@
+subject_pattern: Conventional Commits
+pr_body_required_sections:
+  - Summary
+  - Evidence
+standards_repository: melodic-software/standards
