@@ -6,7 +6,6 @@ local Recorder = { WINDOW = 20, SLOTS = 200, FIGHT_GAP = 15, ADD_AFTER = 5, OVER
   MAX_ATTACKERS = 16, MAX_UNITS = 64, MAX_CASTS = 24, MAX_DEBUFFS = 16, TIMELINE = 25, SHOWN = 5 }
 
 local HOSTILE, NEUTRAL = 0x40, 0x20
-local ENV = { FALLING = "fall", DROWNING = "drown" }
 local RANKS = { elite = "elite", rareelite = "rare elite", rare = "rare", worldboss = "boss" }
 local DB_RANKS = { [1] = "elite", [2] = "rareelite", [3] = "worldboss", [4] = "rare" }
 
@@ -18,7 +17,7 @@ function Recorder:Reset()
   self.ring, self.head, self.count, self.seen = {}, 0, 0, 0
   self.units, self.unitCount, self.named = {}, 0, {}
   self.fight = nil
-  self.inCombat, self.leftCombat = false, false
+  self.leftCombat = false
 end
 
 local function newFight(t)
@@ -48,21 +47,18 @@ end
 
 function Recorder:See(info) remember(self, info) end
 
-local function lookUp(self, guid)
-  if self.units[guid] or not api.VisibleUnits then return end
-  for _, info in ipairs(api.VisibleUnits()) do remember(self, info) end
+local function lookAround(self)
+  for _, info in ipairs(api.VisibleUnits and api.VisibleUnits() or {}) do remember(self, info) end
 end
 
 function Recorder:Named(name)
-  if not self.named[name] and api.VisibleUnits then
-    for _, info in ipairs(api.VisibleUnits()) do remember(self, info) end
-  end
+  if not self.named[name] then lookAround(self) end
   return self.named[name]
 end
 
 local function fightAt(self, t)
   local f = self.fight
-  if not f or t - f.last > self.FIGHT_GAP or (self.leftCombat and not self.inCombat) then
+  if not f or t - f.last > self.FIGHT_GAP or self.leftCombat then
     f = newFight(t)
     self.fight, self.leftCombat = f, false
   end
@@ -73,7 +69,7 @@ local function attacker(self, f, t, guid, name)
   local a = f.attackers[guid]
   if a then return a end
   if f.attackerCount >= self.MAX_ATTACKERS then return nil end
-  lookUp(self, guid)
+  if not self.units[guid] then lookAround(self) end
   a = { guid = guid, name = name or "?", npcId = api.NpcIdFromGuid and api.NpcIdFromGuid(guid) or nil, damage = 0,
     hits = 0, biggest = 0, first = t - f.start }
   f.attackers[guid], f.attackerCount = a, f.attackerCount + 1
@@ -245,8 +241,7 @@ function Recorder.Causes(r)
   local env = r.killer and r.killer.env
   local fell = (r.env and r.env.FALLING or 0) * 2 >= math.max(1, r.taken or 0)
   if env == "FALLING" or (r.env and r.env.FALLING and fell) then out[#out + 1] = "fall" end
-  if env == "DROWNING" then out[#out + 1] = "drown" end
-  if env and not ENV[env] then out[#out + 1] = "environment" end
+  if env and env ~= "FALLING" then out[#out + 1] = env == "DROWNING" and "drown" or "environment" end
   local over, elite, rare, added = false, false, false, false
   for _, a in ipairs(r.attackers or {}) do
     if a.level and a.level < 0 then over = true end
@@ -405,8 +400,8 @@ Recorder:Reset()
 ns.Events:On("PLAYER_LOGIN", function() Recorder.guid = api.PlayerGuid and api.PlayerGuid() or nil end)
 ns.Events:On("PLAYER_ENTERING_WORLD", function() Recorder.guid = Recorder.guid or (api.PlayerGuid and api.PlayerGuid()) end)
 ns.Events:On("COMBAT_LOG_EVENT_UNFILTERED", function() Recorder:CombatLog() end)
-ns.Events:On("PLAYER_REGEN_DISABLED", function() Recorder.inCombat = true end)
-ns.Events:On("PLAYER_REGEN_ENABLED", function() Recorder.inCombat, Recorder.leftCombat = false, true end)
+ns.Events:On("PLAYER_REGEN_DISABLED", function() Recorder.leftCombat = false end)
+ns.Events:On("PLAYER_REGEN_ENABLED", function() Recorder.leftCombat = true end)
 for event, unit in pairs({ PLAYER_TARGET_CHANGED = "target", UPDATE_MOUSEOVER_UNIT = "mouseover" }) do
   ns.Events:On(event, function() if api.UnitInfo then Recorder:See(api.UnitInfo(unit)) end end)
 end

@@ -23,14 +23,18 @@ local function inBook(id, levels) return api.KnownSpell(id) or api.SpellInBook(i
 
 local function spellName(id) return api.SpellName(id) or tostring(id) end
 
+local rankIndexes = setmetatable({}, { __mode = "k" })
 local function rankIndex(classFile)
+  local groups = ask("RankGroups", classFile) or {}
+  if rankIndexes[groups] then return rankIndexes[groups] end
   local index = {}
-  for _, group in ipairs(ask("RankGroups", classFile) or {}) do
+  for _, group in ipairs(groups) do
     for i, id in ipairs(group) do
       index[id] = index[id] or {}
       index[id][#index[id] + 1] = { group = group, at = i }
     end
   end
+  rankIndexes[groups] = index
   return index
 end
 
@@ -87,7 +91,7 @@ local function plannedSet(class)
   return planned
 end
 
-local function keeps(curated, planned, spellId) return curated == nil or curated[spellId] == true or planned[spellId] == true end
+local function onList(curated, spellId) return curated == nil or curated[spellId] == true end
 
 local Training = { Money = money }
 
@@ -98,7 +102,8 @@ end
 
 function Training:Curated(spellId)
   local class = api.PlayerClass()
-  return keeps(ask("Curated", class), plannedSet(class), spellId)
+  local curated = ask("Curated", class)
+  return onList(curated, spellId) or plannedSet(class)[spellId] == true
 end
 
 function Training:IsIgnored(spellId, name)
@@ -153,12 +158,18 @@ function Training:Rows(level, ahead)
     for _, id in ipairs(ids or {}) do if not (listed[id] or known(id, index)) then return false end end
     return true
   end
+  local function statusOf(s)
+    if known(s.spellId, index, levels) then return "known" end
+    if untaught[s.spellId] then return "untaught" end
+    if self:IsIgnored(s.spellId) then return "ignored" end
+    if pets[s.spellId] then return "pet" end
+    if s.requiredTalentId and not known(s.requiredTalentId, index) then return "talent" end
+    if s.level > level then return reachable(s.requiredIds) and "upcoming" or "missing" end
+    return allKnown(s.requiredIds, index) and "due" or "missing"
+  end
   for _, s in ipairs(rows) do
-    s.status = known(s.spellId, index, levels) and "known" or untaught[s.spellId] and "untaught" or self:IsIgnored(s.spellId) and "ignored" or pets[s.spellId] and "pet"
-      or (s.requiredTalentId and not known(s.requiredTalentId, index)) and "talent"
-      or s.level > level and (reachable(s.requiredIds) and "upcoming" or "missing")
-      or allKnown(s.requiredIds, index) and "due" or "missing"
-    s.curated = keeps(curated, planned, s.spellId)
+    s.status = statusOf(s)
+    s.curated = onList(curated, s.spellId) or planned[s.spellId] == true
   end
   return rows, level
 end
@@ -409,11 +420,7 @@ local function labeledCost(self, spells)
   return self:CostLabel(spells, true) .. " \194\183 your gold " .. money(api.Money())
 end
 
-local function names(list)
-  local out = {}
-  for i, s in ipairs(list) do out[i] = spellName(s.spellId) end
-  return table.concat(out, ", ")
-end
+local function names(list) return table.concat(namesOf(list), ", ") end
 
 local function questLines(quests)
   local lines, byQuest, order = {}, {}, {}
@@ -487,10 +494,12 @@ local function section(sections, title, lines)
   if #lines > 0 then sections[#sections + 1] = { title = title, lines = lines } end
 end
 
-local function collect(self, level)
+local function collect(self, level, extrasOnly)
   local d = { level = level }
-  d.due, d.total, d.affordable = self:Due(level)
-  d.upcoming, d.upcomingTotal = self:Upcoming(2, level)
+  if not extrasOnly then
+    d.due, d.total, d.affordable = self:Due(level)
+    d.upcoming, d.upcomingTotal = self:Upcoming(2, level)
+  end
   d.quests, d.ranks = self:QuestTaught(level), self:RankUps(level)
   d.weapons, d.tomes = self:WeaponSkills(level), self:Tomes(level)
   return d
@@ -587,9 +596,9 @@ local function entry(id, level, cost, key, curated)
   return e
 end
 
-local function questEntries(self, class, index, key)
+local function questEntries(self, taught, index, key)
   local out = {}
-  for _, q in ipairs(ask("QuestSpells", class, api.PlayerRaceId()) or {}) do
+  for _, q in ipairs(taught) do
     if not known(q.spellId, index) and not self:IsIgnored(q.spellId) and not anyDone(q.quests) then
       local e = entry(q.spellId, q.level, nil, key[q.spellId], true)
       local map = q.uiMapIds and q.uiMapIds[1]
@@ -612,9 +621,8 @@ function Training:List(level, filter)
   level = level or api.PlayerLevel() or 0
   local class = api.PlayerClass()
   local rows = (self:Rows(level, ALL_LEVELS))
-  local index, quests = rankIndex(class), {}
-  for _, q in ipairs(ask("QuestSpells", class, api.PlayerRaceId()) or {}) do quests[#quests + 1] = { spellId = q.spellId } end
-  local key = keySet(class, rows, quests)
+  local index, taught = rankIndex(class), ask("QuestSpells", class, api.PlayerRaceId()) or {}
+  local key = keySet(class, rows, taught)
   local buckets, due = { now = {}, soon = {}, later = {} }, {}
   for _, s in ipairs(rows) do
     local at = s.status == "due" and "now" or s.status == "upcoming" and (s.level <= level + AHEAD and "soon" or "later")
@@ -626,7 +634,7 @@ function Training:List(level, filter)
       if at == "now" then due[#due + 1] = s end
     end
   end
-  for _, e in ipairs(questEntries(self, class, index, key)) do
+  for _, e in ipairs(questEntries(self, taught, index, key)) do
     table.insert(buckets[e.level <= level and "now" or e.level <= level + AHEAD and "soon" or "later"], e)
   end
   local needle = filter and filter ~= "" and string.lower(filter) or nil
@@ -644,7 +652,7 @@ end
 
 --- The Training tab's sections below the spell list: profession ranks, weapon skills and pet tomes.
 function Training:Extras(level)
-  return sectionsOf(self, collect(self, level or api.PlayerLevel() or 0), true)
+  return sectionsOf(self, collect(self, level or api.PlayerLevel() or 0, true), true)
 end
 
 --- { [name] = name } for the ignore list in the menu: the spells due or coming in two levels, by name so every

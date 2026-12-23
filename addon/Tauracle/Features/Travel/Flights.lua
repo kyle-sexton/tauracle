@@ -4,6 +4,11 @@ local api = ns.ClientApi
 
 local Flights = {}
 
+local function ask(port, method, ...)
+  local answer = ns.Sources and ns.Sources:Ask(port, method, ...)
+  return answer and answer.value
+end
+
 local function spot(x, y) return math.floor(x * 4096) + math.floor(y * 4096) * 4096 end
 
 function Flights.Stops(nodes, index, legs)
@@ -58,15 +63,9 @@ function Flights.Matches(name, location)
   return zone ~= nil and zone ~= "" and string.find(l, zone, 1, true) ~= nil
 end
 
-local function times()
-  local answer = ns.Sources and ns.Sources:Ask("TravelSource", "FlightTimes", api.PlayerFaction())
-  return answer and answer.value
-end
+local function times() return ask("TravelSource", "FlightTimes", api.PlayerFaction()) end
 
-local function places()
-  local answer = ns.Sources and ns.Sources:Ask("TravelSource", "FlightPlaces", api.PlayerFaction())
-  return answer and answer.value
-end
+local function places() return ask("TravelSource", "FlightPlaces", api.PlayerFaction()) end
 
 function Flights:Knows(location)
   local r = record()
@@ -160,12 +159,8 @@ function Flights:Masters()
   local faction = api.PlayerFaction()
   if not (masters and mastersFaction == faction) then
     if not (Flights.ready or ns.GeneratedRoute) then return {} end
-    local function ask(method, ...)
-      local answer = ns.Sources and ns.Sources:Ask("QuestSource", method, ...)
-      return answer and answer.value
-    end
-    local flags = ask("NpcFlags")
-    local found = flags and flags.FLIGHT_MASTER and ask("NpcsWithFlags", { FLIGHT_MASTER = flags.FLIGHT_MASTER })
+    local flags = ask("QuestSource", "NpcFlags")
+    local found = flags and flags.FLIGHT_MASTER and ask("QuestSource", "NpcsWithFlags", { FLIGHT_MASTER = flags.FLIGHT_MASTER })
     if not found then return {} end
     local npcs, names = {}, {}
     fixed, view, barred = {}, nil, {}
@@ -260,7 +255,7 @@ function Flights.Nearest(unlearned, player, elements)
       local names = m.names or { m.location }
       local why = (d > Flights.NEAR_REACH and "far") or (named(here, names) and "step") or nil
       if not why and (not best or d < bestYards) then best, bestYards = m, d end
-      if why == "step" and (not held or d < held.yards) then held = { m = m, yards = d, why = why } end
+      if why == "step" and (not held or d < held.yards) then held = { m = m, yards = d } end
       if not nearest or d < nearestYards then nearest, nearestYards = m, d end
     end
   end
@@ -270,7 +265,7 @@ function Flights.Nearest(unlearned, player, elements)
     near.yards = bestYards
     return near, "near", best, bestYards
   end
-  if held then return nil, held.why, held.m, held.yards end
+  if held then return nil, "step", held.m, held.yards end
   return nil, nearest and "far" or "none", nearest, nearestYards
 end
 
@@ -375,13 +370,14 @@ function Flights:From(player, to)
   for _, m in ipairs(list) do if holds(m, to) then dest = m end end
   local best, bestYards, weighed = nil, nil, {}
   if not (player and to) then return nil, nil, weighed end
+  local nodes, learned = places(), record().known
   for _, m in ipairs(list) do
     local why
     if m.world.inst ~= player.inst or (dest and dest.world.inst ~= m.world.inst) then why = "continent"
     elseif holds(m, to) then why = "destination"
     elseif m.to then why = m.to ~= to and "route" or nil
     elseif not known(m) then why = "unlearned"
-    elseif #m.names == 1 and not self:Flies(m, to) then why = "unlinked" end
+    elseif #m.names == 1 and not Flights.Linked(nodes, learned, m.names[1], to) then why = "unlinked" end
     weighed[#weighed + 1] = { m = m, why = why }
     if not why then
       local d = yards(m.world, player)
@@ -434,11 +430,15 @@ local function onNodeEnter(index)
   if flight then api.TooltipLine("Flight time " .. Flights.Clock(flight.seconds)) end
 end
 
+local function playerWorld()
+  if not api.PlayerWorldPosition then return nil end
+  local x, y, inst = api.PlayerWorldPosition()
+  return x and { x = x, y = y, inst = inst } or nil
+end
+
 ns.Events:On("TAXIMAP_OPENED", function()
   api.OnTaxiNodeEnter(onNodeEnter)
-  local px, py, pinst = nil, nil, nil
-  if api.PlayerWorldPosition then px, py, pinst = api.PlayerWorldPosition() end
-  local added = Flights:Read(api.TaxiMapNodes(), px and { x = px, y = py, inst = pinst } or nil)
+  local added = Flights:Read(api.TaxiMapNodes(), playerWorld())
   if added > 0 then
     ns.Journal:Append("flight-paths", "taxi-map", { added = added })
     if ns.Facade.Route then ns.Facade.Route:Schedule() end
@@ -462,18 +462,14 @@ local function routeFlightPaths()
     end
   end
   local current = route.current
-  for _, e in ipairs(current and current.inserted and current.value.elements or {}) do
-    if e.kind == "fp" and e.location then out[#out + 1] = e.location end
-  end
+  for _, location in ipairs(fpLocations(current and current.inserted and current.value.elements)) do out[#out + 1] = location end
   return out
 end
 
 ns.Events:On("UI_INFO_MESSAGE", function(_, message)
   if not message or message ~= api.NewFlightPathText() then return end
-  local x, y, inst
-  if api.PlayerWorldPosition then x, y, inst = api.PlayerWorldPosition() end
-  local answer = ns.Sources and ns.Sources:Ask("TravelSource", "FlightMasterIn", api.PlayerFaction(), api.PlayerMapId())
-  if Flights:Learned(Flights:At(x and { x = x, y = y, inst = inst }) or (answer and answer.value), routeFlightPaths()) and ns.Facade.Route then ns.Facade.Route:Schedule() end
+  local inZone = ask("TravelSource", "FlightMasterIn", api.PlayerFaction(), api.PlayerMapId())
+  if Flights:Learned(Flights:At(playerWorld()) or inZone, routeFlightPaths()) and ns.Facade.Route then ns.Facade.Route:Schedule() end
 end)
 
 local HOVER_TO_FLIGHT = 30
