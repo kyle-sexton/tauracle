@@ -95,17 +95,20 @@ local CHARACTERS = {
 }
 
 local shown, alerts
+local function check(step, player, aim)
+  api.PlayerMapPosition = function() return player.uiMapId, player.x, player.y end
+  ns.Arrow = aim and { target = aim } or nil
+  ns.Facade.Route = { Kills = function(_, s) return s.kills or {} end, Point = function() return nil end }
+  ns.RouteLine = { step = step, SetDanger = function(_, d) shown = d and d.text or false end }
+  ns.DangerPins:Check()
+  return shown
+end
 local function drive(case, character)
   faction, level = character.faction, character.level
   api.PlayerClass = function() return character.class end
   api.PlayerRaceFile = function() return character.race end
-  api.PlayerMapPosition = function() return case.player.uiMapId, case.player.x, case.player.y end
-  ns.Arrow = case.aim and { target = case.aim } or nil
-  ns.Facade.Route = { Kills = function(_, step) return step.kills end, Point = function() return nil end }
-  ns.RouteLine = { step = { kills = case.kills }, SetDanger = function(_, d) shown = d and d.text or false end }
   ns.DangerPins.level = level
-  ns.DangerPins:Check()
-  return shown
+  return check({ kills = case.kills }, case.player, case.aim)
 end
 
 ns.Alert = { Show = function(_, text) alerts[#alerts + 1] = text end }
@@ -246,9 +249,8 @@ describe("A marked mob beside the step's kill pull", function()
   for _, c in ipairs(CASES_BOTH) do
     it(c[1], function()
       clock = clock + 1000
-      local ask, near = ns.Sources, ns.Threat and ns.Threat.PatrolNear
+      local ask, near = ns.Sources, ns.Threat.PatrolNear
       ns.Sources = { Ask = function() return { value = c[2] } end }
-      ns.Threat = ns.Threat or {}
       ns.Threat.PatrolNear = function() if c[3] then return c[3][1], c[3][2], c[3][3] end end
       ns.Mobs, api.MapSize = {}, function() return 1000, 1000 end
       ns.ThreatHolds = { Assess = function(_, q)
@@ -256,11 +258,7 @@ describe("A marked mob beside the step's kill pull", function()
       end }
       api.IsQuestInLog = function() return true end
       faction, level = "Horde", 34
-      api.PlayerMapPosition = function() return MAP, 0.30, 0.45 end
-      ns.Arrow = { target = { uiMapId = MAP, x = 0.30, y = 0.47 } }
-      ns.Facade.Route = { Kills = function() return {} end, Point = function() return nil end }
-      ns.RouteLine = { step = { elements = { { kind = "complete", questId = 1 } } }, SetDanger = function(_, d) shown = d and d.text or false end }
-      ns.DangerPins:Check()
+      check({ elements = { { kind = "complete", questId = 1 } } }, at(0.30, 0.45), at(0.30, 0.47))
       ns.ThreatHolds, ns.Mobs, ns.Arrow, api.MapSize, ns.Sources, ns.Threat.PatrolNear = nil, nil, nil, nil, ask, near
       expect(shown).to_equal(c[5])
     end)
@@ -284,11 +282,7 @@ describe("The step's kill pull named on the step frame (Survival Threat)", funct
       ns.ThreatHolds = { Assess = function(_, q) return assessed(q) end }
       api.IsQuestInLog = function() return true end
       faction, level = "Horde", 28
-      api.PlayerMapPosition = function() return c[2].uiMapId, c[2].x, c[2].y end
-      ns.Arrow = nil
-      ns.Facade.Route = { Kills = function() return {} end, Point = function() return nil end }
-      ns.RouteLine = { step = { elements = { { kind = "complete", questId = 1131 } } }, SetDanger = function(_, d) shown = d and d.text or false end }
-      ns.DangerPins:Check()
+      check({ elements = { { kind = "complete", questId = 1131 } } }, c[2])
       ns.ThreatHolds = nil
       expect(shown).to_equal(c[3])
       expect(#alerts).to_equal(c[4])
@@ -306,12 +300,7 @@ describe("The step's kill pull named on the step frame (Survival Threat)", funct
       end }
       api.IsQuestInLog = function() return true end
       faction, level = "Horde", 28
-      api.PlayerMapPosition = function() return MAP, 0.30, 0.45 end
-      ns.Arrow = nil
-      ns.Facade.Route = { Kills = function() return {} end, Point = function() return nil end }
-      ns.RouteLine = { step = { elements = { { kind = "complete", questId = order[1] }, { kind = "complete", questId = order[2] } } },
-        SetDanger = function(_, d) shown = d and d.text or false end }
-      ns.DangerPins:Check()
+      check({ elements = { { kind = "complete", questId = order[1] }, { kind = "complete", questId = order[2] } } }, at(0.30, 0.45))
       ns.ThreatHolds = nil
       expect(shown).to_equal("Quest 1131")
     end)

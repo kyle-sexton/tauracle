@@ -309,12 +309,11 @@ describe("Automatic gear check", function()
     fresh()
     item("[Gloves]", { itemId = 31, isUpgrade = false, score = 2, provenance = pawn }, { value = 2 })
     equipped, bags = {}, { "[Gloves]" }
-    local ready = PawnIsItemAnUpgrade
+    local ready, value = PawnIsItemAnUpgrade, PawnGetSingleValueFromItem
     PawnIsItemAnUpgrade = function() return nil end
     PawnGetSingleValueFromItem = function() return nil end
     trigger("bags")
-    PawnIsItemAnUpgrade = ready
-    PawnGetSingleValueFromItem = function(data) local a = items[data.Link].answer return a.value, a.value end
+    PawnIsItemAnUpgrade, PawnGetSingleValueFromItem = ready, value
     local list = trigger("bags")
     local compares = entries(list, "pawn-compare", "item:31")
     expect(#compares).to_equal(2)
