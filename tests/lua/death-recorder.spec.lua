@@ -145,6 +145,26 @@ describe("The death recorder", function()
     expect({ #r.attackers, r.taken, r.verdict, r.causes[1] }).to_equal({ 0, 500, "Killed by lava", "environment" })
   end)
 
+  it("keeps one fight when combat starts again before the next hit, and starts a new one once combat ended", function()
+    fixture = OVER_LEVEL_PULL
+    Recorder:Reset()
+    ns.Events:Dispatch("PLAYER_LOGIN")
+    local function lava(t)
+      event = { "CLEU", t, "ENVIRONMENTAL_DAMAGE", false, "", "", 0, 0, "Player-1-0000AAAA", "Turok", 1297, 0, "LAVA", 100, 0, 4 }
+      ns.Events:Dispatch("COMBAT_LOG_EVENT_UNFILTERED")
+    end
+    ns.Events:Dispatch("PLAYER_REGEN_DISABLED")
+    lava(1000)
+    ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
+    ns.Events:Dispatch("PLAYER_REGEN_DISABLED")
+    lava(1001)
+    local joined = Recorder.fight.hits
+    ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
+    lava(1002)
+    expect({ joined, Recorder.fight.hits }).to_equal({ 2, 1 })
+    Recorder:Close()
+  end)
+
   it("ignores events between other units", function()
     fixture = OVER_LEVEL_PULL
     Recorder:Reset()

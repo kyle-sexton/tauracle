@@ -216,8 +216,8 @@ local function patrolNear(aim, level)
   return out, yards
 end
 
-local function nearestMarked(self, where)
-  local faction, level = api.PlayerFaction(), self.level or api.PlayerLevel() or 1
+local function nearestMarked(where, level)
+  local faction = api.PlayerFaction()
   local maps, best, bestYards, bestMap, bestAt = {}, nil, nil, nil, nil
   for _, p in ipairs(where) do
     if not maps[p.uiMapId] then
@@ -227,7 +227,13 @@ local function nearestMarked(self, where)
       if row and (not bestYards or d < bestYards) then best, bestYards, bestMap, bestAt = row, d, p.uiMapId, where[at] end
     end
   end
-  return best, bestYards, bestMap, level, bestAt
+  return best, bestYards, bestMap, bestAt
+end
+
+local function changed(self, field, key)
+  if self[field] == key then return false end
+  self[field] = key
+  return key ~= nil
 end
 
 --- Names on the step frame the nearest marked mob (dangerWarning), else the nearest pack of the step's kill mobs
@@ -241,34 +247,28 @@ function DangerPins:Check()
   if warn or packs then where, aim = places() end
   local best, bestYards, bestMap, level, bestAt
   if warn then
-    best, bestYards, bestMap, level, bestAt = nearestMarked(self, where)
+    level = self.level or api.PlayerLevel() or 1
+    best, bestYards, bestMap, bestAt = nearestMarked(where, level)
     local patrol, patrolYards = patrolNear(aim, level)
     if patrol and (not best or patrolYards <= bestYards) then best, bestYards, bestMap, bestAt = patrol, patrolYards, aim.uiMapId, aim end
   end
   local atStep = aim ~= nil and bestAt == aim and where[1] ~= aim and (api.YardsBetween(where[1], aim) or math.huge) > DangerPins.NEAR_YARDS
   local key = best and string.format("%s:%s:%.3f:%.3f", best.name, tostring(bestMap), best.x, best.y) or nil
-  if key ~= self.near then
-    self.near = key
-    if key then ns.Journal:Append("danger-near", best.name, { uiMapId = bestMap, yards = math.floor(bestYards), level = level }) end
+  if changed(self, "near", key) then
+    ns.Journal:Append("danger-near", best.name, { uiMapId = bestMap, yards = math.floor(bestYards), level = level })
   end
   local pack, packYards
   if packs then pack, packYards = DangerPins.NearestPack(kills(), where, api.YardsBetween) end
   local packKey = pack and string.format("pack:%s:%s:%.3f:%.3f", pack.name, tostring(pack.uiMapId), pack.x, pack.y) or nil
-  if packKey ~= self.pack then
-    self.pack = packKey
-    if packKey then
-      ns.Journal:Append("danger-pack", pack.name, { uiMapId = pack.uiMapId, x = pack.x, y = pack.y, spawns = pack.n,
-        kinds = pack.kinds, yards = math.floor(packYards) })
-    end
+  if changed(self, "pack", packKey) then
+    ns.Journal:Append("danger-pack", pack.name, { uiMapId = pack.uiMapId, x = pack.x, y = pack.y, spawns = pack.n,
+      kinds = pack.kinds, yards = math.floor(packYards) })
   end
   local threat = warn and stepThreat() or nil
   local threatKey = threat and ("threat:" .. threat.questId .. ":" .. threat.text) or nil
-  if threatKey ~= self.threat then
-    self.threat = threatKey
-    if threat then
-      ns.Journal:Append("danger-threat", threat.questId, { score = math.floor(threat.score * 100 + 0.5) / 100, pull = #threat.pull.adds + 1,
-        back = threat.back, level = api.PlayerLevel(), text = threat.text })
-    end
+  if changed(self, "threat", threatKey) then
+    ns.Journal:Append("danger-threat", threat.questId, { score = math.floor(threat.score * 100 + 0.5) / 100, pull = #threat.pull.adds + 1,
+      back = threat.back, level = api.PlayerLevel(), text = threat.text })
   end
   local named = best and threat and not string.find(threat.text, best.name, 1, true)
   local shown = (threat and { name = threat.pull.target.name, text = (named and (DangerPins.Warning(best, atStep) .. ". ") or "") .. threat.text })
