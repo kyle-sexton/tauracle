@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import * as clientCache from '../tools/forever/extract/client-cache.mjs';
@@ -9,10 +8,10 @@ import * as journal from '../tools/forever/extract/dungeon-journal.mjs';
 import { guideQuestRecords } from '../tools/forever/extract/rxp.mjs';
 import * as saves from '../tools/forever/extract/saves.mjs';
 import * as spoken from '../tools/forever/extract/spoken.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const game = (t, files) => {
-  const root = mkdtempSync(join(tmpdir(), 'tauracle-evidence-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, 'tauracle-evidence-');
   const addonsDir = join(root, 'Interface', 'AddOns');
   mkdirSync(addonsDir, { recursive: true });
   for (const [path, body] of Object.entries(files)) {

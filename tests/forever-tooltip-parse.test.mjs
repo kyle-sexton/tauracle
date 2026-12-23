@@ -2,8 +2,6 @@
 // type. Expected values are read by hand off the committed fixtures (tests/fixtures/forever/wowhead-tooltip/).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { ParseError } from '../tools/consensus.mjs';
 import {
   PARSERS,
@@ -12,9 +10,9 @@ import {
   toRecord,
   tooltipUrl,
 } from '../tools/forever/lib/tooltip.mjs';
+import { fixtureText } from './jsonl-files.mjs';
 
-const dir = join(import.meta.dirname, 'fixtures', 'forever', 'wowhead-tooltip');
-const body = (name) => readFileSync(join(dir, `${name}.txt`), 'utf8').replace(/^--[^\n]*\n/, '');
+const body = (name) => fixtureText('forever', 'wowhead-tooltip', `${name}.txt`);
 /** Area id -> uiMapId as QuestieDB's areaIdToUiMapId.lua lists them (Durotar, Silverpine Forest, Molten Core). */
 const AREAS = new Map([
   [14, 1411],

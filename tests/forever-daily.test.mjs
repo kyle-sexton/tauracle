@@ -6,26 +6,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { STEP_TABLE, dailySteps, meter, runDaily } from '../tools/forever/daily.mjs';
+import { fixtureText } from './jsonl-files.mjs';
+import { tempDir } from './temp-dir.mjs';
+import { npcBody } from './tooltip-sandbox.mjs';
 
-const NPC_PAGE = readFileSync(
-  join(import.meta.dirname, 'fixtures', 'forever', 'wowhead-page', 'npc-157.html'),
-  'utf8',
-).replace(/^--[^\n]*\n/, '');
+const NPC_PAGE = fixtureText('forever', 'wowhead-page', 'npc-157.html');
 const DAY = 86400000;
 const IDS = Array.from({ length: 20 }, (_, i) => i + 1);
-const tooltip = (id) =>
-  JSON.stringify({
-    name: `Npc ${id}`,
-    tooltip: `<table><tr><td><b class="q">Npc ${id}</b></td></tr><tr><td>Level 5 Beast (Normal)</td></tr></table>`,
-  });
 
 function world(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-daily-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, 'tauracle-daily-');
   const wowRoot = join(dir, 'game', '_forever_');
   mkdirSync(wowRoot, { recursive: true });
   let time = Date.parse('2026-12-04T05:00:00Z');
@@ -98,7 +91,7 @@ function world(t) {
         }),
       };
     if (u.hostname === 'nether.wowhead.com') {
-      const text = tooltip(Number(u.pathname.split('/').pop()));
+      const text = npcBody(Number(u.pathname.split('/').pop()));
       const etag = `W/"${createHash('sha256').update(text).digest('hex').slice(0, 8)}:${site.version}"`;
       return init.headers?.['If-None-Match'] === etag
         ? { status: 304, text: '', etag }

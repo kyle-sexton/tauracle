@@ -4,10 +4,11 @@
 // total in the note, as the real page does. Expected totals and id sets come from the fake's own id universe.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CAP, collectType, listFetcher, runLists } from '../tools/forever/lists.mjs';
+import { readLines } from './jsonl-files.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 /** 2,600 ids: a dense classic block and a sparse block far above it, like Wowhead's 1-30000 and 2xxxxx NPC ids. */
@@ -135,66 +136,44 @@ function webOptions(root, site, clock) {
   };
 }
 
+const run = (web, outDir, max = 100, types = ['npc']) =>
+  runLists({
+    types,
+    fetchList: listFetcher({ ...web.opts, maxAgeDays: 7 }, { max }),
+    outDir,
+    now: web.opts.now,
+    log: () => {},
+  });
+
 test('a killed run resumes from the page cache without spending a credit twice, and a same-day rerun spends none', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'forever-lists-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, 'forever-lists-');
   const clock = { t: Date.parse('2026-12-04T03:00:00Z') };
   const site = fakeWowhead(UNIVERSE);
 
   const single = webOptions(join(root, 'single'), site, clock);
-  await runLists({
-    types: ['npc'],
-    fetchList: listFetcher({ ...single.opts, maxAgeDays: 7 }, { max: 100 }),
-    outDir: join(root, 'single-out'),
-    now: single.opts.now,
-    log: () => {},
-  });
+  await run(single, join(root, 'single-out'));
   const fullCost = single.calls.firecrawl;
 
   const web = webOptions(join(root, 'web'), site, clock);
   const out = join(root, 'out');
-  const first = await runLists({
-    types: ['npc'],
-    fetchList: listFetcher({ ...web.opts, maxAgeDays: 7 }, { max: 2 }),
-    outDir: out,
-    now: web.opts.now,
-    log: () => {},
-  });
+  const first = await run(web, out, 2);
   assert.equal(first.stopped, 'BUDGET');
   assert.equal(web.calls.firecrawl, 2);
-  const second = await runLists({
-    types: ['npc'],
-    fetchList: listFetcher({ ...web.opts, maxAgeDays: 7 }, { max: 100 }),
-    outDir: out,
-    now: web.opts.now,
-    log: () => {},
-  });
+  const second = await run(web, out);
   assert.equal(second.stopped, null);
   assert.equal(
     web.calls.firecrawl,
     fullCost,
     'the two runs together cost what one uninterrupted run costs',
   );
-  const jsonl = readFileSync(join(out, 'out', 'wowhead-list', 'npc.jsonl'), 'utf8');
+  const path = join(out, 'out', 'wowhead-list', 'npc.jsonl');
+  const jsonl = readFileSync(path, 'utf8');
 
-  await runLists({
-    types: ['npc'],
-    fetchList: listFetcher({ ...web.opts, maxAgeDays: 7 }, { max: 100 }),
-    outDir: out,
-    now: web.opts.now,
-    log: () => {},
-  });
+  await run(web, out);
   assert.equal(web.calls.firecrawl, fullCost, 'the rerun reads every page from the cache');
-  assert.equal(
-    readFileSync(join(out, 'out', 'wowhead-list', 'npc.jsonl'), 'utf8'),
-    jsonl,
-    'same input bytes, same output bytes',
-  );
+  assert.equal(readFileSync(path, 'utf8'), jsonl, 'same input bytes, same output bytes');
 
-  const lines = jsonl
-    .trim()
-    .split('\n')
-    .map((l) => JSON.parse(l));
+  const lines = readLines(path);
   assert.equal(lines.length, 2600);
   assert.deepEqual(
     lines.map((r) => r.id),
@@ -219,18 +198,11 @@ test('a killed run resumes from the page cache without spending a credit twice, 
 });
 
 test('a budget spent before the first page stops the run cleanly and writes nothing', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'forever-lists-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, 'forever-lists-');
   const web = webOptions(join(root, 'web'), fakeWowhead(UNIVERSE), {
     t: Date.parse('2026-12-04T03:00:00Z'),
   });
-  const result = await runLists({
-    types: ['npc', 'quest'],
-    fetchList: listFetcher({ ...web.opts, maxAgeDays: 7 }, { max: 0 }),
-    outDir: join(root, 'out'),
-    now: web.opts.now,
-    log: () => {},
-  });
+  const result = await run(web, join(root, 'out'), 0, ['npc', 'quest']);
   assert.deepEqual(
     [
       result.stopped,
@@ -242,8 +214,7 @@ test('a budget spent before the first page stops the run cleanly and writes noth
 });
 
 test('a refresh past the cache age refetches the root and the stored slices, not slices cut from the new sample', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'forever-lists-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, 'forever-lists-');
   const clock = { t: Date.parse('2026-12-04T03:00:00Z') };
   const universe = { ids: UNIVERSE };
   const web = webOptions(join(root, 'web'), (url) => fakeWowhead(universe.ids)(url), clock);
@@ -254,13 +225,7 @@ test('a refresh past the cache age refetches the root and the stored slices, not
     return firecrawl(url);
   };
   const out = join(root, 'out');
-  await runLists({
-    types: ['npc'],
-    fetchList: listFetcher({ ...web.opts, maxAgeDays: 7 }, { max: 100 }),
-    outDir: out,
-    now: web.opts.now,
-    log: () => {},
-  });
+  await run(web, out);
   const leafUrls = JSON.parse(
     readFileSync(join(out, 'state', 'wowhead-list.json'), 'utf8'),
   ).types.npc.leaves.map(([lo, hi]) =>
@@ -275,13 +240,7 @@ test('a refresh past the cache age refetches the root and the stored slices, not
   clock.t += 8 * 86400000;
   universe.ids = [...UNIVERSE, ...range(201100, 201199)];
   urls.length = 0;
-  const second = await runLists({
-    types: ['npc'],
-    fetchList: listFetcher({ ...web.opts, maxAgeDays: 7 }, { max: 100 }),
-    outDir: out,
-    now: web.opts.now,
-    log: () => {},
-  });
+  const second = await run(web, out);
   assert.deepEqual(urls, ['https://www.wowhead.com/forever/npcs', ...leafUrls]);
   assert.deepEqual(
     [second.types.npc.expected, second.types.npc.rows.size, second.types.npc.gap],

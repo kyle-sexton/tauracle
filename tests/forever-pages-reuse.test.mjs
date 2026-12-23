@@ -3,15 +3,13 @@
 // list and tooltip inputs handed in by the pipeline are used instead of their files.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runPages } from '../tools/forever/pages.mjs';
+import { fixtureText, writeLines } from './jsonl-files.mjs';
+import { tempDir } from './temp-dir.mjs';
 
-const html = readFileSync(
-  join(import.meta.dirname, 'fixtures', 'forever', 'wowhead-page', 'npc-157.html'),
-  'utf8',
-).replace(/^--[^\n]*\n/, '');
+const html = fixtureText('forever', 'wowhead-page', 'npc-157.html');
 const row = (id) => ({
   id,
   type: 'npc',
@@ -21,13 +19,8 @@ const row = (id) => ({
 });
 
 function setup(t) {
-  const out = mkdtempSync(join(tmpdir(), 'forever-pages-reuse-'));
-  t.after(() => rmSync(out, { recursive: true, force: true }));
-  mkdirSync(join(out, 'out', 'wowhead-list'), { recursive: true });
-  writeFileSync(
-    join(out, 'out', 'wowhead-list', 'npc.jsonl'),
-    [row(157), row(999)].map((r) => `${JSON.stringify(r)}\n`).join(''),
-  );
+  const out = tempDir(t, 'forever-pages-reuse-');
+  writeLines(join(out, 'out', 'wowhead-list', 'npc.jsonl'), [row(157), row(999)]);
   const reads = [];
   const fetchEntity = Object.assign(
     async (url, { fresh = false } = {}) => {

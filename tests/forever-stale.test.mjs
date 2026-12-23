@@ -4,17 +4,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { formatStale, staleOf } from '../tools/forever/stale.mjs';
 import { slug } from '../tools/web.mjs';
+import { writeLines } from './jsonl-files.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const TOOL = join(import.meta.dirname, '..', 'tools', 'forever.mjs');
 const write = (path, value) => {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, typeof value === 'string' ? value : JSON.stringify(value));
 };
+const report = (root, ...flags) =>
+  execFileSync(process.execPath, [TOOL, '--report', ...flags, '--out', root], { encoding: 'utf8' });
 const row = (id, envChange) => ({
   id,
   type: 'npc',
@@ -24,15 +27,15 @@ const row = (id, envChange) => ({
 });
 
 function world(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-stale-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, 'tauracle-stale-');
   const root = join(dir, 'forever');
-  write(
-    join(root, 'out', 'wowhead-list', 'npc.jsonl'),
-    [row(1, 'new'), row(2, 'unchanged'), row(3, 'updated'), row(4), row(5, 'unchanged')]
-      .map((r) => `${JSON.stringify(r)}\n`)
-      .join(''),
-  );
+  writeLines(join(root, 'out', 'wowhead-list', 'npc.jsonl'), [
+    row(1, 'new'),
+    row(2, 'unchanged'),
+    row(3, 'updated'),
+    row(4),
+    row(5, 'unchanged'),
+  ]);
   write(join(root, 'out', 'wowhead-list', 'manifest.json'), { types: { npc: { failed: [] } } });
   write(join(root, 'state', 'wowhead-list.json'), {
     types: { npc: { at: '2026-12-03T00:00:00.000Z' } },
@@ -122,20 +125,14 @@ test('stale counts never-fetched ids, failures by class with their retry time, a
 
 test('node tools/forever.mjs --report prints the stale section and exits 0, with or without a store', (t) => {
   const { root } = world(t);
-  const text = execFileSync(process.execPath, [TOOL, '--report', '--out', root], {
-    encoding: 'utf8',
-  });
+  const text = report(root);
   assert.match(text, /^no store manifest/m);
   assert.match(text, /^stale$/m);
   assert.match(
     text,
     /^ {2}npc tooltip: listed=5 never-fetched=1 failed transient=1 \(next run\) permanent=1 \(after 2026-12-09T00:00:00\.000Z\)/m,
   );
-  const json = JSON.parse(
-    execFileSync(process.execPath, [TOOL, '--report', '--json', '--out', root], {
-      encoding: 'utf8',
-    }),
-  );
+  const json = JSON.parse(report(root, '--json'));
   assert.equal(json.stale.types.npc.tooltip.neverFetched, 1);
 });
 

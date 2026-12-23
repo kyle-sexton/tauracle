@@ -9,7 +9,7 @@ const addonRoot = join(import.meta.dirname, '..', 'addon');
 const withUpvalues = (count) => {
   const names = Array.from({ length: count }, (_, i) => `v${i}`);
   return (
-    names.map((n) => `local ${n} = ${names.indexOf(n)}`).join('\n') +
+    names.map((n, i) => `local ${n} = ${i}`).join('\n') +
     `\nreturn function() return ${names.join(' + ')} end\n`
   );
 };
