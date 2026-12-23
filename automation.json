@@ -6,6 +6,16 @@
       "psscriptanalyzer": true,
       "maxFileLinesMode": "enforcing",
       "workflowPolicies": "enforcing"
+    },
+    "staticAnalysis": {
+      "tools": {
+        "biome": {
+          "mode": "auto"
+        },
+        "ast-grep": {
+          "mode": "auto"
+        }
+      }
     }
   }
 }
