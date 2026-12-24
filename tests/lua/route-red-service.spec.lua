@@ -42,6 +42,7 @@
 -- loads: addon/Tauracle/Features/Route/View.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
 -- loads: addon/Tauracle/Features/Route/Choices.lua
+-- loads: tests/lua/support/RouteClient.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
@@ -56,28 +57,18 @@ local function reset(level)
   ns.Facade.Route.lastId = false
 end
 api.Now = function() return 1 end
-api.InCombat = function() return false end
-api.After = function(_, fn) fn() end
 api.PlayerClass = function() return "DRUID" end
 api.PlayerRaceFile = function() return "Tauren" end
 api.PlayerFaction = function() return "Horde" end
-api.PlayerGender = function() return "MALE" end
-api.Locale = function() return "enUS" end
 api.PlayerLevel = function() return game.level end
 api.PlayerXP = function() return 0, 1000 end
 api.IsQuestCompleted = function(q) return game.done[q] == true end
 api.IsQuestInLog = function(q) return game.log[q] == true end
-api.IsQuestComplete = function() return false end
 api.QuestObjectiveDone = function() return false end
 api.QuestObjectives = function() return {} end
-api.MapPosFromWorld = function() return nil end
 api.HearthReady = function() return false end
-api.MapName = function() return nil end
 api.PlayerMapPosition = function() return 1412, 0.5, 0.5 end
 api.QuestGreenRange = function() return 5 end
-ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
-ns.RouteLine.Show = function() end
-ns.Arrow.SetTarget = function() end
 reset()
 
 local LEVELS = { [747] = 1, [752] = 5, [753] = 3, [755] = 3, [858] = 18, [863] = 16 }

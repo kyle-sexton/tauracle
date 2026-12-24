@@ -1,34 +1,24 @@
 import assert from "node:assert/strict";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  utimesSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { normalize } from "../tools/forever/normalize.mjs";
+import { putSource, readLines, writeLines } from "./jsonl-files.mjs";
+import { tempDir } from "./temp-dir.mjs";
+
+const npc = (name, hash) => ({
+  id: 3,
+  type: "npc",
+  source: "wowhead-list",
+  fields: { name },
+  hash,
+});
 
 function world(t) {
-  const root = mkdtempSync(join(tmpdir(), "tauracle-normalize-stat-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const dir = join(root, "out", "wowhead-list");
-  mkdirSync(dir, { recursive: true });
-  const file = join(dir, "npc.jsonl");
-  writeFileSync(
-    file,
-    `${JSON.stringify({ id: 3, type: "npc", source: "wowhead-list", fields: { name: "Flesh Eater" }, hash: "a" })}\n`,
-  );
-  writeFileSync(
-    join(dir, "manifest.json"),
-    JSON.stringify({ source: "wowhead-list", types: { npc: { expected: 1 } } }),
-  );
-  return { root, file };
+  const root = tempDir(t, "tauracle-normalize-stat-");
+  putSource(root, "wowhead-list", "npc", [npc("Flesh Eater", "a")], { expected: 1 });
+  return { root, file: join(root, "out", "wowhead-list", "npc.jsonl") };
 }
 
 test("unchanged size and mtime: skipped without reading the input; same-size new content with the old mtime stays unread", async (t) => {
@@ -55,14 +45,8 @@ test("a touched file with the same content is hashed and skipped; changed conten
   const touched = await normalize({ inRoot: root, log: (l) => lines.push(l) });
   assert.equal(touched.types.npc.skipped, true);
   assert.ok(lines.includes("skip npc inputs unchanged (same content)"), lines.join("\n"));
-  writeFileSync(
-    file,
-    `${JSON.stringify({ id: 3, type: "npc", source: "wowhead-list", fields: { name: "Flesh Eaterr" }, hash: "b" })}\n`,
-  );
+  writeLines(file, [npc("Flesh Eaterr", "b")]);
   const changed = await normalize({ inRoot: root, log: () => {} });
   assert.equal(changed.types.npc.skipped, false);
-  assert.equal(
-    JSON.parse(readFileSync(join(root, "store", "npc.jsonl"), "utf8")).fields.name,
-    "Flesh Eaterr",
-  );
+  assert.equal(readLines(join(root, "store", "npc.jsonl"))[0].fields.name, "Flesh Eaterr");
 });

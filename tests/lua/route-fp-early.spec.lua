@@ -3,9 +3,11 @@
 -- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Features/Route/Walk.lua
 -- loads: addon/Tauracle/Features/Route/StopRules.lua
+-- loads: tests/lua/support/RouteSteps.lua
 
 local ns = __addon_ns
 local Port = ns.RoutePort
+local step, accept, ids = ns.RouteSteps.step, ns.RouteSteps.accept, ns.RouteSteps.ids
 
 local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 26, game = "FOREVER", variant = "standard" }
 local function stateWith(done)
@@ -23,20 +25,11 @@ end
 local function route(before)
   local steps = {}
   for i = 1, before do
-    steps[i] = { id = "quest" .. i, elements = { { kind = "accept", questId = 500 + i } }, guards = {}, warnings = {} }
+    steps[i] = step("quest" .. i, { accept(500 + i) })
   end
-  steps[#steps + 1] =
-    { id = "fp", elements = { { kind = "fp", location = "Freewind Post" } }, guards = {}, warnings = {} }
-  steps[#steps + 1] = { id = "after", elements = { { kind = "accept", questId = 600 } }, guards = {}, warnings = {} }
+  steps[#steps + 1] = step("fp", { { kind = "fp", location = "Freewind Post" } })
+  steps[#steps + 1] = step("after", { accept(600) })
   return steps
-end
-
-local function ids(items)
-  local out = {}
-  for i, item in ipairs(items) do
-    out[i] = item.step.id
-  end
-  return out
 end
 
 describe("A flight path learned before its guide step", function()

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -37,12 +36,11 @@ import {
 } from "../tools/forever/extract/whatstraining.mjs";
 import { extractAll } from "../tools/forever/extract.mjs";
 import { normalize } from "../tools/forever/normalize.mjs";
+import { readLines } from "./jsonl-files.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
-const sandbox = (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "tauracle-extract-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-};
+const sandbox = (t) => tempDir(t, "tauracle-extract-");
+const plain = (value) => JSON.parse(JSON.stringify(value));
 const hex = (s) => Buffer.from(s.replace(/\s/g, ""), "hex");
 
 test("decodeCbor reads RFC 8949 appendix A values and a QuestieDB table row", () => {
@@ -71,7 +69,7 @@ test("QuestieDB baked rows become npc and object records with spawns on uiMap id
     "utf8",
   );
   const { npc, object, item } = bakedEntities(toc, new Map([[12, 1429]]));
-  assert.deepEqual(JSON.parse(JSON.stringify(npc)), [
+  assert.deepEqual(plain(npc), [
     {
       id: 46,
       fields: {
@@ -84,9 +82,7 @@ test("QuestieDB baked rows become npc and object records with spawns on uiMap id
       },
     },
   ]);
-  assert.deepEqual(JSON.parse(JSON.stringify(object)), [
-    { id: 324, fields: { name: "Box", extra: {} } },
-  ]);
+  assert.deepEqual(plain(object), [{ id: 324, fields: { name: "Box", extra: {} } }]);
   assert.deepEqual(item, []);
 });
 
@@ -171,7 +167,7 @@ test("trainer lists become spell records at their lowest level with every class 
       },
     },
   );
-  assert.deepEqual(JSON.parse(JSON.stringify(wt)), [
+  assert.deepEqual(plain(wt), [
     {
       id: 5177,
       fields: {
@@ -279,7 +275,7 @@ test("GatherLite nodes become object spawns in map percent; an object with no no
     },
     { 324: { 1419: [0.382, 0.333, 0.392, 0.284] }, 999: { 1420: [0.5, 0.5] } },
   );
-  assert.deepEqual(JSON.parse(JSON.stringify(objects)), [
+  assert.deepEqual(plain(objects), [
     {
       id: 324,
       fields: {
@@ -330,7 +326,7 @@ test("Next Step learned spots become quest records listing each objective spot",
     "9:o1": { x: 1453.5, y: -10250.7, inst: 0, zone: 40, sub: "The Molsen Farm" },
     "cave:x": { x: 0, y: 0, inst: 0 },
   });
-  assert.deepEqual(JSON.parse(JSON.stringify(quests)), [
+  assert.deepEqual(plain(quests), [
     {
       id: 9,
       fields: {
@@ -375,7 +371,7 @@ test("RXPGuides stat weights become one scale record per class, spec and level b
     },
     { class: "DEMONHUNTER", kind: "Speedrun", min: 1, max: 9, title: "x", weights: {} },
   ];
-  assert.deepEqual(JSON.parse(JSON.stringify(weightRecords(sets))), [
+  assert.deepEqual(plain(weightRecords(sets)), [
     {
       id: 110110,
       fields: {
@@ -449,7 +445,7 @@ test("RXPGuides dangerous mobs become npc danger entries by name, one entry per 
     move: "Idle",
     notes: "Charge / Stun",
   };
-  assert.deepEqual(JSON.parse(JSON.stringify(records)), [
+  assert.deepEqual(plain(records), [
     {
       id: 448,
       fields: {
@@ -474,12 +470,10 @@ test("RXPGuides dangerous mobs become npc danger entries by name, one entry per 
 
 test("Next Step notes join the learned spots on their quest; caves, docks and crossings become zone records by area id", () => {
   assert.deepEqual(
-    JSON.parse(
-      JSON.stringify(
-        questRecords(
-          { "846:o1": { x: 1, y: 2, inst: 1 } },
-          { "846:o1": "Quest is up top", x: "dropped" },
-        ),
+    plain(
+      questRecords(
+        { "846:o1": { x: 1, y: 2, inst: 1 } },
+        { "846:o1": "Quest is up top", x: "dropped" },
       ),
     ),
     [
@@ -537,7 +531,7 @@ test("Next Step notes join the learned spots on their quest; caves, docks and cr
     },
     areas,
   );
-  assert.deepEqual(JSON.parse(JSON.stringify(records)), [
+  assert.deepEqual(plain(records), [
     { id: 111, fields: { extra: { entrances: [{ x: 1344.2, y: -10033.3, inst: 0 }] } } },
     {
       id: 14,
@@ -647,10 +641,7 @@ test("an extracted questie source joins QuestieDB's quest dump under one source 
     }),
   );
   await normalize({ inRoot: root, outRoot: root, questsDir, log: () => {} });
-  const [q31] = readFileSync(join(root, "store", "quest.jsonl"), "utf8")
-    .trim()
-    .split("\n")
-    .map((l) => JSON.parse(l));
+  const [q31] = readLines(join(root, "store", "quest.jsonl"));
   assert.deepEqual(
     [q31.fields.name, q31.fields.extra.hidden, q31.sources.name, q31.sources["extra.hidden"]],
     ["Questie Only", "map", "questie", "questie"],

@@ -3,9 +3,10 @@
 -- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Features/Route/Walk.lua
 -- loads: addon/Tauracle/Features/Route/StopRules.lua
+-- loads: tests/lua/support/RouteSteps.lua
 
 local ns = __addon_ns
-local Port = ns.RoutePort
+local Port, Steps = ns.RoutePort, ns.RouteSteps
 
 local function context(level, extra)
   local c =
@@ -29,23 +30,7 @@ local function stateOf(level, done, inLog, complete, known)
   }
 end
 
-local function step(id, elements, extra)
-  local s = { id = id, elements = elements, guards = {}, warnings = {} }
-  for k, v in pairs(extra or {}) do
-    s[k] = v
-  end
-  return s
-end
-local function accept(q) return { kind = "accept", questId = q } end
-local function complete(q) return { kind = "complete", questId = q } end
-local function turnin(q) return { kind = "turnin", questId = q } end
-local function ids(items)
-  local out = {}
-  for i, item in ipairs(items) do
-    out[i] = item.step.id
-  end
-  return out
-end
+local step, accept, complete, turnin, ids = Steps.step, Steps.accept, Steps.complete, Steps.turnin, Steps.ids
 
 describe("Route order: guides chain by their own #maxlevel, never by the range in their name", function()
   local function guides(maxlevel)
