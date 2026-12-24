@@ -12,30 +12,18 @@
 -- json: data/research/hunter-beast-mastery.json __class_hunter_beast_mastery
 -- json: data/research/paladin-retribution.json __class_paladin_retribution
 -- json: data/research/priest-shadow.json __class_priest_shadow
--- json: data/research/rogue-assassination.json __class_rogue_assassination
 -- json: data/research/rogue-combat.json __class_rogue_combat
--- json: data/research/rogue-subtlety.json __class_rogue_subtlety
--- json: data/research/shaman-elemental.json __class_shaman_elemental
--- json: data/research/shaman-enhancement.json __class_shaman_enhancement
--- json: data/research/shaman-restoration.json __class_shaman_restoration
--- json: data/research/warlock-affliction.json __class_warlock_affliction
--- json: data/research/warlock-demonology.json __class_warlock_demonology
--- json: data/research/warlock-destruction.json __class_warlock_destruction
 -- json: data/research/warrior-arms.json __class_warrior_arms
 
 local ns = __addon_ns
 local Layout, TestBarLayout = ns.Facade.BarLayout, ns.TestBarLayout
 local setOf, spellEnv = TestBarLayout.setOf, TestBarLayout.spellEnv
 local TestBarLayoutTable = ns.TestBarLayoutTable
-local allSpecs, profiles = TestBarLayoutTable.allSpecs, TestBarLayoutTable.profiles
+local findMacro, profiles = TestBarLayoutTable.findMacro, TestBarLayoutTable.profiles
 local specFor, specPlan = TestBarLayoutTable.specFor, TestBarLayoutTable.specPlan
 
 local ForMode = ns.Plan.ForMode
 local CS = ns.Facade.CombatSetup
-
-local function find(list, name)
-  for _, m in ipairs(list or {}) do if m.name == name then return m end end
-end
 
 local NAMES = { [768] = "Cat Form", [5487] = "Bear Form", [9634] = "Dire Bear Form", [779] = "Swipe", [6807] = "Maul",
   [1328617] = "Lacerate", [6785] = "Ravage", [5221] = "Shred", [1082] = "Claw", [1079] = "Rip",
@@ -47,7 +35,7 @@ local function druidEnv(ids, forms)
 end
 local FERAL = specFor("DRUID", "Feral (Damage)")
 local function body(mode, name, env)
-  return (CS.Resolve(find(ForMode(specPlan(FERAL), mode).macros, name).body, env))
+  return (CS.Resolve(findMacro(ForMode(specPlan(FERAL), mode).macros, name).body, env))
 end
 local CAT_LINE = "[noform:3] Cat Form; [stealth] Shred; [group,nomod:alt][nogroup,mod:alt] Shred; Claw"
 
@@ -130,7 +118,7 @@ describe("play modes: each class's own switches", function()
     for _, pair in ipairs({ { "WARRIOR", "Arms", "TAUR_Interrupt" }, { "ROGUE", "Combat", "TAUR_Stealth" } }) do
       local plan = specPlan(specFor(pair[1], pair[2]))
       for _, mode in ipairs(profiles()) do
-        expect(find(ForMode(plan, mode).macros, pair[3]).body).to_equal(find(plan.macros, pair[3]).body)
+        expect(findMacro(ForMode(plan, mode).macros, pair[3]).body).to_equal(findMacro(plan.macros, pair[3]).body)
       end
     end
   end)
@@ -146,51 +134,9 @@ describe("play modes: each class's own switches", function()
   end)
 
   it("turns the hunter pet's Growl off in a group and on solo", function()
-    local m = find(specPlan(specFor("HUNTER", "Beast Mastery")).macros, "TAUR_Builder")
+    local m = findMacro(specPlan(specFor("HUNTER", "Beast Mastery")).macros, "TAUR_Builder")
     local text = CS.Resolve(m.body, druidEnv({ 75 }, {}))
     expect(string.find(text, "/petautocastoff [group] Growl\n/petautocaston [nogroup] Growl", 1, true) ~= nil).to_equal(true)
-  end)
-
-  local GROUP_SPELLS = { [1966] = "Feint", [8017] = "Rockbiter Weapon", [8024] = "Flametongue Weapon", [8232] = "Windfury Weapon" }
-  local function groupEnv(ids)
-    local env = spellEnv(setOf(ids), GROUP_SPELLS)
-    env.level = 60
-    return env
-  end
-  local function eachSpec(class, check)
-    local count = 0
-    for _, spec in ipairs(allSpecs()) do
-      if spec.class == class then
-        count = count + 1
-        check(specPlan(spec), spec.spec)
-      end
-    end
-    expect(count > 0 and "specs" or ("no " .. class .. " spec")).to_equal("specs")
-  end
-
-  it("turns the Voidwalker's Torment autocast off in a group and on solo for every warlock spec", function()
-    eachSpec("WARLOCK", function(plan, spec)
-      local m = find(plan.macros, "TAUR_PetAttack")
-      local text = m and CS.Resolve(m.body, groupEnv({}))
-      expect(spec .. ": " .. tostring(text and string.find(text, "/petautocastoff [group] Torment\n/petautocaston [nogroup] Torment", 1, true) ~= nil))
-        .to_equal(spec .. ": true")
-    end)
-  end)
-
-  it("casts Feint in a group and nothing solo, for every rogue spec", function()
-    eachSpec("ROGUE", function(plan, spec)
-      local m = find(plan.macros, "TAUR_Feint")
-      expect(spec .. ": " .. tostring(m and CS.Resolve(m.body, groupEnv({ 1966 })))).to_equal(spec .. ": #showtooltip Feint\n/cast [group] Feint")
-    end)
-  end)
-
-  it("keeps Rockbiter Weapon out of a group once Flametongue Weapon is known, and takes Windfury Weapon in both from 30", function()
-    eachSpec("SHAMAN", function(plan, spec)
-      local body = find(plan.macros, "TAUR_Imbue").body
-      expect(spec .. ": " .. CS.Resolve(body, groupEnv({ 8017 }))).to_equal(spec .. ": #showtooltip\n/cast [group] Rockbiter Weapon; Rockbiter Weapon")
-      expect(spec .. ": " .. CS.Resolve(body, groupEnv({ 8017, 8024 }))).to_equal(spec .. ": #showtooltip\n/cast [group] Flametongue Weapon; Rockbiter Weapon")
-      expect(spec .. ": " .. CS.Resolve(body, groupEnv({ 8017, 8024, 8232 }))).to_equal(spec .. ": #showtooltip\n/cast [group] Windfury Weapon; Windfury Weapon")
-    end)
   end)
 
   it("keeps Righteous Fury up in the Tank profile only", function()
@@ -214,7 +160,7 @@ describe("play modes: each class's own switches", function()
     expect(Layout.LeaveFormLine(druid, all, { TAUR_Heal = "Side mouse button 4" })).to_equal("Leave a form: Ctrl with key 1 "
       .. "(TAUR_Attack), or Side mouse button 4 (TAUR_Heal, which then casts). Clicking the lit form button is not checked in game yet.")
     local priest = specPlan(specFor("PRIEST", "Shadow")).macros
-    local heal = find(priest, "TAUR_Heal")
+    local heal = findMacro(priest, "TAUR_Heal")
     expect(string.find(heal.body, "/cancelform", 1, true)).to_equal(nil)
     local mine = {}
     for _, m in ipairs(priest) do mine[m.name] = true end

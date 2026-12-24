@@ -23,6 +23,10 @@ local function specFor(class, name)
   for _, s in ipairs(allSpecs()) do if s.class == class and s.spec == name then return s end end
 end
 
+local function findMacro(list, name)
+  for _, m in ipairs(list or {}) do if m.name == name then return m end end
+end
+
 local SPELL = { [768] = "Cat Form", [5221] = "Shred", [1082] = "Claw", [1328618] = "Ferocious Bite", [1079] = "Rip",
   [75] = "Auto Shot", [1130] = "Hunter's Mark", [982] = "Revive Pet", [136] = "Mend Pet", [5384] = "Feign Death",
   [8936] = "Regrowth", [774] = "Rejuvenation", [5185] = "Healing Touch", [17] = "Power Word: Shield",
@@ -276,7 +280,7 @@ local function specPlan(spec, keepAll)
 end
 
 ns.TestBarLayoutTable = {
-  allSpecs = allSpecs, profiles = profiles, specFor = specFor, SPELL = SPELL, EXTRA = EXTRA, roleOf = roleOf,
+  allSpecs = allSpecs, profiles = profiles, specFor = specFor, findMacro = findMacro, SPELL = SPELL, EXTRA = EXTRA, roleOf = roleOf,
   onPage = onPage, roleSpellNames = roleSpellNames, tableInput = tableInput, seededInput = seededInput,
   namedOn = namedOn, formPages = formPages, tableVerdict = tableVerdict, listed = listed, unsaid = unsaid,
   dropItemMacros = dropItemMacros, promises = promises, specPlan = specPlan,

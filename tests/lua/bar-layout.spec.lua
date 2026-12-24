@@ -42,7 +42,7 @@ local ns = __addon_ns
 local Layout, TestBarLayout = ns.Facade.BarLayout, ns.TestBarLayout
 local entryName, copyOf, parse = TestBarLayout.entryName, TestBarLayout.copyOf, TestBarLayout.parse
 local druid, at, has, contains = TestBarLayout.druid, TestBarLayout.at, TestBarLayout.has, TestBarLayout.contains
-local mageInput = TestBarLayout.mageInput
+local mageInput, setOf, spellEnv = TestBarLayout.mageInput, TestBarLayout.setOf, TestBarLayout.spellEnv
 local TestBarLayoutTable = ns.TestBarLayoutTable
 local allSpecs, profiles, roleOf = TestBarLayoutTable.allSpecs, TestBarLayoutTable.profiles, TestBarLayoutTable.roleOf
 local onPage, roleSpellNames = TestBarLayoutTable.onPage, TestBarLayoutTable.roleSpellNames
@@ -51,6 +51,7 @@ local namedOn, formPages = TestBarLayoutTable.namedOn, TestBarLayoutTable.formPa
 local tableVerdict, listed = TestBarLayoutTable.tableVerdict, TestBarLayoutTable.listed
 local unsaid, dropItemMacros = TestBarLayoutTable.unsaid, TestBarLayoutTable.dropItemMacros
 local promises, specPlan = TestBarLayoutTable.promises, TestBarLayoutTable.specPlan
+local findMacro = TestBarLayoutTable.findMacro
 local SPECS, PROFILES = allSpecs(), profiles()
 local MODES = { false }
 for _, mode in ipairs(PROFILES) do MODES[#MODES + 1] = mode end
@@ -266,7 +267,7 @@ describe("bar layout table: only known spells are placed", function()
   end
 end)
 
-local ForMode = ns.Plan.ForMode
+local ForMode, CS = ns.Plan.ForMode, ns.Facade.CombatSetup
 local function names(plan, mode)
   for _, m in ipairs(plan.macros or {}) do if m.modes and m.modes[mode] then return true end end
   for _, b in ipairs(plan.buffs or {}) do
@@ -315,5 +316,49 @@ describe("play modes: every class, spec and profile", function()
     expect(Layout.Profiles(__roles, "DRUID")).to_equal({ { key = "tank", label = "Tank" }, { key = "healer", label = "Healer" } })
     expect(Layout.Profiles(__roles, "PALADIN")).to_equal({ { key = "tank", label = "Tank" } })
     expect(Layout.Profiles(__roles, "WARRIOR")).to_equal({})
+  end)
+end)
+
+describe("play modes: each class's own switches", function()
+  local GROUP_SPELLS = { [1966] = "Feint", [8017] = "Rockbiter Weapon", [8024] = "Flametongue Weapon", [8232] = "Windfury Weapon" }
+  local function groupEnv(ids)
+    local env = spellEnv(setOf(ids), GROUP_SPELLS)
+    env.level = 60
+    return env
+  end
+  local function eachSpec(class, check)
+    local count = 0
+    for _, spec in ipairs(SPECS) do
+      if spec.class == class then
+        count = count + 1
+        check(specPlan(spec), spec.spec)
+      end
+    end
+    expect(count > 0 and "specs" or ("no " .. class .. " spec")).to_equal("specs")
+  end
+
+  it("turns the Voidwalker's Torment autocast off in a group and on solo for every warlock spec", function()
+    eachSpec("WARLOCK", function(plan, spec)
+      local m = findMacro(plan.macros, "TAUR_PetAttack")
+      local text = m and CS.Resolve(m.body, groupEnv({}))
+      expect(spec .. ": " .. tostring(text and string.find(text, "/petautocastoff [group] Torment\n/petautocaston [nogroup] Torment", 1, true) ~= nil))
+        .to_equal(spec .. ": true")
+    end)
+  end)
+
+  it("casts Feint in a group and nothing solo, for every rogue spec", function()
+    eachSpec("ROGUE", function(plan, spec)
+      local m = findMacro(plan.macros, "TAUR_Feint")
+      expect(spec .. ": " .. tostring(m and CS.Resolve(m.body, groupEnv({ 1966 })))).to_equal(spec .. ": #showtooltip Feint\n/cast [group] Feint")
+    end)
+  end)
+
+  it("keeps Rockbiter Weapon out of a group once Flametongue Weapon is known, and takes Windfury Weapon in both from 30", function()
+    eachSpec("SHAMAN", function(plan, spec)
+      local body = findMacro(plan.macros, "TAUR_Imbue").body
+      expect(spec .. ": " .. CS.Resolve(body, groupEnv({ 8017 }))).to_equal(spec .. ": #showtooltip\n/cast [group] Rockbiter Weapon; Rockbiter Weapon")
+      expect(spec .. ": " .. CS.Resolve(body, groupEnv({ 8017, 8024 }))).to_equal(spec .. ": #showtooltip\n/cast [group] Flametongue Weapon; Rockbiter Weapon")
+      expect(spec .. ": " .. CS.Resolve(body, groupEnv({ 8017, 8024, 8232 }))).to_equal(spec .. ": #showtooltip\n/cast [group] Windfury Weapon; Windfury Weapon")
+    end)
   end)
 end)
