@@ -27,8 +27,6 @@ jobs:
     permissions:
       contents: read
     uses: melodic-software/ci-workflows/.github/workflows/pr-run-checks-lua.yml@main
-    with:
-      lint-mode: advisory
 
   test-node:
     name: Test Node
