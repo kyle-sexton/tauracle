@@ -76,6 +76,55 @@ test("the committed seed parses and holds the shipped release", async () => {
   assert.ok(__seed.ports.length > 0 && __seed.crossings.length > 0, "travel tables");
 });
 
+test("quotes and rows over 120 bytes come out as StyLua lays them out", async () => {
+  const seed = {
+    version: "1",
+    spots: {
+      "1:o1": { inst: 0, sub: "a".repeat(57), x: 1, y: 2, zone: 40 },
+      "1:o2": { inst: 0, sub: "a".repeat(58), x: 1, y: 2, zone: 40 },
+      "1:o3": { inst: 0, sub: `é${"a".repeat(56)}`, x: 1, y: 2, zone: 40 },
+    },
+    entrances: {},
+    notes: {
+      "1:o1": 'Say "hi"',
+      "1:o2": `The Ogre's "gate"`,
+      "1:o3": `It's 'a "gate"'`,
+      "1:o4": "The Ogre's gate",
+    },
+    ports: [],
+    crossings: [],
+  };
+  const text = seedLua(seed);
+  const between = (from, to) => text.slice(text.indexOf(from), text.indexOf(to));
+  const expanded = (sub) => `{
+      inst = 0,
+      sub = "${sub}",
+      x = 1,
+      y = 2,
+      zone = 40,
+    }`;
+  assert.equal(
+    between("  spots", "  entrances"),
+    `  spots = {
+    ["1:o1"] = { inst = 0, sub = "${"a".repeat(57)}", x = 1, y = 2, zone = 40 },
+    ["1:o2"] = ${expanded("a".repeat(58))},
+    ["1:o3"] = ${expanded(`é${"a".repeat(56)}`)},
+  },
+`,
+  );
+  assert.equal(
+    between("  notes", "  ports"),
+    `  notes = {
+    ["1:o1"] = 'Say "hi"',
+    ["1:o2"] = 'The Ogre\\'s "gate"',
+    ["1:o3"] = "It's 'a \\"gate\\"'",
+    ["1:o4"] = "The Ogre's gate",
+  },
+`,
+  );
+  assert.deepEqual((await readSeed(text)).notes, seed.notes);
+});
+
 test("the committed seed is in the layout that the tool writes, which the Lua check holds to StyLua", async () => {
   const text = readFileSync(OUT, "utf8");
   assert.equal(
