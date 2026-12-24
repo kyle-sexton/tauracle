@@ -44,8 +44,7 @@ watch(join(game, "Screenshots"), (_, file) => {
     if (Date.now() - statSync(path).birthtimeMs < 60000) emit(`screenshot ${path}`);
   } catch {}
 });
-// Polled, not watched: the game keeps the chat log open while it appends, and Windows reports a size change only
-// once the cache flushes: https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw
+// File sizes change only at a cache flush: https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-readdirectorychangesw
 const chatPath = join(game, "Logs", "WoWChatLog.txt");
 const chat = tail(chatPath);
 watchFile(chatPath, { interval: 1000 }, () => {

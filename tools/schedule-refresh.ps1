@@ -10,6 +10,9 @@ awake until it ends. Its working directory is this repository. It opens no windo
 so the task's last result is 0 whatever the run returned; data/refresh-run.log says how it went.
 -WhatIf prints what would change and changes nothing.
 
+.PARAMETER Node
+The node.exe the task runs; default: fnm's default alias, else the node on PATH (never an fnm per-shell path).
+
 .EXAMPLE
 pwsh -NoProfile -File tools/schedule-refresh.ps1 -Register
 pwsh -NoProfile -File tools/schedule-refresh.ps1 -Register -At '4:30 AM' -WhatIf
@@ -20,7 +23,6 @@ param(
     [Parameter(ParameterSetName = 'Register', Mandatory)] [switch] $Register,
     [Parameter(ParameterSetName = 'Unregister', Mandatory)] [switch] $Unregister,
     [Parameter(ParameterSetName = 'Register')] [string] $At = '5:00 AM',
-    # node.exe the task runs; default: fnm's default alias, else the node on PATH (never an fnm per-shell path).
     [Parameter(ParameterSetName = 'Register')] [string] $Node,
     [string] $TaskName = 'tauracle-refresh'
 )
