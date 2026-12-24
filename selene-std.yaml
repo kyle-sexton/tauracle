@@ -112,6 +112,7 @@ globals:
   CastSpellByName: { args: [{ type: string }, { type: string, required: false }] }
   ChatEdit_InsertLink: { args: [{ type: string }] }
   ClassTalentFrame: { property: read-only }
+  ClassTrainerFrame: { property: read-only }
   ClearCursor: { args: [] }
   ClearInspectPlayer: { args: [] }
   CombatLogGetCurrentEventInfo: { args: [] }
