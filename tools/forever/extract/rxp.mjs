@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readGlobals } from '../../lua.mjs';
+import { byCodeUnit } from '../../order.mjs';
 import { loadQuestieDB } from '../../questie.mjs';
 import { compileRoutes, zoneIds } from '../../route.mjs';
 import {
@@ -52,7 +53,9 @@ export function spellRecords(trainerList, emergencySpells) {
       for (const id of luaList(list)) {
         const f = at(id);
         if (!(f.level <= Number(level))) f.level = Number(level);
-        f.extra.trainerClasses = [...new Set([...(f.extra.trainerClasses ?? []), token])].sort();
+        f.extra.trainerClasses = [...new Set([...(f.extra.trainerClasses ?? []), token])].sort(
+          byCodeUnit,
+        );
       }
     }
   }
@@ -62,7 +65,7 @@ export function spellRecords(trainerList, emergencySpells) {
       const f = at(Number(id));
       f.extra.emergency = {
         label,
-        for: [...new Set([...(f.extra.emergency?.for ?? []), who])].sort(),
+        for: [...new Set([...(f.extra.emergency?.for ?? []), who])].sort(byCodeUnit),
       };
     }
   }
@@ -91,7 +94,7 @@ export function weightRecords(sets) {
     .filter((s) => CLASS_IDS[s.class])
     .map((s) => {
       const classId = CLASS_IDS[s.class];
-      const spec = [...specs[s.class]].sort().indexOf(s.spec ?? '');
+      const spec = [...specs[s.class]].sort(byCodeUnit).indexOf(s.spec ?? '');
       return {
         id: classId * 10000 + spec * 100 + s.min,
         fields: {
@@ -157,7 +160,7 @@ export function dangerRecords(dangers, idsByName) {
       }
     }
   }
-  return { records: [...byId.values()], unresolved: [...unresolved].sort() };
+  return { records: [...byId.values()], unresolved: [...unresolved].sort(byCodeUnit) };
 }
 
 /** name -> NPC ids for each of `names`, from the quest database loaded headlessly (LibQuestieDB.Npc.IdsByName; a faction's fixes change no name). */

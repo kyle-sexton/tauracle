@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readGlobals } from '../tools/lua.mjs';
 import { OUT, readNextStep, seedLua, stripComments } from '../tools/nextstep.mjs';
+import { byCodeUnit } from '../tools/order.mjs';
 
 const fixture = join(import.meta.dirname, 'fixtures', 'nextstep', 'QuestRoute');
 const readSeed = async (text) =>
@@ -24,7 +25,7 @@ test('comments go, quotes inside strings stay', () => {
 test('the seed keeps placed objective spots and drops tricky-only and non-objective keys, without running the files', async () => {
   const seed = await readNextStep(fixture);
   assert.equal(seed.version, '9.9.9');
-  assert.deepEqual(Object.keys(seed.spots).sort(), ['100:o1', '100:o2', '200:o1']);
+  assert.deepEqual(Object.keys(seed.spots).sort(byCodeUnit), ['100:o1', '100:o2', '200:o1']);
   assert.deepEqual(seed.spots['100:o1'], {
     x: 10.5,
     y: -20.25,

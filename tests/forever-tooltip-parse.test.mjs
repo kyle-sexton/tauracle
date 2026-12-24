@@ -10,6 +10,7 @@ import {
   toRecord,
   tooltipUrl,
 } from '../tools/forever/lib/tooltip.mjs';
+import { byCodeUnit } from '../tools/order.mjs';
 import { fixtureText } from './jsonl-files.mjs';
 
 const body = (name) => fixtureText('forever', 'wowhead-tooltip', `${name}.txt`);
@@ -22,8 +23,15 @@ const AREAS = new Map([
 const parse = (type, name, areas = AREAS) => parseTooltipJson(type, body(name), { areas });
 
 test('one parser per tooltip type and the nether url for each', () => {
-  assert.deepEqual([...TYPES].sort(), ['item', 'npc', 'object', 'quest', 'spell', 'zone']);
-  assert.deepEqual(Object.keys(PARSERS).sort(), [...TYPES].sort());
+  assert.deepEqual([...TYPES].sort(byCodeUnit), [
+    'item',
+    'npc',
+    'object',
+    'quest',
+    'spell',
+    'zone',
+  ]);
+  assert.deepEqual(Object.keys(PARSERS).sort(byCodeUnit), [...TYPES].sort(byCodeUnit));
   assert.equal(tooltipUrl('npc', 3100), 'https://nether.wowhead.com/forever/tooltip/npc/3100');
 });
 

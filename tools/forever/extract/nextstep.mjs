@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot } from '../../config.mjs';
 import { readNextStep } from '../../nextstep.mjs';
+import { byCodeUnit } from '../../order.mjs';
 import { extraRecords } from './lib.mjs';
 
 export const SOURCE = 'nextstep';
@@ -113,7 +114,7 @@ export function zoneRecords({ entrances = {}, ports = [], crossings = [] }, area
     crossZone.crossings ??= [];
     crossZone.crossings.push({ from: c.a, to: c.b, x: c.x, y: c.y });
   }
-  return { records: records(), unresolved: unresolved.sort() };
+  return { records: records(), unresolved: unresolved.sort(byCodeUnit) };
 }
 
 /** { build, byType } for Next Step (QuestRoute); no folder adds nothing. Cave names resolve through the installed QuestieDB's zone table. */

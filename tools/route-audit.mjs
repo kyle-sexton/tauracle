@@ -20,6 +20,8 @@ import { addonRoot, defaultStoreDir, repoRoot } from './config.mjs';
 import { luaString } from './data/literal.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { installedFrames } from './forever/frames.mjs';
+import { byCodeUnit } from './order.mjs';
+import { printLine } from './print.mjs';
 import {
   aggregateModel,
   aggregateTables,
@@ -112,8 +114,8 @@ const framesLua = (frames) =>
 
 /** QuestieDB's dump (tools/questie.mjs): { npcs: id -> points, quests: id -> quest }, map units 0..1. */
 export function questieIndex(dir) {
-  const npcs = new Map(),
-    quests = new Map();
+  const npcs = new Map();
+  const quests = new Map();
   if (!existsSync(dir)) return { npcs, quests };
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.json'))) {
     const data = JSON.parse(readFileSync(join(dir, f), 'utf8'));
@@ -156,9 +158,9 @@ export function majority(finding, questie, frames, limit) {
       if (!index || o.index === index) pts.push(...(o.points ?? []));
   }
   const worlds = pts.map((p) => frames.toWorld(p.uiMapId, p.x, p.y)).filter(Boolean);
-  const near = (w) => worlds.some((p) => (yards(p, w) ?? Infinity) <= limit);
-  const withGuide = near(finding.nearWorld),
-    withData = near(finding.dataWorld);
+  const near = (w) => worlds.some((p) => (yards(p, w) ?? Number.POSITIVE_INFINITY) <= limit);
+  const withGuide = near(finding.nearWorld);
+  const withData = near(finding.dataWorld);
   if (withGuide && !withData) return 'data';
   if (withData && !withGuide) return 'guide';
   return 'split';
@@ -406,9 +408,9 @@ export const isHeldAccept = (key) => key.split('|')[1] === 'accept-held';
 /** The known list with its held accepts set to those `found` holds; every other kind stays as listed. */
 export function mergeHolds(known, found) {
   const keep = known.filter((k) => !isHeldAccept(k) || found.has(k));
-  const added = [...found].filter((k) => isHeldAccept(k) && !known.includes(k)).sort();
+  const added = [...found].filter((k) => isHeldAccept(k) && !known.includes(k)).sort(byCodeUnit);
   const removed = known.filter((k) => isHeldAccept(k) && !found.has(k)).sort();
-  return { known: [...new Set([...keep, ...added])].sort(), added, removed };
+  return { known: [...new Set([...keep, ...added])].sort(byCodeUnit), added, removed };
 }
 
 async function main() {
@@ -457,7 +459,7 @@ async function main() {
     total += list.length;
     writeFileSync(join(outDir, `${faction}.json`), JSON.stringify(list, null, 1));
     const knownFile = join(repoRoot, 'tests', 'fixtures', 'route-audit', `${faction}.known.json`);
-    if (values.known) writes.push([knownFile, [...new Set(list.map(findingKey))].sort()]);
+    if (values.known) writes.push([knownFile, [...new Set(list.map(findingKey))].sort(byCodeUnit)]);
     else if (values['known-holds']) {
       const merged = mergeHolds(
         JSON.parse(readFileSync(knownFile, 'utf8')).known,
@@ -468,7 +470,7 @@ async function main() {
       for (const k of merged.removed) changes.push(`held-removed ${faction} ${k}`);
     }
     if (values.json) continue;
-    console.log(
+    printLine(
       `${faction}: steps=${stats.steps} quest elements=${stats.elements} aimed=${stats.aimed} errors=${stats.errors} misdirecting=${list.length} ${JSON.stringify(stats.byKind)} guide-only=${stats.guideOnly} -> ${join(outDir, `${faction}.json`)}`,
     );
   }
@@ -480,7 +482,7 @@ async function main() {
 `,
     );
   }
-  for (const line of changes) console.log(line);
+  for (const line of changes) printLine(line);
   process.exitCode = total && !values['known-holds'] ? 1 : 0;
 }
 

@@ -125,8 +125,8 @@ test(
       }
     };
     walk(rxp);
-    let checked = 0,
-      worst = 0;
+    let checked = 0;
+    let worst = 0;
     for (const f of files) {
       for (const m of readFileSync(f, 'utf8').matchAll(
         /\.goto ((1412|1433|1453)\/\d+,([-\d.]+),([-\d.]+)--c:[^,\r\n]+,[\d.]+,[\d.]+)/g,
@@ -195,8 +195,8 @@ test('no installed Darkshore guide compiles a point onto Felwood', skipIf(noRxp)
     join(rxp, 'Guides/forever/Alliance-11-20.lua'),
     join(rxp, 'Guides/forever/Alliance-Mage-12-21.lua'),
   ];
-  let felwood = 0,
-    guides = 0;
+  let felwood = 0;
+  let guides = 0;
   for (const f of files) {
     for (const body of readFileSync(f, 'utf8')
       .split(/RXPGuides\.RegisterGuide\(/)

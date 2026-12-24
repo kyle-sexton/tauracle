@@ -13,6 +13,7 @@ import {
   parseQuestPage,
   parseTooltip,
 } from '../tools/consensus.mjs';
+import { byCodeUnit } from '../tools/order.mjs';
 import { areas, fixture } from './consensus-fixtures.mjs';
 
 test('areaMap reads QuestieDB area id -> uiMapId rows', () => {
@@ -182,7 +183,7 @@ for (const [name, html] of [
 
 test('Listview JSON is read per id, whatever the order of id and data in the call', () => {
   const views = parseListviews(fixture('wowhead-item-15882.html'));
-  assert.deepEqual(Object.keys(views).sort(), ['contained-in-object', 'objective-of']);
+  assert.deepEqual(Object.keys(views).sort(byCodeUnit), ['contained-in-object', 'objective-of']);
   assert.deepEqual(
     views['objective-of'].map((r) => r.id),
     [30, 272],

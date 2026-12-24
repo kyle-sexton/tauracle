@@ -118,8 +118,8 @@ test(
           const now = byId(await ask('TauracleDataTrainer', call));
           const was = byId(await ask('WhatsTraining', call));
           for (const id of new Set([...now.keys(), ...was.keys()])) {
-            const a = now.get(id),
-              b = was.get(id);
+            const a = now.get(id);
+            const b = was.get(id);
             if (!a || !b) {
               if (!reported(token, id, 'store-only', 'side', 'level'))
                 unexplained.push(`${call} ${id} only ${a ? 'now' : 'before'}`);

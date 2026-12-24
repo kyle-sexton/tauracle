@@ -20,13 +20,13 @@ const routeFile = join(root, 'addon/Tauracle_RouteHorde/Route.lua');
 const questDir = join(root, 'data/quests/Horde');
 const missing = [routeFile, questDir].filter((f) => !existsSync(f));
 
-const BARRENS = 1413,
-  NEEDLES = 1441,
-  STONETALON = 1442,
-  DUSTWALLOW = 1445;
+const BARRENS = 1413;
+const NEEDLES = 1441;
+const STONETALON = 1442;
+const DUSTWALLOW = 1445;
 const ABANDONED = [97003, 97005, 880, 6461, 1093, 6393];
-const GRAY_BELOW = 19,
-  FULL_FROM = 21;
+const GRAY_BELOW = 19;
+const FULL_FROM = 21;
 
 const quests = () =>
   Object.fromEntries(

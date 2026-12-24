@@ -41,6 +41,7 @@ import { dailySteps, meter, runDaily } from './forever/daily.mjs';
 import { withRunLock } from './forever/lib/runlock.mjs';
 import { sourceReport } from './forever/sources.mjs';
 import { formatStale, staleOf } from './forever/stale.mjs';
+import { printLine } from './print.mjs';
 import { liveOptions } from './web.mjs';
 
 const STEPS = Object.freeze(['build', 'db2', 'lists', 'tooltips', 'pages', 'foreverdb']);
@@ -132,7 +133,7 @@ function readReport(outRoot) {
 }
 
 /** Makes the log's folder, git-ignored when it is .work; the function returned logs a line and adds it, dated, to the file. */
-function openRunLog(logPath, { log = console.log, now = () => new Date() } = {}) {
+function openRunLog(logPath, { log = printLine, now = () => new Date() } = {}) {
   const dir = dirname(logPath);
   mkdirSync(dir, { recursive: true });
   if (basename(dir) === '.work' && !existsSync(join(dir, '.gitignore')))
@@ -152,7 +153,7 @@ export async function runForever({
   normalize: runNormalize,
   report,
   logPath,
-  log = console.log,
+  log = printLine,
   now = () => new Date(),
 }) {
   const write = openRunLog(logPath, { log, now });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { CLASS_IDS } from '../tools/forever/extract/whatstraining.mjs';
+import { byCodeUnit } from '../tools/order.mjs';
 import { hasBit, RACES } from '../tools/races.mjs';
 import { defaultFrames } from '../tools/route-audit.mjs';
 import { allStarts, benchFaction } from '../tools/route-bench.mjs';
@@ -66,8 +67,8 @@ for (const faction of ['Horde', 'Alliance']) {
         taught.length > 40,
         `${faction} has ability class quests in its quest data (${taught.length})`,
       );
-      const missed = [],
-        wrongPlace = [];
+      const missed = [];
+      const wrongPlace = [];
       for (const [from, to] of [
         [1, 30],
         [30, 60],
@@ -105,7 +106,7 @@ for (const faction of ['Horde', 'Alliance']) {
           }
         }
       }
-      assert.deepEqual(missed.sort(), []);
+      assert.deepEqual(missed.sort(byCodeUnit), []);
       assert.deepEqual(wrongPlace, []);
     },
   );

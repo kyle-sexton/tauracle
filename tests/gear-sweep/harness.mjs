@@ -121,10 +121,10 @@ export const forClass = (row, classId) => {
 /** One store item as the client would answer for it: equip slot, class, the stats GetItemStats was seen to give
  *  (attributes, armor, resistances, attack power, spell power, damage per second) and its tooltip lines. */
 export function clientItem(row) {
-  const f = row.fields,
-    e = f.extra ?? {},
-    stats = {},
-    lines = [{ left: f.name }];
+  const f = row.fields;
+  const e = f.extra ?? {};
+  const stats = {};
+  const lines = [{ left: f.name }];
   for (const [name, value] of Object.entries(f.stats ?? {})) {
     if (API_STAT[name]) stats[API_STAT[name]] = value;
     else lines.push({ left: `+${value} ${name}` });

@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig } from './config.mjs';
 import { readJournal } from './journal.mjs';
+import { printLine } from './print.mjs';
 
 const SLOT = {
   1: 'Head',
@@ -51,5 +52,5 @@ if (import.meta.main) {
     kind: 'snapshot',
   });
   if (!snapshots.length) throw new Error('no snapshot yet: /reload in game first');
-  for (const line of describeSnapshot(snapshots.at(-1))) console.log(line);
+  for (const line of describeSnapshot(snapshots.at(-1))) printLine(line);
 }

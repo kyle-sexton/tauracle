@@ -11,15 +11,15 @@ import { skipIf } from './skip-if.mjs';
 const frames = defaultFrames();
 const storeNpcs = join(defaultStoreDir, 'npc.jsonl');
 const missing = (faction) =>
-  (!frames
-    ? 'no client map frames'
-    : !existsSync(storeNpcs)
-      ? 'no vetted store'
-      : [
+  (frames
+    ? existsSync(storeNpcs)
+      ? [
           join(`Tauracle_Route${faction}`, 'Route.lua'),
           join(`Tauracle_Route${faction}`, 'Aggregate.lua'),
           join('Tauracle_Data', 'Mobs.lua'),
-        ].find((f) => !existsSync(join(addonRoot, f)))) ?? false;
+        ].find((f) => !existsSync(join(addonRoot, f)))
+      : 'no vetted store'
+    : 'no client map frames') ?? false;
 
 const INNKEEPER = 128;
 
@@ -40,8 +40,8 @@ const innkeepers = () =>
 
 /** { [map]: { [npcId]: true } } for each mob of Classic the quest database spawns once: one creature, unless listed as coming in groups. */
 function spawnedOnce() {
-  const out = {},
-    grouped = readGroupedMobs();
+  const out = {};
+  const grouped = readGroupedMobs();
   for (const line of readFileSync(storeNpcs, 'utf8')
     .split('\n')
     .filter((l) => l.includes('"questie"'))) {
@@ -146,8 +146,8 @@ for (const faction of ['Horde', 'Alliance']) {
     async (t) => {
       const { rows, standing } = await linesOf(faction);
       for (const source of ['aggregate', 'route']) {
-        const steps = rows.filter((r) => r.source === source),
-          named = steps.filter((r) => r.line);
+        const steps = rows.filter((r) => r.source === source);
+        const named = steps.filter((r) => r.line);
         const counts = Object.entries(Object.groupBy(named, (r) => r.line.replace(/\).*/, ')')))
           .map(([name, list]) => [name, list.length])
           .sort((a, b) => b[1] - a[1]);

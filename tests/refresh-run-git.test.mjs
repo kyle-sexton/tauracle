@@ -1,4 +1,3 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   appendFileSync,
@@ -13,12 +12,15 @@ import {
   readFileSync,
 } from 'node:fs';
 import { basename, join } from 'node:path';
-import { runRefresh } from '../tools/refresh-run.mjs';
+import { test } from 'node:test';
+
 import { runProcess } from '../tools/process.mjs';
 import { readLedger } from '../tools/refresh.mjs';
+import { runRefresh } from '../tools/refresh-run.mjs';
 import { write } from './refresh-sandbox.mjs';
-import { tempDir } from './temp-dir.mjs';
+import { squashIntoMain } from './refresh-squash-into-main.mjs';
 import { skipIf } from './skip-if.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 /** A git hook that runs npm test names its own repository in these, and every git here would work on that one. */
 for (const key of Object.keys(process.env)) if (key.startsWith('GIT_')) delete process.env[key];
@@ -313,21 +315,6 @@ async function checkout(t, does) {
 
 const OLD = ['old', 'old', 'old'];
 
-/** A person merging `commit` into origin's main through a pull request: a squash, whose commit has `commit`'s tree. */
-async function mergedByPull(c, commit) {
-  await c.git('push', '-q', 'origin', `${commit}:refs/heads/accept`);
-  const squash = await c.gitIn(
-    c.origin,
-    'commit-tree',
-    `${commit}^{tree}`,
-    '-p',
-    'main',
-    '-m',
-    'squash of a pull request',
-  );
-  await c.gitIn(c.origin, 'update-ref', 'refs/heads/main', squash);
-  await c.gitIn(c.origin, 'update-ref', '-d', 'refs/heads/accept');
-}
 const read = (path) => readFileSync(path, 'utf8');
 const QUESTS = 'data/overrides/quests.json';
 const edited = (c, text) => write(`${c.repo}/${QUESTS}`, text);
@@ -555,7 +542,7 @@ test('a refused merge under newer commits keeps the run stopped until a person m
     (await c.night('2026-12-04', '06:00')).issue,
     /take it out, or merge it into main through a pull request/,
   );
-  await mergedByPull(c, refused);
+  await squashIntoMain(c, refused);
   const second = await c.night('2026-12-05');
   assert.equal(second.code, 0, second.log);
 });
@@ -587,7 +574,7 @@ test('a refused merge a person merged through a pull request is accepted, also w
   await c.git('commit', '-qam', 'refused');
   const at = await c.head();
   write(c.ctx.ledgerPath, { refused: { at, back: good } });
-  await mergedByPull(c, at);
+  await squashIntoMain(c, at);
   write(`${c.repo}/tools/route.mjs`, '// an edit of the owner\n');
   const { issue } = await c.night('2026-12-04');
   assert.doesNotMatch(issue, /still has a merge the run refused/);
@@ -1206,7 +1193,7 @@ test("a commit here a person squash-merged into origin's main counts as publishe
   edited(c, '{"1":{}}\n');
   await c.git('commit', '-qam', 'data');
   const mine = await c.head();
-  await mergedByPull(c, mine);
+  await squashIntoMain(c, mine);
   const { code, log } = await c.night('2026-12-04', '05:00', { game: () => true });
   assert.equal(code, 0, log);
   assert.equal(await c.head(), await mainHead(c));

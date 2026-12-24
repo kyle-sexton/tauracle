@@ -318,14 +318,14 @@ test(
   'on real data, a walk that obeys the holds makes no pull over the hold limit; one that does not makes some',
   skipIf(noData),
   async () => {
-    const free = await plainDruid(),
-      obeyed = await druid({ holds: true });
+    const free = await plainDruid();
+    const obeyed = await druid({ holds: true });
     assert.ok(totals(free).overHold > 0, 'the walk without the rule pulls past the limit');
     assert.equal(totals(obeyed).overHold, 0, JSON.stringify(obeyed.risks));
     assert.ok(totals(obeyed).deaths < totals(free).deaths);
     assert.equal(obeyed.level, 40);
-    const first = new Map(),
-      accepted = (r) => r.trace.filter((t) => t.kind === 'accept');
+    const first = new Map();
+    const accepted = (r) => r.trace.filter((t) => t.kind === 'accept');
     for (const t of accepted(free)) if (!first.has(t.questId)) first.set(t.questId, t.level);
     const back = accepted(obeyed).filter(
       (t) =>
@@ -362,8 +362,8 @@ test(
   'on real data, a full quest log takes no more quests and the walk goes on',
   skipIf(noData),
   async () => {
-    const free = await plainDruid(),
-      capped = await druid({ logLimit: 5 });
+    const free = await plainDruid();
+    const capped = await druid({ logLimit: 5 });
     assert.ok(free.fullest > 5, `${free.fullest} quests at once without a limit`);
     assert.equal(capped.fullest, 5);
     assert.equal(capped.level, 40);
@@ -376,8 +376,8 @@ test(
   async () => {
     const chapters = [339, 340, 341, 342];
     const early = (r) => {
-      const log = new Set(),
-        out = [];
+      const log = new Set();
+      const out = [];
       for (const t of r.trace) {
         if (t.kind === 'accept' && chapters.includes(t.questId) && !log.has(338))
           out.push(t.questId);
@@ -410,8 +410,8 @@ test(
           })
         )[0],
       ).hours;
-    const foot = await warrior({}),
-      riding = await warrior({ pace: true });
+    const foot = await warrior({});
+    const riding = await warrior({ pace: true });
     assert.ok(riding < foot, `${riding} h riding, ${foot} h on foot`);
     assert.equal(await warrior({ pace: true }, { mountLevel: 61 }), foot);
     const form = { from: 30, to: 32 };
@@ -426,8 +426,8 @@ test(
   'on real data, a death costs its seconds and changes no step of the walk',
   skipIf(noData),
   async () => {
-    const free = await plainDruid(),
-      paid = await druid({ deathSeconds: 3600 });
+    const free = await plainDruid();
+    const paid = await druid({ deathSeconds: 3600 });
     assert.ok(totals(free).deaths > 0);
     assert.deepEqual(
       paid.trace.map((t) => [t.kind, t.questId, t.level]),

@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
+import { byCodeUnit } from '../../order.mjs';
 
 /** An Error with a `code`. */
 export const typed = (code, message) => Object.assign(new Error(message), { code });
@@ -17,7 +18,7 @@ export const readJson = (path, fallback) =>
  */
 export async function* readJsonl(input, { hash, onBad } = {}) {
   const stream = typeof input === 'string' ? createReadStream(input, { encoding: 'utf8' }) : input;
-  const lines = createInterface({ input: stream, crlfDelay: Infinity });
+  const lines = createInterface({ input: stream, crlfDelay: Number.POSITIVE_INFINITY });
   let n = 0;
   try {
     for await (const line of lines) {
@@ -75,7 +76,7 @@ export async function hashJsonl(path) {
   const hash = createHash('sha256');
   for await (const line of createInterface({
     input: createReadStream(path, { encoding: 'utf8' }),
-    crlfDelay: Infinity,
+    crlfDelay: Number.POSITIVE_INFINITY,
   }))
     hash.update(`${line}\n`);
   return hash.digest('hex');
@@ -94,7 +95,7 @@ export function sortKeys(value) {
   if (value && typeof value === 'object')
     return Object.fromEntries(
       Object.keys(value)
-        .sort()
+        .sort(byCodeUnit)
         .map((k) => [k, sortKeys(value[k])]),
     );
   return value;

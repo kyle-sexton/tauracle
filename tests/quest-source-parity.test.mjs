@@ -23,11 +23,11 @@ function installedQuestieDB() {
 
 const addonsDir = installedQuestieDB();
 const zones = join(addonRoot, 'Tauracle_Data', 'Zones.lua');
-const skip = !addonsDir
-  ? 'no installed QuestieDB (tauracle.config.json wowRoot)'
-  : !existsSync(zones)
-    ? 'no addon/Tauracle_Data/Zones.lua'
-    : false;
+const skip = addonsDir
+  ? existsSync(zones)
+    ? false
+    : 'no addon/Tauracle_Data/Zones.lua'
+  : 'no installed QuestieDB (tauracle.config.json wowRoot)';
 
 for (const faction of ['Horde', 'Alliance']) {
   test(

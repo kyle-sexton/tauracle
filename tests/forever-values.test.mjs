@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compareKeys, copper, sameValue } from '../tools/forever/values.mjs';
 import { mergeEntity } from '../tools/forever/normalize.mjs';
+import { byCodeUnit } from '../tools/order.mjs';
 
 const ROWS = [
   [
@@ -244,10 +245,17 @@ for (const [type, field, a, b, same, from] of ROWS) {
 
 test('every field type has a formatting-only row and a disagreement row', () => {
   const kinds = new Set(ROWS.map(([type]) => type));
-  assert.deepEqual([...kinds].sort(), ['code', 'coords', 'money', 'number', 'set', 'text']);
+  assert.deepEqual([...kinds].sort(byCodeUnit), [
+    'code',
+    'coords',
+    'money',
+    'number',
+    'set',
+    'text',
+  ]);
   for (const k of kinds)
     assert.deepEqual(
-      [...new Set(ROWS.filter(([type]) => type === k).map((r) => r[4]))].sort(),
+      [...new Set(ROWS.filter(([type]) => type === k).map((r) => r[4]))].sort(byCodeUnit),
       [false, true],
       k,
     );

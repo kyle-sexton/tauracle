@@ -13,8 +13,8 @@ const ALPHABET = new Map(
 /** LibDeflate's EncodeForPrint text as bytes: six bits a character, lowest first. */
 export function decodePrint(text) {
   const out = [];
-  let acc = 0,
-    bits = 0;
+  let acc = 0;
+  let bits = 0;
   for (const c of text.trim()) {
     acc |= ALPHABET.get(c) << bits;
     bits += 6;
@@ -101,7 +101,7 @@ export const contributed = (lua) =>
   [...lua.matchAll(/\["envelope"\] = "((?:[^"\\]|\\.)*)"/g)].flatMap(([, text]) => {
     const line = (name) => new RegExp(`(?:^|\\\\n)${name}=([^\\\\]*)`).exec(text)?.[1];
     const quest = Number(line('quest'));
-    const id = parseInt(line('npc'), 10);
+    const id = Number.parseInt(line('npc'), 10);
     const kind = CONTRIBUTED_KINDS[line('kind')];
     const event = line('event');
     if (!(quest > 0 && id > 0 && kind) || !['accept', 'progress', 'complete'].includes(event))

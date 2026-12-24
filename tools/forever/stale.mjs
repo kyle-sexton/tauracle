@@ -12,6 +12,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RETRY_DAYS } from '../consensus.mjs';
+import { byCodeUnit } from '../order.mjs';
 import { LIMITS, cacheRecord, failureClass } from '../web.mjs';
 import { tooltipUrl } from './lib/tooltip.mjs';
 import { readJsonl } from './lib/wowhead.mjs';
@@ -80,7 +81,7 @@ export function staleOf({ root, overridesDir, lists = {}, limits = LIMITS }) {
       ...Object.keys(pageState.types ?? {}),
       ...Object.keys(lists),
     ]),
-  ].sort();
+  ].sort(byCodeUnit);
   const result = { types: {} };
   for (const type of types) {
     const listed = lists[type] ?? readJsonl(join(out, 'wowhead-list', `${type}.jsonl`));

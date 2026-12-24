@@ -312,13 +312,17 @@ test('plain-only failures are typed WAF, HTTP_<status> and NETWORK; a cache-only
     message: /ENOTFOUND/,
   });
   const miss = sandbox(t);
-  await assert.rejects(fetchPage(TIP, { ...miss.opts, cacheOnly: true, maxAgeDays: Infinity }), {
-    code: 'CACHE_MISS',
-  });
+  await assert.rejects(
+    fetchPage(TIP, { ...miss.opts, cacheOnly: true, maxAgeDays: Number.POSITIVE_INFINITY }),
+    {
+      code: 'CACHE_MISS',
+    },
+  );
   assert.equal(miss.calls.plain.length, 0);
   await fetchPage(TIP, miss.opts);
   assert.equal(
-    (await fetchPage(TIP, { ...miss.opts, cacheOnly: true, maxAgeDays: Infinity })).via,
+    (await fetchPage(TIP, { ...miss.opts, cacheOnly: true, maxAgeDays: Number.POSITIVE_INFINITY }))
+      .via,
     'cache',
   );
 });

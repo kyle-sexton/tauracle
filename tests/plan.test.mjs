@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLASS_IDS } from '../tools/forever/extract/whatstraining.mjs';
+import { byCodeUnit } from '../tools/order.mjs';
 import {
   buildPlan,
   compileBestArmor,
@@ -74,8 +75,8 @@ test('a warrior of any spec may carry the ranged weapons the class trains, which
 });
 
 test('a spec that swings one type of two-hand or one-hand weapon may take up every other its class trains', () => {
-  const twoHand = { axe: 1, mace: 5, polearm: 6, sword: 8, staff: 10 },
-    oneHand = { axe: 0, mace: 4, sword: 7, fist: 13, dagger: 15 };
+  const twoHand = { axe: 1, mace: 5, polearm: 6, sword: 8, staff: 10 };
+  const oneHand = { axe: 0, mace: 4, sword: 7, fist: 13, dagger: 15 };
   for (const [file, specId] of [
     ['warrior-arms.json', 1],
     ['warrior-fury.json', 2],
@@ -297,7 +298,7 @@ test('best-armor.json names every class in specs.json, each citing known sources
   const { classes } = JSON.parse(readFileSync(join(root, 'data', 'specs.json'), 'utf8'));
   const ids = new Set(data.sources.map((x) => x.id));
   assert.deepEqual(
-    Object.keys(data.classes).sort(),
+    Object.keys(data.classes).sort(byCodeUnit),
     Object.values(classes)
       .map((c) => c.file)
       .sort(),
@@ -665,8 +666,8 @@ test("an item source that adds only a rare spawn's rare drop to an object that h
         [8, 4],
       ].map(([id, classification]) => ({ id, fields: { extra: { classification } } })),
     );
-    const drop = (id, chance) => ({ kind: 'drop', id, chance }),
-      object = (id, chance) => ({ kind: 'object', id, chance });
+    const drop = (id, chance) => ({ kind: 'drop', id, chance });
+    const object = (id, chance) => ({ kind: 'object', id, chance });
     jsonl(
       'item',
       [

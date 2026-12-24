@@ -9,6 +9,8 @@
 // type's identity tables), collected, missing, failed and hiddenInClient (ids without a row in the type's name table).
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { byCodeUnit } from '../order.mjs';
+import { printLine } from '../print.mjs';
 import { fetchPage, liveOptions, rawBody, writeAtomic } from '../web.mjs';
 import {
   buildChanged,
@@ -439,7 +441,7 @@ export async function runDb2({
   force = false,
   dryRun = false,
   maxAgeDays = 1,
-  log = console.log,
+  log = printLine,
 }) {
   const started = Date.now();
   const outDir = outDirOf(root, out);
@@ -518,7 +520,7 @@ export async function runDb2({
       }
     }),
   );
-  absentTables.sort();
+  absentTables.sort(byCodeUnit);
   failedTables.sort((a, b) => a.table.localeCompare(b.table));
 
   const sameBuild = previous && !buildChanged(build, previous.build);

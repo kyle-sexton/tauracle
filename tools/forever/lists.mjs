@@ -27,6 +27,7 @@
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { repoRoot } from '../config.mjs';
+import { printLine } from '../print.mjs';
 import { fetchPage, liveOptions, rawBody } from '../web.mjs';
 import { foreverRoot } from './build.mjs';
 import { typed } from './lib/jsonl.mjs';
@@ -124,10 +125,7 @@ const capped = (s) => s.truncated || s.total >= CAP;
  * Reads one type's slice tree. stored: the [lo, hi] leaves of the last complete run (reused when they tile the id
  * space). ids: { lo, hi } to read one id range only. -> { expected, leaves: [{lo, hi, total, listed}], rows: Map id -> row, gap, failed, via }.
  */
-export async function collectType(
-  type,
-  { fetchList, stored = null, ids = null, log = console.log },
-) {
+export async function collectType(type, { fetchList, stored = null, ids = null, log = printLine }) {
   const { idCriterion } = TYPES[type];
   const via = {};
   const rows = new Map();
@@ -198,7 +196,7 @@ export async function collectType(
  * fetchList(url) -> { html, via } over tools/web.mjs fetchPage (raw mode). A page past maxAgeDays or not cached is a
  * network fetch; at most `max` of those run (then BUDGET). dryRun reads the cache only (CACHE_MISS).
  */
-export function listFetcher(opts, { max = Infinity, dryRun = false } = {}) {
+export function listFetcher(opts, { max = Number.POSITIVE_INFINITY, dryRun = false } = {}) {
   if (!(max >= 0)) throw new Error('--max takes the number of network fetches allowed');
   const spent = { network: 0, firecrawl: 0 };
   const fetchList = async (url) => {
@@ -227,7 +225,7 @@ export async function runLists({
   now = () => new Date(),
   ids = null,
   dryRun = false,
-  log = console.log,
+  log = printLine,
 }) {
   const outPath = join(outDir, 'out', SOURCE);
   const statePath = join(outDir, 'state', `${SOURCE}.json`);
@@ -316,7 +314,7 @@ if (import.meta.main) {
       maxAgeDays: Number(values['max-age']),
     };
     const fetchList = listFetcher(opts, {
-      max: values.max === undefined ? Infinity : Number(values.max),
+      max: values.max === undefined ? Number.POSITIVE_INFINITY : Number(values.max),
       dryRun: values['dry-run'],
     });
     const { stopped } = await runLists({
@@ -326,7 +324,7 @@ if (import.meta.main) {
       ids,
       dryRun: values['dry-run'],
     });
-    console.log(
+    printLine(
       `done ${SOURCE} types=${types.length} stopped=${stopped ?? 'no'} network=${fetchList.spent.network} credits=${fetchList.spent.firecrawl}`,
     );
     if (stopped) process.exitCode = 1;

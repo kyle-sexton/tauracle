@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { collect, questAnswers } from '../tools/forever/foreverdb.mjs';
 import { parseForeverDb } from '../tools/consensus.mjs';
+import { byCodeUnit } from '../tools/order.mjs';
 
 const root = join(import.meta.dirname, '..');
 const FIXTURE = JSON.parse(
@@ -299,11 +300,11 @@ test('bis reads every spec in pve mode, both sides, every 5 levels from 10 to 60
     .map((u) =>
       [...u.searchParams]
         .filter(([k]) => k !== 'limit' && k !== 'offset')
-        .sort()
+        .sort(byCodeUnit)
         .map(([k, v]) => `${k}=${v}`)
         .join('&'),
     )
-    .sort();
+    .sort(byCodeUnit);
   const wanted = ['a', 'h']
     .flatMap((side) => [
       ...LEVELS.map((level) => `level=${level}&mode=pve&side=${side}`),

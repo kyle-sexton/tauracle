@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { patrolsFrom, simplify } from '../tools/data.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
+import { byNumber } from '../tools/order.mjs';
 import { dangerPlaces } from '../tools/vendor.mjs';
 import { mobSource } from './mob-source.mjs';
 
@@ -231,7 +232,7 @@ test("patrols: QuestieDB waypoints per area's map, a danger list line only where
   ];
   for (const [name, id, want] of CASES) assert.deepEqual(patrols.get(id), want, name);
   assert.deepEqual(
-    [...patrols.keys()].sort(),
+    [...patrols.keys()].sort(byNumber),
     [4499, 4500, 4501, 4502, 4548],
     'a pinned danger is no patrol',
   );

@@ -60,8 +60,8 @@ const OBJECTIVE_POINTS = 6;
  */
 function questieFrom(dir, wanted) {
   if (!existsSync(dir)) return null;
-  const quests = new Map(),
-    npcs = new Map();
+  const quests = new Map();
+  const npcs = new Map();
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.json'))) {
     const map = JSON.parse(readFileSync(join(dir, f), 'utf8'));
     for (const q of map.quests ?? []) if (!quests.has(q.id)) quests.set(q.id, q);
@@ -100,13 +100,13 @@ function questieFrom(dir, wanted) {
     ])
       ids.add(p);
   }
-  const outQuests = {},
-    usedNpcs = new Set();
+  const outQuests = {};
+  const usedNpcs = new Set();
   for (const id of ids) {
     const q = quests.get(id);
     if (!q) continue;
-    const starters = standing(q.starts),
-      finishers = standing(q.ends);
+    const starters = standing(q.starts);
+    const finishers = standing(q.ends);
     for (const n of [...starters, ...finishers]) usedNpcs.add(n);
     outQuests[id] = {
       id,

@@ -30,7 +30,7 @@ const run = (rule, values, flags = {}) => {
     Object.entries(values).map(([s, value]) => [s, { value, ...flags[s] }]),
   );
   const compare = (x, y) =>
-    typeof values[x] !== typeof values[y] ? undefined : values[x] !== values[y];
+    typeof values[x] === typeof values[y] ? values[x] !== values[y] : undefined;
   return decide(ruleOf(rule), candidates, compare);
 };
 const brief = (d) =>

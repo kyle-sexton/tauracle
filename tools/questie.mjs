@@ -18,6 +18,8 @@ import { inflateRawSync, inflateSync } from 'node:zlib';
 import { addonRoot, loadConfig, repoRoot, tocInterface } from './config.mjs';
 import { tocMetadata } from './forever/extract/lib.mjs';
 import { createEngine, globalAsJson } from './lua.mjs';
+import { byCodeUnit } from './order.mjs';
+import { printLine } from './print.mjs';
 import { FACTIONS, questDataDir } from './route.mjs';
 import { questRows, writeQuestData } from './snapshot.mjs';
 
@@ -462,8 +464,8 @@ const unordered = (v) =>
 /** How two values of one field differ: null (equal), 'float', 'order' (CAUSES) or 'value'. */
 export function difference(a, b) {
   if (isDeepStrictEqual(a, b)) return null;
-  const ra = rounded(a),
-    rb = rounded(b);
+  const ra = rounded(a);
+  const rb = rounded(b);
   if (isDeepStrictEqual(ra, rb)) return 'float';
   return isDeepStrictEqual(unordered(ra), unordered(rb)) ? 'order' : 'value';
 }
@@ -471,7 +473,7 @@ export function difference(a, b) {
 const mapFiles = (dir) =>
   readdirSync(dir)
     .filter((f) => /^\d+\.json$/.test(f))
-    .sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+    .sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10));
 
 /**
  * Two data/quests folders compared per map, row (quest or NPC, by id) and field: { maps, rows, fields, unexplained }.
@@ -480,8 +482,8 @@ const mapFiles = (dir) =>
  */
 export function compareQuestDirs(actualDir, expectedDir) {
   const result = { maps: 0, rows: 0, fields: {}, unexplained: [] };
-  const actualMaps = mapFiles(actualDir),
-    expectedMaps = mapFiles(expectedDir);
+  const actualMaps = mapFiles(actualDir);
+  const expectedMaps = mapFiles(expectedDir);
   for (const map of [
     ...actualMaps.filter((f) => !expectedMaps.includes(f)),
     ...expectedMaps.filter((f) => !actualMaps.includes(f)),
@@ -548,11 +550,11 @@ if (import.meta.main) {
   const out = resolve(values.out ?? join(repoRoot, 'data', 'quests'));
   if (values.compare) {
     const r = compareQuestDirs(out, resolve(values.compare));
-    console.log(`maps=${r.maps} rows=${r.rows} unexplained=${r.unexplained.length}`);
+    printLine(`maps=${r.maps} rows=${r.rows} unexplained=${r.unexplained.length}`);
     for (const [field, c] of Object.entries(r.fields).sort())
-      console.log(`field=${field} float=${c.float} order=${c.order}`);
+      printLine(`field=${field} float=${c.float} order=${c.order}`);
     for (const d of r.unexplained.slice(0, 50))
-      console.log(`unexplained ${JSON.stringify(d).slice(0, 400)}`);
+      printLine(`unexplained ${JSON.stringify(d).slice(0, 400)}`);
     if (r.unexplained.length) process.exitCode = 1;
   } else {
     const addonsDir = values.addons ?? join(loadConfig().wowRoot, 'Interface', 'AddOns');
@@ -568,11 +570,11 @@ if (import.meta.main) {
         faction,
       });
       const written = writeQuestData(dump, dir, { prune: true });
-      console.log(
+      printLine(
         `questiedb=${build} faction=${faction} maps=${written.length} quests=${Object.keys(dump.quests ?? {}).length} npcs=${Object.keys(dump.npcs ?? {}).length} errors=${errors.length} ms=${Date.now() - started} out=${dir}`,
       );
       if (Object.keys(missing).length)
-        console.log(`unstubbed globals read: ${Object.keys(missing).sort().join(', ')}`);
+        printLine(`unstubbed globals read: ${Object.keys(missing).sort(byCodeUnit).join(', ')}`);
       for (const e of errors) console.error(`error ${e}`);
       if (errors.length) process.exitCode = 1;
     }

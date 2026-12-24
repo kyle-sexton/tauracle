@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { addonRoot, defaultStoreDir, loadConfig, repoRoot } from './config.mjs';
 import { readTracking, savePath } from './journal.mjs';
 import { createEngine, readGlobals } from './lua.mjs';
+import { printLine } from './print.mjs';
 import { defaultFrames } from './route-audit.mjs';
 import { XP_TO_LEVEL } from './route-model.mjs';
 
@@ -55,9 +56,9 @@ export function moves(entries, frames) {
   }
   const out = [];
   for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1],
-      b = points[i],
-      seconds = b.time - a.time;
+    const a = points[i - 1];
+    const b = points[i];
+    const seconds = b.time - a.time;
     if (a.w.inst !== b.w.inst || seconds <= 0 || seconds > MAX_PAIR_SECONDS) continue;
     if (flown.some(([s, t]) => t >= a.time && s <= b.time)) continue;
     const yards = Math.hypot(a.w.x - b.w.x, a.w.y - b.w.y);
@@ -238,28 +239,26 @@ async function main() {
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, `${values.character}.json`), JSON.stringify(result, null, 1));
   const f1 = (v) => (v == null ? '-' : v.toFixed(1));
-  console.log(
-    `flights n=${result.flights.n} mean |took-expected|=${f1(result.flights.meanError)} s`,
-  );
-  console.log(`quest xp n=${result.questXp.n} exact=${result.questXp.exact}`);
-  console.log(
+  printLine(`flights n=${result.flights.n} mean |took-expected|=${f1(result.flights.meanError)} s`);
+  printLine(`quest xp n=${result.questXp.n} exact=${result.questXp.exact}`);
+  printLine(
     `moves n=${walked.length} straight-line yd/s median=${f1(result.moves.median)} (lower bound on run speed; an unlogged flight or mount reads faster)`,
   );
-  console.log(
+  printLine(
     `kills n=${result.kills.n} xp/Fill.MobXp n=${result.kills.xpRatio.n} median=${f1(result.kills.xpRatio.median)}; seconds an even mob n=${result.kills.chainedSeconds.n} median=${f1(result.kills.chainedSeconds.median)}, in a group n=${result.kills.groupSeconds.n} median=${f1(result.kills.groupSeconds.median)}`,
   );
   const hours = (v) => (v / 3600).toFixed(1);
   const span = (r) => (r.from === r.to ? r.to : `${r.from}-${r.to}`);
-  console.log(
+  printLine(
     `played levels n=${result.played.length}: ${result.played.map((p) => `${span(p)}=${hours(p.seconds)}h`).join(' ')}; deaths=${result.played.reduce((n, p) => n + p.deaths, 0)}`,
   );
   const a = result.against;
   if (a) {
-    console.log(
+    printLine(
       `against the walk: played ${f1(a.hours)} h, modeled ${f1(a.modelHours)} h, ratio ${f1(a.ratio)}; died ${a.deaths} times, the walk makes ${a.overSolo} pulls over the solo limit and expects ${f1(a.expected)} deaths`,
     );
     for (const r of a.rows)
-      console.log(
+      printLine(
         `  ${span(r)}: played ${hours(r.seconds)} h, modeled ${hours(r.model)} h; died ${r.deaths}, expected ${f1(r.expected)}`,
       );
   }

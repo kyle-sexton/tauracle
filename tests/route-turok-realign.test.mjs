@@ -17,9 +17,9 @@ const missing = [join(routeDir, 'Route.lua'), questDir, join(dataDir, 'Mobs.lua'
   .concat(MISSING_MAPS);
 
 const G = '26-30 Ashenvale / Thousand Needles';
-const STEELSNAP = 1131,
-  TEST_OF_ENDURANCE = 1150,
-  HYPERCAPACITOR_GIZMO = 5151;
+const STEELSNAP = 1131;
+const TEST_OF_ENDURANCE = 1150;
+const HYPERCAPACITOR_GIZMO = 5151;
 const HELD_BY_THREAT_IN_JOURNAL = [STEELSNAP, TEST_OF_ENDURANCE, HYPERCAPACITOR_GIZMO];
 
 const REPLAY = String.raw`

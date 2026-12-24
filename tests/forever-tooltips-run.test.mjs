@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { withBackoff } from '../tools/forever/lib/tooltip.mjs';
 import { inputIds } from '../tools/forever/tooltips.mjs';
+import { byCodeUnit } from '../tools/order.mjs';
 import { fixtureText, writeLines } from './jsonl-files.mjs';
 import { tempDir } from './temp-dir.mjs';
 import { NETHER, npcBody, tooltipSandbox } from './tooltip-sandbox.mjs';
@@ -88,7 +89,10 @@ test('a next-day rerun sends only conditional requests, answered 304, and keeps 
   s.advanceDays(2);
   await s.run({ ids: { npc: [3100, 3156, 1] } });
   const next = s.calls.slice(3);
-  assert.deepEqual(next.map((c) => c.url).sort(), [`${NETHER}/npc/3100`, `${NETHER}/npc/3156`]);
+  assert.deepEqual(next.map((c) => c.url).sort(byCodeUnit), [
+    `${NETHER}/npc/3100`,
+    `${NETHER}/npc/3156`,
+  ]);
   assert.ok(
     next.every((c) => c.headers['If-None-Match']),
     'every request carries the stored ETag',

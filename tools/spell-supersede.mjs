@@ -12,6 +12,7 @@ import { loadConfig, repoRoot } from './config.mjs';
 import { localBuild } from './forever/build.mjs';
 import { tableUrl } from './forever/db2.mjs';
 import { parseCsv } from './forever/lib/csv.mjs';
+import { printLine } from './print.mjs';
 import { fetchPage, liveOptions, rawBody } from './web.mjs';
 
 const DISPEL = 38;
@@ -104,12 +105,12 @@ if (import.meta.main) {
   for (const [key, name] of Object.entries(TABLES)) {
     const page = await fetchPage(tableUrl(name, build.version), web);
     tables[key] = parseCsv(rawBody(page.text)).rows.map((r) => r.values);
-    console.log(`fetch ${name} build=${build.version} via=${page.via} rows=${tables[key].length}`);
+    printLine(`fetch ${name} build=${build.version} via=${page.via} rows=${tables[key].length}`);
   }
   const rows = supersedeRows(tables);
   writeFileSync(
     supersedePath,
     `${JSON.stringify({ build: build.version, rule: 'tools/spell-supersede.mjs header', rows }, null, 2)}\n`,
   );
-  console.log(`wrote data/spell-supersede.json rows=${rows.length}`);
+  printLine(`wrote data/spell-supersede.json rows=${rows.length}`);
 }

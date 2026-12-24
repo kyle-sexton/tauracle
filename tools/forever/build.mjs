@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot } from '../config.mjs';
+import { printLine } from '../print.mjs';
 import { fetchPage, liveOptions, rawBody, writeAtomic } from '../web.mjs';
 import { readJson, typed } from './lib/jsonl.mjs';
 
@@ -152,7 +153,7 @@ if (import.meta.main) {
       web: liveOptions(config),
     });
     const wago = current.wago ? (current.wago.latest ? 'latest' : 'older') : 'missing';
-    console.log(
+    printLine(
       `build product=${current.product} version=${current.version} key=${current.buildKey} wago=${wago} changed=${changed} previous=${previous?.version ?? 'none'}`,
     );
   } catch (error) {

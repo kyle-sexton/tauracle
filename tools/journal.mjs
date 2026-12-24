@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig } from './config.mjs';
 import { readGlobals } from './lua.mjs';
+import { printLine } from './print.mjs';
 
 /** [{ character, file }]: every <wtf>/Account/<account>/<realm>/<Character-Realm>/SavedVariables/Tauracle.lua. */
 export function savePaths(wtfDir) {
@@ -109,11 +110,11 @@ if (import.meta.main) {
   if (!values.character) throw new Error('--character is required');
   if (values.boot) {
     const boot = await readBoot(join(loadConfig().wowRoot, 'WTF'), values.character);
-    for (const line of formatBoot(boot)) console.log(line);
+    for (const line of formatBoot(boot)) printLine(line);
     process.exit(boot.steps.length ? 0 : 1);
   }
   const entries = await readJournal(join(loadConfig().wowRoot, 'WTF'), values.character, values);
   const shown = values.last ? entries.slice(-1) : entries;
-  for (const e of shown) console.log(formatEntry(e));
+  for (const e of shown) printLine(formatEntry(e));
   process.exitCode = shown.length ? 0 : 1;
 }

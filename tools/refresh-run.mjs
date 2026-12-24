@@ -1,6 +1,5 @@
 // The one command the Windows scheduled task tauracle-refresh runs (tools/schedule-refresh.ps1 registers it): plain
 // Node, no Claude session. Usage: node tools/refresh-run.mjs
-import { spawn } from 'node:child_process';
 import {
   appendFileSync,
   cpSync,
@@ -15,7 +14,16 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+
+import { commitTree } from './commit-tree.mjs';
 import { isGameRunning, localConfig, repoRoot } from './config.mjs';
+import { DATA_ADDON } from './data.mjs';
+import { blockedLine, takeSharedLock } from './forever/lib/runlock.mjs';
+import { byCodeUnit } from './order.mjs';
+import { pickResearch } from './plan.mjs';
+import { printLine } from './print.mjs';
+import { runProcess } from './process.mjs';
+import { stayAwake } from './refresh/stay-awake.mjs';
 import {
   checkDue,
   liveContext,
@@ -24,9 +32,6 @@ import {
   refreshResearch,
   updateLedger,
 } from './refresh.mjs';
-import { DATA_ADDON } from './data.mjs';
-import { pickResearch } from './plan.mjs';
-import { FACTIONS } from './route.mjs';
 import {
   claudeArgs,
   claudeEnv,
@@ -48,10 +53,8 @@ import {
   proposeRepair,
   publish,
 } from './refresh-main.mjs';
-import { runProcess } from './process.mjs';
-import { commitTree } from './commit-tree.mjs';
+import { FACTIONS } from './route.mjs';
 import { liveOptions, retryBusy, writeAtomic } from './web.mjs';
-import { blockedLine, takeSharedLock } from './forever/lib/runlock.mjs';
 
 const KEEP_RUNS = 30;
 const RUN_MARK = '== run ';
@@ -152,20 +155,6 @@ export async function gameCloses(
     if (now() >= until) return false;
     await sleep(MINUTE);
   }
-}
-
-/** Keeps Windows awake until this process ends or the returned function is called: a computer the task woke goes back to
- *  sleep after two idle minutes otherwise. */
-function stayAwake() {
-  if (process.platform !== 'win32') return () => {};
-  const script = `$power = Add-Type -PassThru -Name Power -Namespace Tauracle -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags);'; [void]$power::SetThreadExecutionState([uint32]'0x80000001'); Wait-Process -Id ${process.pid}`;
-  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-    stdio: 'ignore',
-    windowsHide: true,
-  });
-  child.on('error', () => {});
-  child.unref();
-  return () => child.kill();
 }
 
 const tail = (text, n = TAIL) => text.trim().split(/\r?\n/).filter(Boolean).slice(-n);
@@ -355,13 +344,13 @@ export function cutOffRun(logText, now = Date.now()) {
     }
     for (const line of lines) {
       const end = /^\S+ (done code=|paused |crashed: |lock (?!waits))(?:pid=(\d+) )?/.exec(line);
-      const by = !end
-        ? null
-        : end[2]
+      const by = end
+        ? end[2]
           ? latest.get(end[2])
           : end[1] === 'lock '
             ? runs.find((r) => r.waits && !r.ended)
-            : holder;
+            : holder
+        : null;
       if (!by) continue;
       by.ended = true;
       if (end[1] === 'done code=') for (const r of by.saw) r.reported = true;
@@ -1940,7 +1929,9 @@ export async function runRefresh(deps = {}) {
    *  of the others stay pending. Returns { entry, tests } when the merge failed on tests, so settle can tell whose fault
    *  they are. */
   const readPages = async (claude, pages) => {
-    const named = [...new Set(pages.flatMap((p) => p.files.map((f) => basename(f))))].sort();
+    const named = [...new Set(pages.flatMap((p) => p.files.map((f) => basename(f))))].sort(
+      byCodeUnit,
+    );
     const [done, unread, refused] = [new Set(), new Set(), new Set()];
     let lane = null;
     let runs = 0;
@@ -2167,18 +2158,17 @@ export async function runRefresh(deps = {}) {
       'claude',
       `waits: ${earlier.pendingMerge?.branch} did not merge this run; ${pages.length} page(s) stay pending`,
     );
-  else if (!claude)
-    log(
-      'claude',
-      `skipped: no claude executable (where.exe claude found none); ${pages.length} page(s) stay pending`,
-    );
-  else {
+  else if (claude) {
     suspect = await part('claude', async () => {
       keepResearch();
       return readPages(claude, pages);
     });
     if (!readLedger(ctx.ledgerPath).pendingMerge) await part('research', restoreResearch);
-  }
+  } else
+    log(
+      'claude',
+      `skipped: no claude executable (where.exe claude found none); ${pages.length} page(s) stay pending`,
+    );
 
   const settled = await part('settle', async () => settle(await writeOutputs()));
   if (suspect?.tests.length && suspect.tests.every((t) => settled?.tests.includes(t))) {
@@ -2225,7 +2215,7 @@ export async function runRefresh(deps = {}) {
 if (import.meta.main) {
   const logPath = join(repoRoot, 'data', 'refresh-run.log');
   const emit = (line) => {
-    console.log(line);
+    printLine(line);
     appendFileSync(logPath, `${line}\n`);
   };
   const log = (step, detail) => emit(`${new Date().toISOString()} ${step} ${detail}`);
@@ -2249,13 +2239,13 @@ if (import.meta.main) {
     );
   });
   try {
-    if (!lock.ok) {
+    if (lock.ok) {
+      const cutOff = existsSync(logPath) ? cutOffRun(readFileSync(logPath, 'utf8')) : [];
+      process.exitCode = (await runRefresh({ emit, deadline, cutOff })).code;
+    } else {
       log('lock', `pid=${process.pid} ${blockedLine(lock.holder)}`);
       await alarm('lock');
       process.exitCode = 1;
-    } else {
-      const cutOff = existsSync(logPath) ? cutOffRun(readFileSync(logPath, 'utf8')) : [];
-      process.exitCode = (await runRefresh({ emit, deadline, cutOff })).code;
     }
   } catch (error) {
     log('crashed:', `pid=${process.pid} ${error.stack}`);

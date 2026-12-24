@@ -1,6 +1,8 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { byCodeUnit } from '../order.mjs';
+import { printLine } from '../print.mjs';
 import { writeAtomic } from '../web.mjs';
 import { foreverRoot } from './build.mjs';
 import { badLines, readJsonl } from './lib/jsonl.mjs';
@@ -179,7 +181,7 @@ export function measure(claims) {
           if (w.ids.length < EXAMPLES) w.ids.push(id);
         }
       }
-      const judged = Object.keys(verdicts).sort();
+      const judged = Object.keys(verdicts).sort(byCodeUnit);
       for (const a of judged) {
         for (const b of judged) {
           if (a >= b || verdicts[a] === verdicts[b]) continue;
@@ -305,5 +307,5 @@ export function formatAccuracy({ sources, duels, unread = {} }, authority) {
 if (import.meta.main) {
   const { values } = parseArgs({ options: { out: { type: 'string' }, json: { type: 'boolean' } } });
   const result = await runAccuracy({ root: values.out });
-  console.log(values.json ? JSON.stringify(result, null, 1) : formatAccuracy(result).join('\n'));
+  printLine(values.json ? JSON.stringify(result, null, 1) : formatAccuracy(result).join('\n'));
 }

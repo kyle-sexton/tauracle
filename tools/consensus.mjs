@@ -34,19 +34,22 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
+
 import { addonRoot, repoRoot } from './config.mjs';
 import { maxPagesArg, questIdArg } from './consensus-args.mjs';
-import { compileInstalled, readQuestData, routeQuestIds } from './route.mjs';
-import { failureClass, fetchPage, liveOptions, rawBody, slug } from './web.mjs';
+import { foreverRoot } from './forever/build.mjs';
 import { objectivePlaces } from './forever/eglink.mjs';
 import { loadEvidence, placedBySources } from './forever/evidence.mjs';
-import { installedRedrawn, share, withoutEraCopies } from './forever/frames.mjs';
 import { questAnswers } from './forever/foreverdb.mjs';
+import { installedRedrawn, share, withoutEraCopies } from './forever/frames.mjs';
+import { readJson } from './forever/lib/jsonl.mjs';
 import { withRunLock } from './forever/lib/runlock.mjs';
-import { sameValue, textKey } from './forever/values.mjs';
-import { decide as vet, loadAuthority, ruleFor } from './forever/vet.mjs';
 import { loadUiMapTypes, WIDE_ONLY, zonePositions } from './forever/maps.mjs';
-import { foreverRoot } from './forever/build.mjs';
+import { sameValue, textKey } from './forever/values.mjs';
+import { loadAuthority, ruleFor, decide as vet } from './forever/vet.mjs';
+import { printLine } from './print.mjs';
+import { compileInstalled, readQuestData, routeQuestIds } from './route.mjs';
+import { failureClass, fetchPage, liveOptions, rawBody, slug } from './web.mjs';
 
 /** Consensus source name -> its name in data/authority.json; a ForeverDB answer not seen in Forever is foreverdb-unseen. */
 export const SOURCES = Object.freeze({
@@ -1256,7 +1259,7 @@ export async function runConsensus(deps) {
     cached,
     foreverdb = null,
     areas,
-    maxPages = Infinity,
+    maxPages = Number.POSITIVE_INFINITY,
     merge = false,
     now = () => null,
     players = null,
@@ -1299,7 +1302,7 @@ export async function runConsensus(deps) {
     const { questId } = quest;
     const fresh = force && !readPages.has(url);
     if (!fresh && cached(url, true))
-      return spent(await read(url, { raw: true, maxAgeDays: Infinity }));
+      return spent(await read(url, { raw: true, maxAgeDays: Number.POSITIVE_INFINITY }));
     const recorded = failedNow.get(url) ?? quest.prior?.failed?.[pageId(url)];
     const sameInputs =
       recorded &&
@@ -1563,9 +1566,6 @@ export const allQuestIds = ({ questie, route, observed }) =>
     (a, b) => a - b,
   );
 
-const readJson = (path, fallback) =>
-  existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
-
 function writeAtomic(path, text) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.tmp`, text);
@@ -1630,11 +1630,10 @@ async function consensusMain(cli) {
   }
   const observedPath = cli.observed ?? join(repoRoot, 'data', 'observed', 'quests.json');
   const observed = readJson(observedPath, {});
-  if (!existsSync(observedPath)) console.log(`skipped source=game reason="no ${observedPath}"`);
+  if (!existsSync(observedPath)) printLine(`skipped source=game reason="no ${observedPath}"`);
   if (cli.all && cli.quest !== undefined) throw new Error('--all and --quest exclude each other');
   let questIds;
-  if (cli.quest !== undefined) questIds = [questIdArg(cli.quest)];
-  else {
+  if (cli.quest === undefined) {
     if (!addons)
       throw new Error(
         `wowRoot missing in ${configPath}: the route's quest ids come from the installed RXPGuides`,
@@ -1642,23 +1641,23 @@ async function consensusMain(cli) {
     const tally = {};
     const route = routeIds(addons, maps, tally);
     if (tally.negative)
-      console.log(
+      printLine(
         `route ids normalized kind=negative elements=${tally.negative} (skip-if-missing form, read as the positive id)`,
       );
     if (tally.invalid)
-      console.log(`route ids dropped kind=invalid elements=${tally.invalid} (no integer quest id)`);
+      printLine(`route ids dropped kind=invalid elements=${tally.invalid} (no integer quest id)`);
     if (cli.all) {
       questIds = allQuestIds({ questie, route, observed });
-      console.log(
+      printLine(
         `inputs all questie=${questie.size} route=${route.length} observed=${Object.keys(observed).length} quests=${questIds.length}`,
       );
     } else {
       questIds = [...new Set([...route, ...Object.keys(observed).map(Number)])];
-      console.log(
+      printLine(
         `inputs route=${route.length} observed=${Object.keys(observed).length} quests=${questIds.length}`,
       );
     }
-  }
+  } else questIds = [questIdArg(cli.quest)];
   const webCache = cli['web-cache'];
   const live = {
     ...liveOptions(config),
@@ -1677,7 +1676,7 @@ async function consensusMain(cli) {
     return fetchPage(url, {
       ...live,
       raw,
-      maxAgeDays: cacheOnly ? Infinity : maxAgeDays,
+      maxAgeDays: cacheOnly ? Number.POSITIVE_INFINITY : maxAgeDays,
       budget,
     });
   };
@@ -1692,7 +1691,7 @@ async function consensusMain(cli) {
     redrawn: installedRedrawn(dirname(collected), live, placed),
   };
   if (!evidence.redrawn.size)
-    console.log(
+    printLine(
       'skipped rule=old-maps reason="no UiMapAssignment table from tools/forever/db2.mjs; page points on a zone\'s Classic map stand"',
     );
   const answers = questAnswers(cli.foreverdb);
@@ -1719,18 +1718,18 @@ async function consensusMain(cli) {
     state: readJson(statePath, {}),
     existing: readJson(overridesPath, {}),
     merge: true,
-    progress: (line) => console.log(line),
+    progress: (line) => printLine(line),
     checkpoint: dryRun ? null : write,
     maxPages: maxPagesArg(cli['max-pages']),
     now: () => new Date().toISOString(),
     tooltipMaxAgeDays: cli['tooltip-max-age'] === undefined ? 1 : Number(cli['tooltip-max-age']),
     tooltipFresh: cli['tooltip-fresh'] ? new Set(readJson(cli['tooltip-fresh'], [])) : null,
   });
-  for (const l of result.lines) console.log(l);
-  if (dryRun) console.log('dry-run: wrote nothing');
+  for (const l of result.lines) printLine(l);
+  if (dryRun) printLine('dry-run: wrote nothing');
   else {
     if (!questIds.length) write(result);
-    console.log(`wrote ${overridesPath}`);
+    printLine(`wrote ${overridesPath}`);
   }
   process.exitCode = result.code;
 }

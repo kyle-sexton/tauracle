@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { addonRoot as defaultAddonRoot, loadConfig } from './config.mjs';
+import { printLine } from './print.mjs';
 
 function linksTo(dest, source) {
   if (!isLink(dest)) return false;
@@ -71,6 +72,6 @@ if (import.meta.main) {
   const rows = process.argv.includes('--check')
     ? checkLinks(defaultAddonRoot, wowRoot)
     : createLinks(defaultAddonRoot, wowRoot);
-  for (const r of rows) console.log(`${r.name} ${r.status} ${r.dest}`);
+  for (const r of rows) printLine(`${r.name} ${r.status} ${r.dest}`);
   process.exitCode = rows.every((r) => r.status === 'ok') ? 0 : 1;
 }

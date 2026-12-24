@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decide, decideQuest } from '../tools/consensus.mjs';
+import { byCodeUnit } from '../tools/order.mjs';
 import { compileQuestOverrides } from '../tools/plan.mjs';
 import { mergeEntity, normalize } from '../tools/forever/normalize.mjs';
 import { loadUiMapTypes, uiMapTypes, WIDE_ONLY, zonePositions } from '../tools/forever/maps.mjs';
@@ -117,8 +118,8 @@ for (const c of ZONE_CASES) {
   test(`zonePositions: ${c.name}`, () => {
     const got = zonePositions(c.candidates, MAPS, endpoint);
     assert.deepEqual(got.candidates, c.want);
-    assert.deepEqual([...got.wideOnly].sort(), c.wideOnly);
-    assert.deepEqual([...got.borrowed].sort(), c.borrowed ?? []);
+    assert.deepEqual([...got.wideOnly].sort(byCodeUnit), c.wideOnly);
+    assert.deepEqual([...got.borrowed].sort(byCodeUnit), c.borrowed ?? []);
   });
 }
 

@@ -294,10 +294,10 @@ test('an object comes after the items its quest lists before it, however near it
 });
 
 test('the accepts of a class quest chain go once another quest the character can take has taught each lesson the chain leads to', () => {
-  const HUNTER = 4,
-    ROGUE = 8,
-    ORC = 2,
-    TAUREN = 32;
+  const HUNTER = 4;
+  const ROGUE = 8;
+  const ORC = 2;
+  const TAUREN = 32;
   const lesson = (id, races, classes, extra = {}) =>
     quest(id, 30, [at(1424)], [at(1424)], [], { races, classes, ...extra });
   const quests = [
@@ -420,8 +420,8 @@ test("a far zone's trip is weighed without the class quests kept there: they nei
     crossingSeconds: 60,
     entrySeconds: 600,
   };
-  const durotar = [at(1411)],
-    mulgore = [at(1412)];
+  const durotar = [at(1411)];
+  const mulgore = [at(1412)];
   const far = (keptAs) =>
     buildAggregate({
       maps: [

@@ -7,7 +7,8 @@ const skipHorde =
   missing('Horde').length > 0 && `real data missing: ${missing('Horde').join(', ')}`;
 const skipAlliance =
   missing('Alliance').length > 0 && `real data missing: ${missing('Alliance').join(', ')}`;
-let horde, alliance;
+let horde;
+let alliance;
 before(async () => {
   if (!skipHorde) horde = await harness('Horde');
   if (!skipAlliance) alliance = await harness('Alliance');

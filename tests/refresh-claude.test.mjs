@@ -141,6 +141,8 @@ test('the repair session may not push, use gh or edit the runner, and the runner
   const guarded = [
     'tools/process.mjs',
     'tools/web.mjs',
+    'tools/print.mjs',
+    'tools/order.mjs',
     'tools/addon-scan.mjs',
     'tools/lua51-limits.mjs',
     'tools/lua-spec.mjs',

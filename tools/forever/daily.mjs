@@ -21,6 +21,7 @@ import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { repoRoot, tocInterface } from '../config.mjs';
+import { printLine } from '../print.mjs';
 import { runAccuracy } from './accuracy.mjs';
 import { buildStatus, foreverRoot, interfaceOf, PRODUCT, writeJsonAtomic } from './build.mjs';
 import { runDb2 } from './db2.mjs';
@@ -152,7 +153,7 @@ export async function runDaily(options) {
     counts = { requests: {}, credits: 0 },
     now = () => new Date(),
     clock = Date.now,
-    log = console.log,
+    log = printLine,
     full = false,
     noConsensus = false,
   } = options;
@@ -284,7 +285,7 @@ export function dailySteps({
   questsDir = join(repoRoot, 'data', 'quests'),
   types = {},
   spawn = spawnTool,
-  log = console.log,
+  log = printLine,
 }) {
   const product = config.foreverProduct ?? PRODUCT;
   const out = join(root, 'out');
@@ -323,8 +324,8 @@ export function dailySteps({
         });
         ctx.build = `${current.version}:${current.buildKey}`;
         ctx.buildChanged = changed;
-        const client = interfaceOf(current.version),
-          toc = tocInterface();
+        const client = interfaceOf(current.version);
+        const toc = tocInterface();
         const differs =
           client === toc
             ? ''

@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot } from '../../config.mjs';
+import { byCodeUnit } from '../../order.mjs';
 import { readWhatsTraining } from '../../vendor.mjs';
 import { extraRecords, luaList, tocVersion } from './lib.mjs';
 
@@ -42,7 +43,9 @@ export function spellRecords(byClass, data = {}) {
         if (!Number.isInteger(s?.id)) continue;
         const f = at(s.id);
         lowest(f, Number(level));
-        f.extra.trainerClasses = [...new Set([...(f.extra.trainerClasses ?? []), token])].sort();
+        f.extra.trainerClasses = [...new Set([...(f.extra.trainerClasses ?? []), token])].sort(
+          byCodeUnit,
+        );
         const races = s.races ? ids(s.races) : Number.isInteger(s.race) ? [s.race] : [];
         f.extra.trainer ??= {};
         f.extra.trainer[token] = {

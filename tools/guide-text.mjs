@@ -64,7 +64,7 @@ function decode(text) {
   return text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (m, e) => {
     if (e[0] === '#')
       return String.fromCodePoint(
-        e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1)),
+        e[1].toLowerCase() === 'x' ? Number.parseInt(e.slice(2), 16) : Number(e.slice(1)),
       );
     return ENTITIES[e.toLowerCase()] ?? m;
   });

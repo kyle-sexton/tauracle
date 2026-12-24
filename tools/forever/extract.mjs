@@ -11,6 +11,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { repoRoot } from '../config.mjs';
+import { printLine } from '../print.mjs';
 import { foreverRoot } from './build.mjs';
 import { readJson, typed } from './lib/jsonl.mjs';
 import { writeSource } from './extract/lib.mjs';
@@ -51,7 +52,7 @@ export async function extractAll({
   addonsDir,
   out = foreverRoot,
   sources = Object.keys(EXTRACTORS),
-  log = console.log,
+  log = printLine,
 } = {}) {
   const result = {};
   const failed = {};
