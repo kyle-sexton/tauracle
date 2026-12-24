@@ -196,11 +196,11 @@ local state = {
   Abandoned = function(_, q) return abandoned()[q] ~= nil end,
   Held = function(_, q) return ns.ThreatHolds and ns.ThreatHolds:Held(q) or nil end,
   HoldKnown = function(_, q) return ns.ThreatHolds == nil or ns.ThreatHolds:Known(q) end,
-  CheckHolds = function(_, quests) return ns.ThreatHolds == nil or ns.ThreatHolds:Warm(quests) end,
+  CheckHolds = function(_, ids) return ns.ThreatHolds == nil or ns.ThreatHolds:Warm(ids) end,
   HoldLimit = function() return ns.ThreatHolds and ns.ThreatHolds:Limit() or nil end,
   Worth = function(self, q)
-    local quests = ns.Facade.Quests
-    return quests and quests.Xp and quests:Xp(q, self:Level()) or nil
+    local slice = ns.Facade.Quests
+    return slice and slice.Xp and slice:Xp(q, self:Level()) or nil
   end,
   Done = function(_, q) return turnedIn[q] == true or api.IsQuestCompleted(q) end,
   InLog = function(_, q) return not turnedIn[q] and api.IsQuestInLog(q) end,

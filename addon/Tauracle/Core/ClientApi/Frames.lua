@@ -5,7 +5,7 @@ local plain = ClientApi.plain
 function ClientApi.RewardButton(index)
   local frame = QuestInfoRewardsFrame
   return frame and frame.RewardButtons and frame.RewardButtons[index]
-    or _G["QuestInfoRewardsFrameQuestInfoItem" .. index]
+    or ClientApi.NumberedFrame("QuestInfoRewardsFrameQuestInfoItem", index)
 end
 
 function ClientApi.RadioDropdown(parent, entries, isSelected, onSelect)
@@ -74,27 +74,27 @@ end
 function ClientApi.ScreenHeight() return UIParent and UIParent:GetHeight() or nil end
 
 local GLOBALS = {
-  UIParent = true,
-  GameTooltip = true,
-  WorldMapFrame = true,
-  Minimap = true,
-  TauracleQuestieDB = true,
-  TauracleData = true,
+  UIParent = function() return UIParent end,
+  GameTooltip = function() return GameTooltip end,
+  WorldMapFrame = function() return WorldMapFrame end,
+  Minimap = function() return Minimap end,
+  TauracleQuestieDB = function() return TauracleQuestieDB end,
+  TauracleData = function() return TauracleData end,
 }
 
 function ClientApi.Global(name)
-  if GLOBALS[name] then return _G[name] end
-  return nil
+  local read = GLOBALS[name]
+  return read and read()
 end
 
-function ClientApi.RegisterSlash(key, command, handler)
-  _G["SLASH_" .. key .. "1"] = command
-  SlashCmdList[key] = handler
+function ClientApi.RegisterSlash(command, handler)
+  SLASH_TAURACLE1 = command
+  SlashCmdList.TAURACLE = handler
 end
 
 function ClientApi.CloseOnEscape(frameName) table.insert(UISpecialFrames, frameName) end
 
-function ClientApi.NameBinding(name, label) _G["BINDING_NAME_" .. name] = label end
+function ClientApi.NameWindowBinding(label) BINDING_NAME_TAURACLE_WINDOW = label end
 
 function ClientApi.ChatLogging(on)
   if not LoggingChat then return nil end

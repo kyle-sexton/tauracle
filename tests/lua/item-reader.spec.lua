@@ -2,8 +2,10 @@
 -- loads: addon/Tauracle/Core/ClientApi/Base.lua
 -- loads: addon/Tauracle/Core/ClientApi/Items.lua
 -- loads: addon/Tauracle/Features/Gear/ItemReader.lua
+-- loads: tests/lua/support/Globals.lua
 
-local R = __addon_ns.ItemReader
+local ns = __addon_ns
+local R = ns.ItemReader
 local function lines(...)
   local out = {}
   for i, l in ipairs({ ... }) do
@@ -136,9 +138,9 @@ describe("Item reader", function()
   end)
 
   it("reads a weapon's speed with the strings the client itself holds", function()
-    DAMAGE_TEMPLATE, SINGLE_DAMAGE_TEMPLATE, DAMAGE_TEMPLATE_WITH_SCHOOL =
+    ns.TestGlobals.DAMAGE_TEMPLATE, ns.TestGlobals.SINGLE_DAMAGE_TEMPLATE, ns.TestGlobals.DAMAGE_TEMPLATE_WITH_SCHOOL =
       "%s - %s Damage", "%s Damage", "%s - %s %s Damage"
-    SPEED, WEAPON_SPEED = "Speed", "Attack Speed"
+    ns.TestGlobals.SPEED, ns.TestGlobals.WEAPON_SPEED = "Speed", "Attack Speed"
     expect(
       R.FromLines(lines({ left = "19 - 37 Damage", right = "Speed 2.00" }), {}, __addon_ns.ClientApi.ItemTextFormats())
     ).to_equal({ min = 19, max = 37, speed = 2 })

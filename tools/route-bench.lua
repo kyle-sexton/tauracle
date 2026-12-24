@@ -333,7 +333,7 @@ local function run(spec)
     end
     return best, bw
   end
-  local function moveTo(places, q)
+  local function moveTo(places)
     local p, w = nearest(places)
     if not w then return 0 end
     local seconds, crossed, flew = travel(w)
@@ -389,7 +389,7 @@ local function run(spec)
   end
   local function doObjective(q, i, o, places)
     local r = questRow(q)
-    r.seconds = r.seconds + moveTo(#places > 0 and places or objectivePlaces(o), q)
+    r.seconds = r.seconds + moveTo(#places > 0 and places or objectivePlaces(o))
     local named = __counts[q] and o.name and __counts[q][string.lower(o.name)]
     local s, xp = Fill.Work(o, o.count or named or Fill.COUNT, { look = look, ctx = { level = S.level } })
     if s > M.objectiveCap then
@@ -412,7 +412,7 @@ local function run(spec)
   local function talk(q, places, fallback, turnin)
     local r = questRow(q)
     local before = here
-    r.seconds = r.seconds + moveTo(#places > 0 and places or fallback, q)
+    r.seconds = r.seconds + moveTo(#places > 0 and places or fallback)
     spend(M.talkSeconds, "work")
     r.seconds = r.seconds + M.talkSeconds
     if turnin then

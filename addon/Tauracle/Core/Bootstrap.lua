@@ -254,8 +254,8 @@ function ns.Commands.Run(input)
   window():Report("tools", "Commands", USAGE)
 end
 
-api.RegisterSlash("TAURACLE", "/taur", ns.Commands.Run)
-api.NameBinding("TAURACLE_WINDOW", "Open or close the Tauracle window")
+api.RegisterSlash("/taur", ns.Commands.Run)
+api.NameWindowBinding("Open or close the Tauracle window")
 
 ns.Events:Attach()
 ns.Boot:Step("Core\\Bootstrap.lua")

@@ -49,7 +49,6 @@ local npcs = {
   [302] = { name = "Ghost", rank = 0 },
 }
 TauracleQuestieDB = ns.TestQuestieDb(quests, npcs, {}, {})
-api.Global = function(name) return _G[name] end
 TauracleData = { zones = { [215] = { 1412 }, [17] = { 1413 }, [1] = { 0 } } }
 
 local printed, frames = {}, {}

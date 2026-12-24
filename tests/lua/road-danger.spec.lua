@@ -139,8 +139,8 @@ describe("The warning for mobs on the line to the arrow", function()
     end
     Route.current = { value = {} }
     local counts = {}
-    for i, at in ipairs({ 0, 500, 1200, 1300, 2600 }) do
-      x = at
+    for i, walked in ipairs({ 0, 500, 1200, 1300, 2600 }) do
+      x = walked
       Route:Follow()
       counts[i] = drawn
     end

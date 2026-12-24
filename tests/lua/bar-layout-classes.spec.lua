@@ -4,6 +4,7 @@
 -- loads: addon/Tauracle/Features/BarLayout/Service.lua
 -- loads: addon/Tauracle/Features/BarLayout/PreviewText.lua
 -- loads: tests/lua/support/BarLayout.lua
+-- loads: tests/lua/support/Globals.lua
 -- loads: tests/lua/support/BarLayoutTable.lua
 -- json: data/research/bar-roles.json __roles
 -- json: data/research/druid-feral.json __feral

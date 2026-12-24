@@ -410,7 +410,7 @@ describe("Aggregate warnings", function()
       { { kind = "creature", name = "Hogger", npcs = { 903 }, required = 8 }, "nothing" },
       { { kind = "item", npcs = { 903, 901 }, required = 1 }, "nothing" },
       { { kind = "object", npcs = { 903 }, required = 1 }, "nothing" },
-      { HOGGER, "nothing", done = true },
+      { HOGGER, "nothing", true },
     }
     local step, objectives = stepFor("complete", 101), {}
     for i, c in ipairs(CASES) do
@@ -420,7 +420,7 @@ describe("Aggregate warnings", function()
     withObjectives(objectives, function()
       for i, c in ipairs(CASES) do
         reset(13)
-        game.log[9000 + i], game.objectives[(9000 + i) .. ":1"] = true, c.done
+        game.log[9000 + i], game.objectives[(9000 + i) .. ":1"] = true, c[3]
         stand(at(step, 903, 160))
         got[i], expected[i] = careful(huntStep(step, 9000 + i)) or "nothing", c[2]
       end

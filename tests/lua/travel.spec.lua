@@ -322,8 +322,8 @@ describe("Flight masters and the flight to a far step", function()
         expect(F:From(w(-1500, 10), "Thunder Bluff, Mulgore").name).to_equal("Omusa Thunderhorn")
         expect(F:From(w(0, 0, 0), "Thunder Bluff, Mulgore")).to_be_nil()
         local landed = {}
-        for i, m in ipairs(F:Landings(1)) do
-          landed[i] = m.name
+        for i, master in ipairs(F:Landings(1)) do
+          landed[i] = master.name
         end
         expect(landed).to_equal({ "Omusa Thunderhorn", "Tal", "Doras" })
       end

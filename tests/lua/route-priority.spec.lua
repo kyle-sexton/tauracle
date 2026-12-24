@@ -787,9 +787,9 @@ describe("Turn-ins on the way", function()
   end)
 
   it("names the zone when the data knows no finisher", function()
-    local keg = keg(150)
-    keg.zone = "The Barrens"
-    expect(Port.Priority(input({ turnIns = true, turnins = { keg } })).reason).to_equal(
+    local emptyKeg = keg(150)
+    emptyKeg.zone = "The Barrens"
+    expect(Port.Priority(input({ turnIns = true, turnins = { emptyKeg } })).reason).to_equal(
       "Turn in Chen's Empty Keg in The Barrens (on the way)"
     )
   end)

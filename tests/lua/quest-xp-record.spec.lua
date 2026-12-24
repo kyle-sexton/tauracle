@@ -12,6 +12,7 @@
 -- loads: addon/Tauracle/Features/Quests/Spots.lua
 -- loads: addon/Tauracle/Features/Quests/Observed.lua
 -- loads: tests/lua/support/JournalRows.lua
+-- loads: tests/lua/support/Globals.lua
 
 -- D44: each turn-in journals what the quest paid beside what Tauracle predicted, so the dungeon multiplier and any
 -- other gap can be confirmed from the Journal (node tools/journal.mjs --kind quest-xp).
@@ -63,7 +64,7 @@ end)
 
 describe("quest-observed after login", function()
   local log, objectives, loaded = { 6442 }, {}, {}
-  C_QuestLog = { GetQuestObjectives = function(id) return objectives[id] end }
+  ns.TestGlobals.C_QuestLog = { GetQuestObjectives = function(id) return objectives[id] end }
   api.QuestLogIds = function() return log end
   api.PlayerMapId = function() return 1440 end
   local function store() return account._observedQuests end
@@ -72,7 +73,7 @@ describe("quest-observed after login", function()
   end
 
   it("records a quest once, and not again for the half-loaded objectives the game gives at login", function()
-    HaveQuestData = function(id) return loaded[id] == true end
+    ns.TestGlobals.HaveQuestData = function(id) return loaded[id] == true end
     loaded[6442] = true
     objectives[6442] = { row("Wrathtail Head: 9/20", "item") }
     ns.Events:Dispatch("QUEST_LOG_UPDATE")
@@ -88,6 +89,6 @@ describe("quest-observed after login", function()
     ns.Events:Dispatch("QUEST_LOG_UPDATE")
     expect(#entries("quest-observed")).to_equal(1)
     expect(store()[6442].objectives).to_equal({ { type = "item", text = "Wrathtail Head", numRequired = 20 } })
-    HaveQuestData = nil
+    ns.TestGlobals.HaveQuestData = nil
   end)
 end)

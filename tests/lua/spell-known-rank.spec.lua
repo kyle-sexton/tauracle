@@ -6,6 +6,7 @@
 -- loads: addon/Tauracle/Features/CombatSetup/Service.lua
 -- loads: addon/Tauracle/Features/BarLayout/Service.lua
 -- loads: addon/Tauracle/Features/BarLayout/PreviewText.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 local CS, Layout, api = ns.Facade.CombatSetup, ns.Facade.BarLayout, ns.ClientApi
@@ -49,8 +50,8 @@ local function withBook(book, hidden, fn)
   for _, id in ipairs(book) do
     inBook[id] = true
   end
-  Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 } }
-  C_SpellBook = {
+  ns.TestGlobals.Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 } }
+  ns.TestGlobals.C_SpellBook = {
     GetNumSpellBookSkillLines = function() return 1 end,
     GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = #book } end,
     GetSpellBookItemType = function(slot) return 1, book[slot], book[slot] end,
@@ -58,10 +59,11 @@ local function withBook(book, hidden, fn)
     IsSpellBookItemPassive = function() return false end,
     IsSpellKnown = function(id) return inBook[id] == true or (hidden or {})[id] == true end,
   }
-  C_Spell = { GetSpellInfo = function(id) return NAMES[id] and { name = NAMES[id] } end }
-  GetTime = nil
+  ns.TestGlobals.C_Spell = { GetSpellInfo = function(id) return NAMES[id] and { name = NAMES[id] } end }
+  ns.TestGlobals.GetTime = nil
   local ok, err = pcall(fn)
-  C_SpellBook, C_Spell, Enum, GetTime = saved[1], saved[2], saved[3], saved[4]
+  ns.TestGlobals.C_SpellBook, ns.TestGlobals.C_Spell, ns.TestGlobals.Enum, ns.TestGlobals.GetTime =
+    saved[1], saved[2], saved[3], saved[4]
   if not ok then error(err, 0) end
 end
 

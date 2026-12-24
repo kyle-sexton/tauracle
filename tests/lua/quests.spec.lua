@@ -600,8 +600,8 @@ describe("Quest log triage", function()
     restore()
   end)
 
-  local function rowOf(log, id)
-    for _, g in ipairs(log.groups) do
+  local function rowOf(view, id)
+    for _, g in ipairs(view.groups) do
       for _, q in ipairs(g.quests) do
         if q.id == id then return q end
       end

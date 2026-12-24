@@ -4,6 +4,7 @@
 -- loads: addon/Tauracle/Kernel/Journal.lua
 -- loads: addon/Tauracle/Kernel/Plan.lua
 -- loads: addon/Tauracle/Sources/Pawn/Live.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -15,13 +16,13 @@ ns.Journal:Init()
 local Live = ns.PawnLive
 
 local answers = {}
-PawnGetItemData = function(link) return answers[link] and { Link = link } end
-PawnIsItemAnUpgrade = function(item)
+ns.TestGlobals.PawnGetItemData = function(link) return answers[link] and { Link = link } end
+ns.TestGlobals.PawnIsItemAnUpgrade = function(item)
   local a = answers[item.Link]
   if a.notReady then return end
   return a.upgrades, nil, a.best, nil
 end
-PawnGetSingleValueFromItem = function(item)
+ns.TestGlobals.PawnGetSingleValueFromItem = function(item)
   local a = answers[item.Link]
   return a.value, a.value
 end
@@ -94,10 +95,10 @@ describe("Pawn compare", function()
 
   it("journals nothing while Pawn is not loaded", function()
     local saved = PawnIsItemAnUpgrade
-    PawnIsItemAnUpgrade = nil
+    ns.TestGlobals.PawnIsItemAnUpgrade = nil
     local before = #TauracleJournal.entries
     Live:Compare("[A]", { itemId = 1, isUpgrade = true, score = 30, provenance = pawnScored })
     expect(#TauracleJournal.entries).to_equal(before)
-    PawnIsItemAnUpgrade = saved
+    ns.TestGlobals.PawnIsItemAnUpgrade = saved
   end)
 end)

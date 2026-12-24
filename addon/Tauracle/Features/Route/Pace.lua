@@ -32,11 +32,12 @@ Pace.MOUNTS = {
   [474] = { 60, 75, 1285849 },
   [475] = { 60, 0 },
   [476] = { 100, 150 },
-  [485] = { 60, 75, swift = 150 },
+  [485] = { 60, 75 },
   [487] = { 100, 150 },
   [488] = { 100, 150 },
 }
 
+Pace.SWIFT_RIDING = { [485] = 150 }
 Pace.HOP, Pace.INSIDE = 100, 300
 Pace.BUILDS = { Tauren = { gain = 2, every = 5, most = 60 } }
 Pace.CHAIN, Pace.RECENT, Pace.LEAST, Pace.LOOK = 180, 50, 10, 300
@@ -62,7 +63,8 @@ function Pace.Speed(who, run)
   end
   for _, m in ipairs(who.mounts) do
     local kind = Pace.MOUNTS[m.type]
-    local percent = kind and (kind.swift and who.riding >= kind.swift and 100 or kind[1]) or 0
+    local swift = Pace.SWIFT_RIDING[m.type]
+    local percent = kind and (swift and who.riding >= swift and 100 or kind[1]) or 0
     if
       percent > best
       and (not m.faction or m.faction == who.faction)

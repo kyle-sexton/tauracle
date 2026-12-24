@@ -227,9 +227,9 @@ describe("Flight automation on a training stop put ahead of the guide", function
   local Route = ns.Facade.Route
   local prioritize = Route.Prioritize
   local function stop(fly, id)
-    Route.Prioritize = function(_, current)
-      current.guided, current.inserted = current.value, true
-      current.value = {
+    Route.Prioritize = function(_, route)
+      route.guided, route.inserted = route.value, true
+      route.value = {
         id = id or "tauracle:train:3034",
         variant = "inserted",
         label = "Train",
@@ -239,7 +239,7 @@ describe("Flight automation on a training stop put ahead of the guide", function
         text = "Train at Sheal Runetotem",
         fly = fly,
       }
-      return current
+      return route
     end
   end
   local notes
@@ -283,9 +283,9 @@ describe("Flight automation on a training stop put ahead of the guide", function
   it("never flies the planned flight leg of a stop, as a turn-in far off", function()
     reset()
     notes = {}
-    Route.Prioritize = function(_, current)
-      current.inserted, current.value = true, { id = "tauracle:turnin:6629", elements = {} }
-      return current
+    Route.Prioritize = function(_, route)
+      route.inserted, route.value = true, { id = "tauracle:turnin:6629", elements = {} }
+      return route
     end
     local draw = Route.Draw
     Route.Draw = function(self) self.plan = { kind = "flight", to = "Sun Rock Retreat, Stonetalon Mountains" } end
@@ -303,11 +303,11 @@ describe("Flight automation on a training stop put ahead of the guide", function
   it("takes no stop flight with Ctrl held or let go", function()
     reset()
     notes = {}
-    Route.Prioritize = function(_, current)
-      current.inserted, current.value =
+    Route.Prioritize = function(_, route)
+      route.inserted, route.value =
         true,
         { id = "tauracle:train:5", elements = {}, fly = { to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" } }
-      return current
+      return route
     end
     game.nodes, game.ctrl = nodes, true
     E:Dispatch("TAXIMAP_OPENED")

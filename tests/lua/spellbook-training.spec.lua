@@ -4,6 +4,7 @@
 -- loads: addon/Tauracle/Core/ClientApi/Spellbook.lua
 -- loads: addon/Tauracle/Features/Window/Models.lua
 -- loads: addon/Tauracle/Features/Training/Spellbook.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 local S = ns.TrainingSpellbook
@@ -217,7 +218,7 @@ describe("The spellbook's spells as ClientApi reads them", function()
   it(
     "lists the learned spells, the General line's marked general, skipping hidden and off-spec lines and spells to come",
     function()
-      Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1, FutureSpell = 2 } }
+      ns.TestGlobals.Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1, FutureSpell = 2 } }
       local lines = {
         { itemIndexOffset = 0, numSpellBookItems = 1 },
         { itemIndexOffset = 1, numSpellBookItems = 3 },
@@ -232,7 +233,7 @@ describe("The spellbook's spells as ClientApi reads them", function()
         { 1, 1, "Off" },
         { 1, 2, "Hidden" },
       }
-      C_SpellBook = {
+      ns.TestGlobals.C_SpellBook = {
         GetNumSpellBookSkillLines = function() return #lines end,
         GetSpellBookSkillLineInfo = function(i) return lines[i] end,
         GetSpellBookItemType = function(slot) return items[slot][1], items[slot][2], items[slot][2] end,
@@ -244,21 +245,21 @@ describe("The spellbook's spells as ClientApi reads them", function()
         { id = 5176, name = "Wrath", passive = false },
         { id = 16814, name = "Nature's Grace", passive = true },
       })
-      C_SpellBook, Enum = nil, nil
+      ns.TestGlobals.C_SpellBook, ns.TestGlobals.Enum = nil, nil
     end
   )
 
   it("lists the spells of the stance bar's forms and stances, none without the calls", function()
     local forms = { { "icon", false, true, 768 }, { "icon", true, true, 5487 } }
-    GetNumShapeshiftForms = function() return #forms end
-    GetShapeshiftFormInfo = function(i)
+    ns.TestGlobals.GetNumShapeshiftForms = function() return #forms end
+    ns.TestGlobals.GetShapeshiftFormInfo = function(i)
       local f = forms[i]
       return f[1], f[2], f[3], f[4]
     end
     local spellName = ns.ClientApi.SpellName
     ns.ClientApi.SpellName = function(id) return ({ [768] = "Cat Form", [5487] = "Bear Form" })[id] end
     expect(ns.ClientApi.StanceSpells()).to_equal({ { id = 768, name = "Cat Form" }, { id = 5487, name = "Bear Form" } })
-    GetNumShapeshiftForms, GetShapeshiftFormInfo = nil, nil
+    ns.TestGlobals.GetNumShapeshiftForms, ns.TestGlobals.GetShapeshiftFormInfo = nil, nil
     expect(ns.ClientApi.StanceSpells()).to_equal({})
     ns.ClientApi.SpellName = spellName
   end)

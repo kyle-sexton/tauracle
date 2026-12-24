@@ -699,12 +699,12 @@ function Route:Refresh()
   ns.RoutePort.refresh = (ns.RoutePort.refresh or 0) + 1
   local onTaxi = api.OnTaxi and api.OnTaxi()
   local character = ns.Plan:Character()
-  local ctx = onTaxi and self:Context()
-  local shown = onTaxi and self.current and not settled(self.current.value, ctx) and self.current or nil
+  local taxiCtx = onTaxi and self:Context()
+  local shown = onTaxi and self.current and not settled(self.current.value, taxiCtx) and self.current or nil
   local kept = onTaxi
       and type(character.heldStep) == "table"
       and character.heldStep.id
-      and not settled(character.heldStep, ctx)
+      and not settled(character.heldStep, taxiCtx)
       and character.heldStep
     or nil
   local held = onTaxi

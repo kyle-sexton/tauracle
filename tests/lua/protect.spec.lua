@@ -8,6 +8,7 @@
 -- loads: addon/Tauracle/Core/ClientApi/Automation.lua
 -- loads: addon/Tauracle/Core/ClientApi/Frames.lua
 -- loads: addon/Tauracle/Core/Events.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -40,9 +41,10 @@ end)
 
 describe("Secret values", function()
   it("drops secret item stats instead of passing them on", function()
-    issecretvalue = function(v) return v == "SECRET" end
-    C_Item = { GetItemStats = function() return { ITEM_MOD_STAMINA_SHORT = 5, ITEM_MOD_AGILITY_SHORT = "SECRET" } end }
+    ns.TestGlobals.issecretvalue = function(v) return v == "SECRET" end
+    ns.TestGlobals.C_Item =
+      { GetItemStats = function() return { ITEM_MOD_STAMINA_SHORT = 5, ITEM_MOD_AGILITY_SHORT = "SECRET" } end }
     expect(api.ItemStats("[Item]")).to_equal({ ITEM_MOD_STAMINA_SHORT = 5 })
-    issecretvalue = nil
+    ns.TestGlobals.issecretvalue = nil
   end)
 end)

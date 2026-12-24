@@ -414,12 +414,12 @@ local function wants(s)
         if item then avoid[item] = true end
       end
     end
-    local at = { page = page, base = base, skip = skip, castByKeys = castByKeys }
+    local place = { page = page, base = base, skip = skip, castByKeys = castByKeys }
     for _, role in ipairs(Layout.MAIN) do
       local k = Layout.KEYS[role]
       if macros[k] then
         want(s, base + k, { kind = "macro", name = macros[k] })
-        unplacedBehind(s, at, role, macros[k])
+        unplacedBehind(s, place, role, macros[k])
       else
         local list = candidates(s, page, role, avoid)
         local pick = list[1]
@@ -897,14 +897,14 @@ Layout.Same = exact
 --- that is to end empty; nothing else is ever cleared. Also the listed slots it cannot reach (`stuck`): those stay as
 --- they are. idOf(name): a spell's id when the wanted action has none.
 function Layout.Steps(changes, idOf)
-  local bars, want, order, ops = {}, {}, {}, {}
+  local bars, wanted, order, ops = {}, {}, {}, {}
   for i, c in ipairs(changes) do
-    order[i], bars[c.slot], want[c.slot] = c.slot, c.from, c.to
+    order[i], bars[c.slot], wanted[c.slot] = c.slot, c.from, c.to
   end
-  local function done(slot) return exact(bars[slot], want[slot]) end
+  local function done(slot) return exact(bars[slot], wanted[slot]) end
   local function source(slot)
     for _, d in ipairs(order) do
-      if d ~= slot and not done(d) and exact(bars[d], want[slot]) then return d end
+      if d ~= slot and not done(d) and exact(bars[d], wanted[slot]) then return d end
     end
   end
   local function placeable(a)
@@ -916,9 +916,9 @@ function Layout.Steps(changes, idOf)
   local function fill()
     local any = false
     for _, slot in ipairs(order) do
-      if not done(slot) and bars[slot] == nil and want[slot] then
+      if not done(slot) and bars[slot] == nil and wanted[slot] then
         local from = source(slot)
-        local ok, a = placeable(want[slot])
+        local ok, a = placeable(wanted[slot])
         if from then
           ops[#ops + 1] = { op = "move", from = from, to = slot }
           bars[slot], bars[from], any = bars[from], nil, true
@@ -937,7 +937,7 @@ function Layout.Steps(changes, idOf)
           not done(slot)
           and bars[slot]
           and kinds[bars[slot].kind]
-          and (not kinds.summonmount or want[slot] == nil)
+          and (not kinds.summonmount or wanted[slot] == nil)
         then
           ops[#ops + 1] = { op = "clear", slot = slot }
           bars[slot] = nil
@@ -947,8 +947,9 @@ function Layout.Steps(changes, idOf)
     end
     return false
   end
-  while fill() or clearOne() do
-  end
+  repeat
+    local moved = fill() or clearOne()
+  until not moved
   local stuck = {}
   for _, slot in ipairs(order) do
     if not done(slot) then stuck[#stuck + 1] = slot end

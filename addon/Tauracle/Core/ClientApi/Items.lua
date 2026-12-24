@@ -62,7 +62,7 @@ function ClientApi.LootRollLink(rollId) return plain(GetLootRollItemLink(rollId)
 
 function ClientApi.LootRollFrame(rollId)
   for i = 1, (NUM_GROUP_LOOT_FRAMES or 4) do
-    local frame = _G["GroupLootFrame" .. i]
+    local frame = ClientApi.NumberedFrame("GroupLootFrame", i)
     if frame and frame:IsShown() and frame.rollID == rollId then return frame end
   end
   return nil

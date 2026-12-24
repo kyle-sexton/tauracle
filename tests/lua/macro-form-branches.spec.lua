@@ -6,6 +6,7 @@
 -- loads: addon/Tauracle/Features/CombatSetup/Service.lua
 -- loads: addon/Tauracle/Features/BarLayout/Service.lua
 -- loads: addon/Tauracle/Features/BarLayout/PreviewText.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 local CS, Layout, api = ns.Facade.CombatSetup, ns.Facade.BarLayout, ns.ClientApi
@@ -68,11 +69,12 @@ end
 
 local function withStanceBar(bar, fn)
   local saved = { GetNumShapeshiftForms, GetShapeshiftFormInfo, C_Spell }
-  GetNumShapeshiftForms = function() return #bar end
-  GetShapeshiftFormInfo = function(i) return "icon", false, true, bar[i] end
-  C_Spell = { GetSpellInfo = function(id) return NAMES[id] and { name = NAMES[id] } end }
+  ns.TestGlobals.GetNumShapeshiftForms = function() return #bar end
+  ns.TestGlobals.GetShapeshiftFormInfo = function(i) return "icon", false, true, bar[i] end
+  ns.TestGlobals.C_Spell = { GetSpellInfo = function(id) return NAMES[id] and { name = NAMES[id] } end }
   local ok, err = pcall(fn)
-  GetNumShapeshiftForms, GetShapeshiftFormInfo, C_Spell = saved[1], saved[2], saved[3]
+  ns.TestGlobals.GetNumShapeshiftForms, ns.TestGlobals.GetShapeshiftFormInfo, ns.TestGlobals.C_Spell =
+    saved[1], saved[2], saved[3]
   if not ok then error(err, 0) end
 end
 

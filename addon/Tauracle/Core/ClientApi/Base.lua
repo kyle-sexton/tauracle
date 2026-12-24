@@ -8,6 +8,12 @@ end
 local ClientApi = { plain = plain }
 ns.ClientApi = ClientApi
 
+function ClientApi.NumberedFrame(prefix, index)
+  -- outside-limit: the game names these frames by a prefix and a number
+  -- selene: allow(global_usage)
+  return _G[prefix .. index]
+end
+
 function ClientApi.Now() return time() end
 function ClientApi.InCombat() return plain(InCombatLockdown()) == true end
 

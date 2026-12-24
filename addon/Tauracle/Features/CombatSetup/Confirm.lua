@@ -2,7 +2,7 @@ local _, ns = ...
 
 local Confirm = {}
 
-local function dialog(key, name, title, yes)
+local function dialog(key, name, title, yesLabel)
   if Confirm[key] then return Confirm[key] end
   local d = ns.Dialog.New(name, title, 460)
   local answer = ns.ClientApi.Protect(name, function(yes)
@@ -11,7 +11,7 @@ local function dialog(key, name, title, yes)
   end)
   d.body = d:Text("")
   d:Text("Nothing changes in combat.")
-  d:Button(yes, function() answer(true) end)
+  d:Button(yesLabel, function() answer(true) end)
   d:Button("Not now", function() answer(false) end)
   Confirm[key] = d
   return d

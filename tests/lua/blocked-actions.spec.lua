@@ -20,6 +20,7 @@
 -- loads: addon/Tauracle/Adapters/Settings/AceDB.lua
 -- loads: addon/Tauracle/Features/Quests/Options.lua
 -- loads: addon/Tauracle/Features/Window/Models.lua
+-- loads: tests/lua/support/Globals.lua
 -- defer: addon/Tauracle/Core/Bootstrap.lua
 
 local ns = __addon_ns
@@ -35,9 +36,11 @@ ns.SourceAdapters = {}
 TauracleCharacter = {}
 
 local inCombat, dead = false, true
-InCombatLockdown = function() return inCombat end
-UnitIsDeadOrGhost = function(unit) return unit == "player" and dead end
-debugstack = function() return "Tauracle/Features/Survival/Recorder.lua:390: in main chunk\n" .. string.rep("x", 5000) end
+ns.TestGlobals.InCombatLockdown = function() return inCombat end
+ns.TestGlobals.UnitIsDeadOrGhost = function(unit) return unit == "player" and dead end
+ns.TestGlobals.debugstack = function()
+  return "Tauracle/Features/Survival/Recorder.lua:390: in main chunk\n" .. string.rep("x", 5000)
+end
 
 local registered = {}
 api.CreateFrame = function()
@@ -109,7 +112,7 @@ end)
 
 local calls
 local function stub(name)
-  _G[name] = function(...)
+  ns.TestGlobals[name] = function()
     calls[#calls + 1] = name
     return 1
   end
@@ -146,32 +149,32 @@ local function world()
     stub(name)
   end
   local slots = { [1] = true }
-  HasAction = function(slot) return slots[slot] == true end
-  PickupAction = function(slot)
+  ns.TestGlobals.HasAction = function(slot) return slots[slot] == true end
+  ns.TestGlobals.PickupAction = function(slot)
     calls[#calls + 1] = "PickupAction"
     slots[slot] = nil
   end
-  PlaceAction = function(slot)
+  ns.TestGlobals.PlaceAction = function(slot)
     calls[#calls + 1] = "PlaceAction"
     slots[slot] = true
   end
-  GetCursorInfo = function() return nil end
-  PickupMacro = function()
+  ns.TestGlobals.GetCursorInfo = function() return nil end
+  ns.TestGlobals.PickupMacro = function()
     calls[#calls + 1] = "PickupMacro"
-    GetCursorInfo = function() return "macro" end
+    ns.TestGlobals.GetCursorInfo = function() return "macro" end
   end
-  ClearCursor = function()
-    GetCursorInfo = function() return nil end
+  ns.TestGlobals.ClearCursor = function()
+    ns.TestGlobals.GetCursorInfo = function() return nil end
   end
-  GetMacroIndexByName = function(name) return (name == "TAUR_New") and 0 or 121 end
-  GetMacroInfo = function() return "TAUR_Old", nil, "/say hi" end
-  GetBindingAction = function() return "" end
-  GetCurrentBindingSet = function() return 1 end
-  C_CVar = { SetCVar = function() calls[#calls + 1] = "C_CVar.SetCVar" end }
-  SettingsPanel =
+  ns.TestGlobals.GetMacroIndexByName = function(name) return (name == "TAUR_New") and 0 or 121 end
+  ns.TestGlobals.GetMacroInfo = function() return "TAUR_Old", nil, "/say hi" end
+  ns.TestGlobals.GetBindingAction = function() return "" end
+  ns.TestGlobals.GetCurrentBindingSet = function() return 1 end
+  ns.TestGlobals.C_CVar = { SetCVar = function() calls[#calls + 1] = "C_CVar.SetCVar" end }
+  ns.TestGlobals.SettingsPanel =
     { IsShown = function() return true end, Hide = function() calls[#calls + 1] = "SettingsPanel:Hide" end }
-  CanInspect = function() return true end
-  InspectFrame = nil
+  ns.TestGlobals.CanInspect = function() return true end
+  ns.TestGlobals.InspectFrame = nil
 end
 
 local function called(name)

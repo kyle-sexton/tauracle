@@ -11,6 +11,7 @@
 -- loads: addon/Tauracle/Features/Quests/Spots.lua
 -- loads: addon/Tauracle/Features/Quests/Observed.lua
 -- loads: tests/lua/support/Journal.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -30,7 +31,7 @@ TauracleCharacter = nil
 ns.Journal:Init()
 
 local rows, objectives, complete, failed = {}, {}, {}, {}
-C_QuestLog = {
+ns.TestGlobals.C_QuestLog = {
   GetNumQuestLogEntries = function() return #rows end,
   GetInfo = function(i) return rows[i] end,
   GetQuestObjectives = function(questId) return objectives[questId] end,
@@ -74,22 +75,22 @@ describe("ClientApi.QuestLogEntries", function()
 
   it("reads GetQuestLogTitle where C_QuestLog.GetInfo is missing: 1 is complete, -1 failed", function()
     local saved = C_QuestLog.GetInfo
-    C_QuestLog.GetInfo = nil
+    ns.TestGlobals.C_QuestLog.GetInfo = nil
     local titles = {
       { "Mulgore", 0, nil, true, false, nil, 0, 0 },
       { "The Hunt Begins", 2, nil, false, false, 1, 0, 747 },
       { "The Hunt Continues", 3, nil, false, false, nil, 0, 750 },
       { "A Humble Task", 2, nil, false, false, -1, 0, 752 },
     }
-    C_QuestLog.GetNumQuestLogEntries = function() return #titles end
-    GetQuestLogTitle = function(i)
+    ns.TestGlobals.C_QuestLog.GetNumQuestLogEntries = function() return #titles end
+    ns.TestGlobals.GetQuestLogTitle = function(i)
       local t = titles[i]
       return t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8]
     end
     expect(api.QuestLogEntries()).to_equal(LISTED)
-    C_QuestLog.GetInfo = saved
-    C_QuestLog.GetNumQuestLogEntries = function() return #rows end
-    GetQuestLogTitle = nil
+    ns.TestGlobals.C_QuestLog.GetInfo = saved
+    ns.TestGlobals.C_QuestLog.GetNumQuestLogEntries = function() return #rows end
+    ns.TestGlobals.GetQuestLogTitle = nil
   end)
 end)
 
@@ -186,7 +187,7 @@ describe("the finished quests", function()
 
   it("are saved in order a few seconds after login", function()
     finished = { 5151, 747, 750 }
-    C_QuestLog.GetAllCompletedQuestIDs = function() return finished end
+    ns.TestGlobals.C_QuestLog.GetAllCompletedQuestIDs = function() return finished end
     clock = 5000
     login()
     expect(TauracleCharacter.questsDone).to_equal({ at = 5000, ids = { 747, 750, 5151 } })
@@ -209,7 +210,7 @@ describe("the finished quests", function()
   end)
 
   it("are left unsaved on a client without the call", function()
-    C_QuestLog.GetAllCompletedQuestIDs = nil
+    ns.TestGlobals.C_QuestLog.GetAllCompletedQuestIDs = nil
     login()
     expect(TauracleCharacter.questsDone).to_equal(nil)
     expect(table.concat(errors, "; ")).to_equal("")

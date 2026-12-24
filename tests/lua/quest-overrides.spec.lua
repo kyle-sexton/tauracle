@@ -2,6 +2,7 @@
 -- loads: addon/Tauracle/Core/ClientApi/Base.lua
 -- loads: addon/Tauracle/Core/ClientApi/Map.lua
 -- loads: addon/Tauracle/Core/ClientApi/Quests.lua
+-- loads: addon/Tauracle/Core/ClientApi/Frames.lua
 -- loads: addon/Tauracle/Sources/Quests/Port.lua
 -- loads: addon/Tauracle/Sources/QuestieDB/Adapter.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
@@ -32,7 +33,6 @@ local items = {
   [401] = { name = "Trinket", npcDrops = {}, objectDrops = {} },
 }
 TauracleQuestieDB = ns.TestQuestieDb(quests, npcs, objects, items)
-ns.ClientApi.Global = function(name) return _G[name] end
 TauracleData = { zones = { [141] = { 1438 }, [130] = { 1421 } } }
 
 local source = ns.SourceAdapters.QuestieDB.provides.QuestSource

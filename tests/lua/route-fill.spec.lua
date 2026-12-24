@@ -370,12 +370,12 @@ describe("Quests against grinding while rested", function()
     expect(plan(740).rate).to_equal(366)
   end)
   it("counts the pool once over the quests it lists", function()
-    local ranked = Fill.Plan(input({ rested = 1480 }), nil)
+    local fillPlan = Fill.Plan(input({ rested = 1480 }), nil)
     local fought, plain = 0, 0
-    for _, c in ipairs(ranked.better) do
+    for _, c in ipairs(fillPlan.better) do
       fought, plain = fought + c.fought, plain + c.plain
     end
-    expect(ranked.cover).to_equal(plain + fought + math.min(fought, 740))
+    expect(fillPlan.cover).to_equal(plain + fought + math.min(fought, 740))
   end)
 end)
 

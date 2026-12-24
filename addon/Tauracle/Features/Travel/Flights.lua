@@ -113,8 +113,8 @@ local function yards(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) e
 --- `names` (one when settled, several when the data cannot tell them apart, as The Barrens' three); none dropped.
 function Flights.Pair(npcs, names, learned, nodes)
   local out = {}
-  local function beside(spot, npc)
-    return spot and npc.world and spot.inst == npc.world.inst and yards(spot, npc.world) <= Flights.LEARNED_REACH
+  local function beside(place, npc)
+    return place and npc.world and place.inst == npc.world.inst and yards(place, npc.world) <= Flights.LEARNED_REACH
   end
   for _, npc in ipairs(npcs) do
     local candidates, settled = {}, nil
@@ -391,13 +391,13 @@ end
 --- continent's flight paths join), not the destination itself; nil when none. Also returns its yards and every flight
 --- master weighed: { { m, why } }, why nil for one that could fly there, else "continent", "destination", "route" (a
 --- FIXED one flying elsewhere), "unlearned", or a barred FIXED one's "faction" or "class".
-function Flights.Linked(nodes, known, from, to)
+function Flights.Linked(nodes, learned, from, to)
   if not (nodes and nodes[from] and nodes[to]) then return true end
   local queue, seen, head = { from }, { [from] = true }, 1
   while queue[head] do
     for _, name in ipairs(nodes[queue[head]] and nodes[queue[head]].links or {}) do
-      if name == to then return known[to] == true end
-      if known[name] and not seen[name] then
+      if name == to then return learned[to] == true end
+      if learned[name] and not seen[name] then
         seen[name], queue[#queue + 1] = true, name
       end
     end

@@ -6,14 +6,15 @@
 -- loads: addon/Tauracle/Core/Events.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua
 -- loads: addon/Tauracle/Features/Window/Models.lua
+-- loads: tests/lua/support/Globals.lua
 -- defer: addon/Tauracle/Core/Bootstrap.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
 local slash = {}
 api.Now = function() return 5 end
-api.RegisterSlash = function(_, command, handler) slash[command] = handler end
-api.NameBinding = function() end
+api.RegisterSlash = function(command, handler) slash[command] = handler end
+api.NameWindowBinding = function() end
 api.CreateFrame = function()
   return { RegisterEvent = function() end, SetScript = function() end }
 end
@@ -40,24 +41,28 @@ local cases = {
   {
     name = "a client with every probed function",
     game = function()
-      C_QuestLog = { GetQuestsOnMap = fn, GetNextWaypoint = fn, GetDistanceSqToQuest = fn, GetMapForQuestPOIs = fn }
-      QuestPOIGetIconInfo, GetQuestPOIBlobCount, GetQuestLogLeaderBoard = fn, fn, fn
+      ns.TestGlobals.C_QuestLog =
+        { GetQuestsOnMap = fn, GetNextWaypoint = fn, GetDistanceSqToQuest = fn, GetMapForQuestPOIs = fn }
+      ns.TestGlobals.QuestPOIGetIconInfo, ns.TestGlobals.GetQuestPOIBlobCount, ns.TestGlobals.GetQuestLogLeaderBoard =
+        fn, fn, fn
     end,
     want = { "function", "function", "function", "function", "function", "function", "function" },
   },
   {
     name = "a client with only some of them (as installed addons suggest Forever is)",
     game = function()
-      C_QuestLog = { GetQuestsOnMap = fn, GetDistanceSqToQuest = fn, GetMapForQuestPOIs = fn }
-      QuestPOIGetIconInfo, GetQuestPOIBlobCount, GetQuestLogLeaderBoard = nil, nil, fn
+      ns.TestGlobals.C_QuestLog = { GetQuestsOnMap = fn, GetDistanceSqToQuest = fn, GetMapForQuestPOIs = fn }
+      ns.TestGlobals.QuestPOIGetIconInfo, ns.TestGlobals.GetQuestPOIBlobCount, ns.TestGlobals.GetQuestLogLeaderBoard =
+        nil, nil, fn
     end,
     want = { "function", "nil", "function", "function", "nil", "nil", "function" },
   },
   {
     name = "a client without C_QuestLog at all",
     game = function()
-      C_QuestLog = nil
-      QuestPOIGetIconInfo, GetQuestPOIBlobCount, GetQuestLogLeaderBoard = nil, nil, nil
+      ns.TestGlobals.C_QuestLog = nil
+      ns.TestGlobals.QuestPOIGetIconInfo, ns.TestGlobals.GetQuestPOIBlobCount, ns.TestGlobals.GetQuestLogLeaderBoard =
+        nil, nil, nil
     end,
     want = { "nil", "nil", "nil", "nil", "nil", "nil", "nil" },
   },

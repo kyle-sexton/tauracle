@@ -20,6 +20,7 @@
 -- loads: addon/Tauracle/Sources/Pawn/Live.lua
 -- loads: addon/Tauracle/Features/Gear/ItemReader.lua
 -- loads: addon/Tauracle/Features/Gear/Tooltip.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
@@ -75,12 +76,12 @@ api.ItemStats = function(link)
   end
   return out
 end
-PawnGetItemData = function(link) return items[link] and { Link = link } end
-PawnIsItemAnUpgrade = function(data)
+ns.TestGlobals.PawnGetItemData = function(link) return items[link] and { Link = link } end
+ns.TestGlobals.PawnIsItemAnUpgrade = function(data)
   local a = items[data.Link].answer
   return a.upgrades, nil, a.best, nil
 end
-PawnGetSingleValueFromItem = function(data)
+ns.TestGlobals.PawnGetSingleValueFromItem = function(data)
   local a = items[data.Link].answer
   return a.value, a.value
 end
@@ -98,9 +99,9 @@ local equipped, bags = {}, {}
 api.EquippedLink = function(slot) return equipped[slot] end
 api.BagLinks = function() return bags end
 local merchantOpen, merchant = false, {}
-MerchantFrame = { IsShown = function() return merchantOpen end }
-GetMerchantNumItems = function() return #merchant end
-GetMerchantItemLink = function(i) return merchant[i] end
+ns.TestGlobals.MerchantFrame = { IsShown = function() return merchantOpen end }
+ns.TestGlobals.GetMerchantNumItems = function() return #merchant end
+ns.TestGlobals.GetMerchantItemLink = function(i) return merchant[i] end
 
 local function run()
   TauracleJournal = nil
@@ -224,8 +225,8 @@ end)
 
 describe("The auction house's browse page", function()
   local shown, cached = false, {}
-  AuctionHouseFrame = { IsShown = function() return shown end }
-  C_AuctionHouse = {
+  ns.TestGlobals.AuctionHouseFrame = { IsShown = function() return shown end }
+  ns.TestGlobals.C_AuctionHouse = {
     GetBrowseResults = function()
       return {
         { itemKey = { itemID = 8, itemLevel = 20, itemSuffix = 0 } },
@@ -233,7 +234,7 @@ describe("The auction house's browse page", function()
       }
     end,
   }
-  C_Item = { GetItemInfo = function(id) return cached[id] and "Item" or nil, cached[id] end }
+  ns.TestGlobals.C_Item = { GetItemInfo = function(id) return cached[id] and "Item" or nil, cached[id] end }
 
   it("reads the browse results' items as links only while the auction house is open", function()
     cached = { ["item:8"] = "[Boots]" }
@@ -248,9 +249,9 @@ describe("The auction house's browse page", function()
 
   it("has no links on a client without the auction house API", function()
     local ah = C_AuctionHouse
-    C_AuctionHouse, shown = nil, true
+    ns.TestGlobals.C_AuctionHouse, shown = nil, true
     expect(api.AuctionLinks()).to_be_nil()
-    C_AuctionHouse, shown = ah, false
+    ns.TestGlobals.C_AuctionHouse, shown = ah, false
   end)
 
   it("runs the automatic check when new browse results arrive", function()
@@ -363,10 +364,10 @@ describe("Automatic gear check", function()
     item("[Gloves]", { itemId = 31, isUpgrade = false, score = 2, provenance = pawn }, { value = 2 })
     equipped, bags = {}, { "[Gloves]" }
     local ready, value = PawnIsItemAnUpgrade, PawnGetSingleValueFromItem
-    PawnIsItemAnUpgrade = function() return nil end
-    PawnGetSingleValueFromItem = function() return nil end
+    ns.TestGlobals.PawnIsItemAnUpgrade = function() return nil end
+    ns.TestGlobals.PawnGetSingleValueFromItem = function() return nil end
     trigger("bags")
-    PawnIsItemAnUpgrade, PawnGetSingleValueFromItem = ready, value
+    ns.TestGlobals.PawnIsItemAnUpgrade, ns.TestGlobals.PawnGetSingleValueFromItem = ready, value
     local list = trigger("bags")
     local compares = entries(list, "pawn-compare", "item:31")
     expect(#compares).to_equal(2)

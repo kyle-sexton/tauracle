@@ -28,6 +28,7 @@
 -- loads: addon/Tauracle/Features/Window/Models.lua
 -- loads: addon/Tauracle/Features/Talents/Service.lua
 -- loads: addon/Tauracle/Features/Talents/Panel.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
@@ -79,12 +80,12 @@ local function fake(name)
     end,
   })
 end
-CreateFrame = function(_, name)
+ns.TestGlobals.CreateFrame = function(_, name)
   local f = fake(name)
   if name then named[name] = f end
   return f
 end
-C_Timer = {
+ns.TestGlobals.C_Timer = {
   After = function(_, fn) fn() end,
   NewTicker = function(_, fn)
     local t = { fn = fn }
@@ -94,11 +95,11 @@ C_Timer = {
   end,
 }
 local loaded = {}
-C_AddOns = { IsAddOnLoaded = function(name) return loaded[name] == true end }
-InCombatLockdown = function() return false end
-UnitIsDeadOrGhost = function() return false end
-IsControlKeyDown = function() return false end
-UIParent = fake("UIParent")
+ns.TestGlobals.C_AddOns = { IsAddOnLoaded = function(name) return loaded[name] == true end }
+ns.TestGlobals.InCombatLockdown = function() return false end
+ns.TestGlobals.UnitIsDeadOrGhost = function() return false end
+ns.TestGlobals.IsControlKeyDown = function() return false end
+ns.TestGlobals.UIParent = fake("UIParent")
 local function addonLoaded()
   for _, w in ipairs(watchers) do
     if w.events.ADDON_LOADED then w.scripts.OnEvent(w, "ADDON_LOADED") end
@@ -146,28 +147,29 @@ local function lastSpend()
 end
 
 describe("Talent plan panel with no other addon loaded", function()
+  local spellsFrame = fake("PlayerSpellsFrame")
   it("hooks the game's talent window once its addon loads, and looks for no addon's window each second", function()
     ns.Events:Dispatch("PLAYER_ENTERING_WORLD", false, true)
     ns.Events:Dispatch("PLAYER_ENTERING_WORLD", false, false)
     expect(live(tickers)).to_equal(0)
     expect(named.TauracleTalentPlan).to_be_nil()
-    PlayerSpellsFrame = fake("PlayerSpellsFrame")
+    ns.TestGlobals.PlayerSpellsFrame = spellsFrame
     addonLoaded()
-    expect(#PlayerSpellsFrame.hooks.OnShow).to_equal(1)
+    expect(#spellsFrame.hooks.OnShow).to_equal(1)
   end)
 
   it("shows the plan and the Spend button beside it when it opens, and hides with it", function()
-    PlayerSpellsFrame:Show()
+    spellsFrame:Show()
     local panel = named.TauracleTalentPlan
     expect(panel.shown).to_equal(true)
     expect(panel.spend.text).to_equal("Spend 1 point: Ferocity 2")
     expect(panel.spend.shown).to_equal(true)
-    PlayerSpellsFrame:Hide()
+    spellsFrame:Hide()
     expect(panel.shown).to_equal(false)
   end)
 
   it("the Spend button spends the plan's point and journals the attempt", function()
-    PlayerSpellsFrame:Show()
+    spellsFrame:Show()
     named.TauracleTalentPlan.spend.scripts.OnClick()
     expect(ranks.Ferocity).to_equal(2)
     local e = lastSpend()
@@ -176,7 +178,7 @@ describe("Talent plan panel with no other addon loaded", function()
     expect(e.data.names).to_equal("Ferocity 2")
     expect(e.data.result).to_equal("spent")
     expect(named.TauracleTalentPlan.spend.shown).to_equal(false)
-    PlayerSpellsFrame:Hide()
+    spellsFrame:Hide()
   end)
 end)
 
@@ -189,13 +191,14 @@ describe("An addon's talent window, built the first time it opens", function()
       api.OnTalentFrameShow(function(frame) seen[#seen + 1] = frame.name end)
       local ticker = tickers[#tickers]
       expect(ticker.cancelled).to_be_nil()
-      EUI_ClassicTalents = fake("EUI_ClassicTalents")
-      EUI_ClassicTalents.shown = true
+      local talentWindow = fake("EUI_ClassicTalents")
+      talentWindow.shown = true
+      ns.TestGlobals.EUI_ClassicTalents = talentWindow
       ticker.fn()
       expect(seen).to_equal({ "EUI_ClassicTalents" })
       expect(ticker.cancelled).to_equal(true)
-      EUI_ClassicTalents:Hide()
-      EUI_ClassicTalents:Show()
+      talentWindow:Hide()
+      talentWindow:Show()
       expect(seen[2]).to_equal("EUI_ClassicTalents")
     end
   )
@@ -256,11 +259,11 @@ describe("The Spend button in the Tauracle window", function()
 
   it("an attempt with Ctrl held is journalled too", function()
     unspent = 1
-    IsControlKeyDown = function() return true end
+    ns.TestGlobals.IsControlKeyDown = function() return true end
     expect(Tauracle.Talents:Spend("click").skipped).to_equal("ctrl")
     local e = lastSpend()
     expect(e.data.result).to_equal("ctrl")
     expect(e.data.names).to_equal("Ferocity 2")
-    IsControlKeyDown = function() return false end
+    ns.TestGlobals.IsControlKeyDown = function() return false end
   end)
 end)

@@ -160,7 +160,7 @@ end
 function ClientApi.SpellBookState(book)
   local tabs = book.CategoryTabSystem
   local search = book.SearchBox
-  local whatsTraining = _G.WhatsTrainingLauncher
+  local whatsTraining = WhatsTrainingLauncher
   local beside = whatsTraining and whatsTraining:IsShown() and whatsTraining or tabs
   return { tab = tabs and tabs.selectedTabID, searching = search ~= nil and search:HasFocus() == true, beside = beside }
 end

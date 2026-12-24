@@ -13,11 +13,11 @@ local ns = __addon_ns
 local api = ns.ClientApi
 local drawn, cleared = {}, 0
 ns.MapPins.renderer = {
-  Clear = function(_, layer)
+  Clear = function()
     cleared = cleared + 1
     drawn = {}
   end,
-  Draw = function(_, layer, pin) drawn[#drawn + 1] = pin end,
+  Draw = function(_, _, pin) drawn[#drawn + 1] = pin end,
 }
 
 local verified = { sourceId = "QuestieDB", trust = "verified", field = "QuestsOn" }
@@ -224,7 +224,7 @@ describe("MapPins minimap", function()
       ns.MapPins.renderer = {
         Clear = function() end,
         Draw = function() end,
-        SetMinimap = function(_, layer, pin, on) shown[pin.key] = on or nil end,
+        SetMinimap = function(_, _, pin, on) shown[pin.key] = on or nil end,
       }
       ns.MapPins.layers, ns.MapPins.drawn, ns.MapPins.signatures, ns.MapPins.shown, ns.MapPins.minimapCounts =
         {}, {}, {}, {}, nil
@@ -268,8 +268,8 @@ describe("MapPins minimap", function()
       end,
     })
     local fakeLib = {
-      AddWorldMapIconMap = function(_, _, _, uiMapId, x, y, flag) added[#added + 1] = { "world", uiMapId, flag } end,
-      AddMinimapIconMap = function(_, _, _, uiMapId, x, y, parent, float)
+      AddWorldMapIconMap = function(_, _, _, uiMapId, _, _, flag) added[#added + 1] = { "world", uiMapId, flag } end,
+      AddMinimapIconMap = function(_, _, _, uiMapId, _, _, parent, float)
         added[#added + 1] = { "minimap", uiMapId, parent, float }
       end,
       RemoveWorldMapIcon = function() end,
@@ -292,7 +292,7 @@ describe("MapPins minimap", function()
       end,
     })
     local fakeLib = {
-      AddWorldMapIconMap = function(_, _, _, uiMapId, x, y, flag) added[#added + 1] = { "map", uiMapId, flag } end,
+      AddWorldMapIconMap = function(_, _, _, uiMapId, _, _, flag) added[#added + 1] = { "map", uiMapId, flag } end,
       AddWorldMapIconWorld = function(_, _, _, inst, x, y, flag) added[#added + 1] = { "world", inst, x, y, flag } end,
       AddMinimapIconMap = function() end,
       RemoveWorldMapIcon = function() end,
@@ -498,14 +498,14 @@ describe("MapPins dots and merged tooltips", function()
         lines = {
           { "Gann's Reclamation" },
           { "Collect Khazgorm's Journal", 1, 1, 1 },
-          { "drops from Prospector Khazgorm", 0.7, 0.7, 0.7, once = true },
+          { "drops from Prospector Khazgorm", 0.7, 0.7, 0.7, true },
         },
       }
     end
     expect(ns.MapPins.TooltipLines({ pin(1), pin(2), pin(3) })).to_equal({
       { "Gann's Reclamation" },
       { "Collect Khazgorm's Journal (3 spots)", 1, 1, 1 },
-      { "drops from Prospector Khazgorm", 0.7, 0.7, 0.7, once = true },
+      { "drops from Prospector Khazgorm", 0.7, 0.7, 0.7, true },
     })
   end)
 

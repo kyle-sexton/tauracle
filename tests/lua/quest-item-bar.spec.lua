@@ -18,6 +18,7 @@
 -- loads: addon/Tauracle/Features/Automation/Options.lua
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Automation/Helpers.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -279,9 +280,9 @@ describe("Which items the bar leaves to the game's quest tracker", function()
 
   it("treats every item as not on the tracker on a client without GetQuestLogSpecialItemInfo", function()
     local saved = GetQuestLogSpecialItemInfo
-    GetQuestLogSpecialItemInfo = nil
+    ns.TestGlobals.GetQuestLogSpecialItemInfo = nil
     local none = clientSpecialItems()
-    GetQuestLogSpecialItemInfo = saved
+    ns.TestGlobals.GetQuestLogSpecialItemInfo = saved
     expect(shown({ bag = bag, log = log, questItems = objective, special = none, tracker = watched })).to_equal({
       ALLIANCE.item .. ":objective",
     })
@@ -289,9 +290,9 @@ describe("Which items the bar leaves to the game's quest tracker", function()
 
   it("shows the item on a client without C_QuestLog.GetQuestWatchType", function()
     local saved = C_QuestLog
-    C_QuestLog = {}
+    ns.TestGlobals.C_QuestLog = {}
     local tracker = clientTrackerQuests({ ALLIANCE.quest })
-    C_QuestLog = saved
+    ns.TestGlobals.C_QuestLog = saved
     expect(shown({ bag = bag, log = log, questItems = objective, special = special, tracker = tracker })).to_equal({
       ALLIANCE.item .. ":objective",
     })
@@ -351,9 +352,9 @@ describe("The quest item bar in the game", function()
   api.BagItems = function() return game.bag end
   api.QuestLogEntries = function() return game.log end
   api.QuestLogSpecialItems = function() return game.special or {} end
-  api.TrackerQuests = function(ids)
+  api.TrackerQuests = function(questIds)
     local out = {}
-    for _, id in ipairs(ids) do
+    for _, id in ipairs(questIds) do
       out[id] = (game.watched or {})[id]
     end
     return out

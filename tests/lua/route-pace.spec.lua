@@ -82,8 +82,8 @@ describe("The seconds of a leg", function()
 
   it("builds up a Tauren's run by 2 percent every 5 seconds to 60, and takes the faster of it and his form", function()
     local plains = Pace.BUILDS.Tauren
-    local function seconds(yards, speed)
-      return math.floor(Pace.Seconds(yards, speed, RUN, nil, plains) * 1000 + 0.5) / 1000
+    local function seconds(yards, riding)
+      return math.floor(Pace.Seconds(yards, riding, RUN, nil, plains) * 1000 + 0.5) / 1000
     end
     expect(seconds(0, 7)).to_equal(0)
     expect(seconds(35, 7)).to_equal(5)

@@ -194,7 +194,7 @@ function __walk(s)
     log.complete[q] = true
   end
 
-  local out, lastKey, repeats, stuck = {}, nil, 0, {}
+  local out, lastKey, repeats = {}, nil, 0
   local NOW = 2000
   api.Now = function() return NOW end
   while log.level < s.to and #out < s.limit do

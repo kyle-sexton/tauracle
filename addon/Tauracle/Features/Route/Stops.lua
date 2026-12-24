@@ -469,14 +469,14 @@ local function grindSpot(step, ctx)
   return ns.RouteFill and ns.RouteFill.Grind(step, ctx, state) and Route:Point(step) or nil
 end
 
-local weighed = { key = nil, at = 0, bar = nil, worth = {} }
+local worthMemo = { key = nil, at = 0, bar = nil, worth = {} }
 
 local function weighing(current, ctx, player)
   local step = current.guided or current.value
   local key =
     table.concat({ step.id, ctx.level, player.inst, math.floor(player.x / 100), math.floor(player.y / 100) }, "|")
   local now = api.Now()
-  if weighed.key == key and now - weighed.at < ((ns.RouteFill and ns.RouteFill.TTL) or 10) then return weighed end
+  if worthMemo.key == key and now - worthMemo.at < ((ns.RouteFill and ns.RouteFill.TTL) or 10) then return worthMemo end
   local quests = ns.Facade.Quests
   local bar, grind
   if quests and quests.Xp then
@@ -491,8 +491,8 @@ local function weighing(current, ctx, player)
     bar = here and xp * 60 / (here + ns.RoutePort.REALIGN_WORK) or 0
     grind = grindOr(ctx.level, ctx.faction, grindSpot(step, ctx), QUESTS_FIRST) or 0
   end
-  weighed = { key = key, at = now, bar = bar, grind = grind, worth = {} }
-  return weighed
+  worthMemo = { key = key, at = now, bar = bar, grind = grind, worth = {} }
+  return worthMemo
 end
 
 local function sideWorth(q, ctx, player, w)
@@ -566,18 +566,18 @@ local function openWork(player, current, ctx, w)
       local info = questInfo(id)
       local log = api.QuestObjectives(id)
       local best, bestYards, talk = nil, math.huge, false
-      local onMap, onMapYards = nil, math.huge
+      local nearOnMap, onMapYards = nil, math.huge
       local shut = needsDungeon(info, log)
       local function consider(point, name)
-        local w = world(point)
-        if w and w.inst == player.inst then
-          local d = (w.x - player.x) ^ 2 + (w.y - player.y) ^ 2
-          local spot = { point = point, world = w, name = name }
+        local spotWorld = world(point)
+        if spotWorld and spotWorld.inst == player.inst then
+          local d = (spotWorld.x - player.x) ^ 2 + (spotWorld.y - player.y) ^ 2
+          local spot = { point = point, world = spotWorld, name = name }
           if d < bestYards then
             best, bestYards = spot, d
           end
           if d < onMapYards and point.uiMapId == ctx.uiMapId then
-            onMap, onMapYards = spot, d
+            nearOnMap, onMapYards = spot, d
           end
         end
       end
@@ -606,11 +606,11 @@ local function openWork(player, current, ctx, w)
       end
       if
         best
-        and onMap
-        and onMap.name == best.name
-        and (onMap.world.x - best.world.x) ^ 2 + (onMap.world.y - best.world.y) ^ 2 <= SAME_SPOT_YARDS ^ 2
+        and nearOnMap
+        and nearOnMap.name == best.name
+        and (nearOnMap.world.x - best.world.x) ^ 2 + (nearOnMap.world.y - best.world.y) ^ 2 <= SAME_SPOT_YARDS ^ 2
       then
-        best = onMap
+        best = nearOnMap
       end
       if best then
         local weighed = w and sideWorth(id, ctx, player, w) or {}
@@ -805,8 +805,8 @@ function Route:Prioritize(current, ctx, st)
       local info, point = questInfo(head.questId), nil
       if info and head.kind == "accept" then point = info.starts and info.starts[1] end
       if info and head.kind == "turnin" then point = info.ends and info.ends[1] end
-      local w = world(point)
-      local town, places, flight, landing = tripTo(point, w, player)
+      local questWorld = world(point)
+      local town, places, flight, landing = tripTo(point, questWorld, player)
       input.quests[#input.quests + 1] = {
         spellId = q.spellId,
         name = q.name,
@@ -817,7 +817,7 @@ function Route:Prioritize(current, ctx, st)
         chain = head.chain,
         questName = questName(head.questId),
         point = point,
-        world = w,
+        world = questWorld,
         town = town,
         places = places,
         flight = flight,

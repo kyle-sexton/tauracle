@@ -529,8 +529,8 @@ local function finish(step, ctx)
         for _, m in ipairs(ns.Flights:Masters()) do
           for _, name in ipairs(m.names) do
             if ns.Flights.Matches(name, e.location) or m.zone == e.location then
-              for _, n in ipairs(m.names) do
-                known[n] = true
+              for _, learned in ipairs(m.names) do
+                known[learned] = true
               end
             end
           end

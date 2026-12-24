@@ -20,7 +20,7 @@ end
 api.CreateFrame = function() return fake() end
 api.Global = function(name)
   if name == "TauracleData" then return TauracleData end
-  return rawget(_G, name) or fake()
+  return fake()
 end
 api.InCombat = function() return false end
 api.InInstance = function() return false end

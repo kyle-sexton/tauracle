@@ -23,8 +23,8 @@ api.Print = function(text) printed[#printed + 1] = text end
 api.Now = function() return 100 end
 api.Clock = function(t) return "t" .. t end
 api.InCombat = function() return false end
-api.RegisterSlash = function(_, command, handler) slash[command] = handler end
-api.NameBinding = function() end
+api.RegisterSlash = function(command, handler) slash[command] = handler end
+api.NameWindowBinding = function() end
 api.PlayerMapId = function() return nil end
 api.QuestLogIds = function() return {} end
 api.CreateFrame = function()

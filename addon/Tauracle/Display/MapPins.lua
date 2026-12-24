@@ -91,9 +91,7 @@ local function tooltipLines(group)
       if i == 1 and block.repeats > 1 then
         line = { line[1] .. " (" .. block.repeats .. ")", line[2], line[3], line[4] }
       end
-      if n > 1 and not line.once then
-        line = { string.format("%s (%d spots)", line[1], n), line[2], line[3], line[4] }
-      end
+      if n > 1 and not line[5] then line = { string.format("%s (%d spots)", line[1], n), line[2], line[3], line[4] } end
       out[#out + 1] = line
     end
   end
