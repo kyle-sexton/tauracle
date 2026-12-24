@@ -13,15 +13,17 @@
  * tests/route-audit.test.mjs lets stand, from this run; --known-holds rewrites only their held accepts, prints each one it
  * adds or drops (held-added / held-removed), and exits 0.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { parseArgs } from 'node:util';
-import { addonRoot, defaultStoreDir, repoRoot } from './config.mjs';
-import { luaString } from './data/literal.mjs';
-import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
-import { installedFrames } from './forever/frames.mjs';
-import { byCodeUnit } from './order.mjs';
-import { printLine } from './print.mjs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { parseArgs } from "node:util";
+
+import { addonRoot, defaultStoreDir, repoRoot } from "./config.mjs";
+import { luaString } from "./data/literal.mjs";
+import { installedFrames } from "./forever/frames.mjs";
+import { createEngine, globalAsJson, readGlobals } from "./lua.mjs";
+import { byCodeUnit } from "./order.mjs";
+import { printLine } from "./print.mjs";
+import { factionRaces, RACES } from "./races.mjs";
 import {
   aggregateModel,
   aggregateTables,
@@ -29,79 +31,78 @@ import {
   compileInstalled,
   factionAggregateLua,
   factionRouteLua,
-  questOrderFaults,
   foreverWithReputation,
   installedAddons,
-  readForeverFacts,
+  questOrderFaults,
   readArrowQuestData,
+  readForeverFacts,
   readQuestData,
-} from './route.mjs';
-import { RACES, factionRaces } from './races.mjs';
+} from "./route.mjs";
 
 const NPC_YARDS = 40;
 const OBJECTIVE_YARDS = 250;
 const CROSSING_YARDS = 150;
 
 const ADDON_FILES = [
-  'Core/Boot.lua',
-  'Core/Facade.lua',
-  'Core/ClientApi/Base.lua',
-  'Core/ClientApi/Map.lua',
-  'Core/ClientApi/Quests.lua',
-  'Core/ClientApi/Frames.lua',
-  'Core/ClientApi/Travel.lua',
-  'Core/Events.lua',
-  'Core/CombatQueue.lua',
-  'Kernel/Provenance.lua',
-  'Kernel/Journal.lua',
-  'Kernel/Plan.lua',
-  'Kernel/Settings.lua',
-  'Kernel/Features.lua',
-  'Kernel/Notices.lua',
-  'Kernel/SourceRegistry.lua',
-  'Adapters/Settings/Memory.lua',
-  'Display/MapPins.lua',
-  'Display/RouteLine.lua',
-  'Display/Arrow.lua',
-  'Generated/Plan.lua',
-  'Sources/Quests/Port.lua',
-  'Sources/RestedXP/Travel.lua',
-  'Sources/NextStep/Data.lua',
-  'Sources/NextStep/Adapter.lua',
-  'Sources/TauracleData/Adapter.lua',
-  'Sources/TauracleData/World.lua',
-  'Sources/TauracleData/Quests.lua',
-  'Features/Quests/Options.lua',
-  'Features/Quests/Rules.lua',
-  'Features/Quests/Objectives.lua',
-  'Features/Quests/Spots.lua',
-  'Features/Route/Options.lua',
-  'Features/Route/Filter.lua',
-  'Features/Route/Port.lua',
-  'Features/Route/Walk.lua',
-  'Features/Route/StopRules.lua',
-  'Features/Route/Guide.lua',
-  'Features/Route/State.lua',
-  'Features/Route/Trips.lua',
-  'Features/Route/Aim.lua',
-  'Features/Route/Stops.lua',
-  'Features/Route/View.lua',
-  'Features/Route/Service.lua',
-  'Features/Travel/Flights.lua',
-  'Features/Automation/Options.lua',
-  'Features/Survival/Options.lua',
-  'Features/Survival/Threat.lua',
-  'Features/Survival/Holds.lua',
+  "Core/Boot.lua",
+  "Core/Facade.lua",
+  "Core/ClientApi/Base.lua",
+  "Core/ClientApi/Map.lua",
+  "Core/ClientApi/Quests.lua",
+  "Core/ClientApi/Frames.lua",
+  "Core/ClientApi/Travel.lua",
+  "Core/Events.lua",
+  "Core/CombatQueue.lua",
+  "Kernel/Provenance.lua",
+  "Kernel/Journal.lua",
+  "Kernel/Plan.lua",
+  "Kernel/Settings.lua",
+  "Kernel/Features.lua",
+  "Kernel/Notices.lua",
+  "Kernel/SourceRegistry.lua",
+  "Adapters/Settings/Memory.lua",
+  "Display/MapPins.lua",
+  "Display/RouteLine.lua",
+  "Display/Arrow.lua",
+  "Generated/Plan.lua",
+  "Sources/Quests/Port.lua",
+  "Sources/RestedXP/Travel.lua",
+  "Sources/NextStep/Data.lua",
+  "Sources/NextStep/Adapter.lua",
+  "Sources/TauracleData/Adapter.lua",
+  "Sources/TauracleData/World.lua",
+  "Sources/TauracleData/Quests.lua",
+  "Features/Quests/Options.lua",
+  "Features/Quests/Rules.lua",
+  "Features/Quests/Objectives.lua",
+  "Features/Quests/Spots.lua",
+  "Features/Route/Options.lua",
+  "Features/Route/Filter.lua",
+  "Features/Route/Port.lua",
+  "Features/Route/Walk.lua",
+  "Features/Route/StopRules.lua",
+  "Features/Route/Guide.lua",
+  "Features/Route/State.lua",
+  "Features/Route/Trips.lua",
+  "Features/Route/Aim.lua",
+  "Features/Route/Stops.lua",
+  "Features/Route/View.lua",
+  "Features/Route/Service.lua",
+  "Features/Travel/Flights.lua",
+  "Features/Automation/Options.lua",
+  "Features/Survival/Options.lua",
+  "Features/Survival/Threat.lua",
+  "Features/Survival/Holds.lua",
 ];
-const DATA_FILES = ['Begin.lua', 'Zones.lua', 'Mobs.lua', 'Travel.lua', 'Quests.lua', 'End.lua'];
+const DATA_FILES = ["Begin.lua", "Zones.lua", "Mobs.lua", "Travel.lua", "Quests.lua", "End.lua"];
 
 export const toLua = (v) => {
-  if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object')
+  if (Array.isArray(v)) return `{${v.map(toLua).join(",")}}`;
+  if (v && typeof v === "object")
     return `{${Object.entries(v)
       .map(([k, x]) => `[${/^-?\d+$/.test(k) ? k : luaString(k)}]=${toLua(x)}`)
-      .join(',')}}`;
-  return v === null || v === undefined ? 'nil' : typeof v === 'string' ? luaString(v) : String(v);
+      .join(",")}}`;
+  return v === null || v === undefined ? "nil" : typeof v === "string" ? luaString(v) : String(v);
 };
 
 export const defaultFrames = () => installedFrames();
@@ -124,8 +125,8 @@ export function questieIndex(dir) {
   const npcs = new Map();
   const quests = new Map();
   if (!existsSync(dir)) return { npcs, quests };
-  for (const f of readdirSync(dir).filter((x) => x.endsWith('.json'))) {
-    const data = JSON.parse(readFileSync(join(dir, f), 'utf8'));
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".json"))) {
+    const data = JSON.parse(readFileSync(join(dir, f), "utf8"));
     for (const n of data.npcs ?? []) {
       const had = npcs.get(n.id) ?? npcs.set(n.id, []).get(n.id);
       had.push(...(n.points ?? []));
@@ -146,9 +147,9 @@ const yards = (a, b) => (a && b && a.inst === b.inst ? Math.hypot(a.x - b.x, a.y
  */
 export function majority(finding, questie, frames, limit) {
   const pts = [];
-  if (finding.kind.startsWith('giver-off')) {
+  if (finding.kind.startsWith("giver-off")) {
     for (const id of finding.npcIds ?? []) pts.push(...(questie.npcs.get(id) ?? []));
-  } else if (finding.kind.startsWith('objective-off')) {
+  } else if (finding.kind.startsWith("objective-off")) {
     const q = questie.quests.get(finding.questId);
     const index = finding.onlyObjective ?? finding.objective;
     const same = finding.objectiveKind
@@ -168,18 +169,18 @@ export function majority(finding, questie, frames, limit) {
   const near = (w) => worlds.some((p) => (yards(p, w) ?? Number.POSITIVE_INFINITY) <= limit);
   const withGuide = near(finding.nearWorld);
   const withData = near(finding.dataWorld);
-  if (withGuide && !withData) return 'data';
-  if (withData && !withGuide) return 'guide';
-  return 'split';
+  if (withGuide && !withData) return "data";
+  if (withData && !withGuide) return "guide";
+  return "split";
 }
 
-const LIMIT = { 'giver-off': NPC_YARDS, 'objective-off': OBJECTIVE_YARDS };
+const LIMIT = { "giver-off": NPC_YARDS, "objective-off": OBJECTIVE_YARDS };
 
 function questiePlaces(finding, questie) {
   const q = questie.quests.get(finding.questId);
   if (!q) return [];
-  if (finding.element === 'accept' || finding.element === 'turnin') {
-    const accept = finding.element === 'accept';
+  if (finding.element === "accept" || finding.element === "turnin") {
+    const accept = finding.element === "accept";
     return [
       ...((accept ? q.starts : q.ends) ?? []),
       ...((accept ? q.starters : q.finishers) ?? []).flatMap((id) => questie.npcs.get(id) ?? []),
@@ -196,9 +197,9 @@ function questiePlaces(finding, questie) {
 
 export function settle(findings, questie, frames) {
   return findings.map((r) => {
-    if (r.kind === 'no-arrow' && r.unplaced)
-      return questiePlaces(r, questie).length ? r : { ...r, wrong: 'nowhere' };
-    return r.source === 'route' && LIMIT[r.kind]
+    if (r.kind === "no-arrow" && r.unplaced)
+      return questiePlaces(r, questie).length ? r : { ...r, wrong: "nowhere" };
+    return r.source === "route" && LIMIT[r.kind]
       ? { ...r, wrong: majority(r, questie, frames, LIMIT[r.kind]) }
       : r;
   });
@@ -213,7 +214,7 @@ export async function aggregateInputs(
   { addons = addonRoot, store = defaultStoreDir, reputation = true } = {},
 ) {
   return {
-    maps: { [faction]: await readArrowQuestData(join(addons, 'Tauracle_Data'), faction) },
+    maps: { [faction]: await readArrowQuestData(join(addons, "Tauracle_Data"), faction) },
     ...(await aggregateTables(addons)),
     forever: reputation
       ? await foreverWithReputation(store, [faction])
@@ -224,7 +225,7 @@ export async function aggregateInputs(
 async function rebuiltAggregate(faction, { addons = addonRoot, store = defaultStoreDir } = {}) {
   const built = buildAggregate({
     ...(await aggregateInputs(faction, { addons, store })),
-    model: await aggregateModel(join(addons, 'Tauracle')),
+    model: await aggregateModel(join(addons, "Tauracle")),
     frames: defaultFrames(),
   });
   return factionAggregateLua(built, faction);
@@ -236,23 +237,23 @@ export async function staleness(
   {
     addons = addonRoot,
     wowAddons = installedAddons(),
-    shipped = (f) => readFileSync(f, 'utf8'),
+    shipped = (f) => readFileSync(f, "utf8"),
   } = {},
 ) {
   const out = [];
   const file = (name) => join(addons, `Tauracle_Route${faction}`, name);
-  if ((await rebuiltAggregate(faction, { addons })) !== shipped(file('Aggregate.lua')))
-    out.push({ kind: 'stale', source: 'aggregate', file: file('Aggregate.lua') });
+  if ((await rebuiltAggregate(faction, { addons })) !== shipped(file("Aggregate.lua")))
+    out.push({ kind: "stale", source: "aggregate", file: file("Aggregate.lua") });
   if (wowAddons) {
-    const compiled = compileInstalled(wowAddons, readQuestData(join(repoRoot, 'data', 'quests')));
-    if (factionRouteLua(compiled, faction) !== shipped(file('Route.lua')))
-      out.push({ kind: 'stale', source: 'route', file: file('Route.lua') });
+    const compiled = compileInstalled(wowAddons, readQuestData(join(repoRoot, "data", "quests")));
+    if (factionRouteLua(compiled, faction) !== shipped(file("Route.lua")))
+      out.push({ kind: "stale", source: "route", file: file("Route.lua") });
   }
   return out;
 }
 
 async function load(lua, file, chunk, args) {
-  lua.global.set('__src', readFileSync(file, 'utf8'));
+  lua.global.set("__src", readFileSync(file, "utf8"));
   await lua.doString(`assert(load(__src, ${JSON.stringify(`@${chunk}`)}))(${args}); __src = nil`);
 }
 
@@ -271,15 +272,15 @@ export async function auditFaction(
 ) {
   if (!frames)
     throw new Error(
-      'missing the client map frames: data/forever/out/db2/manifest.json and its UiMap and UiMapAssignment CSVs in the raw web cache (node tools/forever/db2.mjs)',
+      "missing the client map frames: data/forever/out/db2/manifest.json and its UiMap and UiMapAssignment CSVs in the raw web cache (node tools/forever/db2.mjs)",
     );
-  const dataAddon = join(addons, 'Tauracle_Data');
+  const dataAddon = join(addons, "Tauracle_Data");
   const routeDir = join(addons, `Tauracle_Route${faction}`);
   const need = [
-    join(routeDir, 'Route.lua'),
-    ...(aggregate ? [join(routeDir, 'Aggregate.lua')] : []),
-    join(dataAddon, 'Quests.lua'),
-    join(addons, 'Tauracle', 'Generated', 'Plan.lua'),
+    join(routeDir, "Route.lua"),
+    ...(aggregate ? [join(routeDir, "Aggregate.lua")] : []),
+    join(dataAddon, "Quests.lua"),
+    join(addons, "Tauracle", "Generated", "Plan.lua"),
   ];
   if (!routes)
     for (const f of need)
@@ -289,13 +290,13 @@ export async function auditFaction(
         );
   const lua = await createEngine();
   try {
-    await lua.doString('__addon_ns = {}');
+    await lua.doString("__addon_ns = {}");
     for (const f of DATA_FILES)
       await load(lua, join(dataAddon, f), `Tauracle_Data/${f}`, '"Tauracle_Data", {}');
     for (const f of ADDON_FILES)
-      await load(lua, join(addons, 'Tauracle', f), `Tauracle/${f}`, '"Tauracle", __addon_ns');
-    await lua.doString('__routes = {}; __scratch = {}; __arrows = {}');
-    for (const f of routes || aggregate ? ['Route.lua', 'Aggregate.lua'] : ['Route.lua'])
+      await load(lua, join(addons, "Tauracle", f), `Tauracle/${f}`, '"Tauracle", __addon_ns');
+    await lua.doString("__routes = {}; __scratch = {}; __arrows = {}");
+    for (const f of routes || aggregate ? ["Route.lua", "Aggregate.lua"] : ["Route.lua"])
       if (existsSync(join(routeDir, f)))
         await load(lua, join(routeDir, f), `Tauracle_Route${faction}/${f}`, '"x", __scratch');
     const aggregateGuidesLua = `__scratch.GeneratedAggregate.factions[${JSON.stringify(faction)}]`;
@@ -306,7 +307,7 @@ export async function auditFaction(
       '{ source = "route", guides = __scratch.GeneratedRoute.guides }',
       ...(aggregate ? [`{ source = "aggregate", guides = ${aggregateGuidesLua} }`] : []),
     ];
-    await lua.doString(`__routes = ${routes || `{ ${shipped.join(', ')} }`}`);
+    await lua.doString(`__routes = ${routes || `{ ${shipped.join(", ")} }`}`);
     await lua.doString(
       `__frames = ${framesLua(frames)}; __faction = ${JSON.stringify(faction)}; __races = ${toLua(RACES.filter(([, , f]) => f === faction).map(([, , , token]) => token))}`,
     );
@@ -318,19 +319,19 @@ export async function auditFaction(
         fixture
           ? `function(ns) ${fixture}
 end`
-          : 'nil'
+          : "nil"
       }`,
     );
-    lua.global.set('__factionRaces', factionRaces(faction));
-    lua.global.set('__knownRaces', factionRaces('Alliance') + factionRaces('Horde'));
-    lua.global.set('__threat', threat);
-    lua.global.set('__envOnly', Boolean(afterLoad));
-    await load(lua, join(repoRoot, 'tools', 'route-audit.lua'), 'tools/route-audit.lua', '');
+    lua.global.set("__factionRaces", factionRaces(faction));
+    lua.global.set("__knownRaces", factionRaces("Alliance") + factionRaces("Horde"));
+    lua.global.set("__threat", threat);
+    lua.global.set("__envOnly", Boolean(afterLoad));
+    await load(lua, join(repoRoot, "tools", "route-audit.lua"), "tools/route-audit.lua", "");
     if (afterLoad)
       return await afterLoad(lua, (file, chunk) =>
         load(lua, file, chunk, '"Tauracle", __addon_ns'),
       );
-    const result = await globalAsJson(lua, '__audit');
+    const result = await globalAsJson(lua, "__audit");
     if (!Array.isArray(result.findings)) result.findings = [];
     return result;
   } finally {
@@ -344,19 +345,19 @@ end`
  * "quest-faction-store" (the store's winning faction is the other one).
  */
 export function questChoice(guides, faction, facts) {
-  const letter = faction === 'Horde' ? 'H' : 'A';
+  const letter = faction === "Horde" ? "H" : "A";
   const out = [];
   guides.forEach((guide, gi) => {
     guide.steps.forEach((step, si) => {
       for (const e of step.elements) {
-        if (e.kind !== 'accept' || !e.questId) continue;
+        if (e.kind !== "accept" || !e.questId) continue;
         const f = facts.quests.get(e.questId) ?? {};
         const kind = f.seasonal
-          ? 'quest-event'
+          ? "quest-event"
           : f.absent
-            ? 'quest-unwitnessed'
-            : ['A', 'H'].includes(f.faction) && f.faction !== letter
-              ? 'quest-faction-store'
+            ? "quest-unwitnessed"
+            : ["A", "H"].includes(f.faction) && f.faction !== letter
+              ? "quest-faction-store"
               : null;
         if (kind)
           out.push({
@@ -364,7 +365,7 @@ export function questChoice(guides, faction, facts) {
             guide: guide.name ?? guide.variant,
             gi: gi + 1,
             step: si + 1,
-            element: 'accept',
+            element: "accept",
             questId: e.questId,
             storeFaction: f.faction,
           });
@@ -376,7 +377,7 @@ export function questChoice(guides, faction, facts) {
 
 export const questOrder = (guides) =>
   questOrderFaults(guides).map((f) => ({
-    kind: 'quest-order',
+    kind: "quest-order",
     guide: f.guide,
     step: f.step,
     element: f.element,
@@ -386,11 +387,11 @@ export const questOrder = (guides) =>
 
 /** The faction's aggregate guides from Tauracle_Route<Faction>/Aggregate.lua under `addons`. */
 export async function aggregateGuides(faction, addons = addonRoot) {
-  const src = readFileSync(join(addons, `Tauracle_Route${faction}`, 'Aggregate.lua'), 'utf8');
+  const src = readFileSync(join(addons, `Tauracle_Route${faction}`, "Aggregate.lua"), "utf8");
   const { ns } = await readGlobals(
     `ns = {}
 assert(load([==[${src}]==]))("Tauracle_Route${faction}", ns)`,
-    ['ns'],
+    ["ns"],
   );
   return ns.GeneratedAggregate.factions[faction] ?? [];
 }
@@ -399,18 +400,18 @@ export const findingKey = (r) =>
   [
     r.source,
     r.kind,
-    r.wrong ?? '',
-    r.guide ?? '',
-    r.questId ?? '',
-    r.element ?? '',
-    r.onlyObjective ?? r.objective ?? '',
-  ].join('|');
+    r.wrong ?? "",
+    r.guide ?? "",
+    r.questId ?? "",
+    r.element ?? "",
+    r.onlyObjective ?? r.objective ?? "",
+  ].join("|");
 
 /** The findings that misdirect: all but those QuestieDB settles against the guide. */
 export const misdirecting = (settled) =>
-  settled.filter((r) => r.wrong !== 'guide' && r.wrong !== 'nowhere');
+  settled.filter((r) => r.wrong !== "guide" && r.wrong !== "nowhere");
 
-export const isHeldAccept = (key) => key.split('|')[1] === 'accept-held';
+export const isHeldAccept = (key) => key.split("|")[1] === "accept-held";
 
 /** The known list with its held accepts set to those `found` holds; every other kind stays as listed. */
 export function mergeHolds(known, found) {
@@ -423,17 +424,17 @@ export function mergeHolds(known, found) {
 async function main() {
   const { values } = parseArgs({
     options: {
-      faction: { type: 'string' },
-      addons: { type: 'string' },
-      out: { type: 'string' },
-      json: { type: 'boolean' },
-      known: { type: 'boolean' },
-      'known-holds': { type: 'boolean' },
+      faction: { type: "string" },
+      addons: { type: "string" },
+      out: { type: "string" },
+      json: { type: "boolean" },
+      known: { type: "boolean" },
+      "known-holds": { type: "boolean" },
     },
   });
-  const factions = values.faction ? [values.faction] : ['Alliance', 'Horde'];
+  const factions = values.faction ? [values.faction] : ["Alliance", "Horde"];
   const addons = values.addons ?? addonRoot;
-  const outDir = values.out ?? join(repoRoot, '.work', 'route-audit');
+  const outDir = values.out ?? join(repoRoot, ".work", "route-audit");
   mkdirSync(outDir, { recursive: true });
   const frames = defaultFrames();
   let total = 0;
@@ -448,28 +449,28 @@ async function main() {
     findings.push(
       ...[...questChoice(aggregate, faction, facts), ...questOrder(aggregate)].map((r) => ({
         ...r,
-        source: 'aggregate',
+        source: "aggregate",
       })),
     );
     const settled = settle(
       findings,
-      questieIndex(join(repoRoot, 'data', 'quests', faction)),
+      questieIndex(join(repoRoot, "data", "quests", faction)),
       frames,
     );
     const list = misdirecting(settled);
     stats.guideOnly = settled.length - list.length;
     stats.byKind = {};
     for (const r of list) {
-      const k = `${r.source}:${r.kind}${r.wrong ? `:${r.wrong}` : ''}`;
+      const k = `${r.source}:${r.kind}${r.wrong ? `:${r.wrong}` : ""}`;
       stats.byKind[k] = (stats.byKind[k] ?? 0) + 1;
     }
     total += list.length;
     writeFileSync(join(outDir, `${faction}.json`), JSON.stringify(list, null, 1));
-    const knownFile = join(repoRoot, 'tests', 'fixtures', 'route-audit', `${faction}.known.json`);
+    const knownFile = join(repoRoot, "tests", "fixtures", "route-audit", `${faction}.known.json`);
     if (values.known) writes.push([knownFile, [...new Set(list.map(findingKey))].sort(byCodeUnit)]);
-    else if (values['known-holds']) {
+    else if (values["known-holds"]) {
       const merged = mergeHolds(
-        JSON.parse(readFileSync(knownFile, 'utf8')).known,
+        JSON.parse(readFileSync(knownFile, "utf8")).known,
         new Set(list.map(findingKey)),
       );
       if (merged.added.length || merged.removed.length) writes.push([knownFile, merged.known]);
@@ -485,12 +486,12 @@ async function main() {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(
       file,
-      `${JSON.stringify({ licence: 'synthetic', known }, null, 1)}
+      `${JSON.stringify({ licence: "synthetic", known }, null, 1)}
 `,
     );
   }
   for (const line of changes) printLine(line);
-  process.exitCode = total && !values['known-holds'] ? 1 : 0;
+  process.exitCode = total && !values["known-holds"] ? 1 : 0;
 }
 
 if (import.meta.main) await main();

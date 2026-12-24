@@ -1,58 +1,59 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { appendFileSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { tail, wanted } from '../tools/chatlog.mjs';
-import { tempDir } from './temp-dir.mjs';
+import assert from "node:assert/strict";
+import { appendFileSync, copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
 
-const fixture = join(import.meta.dirname, 'fixtures', 'chatlog', 'WoWChatLog.txt');
+import { tail, wanted } from "../tools/chatlog.mjs";
+import { tempDir } from "./temp-dir.mjs";
+
+const fixture = join(import.meta.dirname, "fixtures", "chatlog", "WoWChatLog.txt");
 
 function copy(t) {
-  const dir = tempDir(t, 'tauracle-chatlog-');
-  const path = join(dir, 'WoWChatLog.txt');
+  const dir = tempDir(t, "tauracle-chatlog-");
+  const path = join(dir, "WoWChatLog.txt");
   copyFileSync(fixture, path);
   return { dir, path };
 }
 
-test('the tail starts at the end of the log and returns only lines written after it', (t) => {
+test("the tail starts at the end of the log and returns only lines written after it", (t) => {
   const { path } = copy(t);
   const chat = tail(path);
   assert.deepEqual(chat.read(), []);
   appendFileSync(
     path,
-    '11/19 20:32:00.000  Tauracle: next talent point: Ferocity 2 (Feral Combat)\n',
+    "11/19 20:32:00.000  Tauracle: next talent point: Ferocity 2 (Feral Combat)\n",
   );
   assert.deepEqual(chat.read(), [
-    '11/19 20:32:00.000  Tauracle: next talent point: Ferocity 2 (Feral Combat)',
+    "11/19 20:32:00.000  Tauracle: next talent point: Ferocity 2 (Feral Combat)",
   ]);
   assert.deepEqual(chat.read(), []);
 });
 
-test('a partly written line waits for its line break', (t) => {
+test("a partly written line waits for its line break", (t) => {
   const { path } = copy(t);
   const chat = tail(path);
-  appendFileSync(path, '11/19 20:32:01.000  Tauracle: take ');
+  appendFileSync(path, "11/19 20:32:01.000  Tauracle: take ");
   assert.deepEqual(chat.read(), []);
-  appendFileSync(path, 'reward 2\r\n');
-  assert.deepEqual(chat.read(), ['11/19 20:32:01.000  Tauracle: take reward 2']);
+  appendFileSync(path, "reward 2\r\n");
+  assert.deepEqual(chat.read(), ["11/19 20:32:01.000  Tauracle: take reward 2"]);
 });
 
-test('a log that shrank is read again from its start, and a missing log reads as nothing', (t) => {
+test("a log that shrank is read again from its start, and a missing log reads as nothing", (t) => {
   const { dir, path } = copy(t);
   const chat = tail(path);
-  writeFileSync(path, '11/19 21:00:00.000  Tauracle: chat log probe 21:00:00\n');
-  assert.deepEqual(chat.read(), ['11/19 21:00:00.000  Tauracle: chat log probe 21:00:00']);
-  assert.deepEqual(tail(join(dir, 'none.txt')).read(), []);
+  writeFileSync(path, "11/19 21:00:00.000  Tauracle: chat log probe 21:00:00\n");
+  assert.deepEqual(chat.read(), ["11/19 21:00:00.000  Tauracle: chat log probe 21:00:00"]);
+  assert.deepEqual(tail(join(dir, "none.txt")).read(), []);
 });
 
-test('only the lines naming Tauracle or reporting an error are wanted', () => {
-  const lines = readFileSync(fixture, 'utf8')
+test("only the lines naming Tauracle or reporting an error are wanted", () => {
+  const lines = readFileSync(fixture, "utf8")
     .split(/\r?\n/)
-    .filter((l) => l && !l.startsWith('--'));
+    .filter((l) => l && !l.startsWith("--"));
   assert.deepEqual(lines.filter(wanted), [
-    '11/19 20:31:05.201  Tauracle: chat log probe 20:31:05',
-    '11/19 20:31:09.003  Interface\\AddOns\\Tauracle\\Display\\Window.lua:120: attempt to index a nil value',
+    "11/19 20:31:05.201  Tauracle: chat log probe 20:31:05",
+    "11/19 20:31:09.003  Interface\\AddOns\\Tauracle\\Display\\Window.lua:120: attempt to index a nil value",
   ]);
-  assert.equal(wanted('11/19 20:31:10.000  [Lua error] something broke'), true);
-  assert.equal(wanted('11/19 20:31:11.000  Terrorist of the Barrens'), false);
+  assert.equal(wanted("11/19 20:31:10.000  [Lua error] something broke"), true);
+  assert.equal(wanted("11/19 20:31:11.000  Terrorist of the Barrens"), false);
 });

@@ -2,23 +2,25 @@
  * Where Tauracle_Data puts quest givers, on the real build (addon/Tauracle_Data, Generated/Plan.lua) read through the
  * QuestSource port, against the vetted store (data/forever/store).
  */
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { join } from 'node:path';
-import { addonRoot, repoRoot } from '../tools/config.mjs';
-import { HOME_MAPS, homeSpawn, raceSide } from '../tools/data/quests.mjs';
-import { readArrowQuestData } from '../tools/route.mjs';
-import { missingFiles, skipIf } from './skip-if.mjs';
 
-const STORE = join(repoRoot, 'data', 'forever', 'store');
-const DATA = join(addonRoot, 'Tauracle_Data');
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { addonRoot, repoRoot } from "../tools/config.mjs";
+import { HOME_MAPS, homeSpawn, raceSide } from "../tools/data/quests.mjs";
+import { readArrowQuestData } from "../tools/route.mjs";
+import { missingFiles, skipIf } from "./skip-if.mjs";
+
+const STORE = join(repoRoot, "data", "forever", "store");
+const DATA = join(addonRoot, "Tauracle_Data");
 const skip = missingFiles(
   [
-    join(DATA, 'Quests.lua'),
-    join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua'),
-    join(STORE, 'quest.jsonl'),
+    join(DATA, "Quests.lua"),
+    join(addonRoot, "Tauracle", "Generated", "Plan.lua"),
+    join(STORE, "quest.jsonl"),
   ],
-  'node tools/data.mjs, tools/plan.mjs',
+  "node tools/data.mjs, tools/plan.mjs",
 );
 
 const read = {};
@@ -52,7 +54,7 @@ test(
   "on real data, Speaking with Nezzliok (585) and Speaking with Gan'zulah (586) start and end at the Bubbling Cauldron of Grom'gol, in Stranglethorn Vale",
   skipIf(skip),
   async () => {
-    const quests = await questsOf('Horde');
+    const quests = await questsOf("Horde");
     for (const id of [585, 586]) {
       const q = quests.get(id);
       assert.ok(q?.starts?.length && q?.ends?.length, `quest ${id} has a start and an end`);
@@ -71,23 +73,23 @@ test(
 );
 
 test(
-  'on real data, ... and that note you found (79007) starts at the Burned-Out Remains in The Barrens, where ForeverDB and QuestieDB put them, though its end stands in Westfall',
+  "on real data, ... and that note you found (79007) starts at the Burned-Out Remains in The Barrens, where ForeverDB and QuestieDB put them, though its end stands in Westfall",
   skipIf(skip),
   async () => {
-    const q = (await questsOf('Horde')).get(79007);
+    const q = (await questsOf("Horde")).get(79007);
     assert.deepEqual(maps(q?.starts), [1413]);
     assert.deepEqual(maps(q?.ends), [1436]);
   },
 );
 
 test(
-  'on real data, the Horde quests QuestieDB gives Alliance races but the store and their Horde starters put on the Horde side take Horde races',
+  "on real data, the Horde quests QuestieDB gives Alliance races but the store and their Horde starters put on the Horde side take Horde races",
   skipIf(skip),
   async () => {
-    const quests = await questsOf('Horde');
+    const quests = await questsOf("Horde");
     for (const [id, why] of [
-      [99199, 'A Donation of Runecloth, Oura Stormspinner in Mulgore'],
-      [99200, 'Additional Runecloth, Oura Stormspinner'],
+      [99199, "A Donation of Runecloth, Oura Stormspinner in Mulgore"],
+      [99200, "Additional Runecloth, Oura Stormspinner"],
     ]) {
       assert.equal(quests.get(id)?.races, HORDE_RACES, `${id} ${why}`);
     }
@@ -98,17 +100,17 @@ test(
   "on real data, Outcast Necromancers (92846), from Orgrul in Shen'dralas, takes every Horde race, with or without the Alliance its sources disagree on",
   skipIf(skip),
   async () => {
-    assert.ok([0, HORDE_RACES].includes((await questsOf('Horde')).get(92846)?.races));
+    assert.ok([0, HORDE_RACES].includes((await questsOf("Horde")).get(92846)?.races));
   },
 );
 
-for (const faction of ['Horde', 'Alliance']) {
+for (const faction of ["Horde", "Alliance"]) {
   test(
     `on real data, no ${faction} quest for ${faction} races starts or ends in the other side's starting zones or capitals, each one there by design named`,
     skipIf(skip),
     async () => {
-      const letter = faction === 'Horde' ? 'H' : 'A';
-      const enemy = HOME_MAPS[letter === 'H' ? 'A' : 'H'];
+      const letter = faction === "Horde" ? "H" : "A";
+      const enemy = HOME_MAPS[letter === "H" ? "A" : "H"];
       const quests = [...(await questsOf(faction)).values()].filter(
         (q) => raceSide(q.races) === letter,
       );
@@ -123,7 +125,7 @@ for (const faction of ['Horde', 'Alliance']) {
       assert.deepEqual(
         bad.map(
           (q) =>
-            `${q.id} ${q.name}: starts ${maps(q.starts).join('/')} ends ${maps(q.ends).join('/')}`,
+            `${q.id} ${q.name}: starts ${maps(q.starts).join("/")} ends ${maps(q.ends).join("/")}`,
         ),
         [],
       );
@@ -132,16 +134,16 @@ for (const faction of ['Horde', 'Alliance']) {
 }
 
 test(
-  'on real data, an escort starts where the NPC stands and not along the walk players saw him on',
+  "on real data, an escort starts where the NPC stands and not along the walk players saw him on",
   skipIf(skip),
   async () => {
-    const quests = await questsOf('Horde');
+    const quests = await questsOf("Horde");
     for (const [id, uiMapId, x, y, name] of [
-      [1393, 1435, 65.4, 18.2, 'Galen Goodward'],
-      [6132, 1443, 33.9, 53.5, 'Melizza Brimbuzzle'],
-      [5821, 1443, 66.5, 37.5, 'Cork Gizelton'],
-      [5943, 1443, 45.4, 75.3, 'Rigger Gizelton'],
-      [898, 1413, 62, 55, 'Gilthares Firebough'],
+      [1393, 1435, 65.4, 18.2, "Galen Goodward"],
+      [6132, 1443, 33.9, 53.5, "Melizza Brimbuzzle"],
+      [5821, 1443, 66.5, 37.5, "Cork Gizelton"],
+      [5943, 1443, 45.4, 75.3, "Rigger Gizelton"],
+      [898, 1413, 62, 55, "Gilthares Firebough"],
     ]) {
       const starts = quests.get(id)?.starts ?? [];
       assert.deepEqual(
@@ -156,14 +158,14 @@ test(
   },
 );
 
-test('homeSpawn: the one database spawn a Forever record bears out, for a quest NPC only', () => {
+test("homeSpawn: the one database spawn a Forever record bears out, for a quest NPC only", () => {
   const trail = [
     { uiMapId: 1435, x: 65.4, y: 18.2 },
     { uiMapId: 1435, x: 53, y: 29.6 },
   ];
   const record = (values) => ({
     fields: { spawns: trail },
-    conflicts: [{ field: 'spawns', values: { 'wowhead-page': trail, ...values } }],
+    conflicts: [{ field: "spawns", values: { "wowhead-page": trail, ...values } }],
   });
   const home = { 1435: [[65.47, 18.16]] };
   const seen = { foreverdb: [{ uiMapId: 1435, x: 65.4, y: 18.2 }] };
@@ -171,17 +173,17 @@ test('homeSpawn: the one database spawn a Forever record bears out, for a quest 
   assert.equal(
     homeSpawn(record(seen), {}, home),
     undefined,
-    'a mob keeps every place it was seen at',
+    "a mob keeps every place it was seen at",
   );
   assert.equal(
     homeSpawn(record(seen), { questStarts: [92693], questEnds: [92693] }, home),
     undefined,
-    'who takes his own quest back may do so where his walk ends (92693)',
+    "who takes his own quest back may do so where his walk ends (92693)",
   );
   assert.equal(
     homeSpawn(record({}), { questStarts: [1393] }, home),
     undefined,
-    'the database alone proves nothing',
+    "the database alone proves nothing",
   );
   assert.equal(
     homeSpawn(
@@ -190,7 +192,7 @@ test('homeSpawn: the one database spawn a Forever record bears out, for a quest 
       home,
     ),
     undefined,
-    'he moved',
+    "he moved",
   );
   assert.equal(
     homeSpawn(
@@ -204,6 +206,6 @@ test('homeSpawn: the one database spawn a Forever record bears out, for a quest 
       },
     ),
     undefined,
-    'two spawns are two places',
+    "two spawns are two places",
   );
 });

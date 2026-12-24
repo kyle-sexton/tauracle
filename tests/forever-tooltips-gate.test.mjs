@@ -1,10 +1,12 @@
 // tools/forever/tooltips.mjs build gate: with the client build and an entity's Wowhead list hash unchanged since the
 // last full re-check (younger than 7 days), a cached tooltip is not asked for again; a changed list hash or a new id is
 // always fetched; a build change, a 7-day-old full re-check or --full re-checks every id conditionally.
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { byCodeUnit } from '../tools/order.mjs';
-import { NETHER, npcBody, tooltipSandbox } from './tooltip-sandbox.mjs';
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { byCodeUnit } from "../tools/order.mjs";
+import { NETHER, npcBody, tooltipSandbox } from "./tooltip-sandbox.mjs";
 
 const body = (id, v = 1) => npcBody(id, `Npc ${id} v${v}`);
 const sandbox = (t, ids) =>
@@ -13,33 +15,33 @@ const sandbox = (t, ids) =>
   });
 
 const IDS = [1, 2, 3, 4];
-const LISTED = { 1: 'a', 2: 'b', 3: 'c', 4: 'd' };
+const LISTED = { 1: "a", 2: "b", 3: "c", 4: "d" };
 const inputs = (hashes) => ({
   npc: {
     ids: Object.keys(hashes).map(Number),
-    from: 'wowhead-list',
+    from: "wowhead-list",
     listHashes: new Map(Object.entries(hashes).map(([k, v]) => [Number(k), v])),
   },
 });
 
-test('the next day, same build and list: no request, the same records, counted as skipped-unchanged', async (t) => {
+test("the next day, same build and list: no request, the same records, counted as skipped-unchanged", async (t) => {
   const s = sandbox(t, IDS);
-  await s.run({ inputs: inputs(LISTED), build: '1.60.1.71091' });
+  await s.run({ inputs: inputs(LISTED), build: "1.60.1.71091" });
   const first = s.records();
   assert.equal(s.calls.length, 4);
   s.advanceDays(1);
-  await s.run({ inputs: inputs(LISTED), build: '1.60.1.71091' });
-  assert.equal(s.calls.length, 4, 'no tooltip request on an unchanged day');
+  await s.run({ inputs: inputs(LISTED), build: "1.60.1.71091" });
+  assert.equal(s.calls.length, 4, "no tooltip request on an unchanged day");
   assert.deepEqual(s.records(), first);
   assert.match(s.lines.at(-1), /requests=0\b.*mode=gated skipped-unchanged=4 checked=0 new=0/);
 });
 
-test('a changed list hash and a new id are fetched; the rest are not', async (t) => {
+test("a changed list hash and a new id are fetched; the rest are not", async (t) => {
   const s = sandbox(t, [...IDS, 5]);
-  await s.run({ inputs: inputs(LISTED), build: 'B1' });
+  await s.run({ inputs: inputs(LISTED), build: "B1" });
   s.advanceDays(1);
   s.pages[`${NETHER}/npc/2`] = body(2, 2);
-  await s.run({ inputs: inputs({ ...LISTED, 2: 'b2', 5: 'e' }), build: 'B1' });
+  await s.run({ inputs: inputs({ ...LISTED, 2: "b2", 5: "e" }), build: "B1" });
   assert.deepEqual(
     s.calls
       .slice(4)
@@ -47,65 +49,65 @@ test('a changed list hash and a new id are fetched; the rest are not', async (t)
       .sort(byCodeUnit),
     [`${NETHER}/npc/2`, `${NETHER}/npc/5`],
   );
-  assert.equal(s.records().find((r) => r.id === 2).fields.name, 'Npc 2 v2');
+  assert.equal(s.records().find((r) => r.id === 2).fields.name, "Npc 2 v2");
   assert.match(s.lines.at(-1), /requests=2\b.*mode=gated skipped-unchanged=3 checked=1 new=1/);
 });
 
-test('a build change re-checks every id with conditional requests', async (t) => {
+test("a build change re-checks every id with conditional requests", async (t) => {
   const s = sandbox(t, IDS);
-  await s.run({ inputs: inputs(LISTED), build: 'B1' });
+  await s.run({ inputs: inputs(LISTED), build: "B1" });
   s.advanceDays(1);
-  await s.run({ inputs: inputs(LISTED), build: 'B2' });
+  await s.run({ inputs: inputs(LISTED), build: "B2" });
   const next = s.calls.slice(4);
   assert.equal(next.length, 4);
   assert.ok(
-    next.every((c) => c.headers['If-None-Match']),
-    'every re-check sends its ETag',
+    next.every((c) => c.headers["If-None-Match"]),
+    "every re-check sends its ETag",
   );
   assert.match(s.lines.at(-1), /mode=full skipped-unchanged=0 checked=4 new=0/);
   s.advanceDays(1);
-  await s.run({ inputs: inputs(LISTED), build: 'B2' });
-  assert.equal(s.calls.length, 8, 'the day after the full re-check is gated again');
+  await s.run({ inputs: inputs(LISTED), build: "B2" });
+  assert.equal(s.calls.length, 8, "the day after the full re-check is gated again");
 });
 
-test('a full re-check older than 7 days, or --full, re-checks every id', async (t) => {
+test("a full re-check older than 7 days, or --full, re-checks every id", async (t) => {
   const s = sandbox(t, IDS);
-  const same = () => s.run({ inputs: inputs(LISTED), build: 'B1' });
+  const same = () => s.run({ inputs: inputs(LISTED), build: "B1" });
   await same();
   s.advanceDays(6);
   await same();
-  assert.equal(s.calls.length, 4, 'six days after the full re-check: gated');
+  assert.equal(s.calls.length, 4, "six days after the full re-check: gated");
   s.advanceDays(1.5);
   await same();
-  assert.equal(s.calls.length, 8, 'past seven days: full');
+  assert.equal(s.calls.length, 8, "past seven days: full");
   s.advanceDays(1);
-  await s.run({ inputs: inputs(LISTED), build: 'B1', full: true });
-  assert.equal(s.calls.length, 12, '--full forces it');
+  await s.run({ inputs: inputs(LISTED), build: "B1", full: true });
+  assert.equal(s.calls.length, 12, "--full forces it");
 });
 
-test('an id that failed (404) is no known tooltip: it is asked again once its failure window allows, never skipped as unchanged', async (t) => {
+test("an id that failed (404) is no known tooltip: it is asked again once its failure window allows, never skipped as unchanged", async (t) => {
   const s = sandbox(t, [1]);
-  await s.run({ inputs: inputs({ 1: 'a', 9: 'z' }), build: 'B1' });
+  await s.run({ inputs: inputs({ 1: "a", 9: "z" }), build: "B1" });
   s.advanceDays(8);
   const first = s.calls.length;
-  await s.run({ inputs: inputs({ 1: 'a', 9: 'z' }), build: 'B1' });
+  await s.run({ inputs: inputs({ 1: "a", 9: "z" }), build: "B1" });
   const before = s.calls.length;
   assert.ok(
     s.calls.slice(first).some((c) => c.url === `${NETHER}/npc/9`),
-    'eight days after the 404 it is asked again',
+    "eight days after the 404 it is asked again",
   );
   s.advanceDays(1);
   s.pages[`${NETHER}/npc/9`] = body(9);
-  await s.run({ inputs: inputs({ 1: 'a', 9: 'z' }), build: 'B1' });
+  await s.run({ inputs: inputs({ 1: "a", 9: "z" }), build: "B1" });
   assert.deepEqual(
     s.calls.slice(before).map((c) => c.url),
     [],
-    'the 404 waits out its window (web.mjs failureRetryDays)',
+    "the 404 waits out its window (web.mjs failureRetryDays)",
   );
   assert.match(s.lines.at(-1), /skipped-unchanged=1 checked=0 new=1/);
 });
 
-test('without a known build every run is a full re-check (the old behavior)', async (t) => {
+test("without a known build every run is a full re-check (the old behavior)", async (t) => {
   const s = sandbox(t, IDS);
   await s.run({ inputs: inputs(LISTED) });
   s.advanceDays(2);
@@ -113,18 +115,18 @@ test('without a known build every run is a full re-check (the old behavior)', as
   assert.equal(s.calls.length, 8);
 });
 
-test('an unchanged id whose record is lost comes from the cache; a tooltip that does not parse is a failure', async (t) => {
+test("an unchanged id whose record is lost comes from the cache; a tooltip that does not parse is a failure", async (t) => {
   const s = sandbox(t, [1, 2]);
-  const first = await s.run({ inputs: inputs({ 1: 'a' }), build: 'B1' });
+  const first = await s.run({ inputs: inputs({ 1: "a" }), build: "B1" });
   assert.deepEqual(first.counts.npc.touched, [1]);
   const [kept] = s.records();
-  await s.run({ inputs: inputs({}), build: 'B1' });
-  s.pages[`${NETHER}/npc/2`] = '{}';
+  await s.run({ inputs: inputs({}), build: "B1" });
+  s.pages[`${NETHER}/npc/2`] = "{}";
   s.advanceDays(1);
-  const next = await s.run({ inputs: inputs({ 1: 'a', 2: 'b' }), build: 'B1' });
-  assert.equal(s.calls.length, 2, 'only the new id is asked for');
+  const next = await s.run({ inputs: inputs({ 1: "a", 2: "b" }), build: "B1" });
+  assert.equal(s.calls.length, 2, "only the new id is asked for");
   assert.deepEqual(s.records(), [kept]);
-  assert.deepEqual(next.types.npc.failed, [{ id: 2, code: 'PARSE' }]);
+  assert.deepEqual(next.types.npc.failed, [{ id: 2, code: "PARSE" }]);
   assert.deepEqual([next.types.npc.missing, next.types.npc.missingCount], [[2], 1]);
   assert.deepEqual(next.counts.npc.touched, [2]);
   assert.match(s.lines.at(-1), /via=cache:1,plain:1 .*skipped-unchanged=1 checked=0 new=1/);

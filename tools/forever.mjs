@@ -22,8 +22,8 @@
 // leaves the daily consensus to the caller (tools/refresh-run.mjs runs it itself). Output goes to
 // .work/forever-daily.log as well. --run and --daily take the shared run lock (tools/forever/lib/runlock.mjs); a blocked
 // run logs `skipped: another run holds the lock (pid N, since T)` and exits 0.
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import {
   appendFileSync,
   closeSync,
@@ -32,19 +32,20 @@ import {
   openSync,
   readFileSync,
   writeFileSync,
-} from 'node:fs';
-import { basename, dirname, join } from 'node:path';
-import { parseArgs } from 'node:util';
-import { repoRoot } from './config.mjs';
-import { NORMALIZE_ARGS, normalize, normalizeOptions } from './forever/normalize.mjs';
-import { dailySteps, meter, runDaily } from './forever/daily.mjs';
-import { withRunLock } from './forever/lib/runlock.mjs';
-import { sourceReport } from './forever/sources.mjs';
-import { formatStale, staleOf } from './forever/stale.mjs';
-import { printLine } from './print.mjs';
-import { liveOptions } from './web.mjs';
+} from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { parseArgs } from "node:util";
 
-const STEPS = Object.freeze(['build', 'db2', 'lists', 'tooltips', 'pages', 'foreverdb']);
+import { repoRoot } from "./config.mjs";
+import { dailySteps, meter, runDaily } from "./forever/daily.mjs";
+import { withRunLock } from "./forever/lib/runlock.mjs";
+import { NORMALIZE_ARGS, normalize, normalizeOptions } from "./forever/normalize.mjs";
+import { sourceReport } from "./forever/sources.mjs";
+import { formatStale, staleOf } from "./forever/stale.mjs";
+import { printLine } from "./print.mjs";
+import { liveOptions } from "./web.mjs";
+
+const STEPS = Object.freeze(["build", "db2", "lists", "tooltips", "pages", "foreverdb"]);
 const SHOW_MISSING = 20;
 
 /** The report rows, one per type in name order, from a store manifest. */
@@ -73,7 +74,7 @@ export function reportOf(manifest) {
 
 function formatUnresolved(report) {
   const lines = [
-    'unresolved (disagreements no data/authority.json rule settles; the store keeps no winner for them):',
+    "unresolved (disagreements no data/authority.json rule settles; the store keeps no winner for them):",
   ];
   for (const t of report.types) {
     if (t.unresolved === null) {
@@ -85,18 +86,18 @@ function formatUnresolved(report) {
     for (const [field, n] of Object.entries(t.unresolved).sort(
       ([a, x], [b, y]) => y - x || (a < b ? -1 : 1),
     )) {
-      lines.push(`  ${t.type} ${field}=${n} e.g. ${(t.unresolvedIds[field] ?? []).join(',')}`);
+      lines.push(`  ${t.type} ${field}=${n} e.g. ${(t.unresolvedIds[field] ?? []).join(",")}`);
     }
   }
-  if (lines.length === 1) lines.push('  none');
+  if (lines.length === 1) lines.push("  none");
   return lines;
 }
 
-const dash = (v) => (v === null || v === undefined ? '-' : v);
+const dash = (v) => (v === null || v === undefined ? "-" : v);
 const pairs = (o) =>
   Object.entries(o)
     .map(([k, v]) => `${k}=${v}`)
-    .join(' ') || '-';
+    .join(" ") || "-";
 
 const byCount = (o) => pairs(Object.fromEntries(Object.entries(o).sort(([, a], [, b]) => b - a)));
 
@@ -115,7 +116,7 @@ export function formatReport(report) {
     if (Object.keys(t.formatOnly).length)
       lines.push(`  formatting only by field (not conflicts): ${byCount(t.formatOnly)}`);
     if (t.missingCount) {
-      const named = t.missing.map((m) => `${m.id} (${m.reasons.join('; ')})`).join(', ');
+      const named = t.missing.map((m) => `${m.id} (${m.reasons.join("; ")})`).join(", ");
       lines.push(
         t.missing.length
           ? `  missing ids (first ${t.missing.length} of ${t.missingCount}): ${named}`
@@ -124,20 +125,20 @@ export function formatReport(report) {
     }
   }
   lines.push(...formatUnresolved(report));
-  return `${lines.join('\n')}\n`;
+  return `${lines.join("\n")}\n`;
 }
 
 function readReport(outRoot) {
-  const path = join(outRoot, 'store', 'manifest.json');
-  return existsSync(path) ? reportOf(JSON.parse(readFileSync(path, 'utf8'))) : null;
+  const path = join(outRoot, "store", "manifest.json");
+  return existsSync(path) ? reportOf(JSON.parse(readFileSync(path, "utf8"))) : null;
 }
 
 /** Makes the log's folder, git-ignored when it is .work; the function returned logs a line and adds it, dated, to the file. */
 function openRunLog(logPath, { log = printLine, now = () => new Date() } = {}) {
   const dir = dirname(logPath);
   mkdirSync(dir, { recursive: true });
-  if (basename(dir) === '.work' && !existsSync(join(dir, '.gitignore')))
-    writeFileSync(join(dir, '.gitignore'), '*\n');
+  if (basename(dir) === ".work" && !existsSync(join(dir, ".gitignore")))
+    writeFileSync(join(dir, ".gitignore"), "*\n");
   return (line) => {
     appendFileSync(logPath, `${now().toISOString()} ${line}\n`);
     log(line);
@@ -165,42 +166,42 @@ export async function runForever({
     try {
       code = await fn();
     } catch (error) {
-      write(`step ${name} error code=${error.code ?? 'ERROR'} message=${error.message}`);
+      write(`step ${name} error code=${error.code ?? "ERROR"} message=${error.message}`);
       code = 1;
     }
     write(`step ${name} exit=${code} ms=${Date.now() - started}`);
     if (code !== 0) failed.push(name);
   };
-  write('run start');
+  write("run start");
   for (const name of STEPS) await step(name, () => exec(name));
-  await step('normalize', async () => {
+  await step("normalize", async () => {
     await runNormalize(write);
     return 0;
   });
-  await step('report', async () => {
+  await step("report", async () => {
     await report(write);
     return 0;
   });
-  write(`run done failed=${failed.join(',') || 'none'}`);
+  write(`run done failed=${failed.join(",") || "none"}`);
   return failed.length ? 1 : 0;
 }
 
 /** Runs tools/forever/<step>.mjs with its output appended to the log; resolves to its exit code. */
 function execStep(step, { logPath, config }) {
-  const fd = openSync(logPath, 'a');
+  const fd = openSync(logPath, "a");
   const child = spawn(
     process.execPath,
-    [join(repoRoot, 'tools', 'forever', `${step}.mjs`), ...(config ? ['--config', config] : [])],
-    { cwd: repoRoot, stdio: ['ignore', fd, fd] },
+    [join(repoRoot, "tools", "forever", `${step}.mjs`), ...(config ? ["--config", config] : [])],
+    { cwd: repoRoot, stdio: ["ignore", fd, fd] },
   );
-  return once(child, 'exit')
+  return once(child, "exit")
     .then(([code]) => code ?? 1)
     .finally(() => closeSync(fd));
 }
 
 function fullReport({
   outRoot,
-  overridesDir = join(repoRoot, 'data', 'overrides'),
+  overridesDir = join(repoRoot, "data", "overrides"),
   json = false,
   lists,
 }) {
@@ -209,22 +210,22 @@ function fullReport({
   if (json) return `${JSON.stringify({ ...(report ?? { types: [] }), stale }, null, 2)}\n`;
   const head = report
     ? formatReport(report)
-    : `no store manifest under ${join(outRoot, 'store')}; run node tools/forever/normalize.mjs\n`;
-  return `${head}${[...formatStale(stale), ...sourceReport(outRoot)].join('\n')}\n`;
+    : `no store manifest under ${join(outRoot, "store")}; run node tools/forever/normalize.mjs\n`;
+  return `${head}${[...formatStale(stale), ...sourceReport(outRoot)].join("\n")}\n`;
 }
 
-const readConfigFile = (path) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {});
+const readConfigFile = (path) => (existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {});
 
 if (import.meta.main) {
   const { values } = parseArgs({
     options: {
-      report: { type: 'boolean' },
-      json: { type: 'boolean' },
-      run: { type: 'boolean' },
-      daily: { type: 'boolean' },
-      full: { type: 'boolean' },
-      'no-consensus': { type: 'boolean' },
-      config: { type: 'string' },
+      report: { type: "boolean" },
+      json: { type: "boolean" },
+      run: { type: "boolean" },
+      daily: { type: "boolean" },
+      full: { type: "boolean" },
+      "no-consensus": { type: "boolean" },
+      config: { type: "string" },
       ...NORMALIZE_ARGS,
     },
   });
@@ -232,11 +233,11 @@ if (import.meta.main) {
   const show = (report) =>
     values.json ? `${JSON.stringify(report, null, 2)}\n` : formatReport(report);
   if (values.daily) {
-    const logPath = join(repoRoot, '.work', 'forever-daily.log');
+    const logPath = join(repoRoot, ".work", "forever-daily.log");
     const log = openRunLog(logPath);
     process.exitCode = await withRunLock(
       async () => {
-        const config = readConfigFile(values.config ?? join(repoRoot, 'tauracle.config.json'));
+        const config = readConfigFile(values.config ?? join(repoRoot, "tauracle.config.json"));
         const { web, counts } = meter(liveOptions(config));
         const steps = dailySteps({
           config,
@@ -249,26 +250,26 @@ if (import.meta.main) {
         steps.report = async (ctx) => {
           for (const line of fullReport({ outRoot: options.inRoot, lists: ctx.shared.lists })
             .trimEnd()
-            .split('\n'))
+            .split("\n"))
             log(line);
           return { code: 0 };
         };
-        log('daily start');
+        log("daily start");
         return (
           await runDaily({
             steps,
             counts,
-            statePath: join(options.inRoot, 'state', 'daily.json'),
+            statePath: join(options.inRoot, "state", "daily.json"),
             log,
             full: Boolean(values.full),
-            noConsensus: Boolean(values['no-consensus']),
+            noConsensus: Boolean(values["no-consensus"]),
           })
         ).code;
       },
       { log },
     );
   } else if (values.run) {
-    const logPath = join(repoRoot, '.work', 'forever-run.log');
+    const logPath = join(repoRoot, ".work", "forever-run.log");
     process.exitCode = await withRunLock(() =>
       runForever({
         logPath,
@@ -276,7 +277,7 @@ if (import.meta.main) {
         normalize: (log) => normalize({ ...options, log }),
         report: (log) => {
           const report = readReport(options.outRoot);
-          for (const line of (report ? show(report) : 'no store manifest\n').trimEnd().split('\n'))
+          for (const line of (report ? show(report) : "no store manifest\n").trimEnd().split("\n"))
             log(line);
         },
       }),
@@ -285,7 +286,7 @@ if (import.meta.main) {
     process.stdout.write(fullReport({ outRoot: options.outRoot, json: values.json }));
   } else {
     console.error(
-      'usage: node tools/forever.mjs --report [--json] [--out <dir>] | --run [--config <path>] | --daily [--full] [--no-consensus] [--config <path>]',
+      "usage: node tools/forever.mjs --report [--json] [--out <dir>] | --run [--config <path>] | --daily [--full] [--no-consensus] [--config <path>]",
     );
     process.exitCode = 2;
   }

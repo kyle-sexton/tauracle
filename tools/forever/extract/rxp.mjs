@@ -1,21 +1,22 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { readGlobals } from '../../lua.mjs';
-import { byCodeUnit } from '../../order.mjs';
-import { loadQuestieDB } from '../../questie.mjs';
-import { compileRoutes, zoneIds } from '../../route.mjs';
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { readGlobals } from "../../lua.mjs";
+import { byCodeUnit } from "../../order.mjs";
+import { loadQuestieDB } from "../../questie.mjs";
+import { compileRoutes, zoneIds } from "../../route.mjs";
 import {
   readRXPDangers,
   readRXPStatWeights,
   readRXPTrainerList,
   tableLiteral,
-} from '../../vendor.mjs';
-import { extraRecords, luaList, spotOf, tocVersion } from './lib.mjs';
-import { CLASS_IDS } from './whatstraining.mjs';
+} from "../../vendor.mjs";
+import { extraRecords, luaList, spotOf, tocVersion } from "./lib.mjs";
+import { CLASS_IDS } from "./whatstraining.mjs";
 
-export const SOURCE = 'rxp';
+export const SOURCE = "rxp";
 
-const FACTIONS = { Alliance: 'A', Horde: 'H' };
+const FACTIONS = { Alliance: "A", Horde: "H" };
 
 /**
  * RXPGuides' flight table (FPDB: { <faction>: { <nodeId>: { name, <toNodeId>: seconds } } }, node ids are TaxiNodes ids)
@@ -26,14 +27,14 @@ export function taxiRecords(fpdb) {
   for (const [faction, nodes] of Object.entries(fpdb ?? {})) {
     const side = FACTIONS[faction] ?? faction;
     for (const [id, node] of Object.entries(nodes ?? {})) {
-      if (!/^\d+$/.test(id) || !node || typeof node !== 'object') continue;
+      if (!/^\d+$/.test(id) || !node || typeof node !== "object") continue;
       const r = byId.get(Number(id)) ?? {
         id: Number(id),
         fields: { extra: { flightSeconds: {} } },
       };
-      if (typeof node.name === 'string' && !r.fields.name) r.fields.name = node.name;
+      if (typeof node.name === "string" && !r.fields.name) r.fields.name = node.name;
       const times = Object.fromEntries(
-        Object.entries(node).filter(([to, s]) => /^\d+$/.test(to) && typeof s === 'number'),
+        Object.entries(node).filter(([to, s]) => /^\d+$/.test(to) && typeof s === "number"),
       );
       if (Object.keys(times).length) r.fields.extra.flightSeconds[side] = times;
       byId.set(r.id, r);
@@ -88,13 +89,13 @@ export function weightRecords(sets) {
   const specs = {};
   for (const s of sets) {
     specs[s.class] ??= new Set();
-    specs[s.class].add(s.spec ?? '');
+    specs[s.class].add(s.spec ?? "");
   }
   return sets
     .filter((s) => CLASS_IDS[s.class])
     .map((s) => {
       const classId = CLASS_IDS[s.class];
-      const spec = [...specs[s.class]].sort(byCodeUnit).indexOf(s.spec ?? '');
+      const spec = [...specs[s.class]].sort(byCodeUnit).indexOf(s.spec ?? "");
       return {
         id: classId * 10000 + spec * 100 + s.min,
         fields: {
@@ -114,7 +115,7 @@ export function weightRecords(sets) {
 }
 
 /** A dangerous mob's name as an NPC name: without a trailing <title> and outer spaces. */
-export const mobName = (name) => name.replace(/\s*<[^>]*>\s*$/, '').trim();
+export const mobName = (name) => name.replace(/\s*<[^>]*>\s*$/, "").trim();
 
 /**
  * RXPGuides' dangerous mobs (vendor.mjs readRXPDangers: faction -> uiMapId -> rows, by mob name) as npc records by the
@@ -165,14 +166,14 @@ export function dangerRecords(dangers, idsByName) {
 
 /** name -> NPC ids for each of `names`, from the quest database loaded headlessly (LibQuestieDB.Npc.IdsByName; a faction's fixes change no name). */
 export async function npcIdsByName(addonsDir, names) {
-  const { lua } = await loadQuestieDB(addonsDir, { faction: 'Horde' });
+  const { lua } = await loadQuestieDB(addonsDir, { faction: "Horde" });
   try {
     await lua.doString(
       '__idsOf = function(name) return table.concat(LibQuestieDB.Npc.IdsByName(name) or {}, ",") end',
     );
-    const idsOf = lua.global.get('__idsOf');
+    const idsOf = lua.global.get("__idsOf");
     return new Map(
-      names.map((name) => [name, String(idsOf(name)).split(',').filter(Boolean).map(Number)]),
+      names.map((name) => [name, String(idsOf(name)).split(",").filter(Boolean).map(Number)]),
     );
   } finally {
     lua.global.close();
@@ -183,7 +184,7 @@ export async function npcIdsByName(addonsDir, names) {
 const SAME_PLACE = 1;
 /** A step's text that sends the player to a thing, not a person. */
 const ELSEWHERE = /^(Click|Go to|Use|Loot|Open)\b/;
-const ENDS = { accept: ['starts', 'startAt', 'startNames'], turnin: ['ends', 'endAt', 'endNames'] };
+const ENDS = { accept: ["starts", "startAt", "startNames"], turnin: ["ends", "endAt", "endNames"] };
 
 /** The map percent place of a guide point, or null for world yards with no zone place beside them. */
 const placeOf = (p) => (p?.uiMapId && p.zx !== undefined ? spotOf(p.uiMapId, p.zx, p.zy) : null);
@@ -198,7 +199,7 @@ const placeOf = (p) => (p?.uiMapId && p.zx !== undefined ? spotOf(p.uiMapId, p.z
 export function guideQuestRecords(guides, idsByName = new Map()) {
   const { at: fieldsOf, records } = extraRecords();
   const standard = new Set();
-  const isOld = (g) => g.variant === 'survival';
+  const isOld = (g) => g.variant === "survival";
   for (const { old, step } of [...guides]
     .sort((a, b) => isOld(a) - isOld(b))
     .flatMap((g) => g.steps.map((step) => ({ old: isOld(g), step })))) {
@@ -206,9 +207,9 @@ export function guideQuestRecords(guides, idsByName = new Map()) {
       (e) => ENDS[e.kind] && e.questId > 0 && !(old && standard.has(`${e.kind}:${e.questId}`)),
     );
     if (!old) for (const e of ends) standard.add(`${e.kind}:${e.questId}`);
-    const named = [...new Set(step.elements.filter((e) => e.kind === 'target').map((e) => e.name))];
+    const named = [...new Set(step.elements.filter((e) => e.kind === "target").map((e) => e.name))];
     if (!ends.length || named.length > 1 || step.points?.length) continue;
-    const targets = ELSEWHERE.test(step.text ?? '') && !step.text.includes(named[0]) ? [] : named;
+    const targets = ELSEWHERE.test(step.text ?? "") && !step.text.includes(named[0]) ? [] : named;
     const place = placeOf(step.point);
     const ids = targets.length ? (idsByName.get(targets[0]) ?? []) : [];
     for (const { kind, questId } of ends) {
@@ -227,7 +228,7 @@ export function guideQuestRecords(guides, idsByName = new Map()) {
       }
       if (ids.length === 1) {
         f[who] ??= [];
-        if (!f[who].some((e) => e.id === ids[0])) f[who].push({ kind: 'npc', id: ids[0] });
+        if (!f[who].some((e) => e.id === ids[0])) f[who].push({ kind: "npc", id: ids[0] });
       } else if (targets.length) {
         f.extra[names] ??= [];
         if (!f.extra[names].includes(targets[0])) f.extra[names].push(targets[0]);
@@ -242,45 +243,45 @@ const targetNames = (guides) =>
   guides
     .flatMap((g) => g.steps)
     .flatMap((s) => s.elements)
-    .filter((e) => e.kind === 'target')
+    .filter((e) => e.kind === "target")
     .map((e) => e.name);
 
 const HEADER = /^local\s+\w+\s*,\s*addon\s*=\s*\.\.\.\s*$/m;
 
 /** { build, byType } for RXPGuides' Forever data under the AddOns folder; a missing file adds nothing. */
 export async function extract(addonsDir) {
-  const root = join(addonsDir, 'RXPGuides');
-  const dir = join(root, 'DB', 'forever');
+  const root = join(addonsDir, "RXPGuides");
+  const dir = join(root, "DB", "forever");
   if (!existsSync(dir)) return { build: null, byType: {} };
-  const build = tocVersion(join(root, 'RXPGuides.toc'));
+  const build = tocVersion(join(root, "RXPGuides.toc"));
   const byType = {};
-  const flights = join(dir, 'flightData.lua');
+  const flights = join(dir, "flightData.lua");
   if (existsSync(flights)) {
-    const body = readFileSync(flights, 'utf8').replace(/^\uFEFF/, '');
+    const body = readFileSync(flights, "utf8").replace(/^\uFEFF/, "");
     if (!HEADER.test(body))
       throw new Error(
-        'RXPGuides flightData.lua no longer starts with `local _, addon = ...`; update tools/forever/extract/rxp.mjs',
+        "RXPGuides flightData.lua no longer starts with `local _, addon = ...`; update tools/forever/extract/rxp.mjs",
       );
     const { __fp } = await readGlobals(
-      `__rxp = { game = "FOREVER" }\ndo\n${body.replace(HEADER, 'local _, addon = nil, __rxp')}\nend\n__fp = __rxp.FPDB`,
-      ['__fp'],
+      `__rxp = { game = "FOREVER" }\ndo\n${body.replace(HEADER, "local _, addon = nil, __rxp")}\nend\n__fp = __rxp.FPDB`,
+      ["__fp"],
     );
     byType.taxi = taxiRecords(__fp);
   }
-  const db = existsSync(join(dir, 'db.lua')) ? readFileSync(join(dir, 'db.lua'), 'utf8') : '';
+  const db = existsSync(join(dir, "db.lua")) ? readFileSync(join(dir, "db.lua"), "utf8") : "";
   const literal = (name) => tableLiteral(db, name);
-  const items = literal('addon.emergencyItems');
-  const spells = literal('addon.emergencySpells');
+  const items = literal("addon.emergencyItems");
+  const spells = literal("addon.emergencySpells");
   const { __items, __spells } = await readGlobals(
-    `__items = ${items ?? '{}'}\n__spells = ${spells ?? '{}'}`,
-    ['__items', '__spells'],
+    `__items = ${items ?? "{}"}\n__spells = ${spells ?? "{}"}`,
+    ["__items", "__spells"],
   );
   byType.spell = spellRecords(await readRXPTrainerList(root), __spells);
   byType.item = itemRecords(__items);
-  if (existsSync(join(dir, 'StatWeights.lua')))
+  if (existsSync(join(dir, "StatWeights.lua")))
     byType.scale = weightRecords(await readRXPStatWeights(root));
-  if (existsSync(join(addonsDir, 'QuestieDB'))) {
-    const dangers = existsSync(join(dir, 'dangerousMobs.lua'))
+  if (existsSync(join(addonsDir, "QuestieDB"))) {
+    const dangers = existsSync(join(dir, "dangerousMobs.lua"))
       ? (await readRXPDangers(addonsDir)).dangers
       : {};
     const mobs = Object.values(dangers).flatMap((byMap) =>
@@ -290,11 +291,11 @@ export async function extract(addonsDir) {
     );
     const zones = zoneIds(
       readFileSync(
-        join(addonsDir, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'),
-        'utf8',
+        join(addonsDir, "QuestieDB", "support", "Forever", "Zones", "areaIdToUiMapId.lua"),
+        "utf8",
       ),
     );
-    const guides = existsSync(join(root, 'Guides', 'GuideList-forever.xml'))
+    const guides = existsSync(join(root, "Guides", "GuideList-forever.xml"))
       ? compileRoutes(root, { zones }).guides
       : [];
     const idsByName = await npcIdsByName(addonsDir, [

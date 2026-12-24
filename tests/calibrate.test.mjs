@@ -1,5 +1,6 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
 import {
   againstRun,
   flights,
@@ -7,25 +8,25 @@ import {
   moves,
   playedLevels,
   routeModel,
-} from '../tools/calibrate.mjs';
+} from "../tools/calibrate.mjs";
 
-test('a kill line is measured against Fill.MobXp without its rested bonus, and chained kills give seconds an even mob', async () => {
+test("a kill line is measured against Fill.MobXp without its rested bonus, and chained kills give seconds an even mob", async () => {
   const { mobXp, killSamples } = await routeModel();
   const even = mobXp(20, 20);
   const entries = [
     {
       time: 100,
-      kind: 'kill-xp',
-      subject: 'Gnoll',
+      kind: "kill-xp",
+      subject: "Gnoll",
       data: { xp: even * 2, rested: even, level: 20 },
     },
-    { time: 130, kind: 'kill-xp', subject: 'Gnoll', data: { xp: even, rested: 0, level: 20 } },
-    { time: 1000, kind: 'kill-xp', subject: 'Unknown', data: { xp: 50, rested: 0, level: 20 } },
+    { time: 130, kind: "kill-xp", subject: "Gnoll", data: { xp: even, rested: 0, level: 20 } },
+    { time: 1000, kind: "kill-xp", subject: "Unknown", data: { xp: 50, rested: 0, level: 20 } },
   ];
   const k = kills(entries, {
     mobXp,
     killSamples,
-    mobLevels: (name) => (name === 'Gnoll' ? [20] : null),
+    mobLevels: (name) => (name === "Gnoll" ? [20] : null),
   });
   assert.equal(even, 5 * 20 + 45);
   assert.deepEqual(k, {
@@ -36,23 +37,23 @@ test('a kill line is measured against Fill.MobXp without its rested bonus, and c
   });
 });
 
-test('a flight is measured against its expected time, and moves during a logged flight are left out', () => {
+test("a flight is measured against its expected time, and moves during a logged flight are left out", () => {
   const entries = [
-    { time: 0, kind: 'route-step', data: { at: '1:0.100,0.100' } },
-    { time: 100, kind: 'route-step', data: { at: '1:0.800,0.100' } },
-    { time: 350, kind: 'flight', subject: 'B', data: { from: 'A', expected: 100, took: 98 } },
-    { time: 300, kind: 'route-step', data: { at: '1:0.100,0.100' } },
+    { time: 0, kind: "route-step", data: { at: "1:0.100,0.100" } },
+    { time: 100, kind: "route-step", data: { at: "1:0.800,0.100" } },
+    { time: 350, kind: "flight", subject: "B", data: { from: "A", expected: 100, took: 98 } },
+    { time: 300, kind: "route-step", data: { at: "1:0.100,0.100" } },
   ];
   assert.deepEqual(flights(entries), {
     n: 1,
     meanError: 2,
-    rows: [{ from: 'A', to: 'B', expected: 100, took: 98 }],
+    rows: [{ from: "A", to: "B", expected: 100, took: 98 }],
   });
   const frames = { toWorld: (_, x, y) => ({ x: x * 1000, y: y * 1000, inst: 0 }) };
   assert.deepEqual(moves(entries, frames), [{ yards: 700, seconds: 100, speed: 7 }]);
 });
 
-test('the played time of each finished level comes from the guide tracking, then the leveling tracker, and is set beside a walk of the same levels', () => {
+test("the played time of each finished level comes from the guide tracking, then the leveling tracker, and is set beside a walk of the same levels", () => {
   const tracking = {
     profiles: {
       a: {
@@ -81,7 +82,7 @@ test('the played time of each finished level comes from the guide tracking, then
       { from: 12, to: 12, seconds: 3600, deaths: 2, grouped: 0 },
       { from: 13, to: 13, seconds: 1800, deaths: 1, grouped: null },
     ],
-    'a level still under way (the second 13, 14 with part of its experience, 15) is left out',
+    "a level still under way (the second 13, 14 with part of its experience, 15) is left out",
   );
   const a = againstRun(played, {
     levels: {

@@ -1,34 +1,35 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { loadConfig, repoRoot } from './config.mjs';
-import { readJournalFile, savePaths } from './journal.mjs';
-import { printLine } from './print.mjs';
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
-export const PARITY_DIR = join(repoRoot, 'data', 'parity');
-const VALUES = ['high', 'medium', 'low'];
-const STATUSES = ['todo', 'ported', 'covered', 'waived'];
+import { loadConfig, repoRoot } from "./config.mjs";
+import { readJournalFile, savePaths } from "./journal.mjs";
+import { printLine } from "./print.mjs";
+
+export const PARITY_DIR = join(repoRoot, "data", "parity");
+const VALUES = ["high", "medium", "low"];
+const STATUSES = ["todo", "ported", "covered", "waived"];
 const PHASES = [16, 17, 18, 19, 20, 21, 22, 25];
 
-const gating = (row) => row.value !== 'low' && row.status === 'todo';
-const phased = (row) => row.value !== 'low' && ['todo', 'ported', 'covered'].includes(row.status);
+const gating = (row) => row.value !== "low" && row.status === "todo";
+const phased = (row) => row.value !== "low" && ["todo", "ported", "covered"].includes(row.status);
 
 /** The schema problems of one ledger, as strings; [] when it is well formed. */
 export function validateLedger(ledger) {
   const errors = [];
-  if (typeof ledger.addon !== 'string' || !ledger.addon) errors.push('addon is missing');
-  if (typeof ledger.gate !== 'boolean') errors.push('gate is not true or false');
-  if (!Array.isArray(ledger.rows) || ledger.rows.length === 0) return [...errors, 'rows is empty'];
+  if (typeof ledger.addon !== "string" || !ledger.addon) errors.push("addon is missing");
+  if (typeof ledger.gate !== "boolean") errors.push("gate is not true or false");
+  if (!Array.isArray(ledger.rows) || ledger.rows.length === 0) return [...errors, "rows is empty"];
   ledger.rows.forEach((row, i) => {
-    const at = `row ${i + 1} (${row.feature ?? '?'})`;
-    if (typeof row.feature !== 'string' || !row.feature) errors.push(`${at}: feature is missing`);
+    const at = `row ${i + 1} (${row.feature ?? "?"})`;
+    if (typeof row.feature !== "string" || !row.feature) errors.push(`${at}: feature is missing`);
     if (!VALUES.includes(row.value))
-      errors.push(`${at}: value ${row.value} is not ${VALUES.join('|')}`);
+      errors.push(`${at}: value ${row.value} is not ${VALUES.join("|")}`);
     if (!STATUSES.includes(row.status))
-      errors.push(`${at}: status ${row.status} is not ${STATUSES.join('|')}`);
-    if (typeof row.evidence !== 'string' || !row.evidence)
+      errors.push(`${at}: status ${row.status} is not ${STATUSES.join("|")}`);
+    if (typeof row.evidence !== "string" || !row.evidence)
       errors.push(`${at}: evidence is missing`);
     if (row.phase !== null && !PHASES.includes(row.phase)) {
-      errors.push(`${at}: phase ${row.phase} is not null or one of ${PHASES.join(', ')}`);
+      errors.push(`${at}: phase ${row.phase} is not null or one of ${PHASES.join(", ")}`);
     }
     if (row.phase !== null && !phased(row))
       errors.push(`${at}: only a high or medium todo, ported or covered row names a phase`);
@@ -40,17 +41,17 @@ export function validateLedger(ledger) {
 export function readLedger(addon, dir = PARITY_DIR) {
   const file = join(dir, `${addon}.json`);
   if (!existsSync(file)) return null;
-  const ledger = JSON.parse(readFileSync(file, 'utf8'));
+  const ledger = JSON.parse(readFileSync(file, "utf8"));
   const errors = validateLedger(ledger);
   if (ledger.addon !== addon) errors.unshift(`addon is ${ledger.addon}, file is ${addon}.json`);
-  if (errors.length) throw new Error(`${file}: ${errors.join('; ')}`);
+  if (errors.length) throw new Error(`${file}: ${errors.join("; ")}`);
   return ledger;
 }
 
 /** Every ledger in `dir`, sorted by addon name. */
 export function readLedgers(dir = PARITY_DIR) {
   return readdirSync(dir)
-    .filter((f) => f.endsWith('.json'))
+    .filter((f) => f.endsWith(".json"))
     .sort()
     .map((f) => readLedger(f.slice(0, -5), dir));
 }
@@ -67,8 +68,8 @@ export function summarize(ledger) {
     addon: ledger.addon,
     gate: ledger.gate,
     rows: ledger.rows.length,
-    ...Object.fromEntries(VALUES.map((v) => [v, count('value', v)])),
-    ...Object.fromEntries(STATUSES.map((s) => [s === 'todo' ? 'todoAll' : s, count('status', s)])),
+    ...Object.fromEntries(VALUES.map((v) => [v, count("value", v)])),
+    ...Object.fromEntries(STATUSES.map((s) => [s === "todo" ? "todoAll" : s, count("status", s)])),
     todo: todo.length,
     unphased: todo.filter((r) => r.phase === null),
   };
@@ -81,17 +82,17 @@ export function formatReport(ledgers) {
     lines.push(
       `addon=${s.addon} gate=${s.gate} rows=${s.rows} high=${s.high} medium=${s.medium} low=${s.low} ` +
         `todo=${s.todo} low_todo=${s.todoAll - s.todo} ported=${s.ported} covered=${s.covered} waived=${s.waived} unphased=${s.unphased.length}` +
-        (s.gate ? '' : ' note=backlog'),
+        (s.gate ? "" : " note=backlog"),
     );
   }
   for (const s of all)
     for (const r of s.unphased)
       lines.push(`unphased addon=${s.addon} value=${r.value} feature=${r.feature}`);
   lines.push(`unphased=${all.reduce((n, s) => n + s.unphased.length, 0)}`);
-  return lines.join('\n');
+  return lines.join("\n");
 }
 
-const COMPARE_KINDS = { Pawn: 'pawn-compare' };
+const COMPARE_KINDS = { Pawn: "pawn-compare" };
 
 function compareSummary(saves, kind) {
   const latest = new Map();
@@ -100,11 +101,11 @@ function compareSummary(saves, kind) {
     for (const e of entries) {
       const key = `${character}\0${e.subject}`;
       if (e.kind === kind) latest.set(key, { character, entry: e, key });
-      else if (e.kind === 'item-stats') stats.set(key, e.data);
+      else if (e.kind === "item-stats") stats.set(key, e.data);
     }
   }
   const rows = [...latest.values()];
-  const compared = rows.filter((r) => r.entry.data?.status === 'compared');
+  const compared = rows.filter((r) => r.entry.data?.status === "compared");
   const disagreements = compared
     .filter((r) => !r.entry.data.agree)
     .map(({ character, entry, key }) => ({ character, entry, stats: stats.get(key) }));
@@ -120,12 +121,12 @@ function compareSummary(saves, kind) {
 const statList = (stats) =>
   Object.entries(stats)
     .map(([k, v]) => [
-      k.replace(/^ITEM_MOD_/, '').replace(/_SHORT$/, ''),
-      typeof v === 'number' ? Number(v.toFixed(2)) : v,
+      k.replace(/^ITEM_MOD_/, "").replace(/_SHORT$/, ""),
+      typeof v === "number" ? Number(v.toFixed(2)) : v,
     ])
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([k, v]) => `${k}:${v}`)
-    .join(',');
+    .join(",");
 
 const statsField = (data) => {
   if (!data?.stats) return [];
@@ -141,34 +142,34 @@ export function formatCompare(addon, s) {
     `addon=${addon} items=${s.items} agree=${s.agree} disagree=${s.disagree} skipped=${s.skipped}`,
     ...s.disagreements.map(({ character, entry, stats }) =>
       [
-        `disagree character=${character} item=${entry.subject.replace(/^item:/, '')}`,
+        `disagree character=${character} item=${entry.subject.replace(/^item:/, "")}`,
         ...[
-          'scale',
-          'tauracle',
-          'pawn',
-          'tauracleScore',
-          'pawnValue',
-          'tauraclePercent',
-          'pawnPercent',
+          "scale",
+          "tauracle",
+          "pawn",
+          "tauracleScore",
+          "pawnValue",
+          "tauraclePercent",
+          "pawnPercent",
         ].flatMap((k) => field(entry.data, k)),
         ...statsField(stats),
-      ].join(' '),
+      ].join(" "),
     ),
-  ].join('\n');
+  ].join("\n");
 }
 
 async function runCompare(addon, wtfDir, character) {
   const kind = COMPARE_KINDS[addon];
   if (!kind)
     throw new Error(
-      `no compare journal for ${addon}; known: ${Object.keys(COMPARE_KINDS).join(', ')}`,
+      `no compare journal for ${addon}; known: ${Object.keys(COMPARE_KINDS).join(", ")}`,
     );
   const files = savePaths(wtfDir).filter(
     (s) => !character || s.character.toLowerCase() === character.toLowerCase(),
   );
   if (!files.length)
     throw new Error(
-      `no Tauracle save under ${wtfDir}${character ? ` for ${character}` : ''}: log in with Tauracle enabled, then /reload`,
+      `no Tauracle save under ${wtfDir}${character ? ` for ${character}` : ""}: log in with Tauracle enabled, then /reload`,
     );
   const saves = [];
   for (const s of files)
@@ -177,14 +178,14 @@ async function runCompare(addon, wtfDir, character) {
 }
 
 function formatCheck(addon, result) {
-  const head = `addon=${addon} check=${result.ok ? 'pass' : 'fail'} todo=${result.todo.length}${result.gate ? '' : ' gate=false (backlog, never blocks)'}`;
+  const head = `addon=${addon} check=${result.ok ? "pass" : "fail"} todo=${result.todo.length}${result.gate ? "" : " gate=false (backlog, never blocks)"}`;
   if (result.ok) return head;
   return [
     head,
     ...result.todo.map(
-      (r) => `todo value=${r.value} phase=${r.phase ?? 'none'} feature=${r.feature}`,
+      (r) => `todo value=${r.value} phase=${r.phase ?? "none"} feature=${r.feature}`,
     ),
-  ].join('\n');
+  ].join("\n");
 }
 
 if (import.meta.main) {
@@ -193,19 +194,19 @@ if (import.meta.main) {
     const i = args.indexOf(name);
     return i === -1 ? undefined : args[i + 1];
   };
-  const dir = option('--dir') ?? PARITY_DIR;
-  if (option('--compare')) {
+  const dir = option("--dir") ?? PARITY_DIR;
+  if (option("--compare")) {
     try {
-      const wtf = option('--wtf') ?? join(loadConfig().wowRoot, 'WTF');
-      printLine(await runCompare(option('--compare'), wtf, option('--character')));
+      const wtf = option("--wtf") ?? join(loadConfig().wowRoot, "WTF");
+      printLine(await runCompare(option("--compare"), wtf, option("--character")));
     } catch (error) {
       console.error(error.message);
       process.exit(1);
     }
-  } else if (args.includes('--report')) {
+  } else if (args.includes("--report")) {
     printLine(formatReport(readLedgers(dir)));
-  } else if (option('--check')) {
-    const addon = option('--check');
+  } else if (option("--check")) {
+    const addon = option("--check");
     const ledger = readLedger(addon, dir);
     if (!ledger) {
       console.error(`no parity ledger for ${addon} in ${dir}`);
@@ -215,7 +216,7 @@ if (import.meta.main) {
     printLine(formatCheck(addon, result));
     process.exitCode = result.ok ? 0 : 1;
   } else {
-    console.error('usage: node tools/parity.mjs --check <addon> | --report [--dir <folder>]');
+    console.error("usage: node tools/parity.mjs --check <addon> | --report [--dir <folder>]");
     process.exit(2);
   }
 }

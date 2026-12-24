@@ -1,19 +1,20 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { patrolsFrom, simplify } from '../tools/data.mjs';
-import { globalAsJson } from '../tools/lua.mjs';
-import { byNumber } from '../tools/order.mjs';
-import { dangerPlaces } from '../tools/vendor.mjs';
-import { mobSource } from './mob-source.mjs';
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { patrolsFrom, simplify } from "../tools/data.mjs";
+import { globalAsJson } from "../tools/lua.mjs";
+import { byNumber } from "../tools/order.mjs";
+import { dangerPlaces } from "../tools/vendor.mjs";
+import { mobSource } from "./mob-source.mjs";
 
 const RXP_STEELSNAP_LOCATION =
-  '.line Thousand Needles,13.05,26.42,13.40,27.20,13.87,28.83,14.15,29.65,14.46,30.46,15.12,31.63,15.57,31.70,16.19,30.80,16.86,30.01,17.20,29.62,17.62,28.03,17.98,27.32,18.49,26.72,18.64,26.10,18.68,24.65,18.52,23.98,18.10,23.59,17.90,23.13,17.62,22.94,17.55,22.55,17.20,22.27,17.88,20.75,17.98,20.25,17.65,19.42,17.24,18.91,16.65,18.59,16.23,18.51,15.70,18.67,14.72,19.73,14.54,20.11,13.28,20.01,12.95,19.89,12.44,20.44,11.92,20.87,11.17,22.50,11.17,23.26,11.30,23.78,11.48,24.04,11.59,24.56,11.92,25.08,13.05,26.42;.mob Steelsnap';
+  ".line Thousand Needles,13.05,26.42,13.40,27.20,13.87,28.83,14.15,29.65,14.46,30.46,15.12,31.63,15.57,31.70,16.19,30.80,16.86,30.01,17.20,29.62,17.62,28.03,17.98,27.32,18.49,26.72,18.64,26.10,18.68,24.65,18.52,23.98,18.10,23.59,17.90,23.13,17.62,22.94,17.55,22.55,17.20,22.27,17.88,20.75,17.98,20.25,17.65,19.42,17.24,18.91,16.65,18.59,16.23,18.51,15.70,18.67,14.72,19.73,14.54,20.11,13.28,20.01,12.95,19.89,12.44,20.44,11.92,20.87,11.17,22.50,11.17,23.26,11.30,23.78,11.48,24.04,11.59,24.56,11.92,25.08,13.05,26.42;.mob Steelsnap";
 const ZONES = new Map([
-  ['Thousand Needles', 1441],
-  ['Durotar', 1411],
+  ["Thousand Needles", 1441],
+  ["Durotar", 1411],
 ]);
 
-test('a danger list (RXPGuides dangerousMobs.lua) patrol line keeps its whole path, a pin its one point', async (t) => {
+test("a danger list (RXPGuides dangerousMobs.lua) patrol line keeps its whole path, a pin its one point", async (t) => {
   const CASES = [
     {
       name: "Steelsnap's 41-point loop, its pin at the start",
@@ -31,14 +32,14 @@ test('a danger list (RXPGuides dangerousMobs.lua) patrol line keeps its whole pa
       want: [1, 0.1305, 0.2642, true, 41, [0.1305, 0.2642], [0.1472, 0.1973], [0.1305, 0.2642]],
     },
     {
-      name: 'a pin has no path',
+      name: "a pin has no path",
       location: ".pin Thousand Needles,17.19,37.34;.mob Rok'Alim the Pounder",
       expect: (p) => [p.length, p[0].x, p[0].y, p[0].patrol, p[0].path],
       want: [1, 0.1719, 0.3734, undefined, undefined],
     },
     {
-      name: 'a line in an unknown zone is unresolved',
-      location: '.line Nowhere,1,2,3,4',
+      name: "a line in an unknown zone is unresolved",
+      location: ".line Nowhere,1,2,3,4",
       expect: (p, u) => [p.length, u],
       want: [0, 1],
     },
@@ -53,23 +54,23 @@ test('a danger list (RXPGuides dangerousMobs.lua) patrol line keeps its whole pa
 
 const npc = (id, name, level, react, spawns, lines) => ({
   id,
-  type: 'npc',
+  type: "npc",
   fields: {
     name,
     level,
     minLevel: level,
-    extra: { classification: 0, creatureType: 'Beast', lines, react },
+    extra: { classification: 0, creatureType: "Beast", lines, react },
     spawns,
   },
   sources: {},
   conflicts: [],
 });
 const RECORDS = [
-  npc(4548, 'Steelsnap', 30, [-1, -1], [{ uiMapId: 1441, x: 14.6, y: 20 }], ['Hyena']),
+  npc(4548, "Steelsnap", 30, [-1, -1], [{ uiMapId: 1441, x: 14.6, y: 20 }], ["Hyena"]),
   npc(4499, "Rok'Alim the Pounder", 30, [-1, -1], [], undefined),
-  npc(4500, 'Twin Name', 20, [-1, -1], [{ uiMapId: 1411, x: 50, y: 50 }]),
-  npc(4501, 'Twin Name', 40, [-1, -1], [{ uiMapId: 1441, x: 40, y: 40 }]),
-  npc(4502, 'Lone Name', 25, [-1, -1], [{ uiMapId: 1441, x: 10, y: 10 }]),
+  npc(4500, "Twin Name", 20, [-1, -1], [{ uiMapId: 1411, x: 50, y: 50 }]),
+  npc(4501, "Twin Name", 40, [-1, -1], [{ uiMapId: 1441, x: 40, y: 40 }]),
+  npc(4502, "Lone Name", 25, [-1, -1], [{ uiMapId: 1441, x: 10, y: 10 }]),
 ];
 const QUESTIE_WAYPOINTS_BY_AREA = {
   4548: {
@@ -108,7 +109,7 @@ const row = (name, path) => ({
   name,
   min: 1,
   max: 1,
-  class: 'Normal',
+  class: "Normal",
   x: path[0][0],
   y: path[0][1],
   patrol: true,
@@ -117,30 +118,30 @@ const row = (name, path) => ({
 const DANGERS = {
   Horde: {
     1441: [
-      row('Steelsnap', [
+      row("Steelsnap", [
         [0.1305, 0.2642],
         [0.134, 0.272],
       ]),
-      row('Twin Name', [
+      row("Twin Name", [
         [0.4, 0.4],
         [0.41, 0.41],
       ]),
-      { name: 'Pinned', min: 1, max: 1, class: 'Elite', x: 0.5, y: 0.5 },
+      { name: "Pinned", min: 1, max: 1, class: "Elite", x: 0.5, y: 0.5 },
     ],
   },
   Alliance: {
     1411: [
-      row('Lone Name', [
+      row("Lone Name", [
         [0.1, 0.1],
         [0.12, 0.1],
       ]),
-      row('Twin Name', [
+      row("Twin Name", [
         [0.5, 0.5],
         [0.52, 0.5],
       ]),
     ],
     1441: [
-      row('Twin Name', [
+      row("Twin Name", [
         [0.4, 0.4],
         [0.41, 0.41],
       ]),
@@ -191,7 +192,7 @@ test("patrols: QuestieDB waypoints per area's map, a danger list line only where
       ],
     ],
     [
-      'a danger line goes to the namesake with a spawn on its map, once across factions',
+      "a danger line goes to the namesake with a spawn on its map, once across factions",
       4501,
       [
         {
@@ -204,7 +205,7 @@ test("patrols: QuestieDB waypoints per area's map, a danger list line only where
       ],
     ],
     [
-      'and the other namesake gets the line on its own map',
+      "and the other namesake gets the line on its own map",
       4500,
       [
         {
@@ -217,7 +218,7 @@ test("patrols: QuestieDB waypoints per area's map, a danger list line only where
       ],
     ],
     [
-      'a mob of a name no other has takes the line with no spawn on that map',
+      "a mob of a name no other has takes the line with no spawn on that map",
       4502,
       [
         {
@@ -234,7 +235,7 @@ test("patrols: QuestieDB waypoints per area's map, a danger list line only where
   assert.deepEqual(
     [...patrols.keys()].sort(byNumber),
     [4499, 4500, 4501, 4502, 4548],
-    'a pinned danger is no patrol',
+    "a pinned danger is no patrol",
   );
 });
 
@@ -244,7 +245,7 @@ const tenths = (list) =>
     points: p.points.map((q) => [Math.round(q.x * 1000), Math.round(q.y * 1000)]),
   }));
 
-test('MobSource reads back each compiled patrol of a map at tenth-of-a-percent precision', async (t) => {
+test("MobSource reads back each compiled patrol of a map at tenth-of-a-percent precision", async (t) => {
   const lua = await mobSource(t, RECORDS, {
     patrols: new Map([
       [
@@ -294,9 +295,9 @@ test('MobSource reads back each compiled patrol of a map at tenth-of-a-percent p
       ],
     ]),
   });
-  await lua.doString('__p, __none = __addon_ns.Mobs:Patrols(1441), __addon_ns.Mobs:Patrols(1413)');
+  await lua.doString("__p, __none = __addon_ns.Mobs:Patrols(1441), __addon_ns.Mobs:Patrols(1413)");
   assert.deepEqual(
-    tenths(await globalAsJson(lua, '__p')),
+    tenths(await globalAsJson(lua, "__p")),
     [
       {
         npcId: 4499,
@@ -321,18 +322,18 @@ test('MobSource reads back each compiled patrol of a map at tenth-of-a-percent p
         ],
       },
     ],
-    'by npc id; a repeated point once; a mob not in the data (9) left out',
+    "by npc id; a repeated point once; a mob not in the data (9) left out",
   );
-  assert.equal(await globalAsJson(lua, '__none'), null);
-  await lua.doString('__rok = __addon_ns.Mobs:Mob(4499)');
+  assert.equal(await globalAsJson(lua, "__none"), null);
+  await lua.doString("__rok = __addon_ns.Mobs:Mob(4499)");
   assert.equal(
-    (await globalAsJson(lua, '__rok')).name,
+    (await globalAsJson(lua, "__rok")).name,
     "Rok'Alim the Pounder",
-    'a hostile mob with a patrol and no spawn is kept',
+    "a hostile mob with a patrol and no spawn is kept",
   );
 });
 
-test('a packed path drops the points that lie within one tenth of a percent of its line, keeping every turn', () => {
+test("a packed path drops the points that lie within one tenth of a percent of its line, keeping every turn", () => {
   const CASES = [
     [
       "QuestieDB's interpolated points along one leg go",
@@ -348,7 +349,7 @@ test('a packed path drops the points that lie within one tenth of a percent of i
       ],
     ],
     [
-      'a point 1 off the line goes',
+      "a point 1 off the line goes",
       [
         [0, 0],
         [5, 1],
@@ -360,7 +361,7 @@ test('a packed path drops the points that lie within one tenth of a percent of i
       ],
     ],
     [
-      'a point 2 off the line stays',
+      "a point 2 off the line stays",
       [
         [0, 0],
         [5, 2],
@@ -373,7 +374,7 @@ test('a packed path drops the points that lie within one tenth of a percent of i
       ],
     ],
     [
-      'a square loop keeps its corners',
+      "a square loop keeps its corners",
       [
         [0, 0],
         [10, 0],
@@ -390,7 +391,7 @@ test('a packed path drops the points that lie within one tenth of a percent of i
       ],
     ],
     [
-      'two points stay as they are',
+      "two points stay as they are",
       [
         [0, 0],
         [1, 1],

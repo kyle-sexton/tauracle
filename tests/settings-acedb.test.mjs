@@ -1,26 +1,27 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { createEngine, globalAsJson } from '../tools/lua.mjs';
-import { skipIf } from './skip-if.mjs';
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
 
-const addon = join(import.meta.dirname, '..', 'addon', 'Tauracle');
+import { createEngine, globalAsJson } from "../tools/lua.mjs";
+import { skipIf } from "./skip-if.mjs";
+
+const addon = join(import.meta.dirname, "..", "addon", "Tauracle");
 const libs = [
-  'LibStub/LibStub.lua',
-  'CallbackHandler-1.0/CallbackHandler-1.0.lua',
-  'AceDB-3.0/AceDB-3.0.lua',
-].map((f) => join(addon, 'Vendor', 'Libs', f));
+  "LibStub/LibStub.lua",
+  "CallbackHandler-1.0/CallbackHandler-1.0.lua",
+  "AceDB-3.0/AceDB-3.0.lua",
+].map((f) => join(addon, "Vendor", "Libs", f));
 const skip = libs.every(existsSync)
   ? false
-  : 'AceDB-3.0 is not vendored; run node tools/vendor.mjs';
+  : "AceDB-3.0 is not vendored; run node tools/vendor.mjs";
 const luaString = (s) => `[==[${s}]==]`;
 const toLua = (v) =>
-  v && typeof v === 'object'
+  v && typeof v === "object"
     ? `{ ${Object.entries(v)
         .map(([k, x]) => `[${JSON.stringify(k)}] = ${toLua(x)}`)
-        .join(', ')} }`
-    : JSON.stringify(v ?? null).replace('null', 'nil');
+        .join(", ")} }`
+    : JSON.stringify(v ?? null).replace("null", "nil");
 
 const gameStubs = (name) => String.raw`
 GetRealmName = function() return "Homerealm" end
@@ -40,7 +41,7 @@ end
 UnitName = function() return "${name}" end
 `;
 
-const KEYS = ['questPins', 'sellJunk'];
+const KEYS = ["questPins", "sellJunk"];
 
 /**
  * Logs `name` in over `saved` (TauracleAccountSettings as data, or null), runs `body` against the adapter, reads
@@ -52,8 +53,8 @@ async function asCharacter(name, saved, body) {
   try {
     await lua.doString(gameStubs(name));
     for (const file of libs)
-      await lua.doString(`assert(load(${luaString(readFileSync(file, 'utf8'))}))()`);
-    const adapter = readFileSync(join(addon, 'Adapters', 'Settings', 'AceDB.lua'), 'utf8');
+      await lua.doString(`assert(load(${luaString(readFileSync(file, "utf8"))}))()`);
+    const adapter = readFileSync(join(addon, "Adapters", "Settings", "AceDB.lua"), "utf8");
     await lua.doString(
       `__ns = { Boot = { Step = function() end } }\nassert(load(${luaString(adapter)}))("Tauracle", __ns)`,
     );
@@ -61,15 +62,15 @@ async function asCharacter(name, saved, body) {
       __store = __ns.SettingsAdapters.AceDB.New(LibStub("AceDB-3.0"), "TauracleAccountSettings")
       ${body}
       __seen = {}
-      for _, key in ipairs({ ${KEYS.map((k) => JSON.stringify(k)).join(', ')} }) do
+      for _, key in ipairs({ ${KEYS.map((k) => JSON.stringify(k)).join(", ")} }) do
         local value = __store:Read(key, "character")
         if value == nil then value = __store:Read(key, "account") end
         __seen[key] = value == nil and "default" or value
       end
       __onEvent("PLAYER_LOGOUT")`);
     return {
-      seen: await globalAsJson(lua, '__seen'),
-      saved: await globalAsJson(lua, 'TauracleAccountSettings'),
+      seen: await globalAsJson(lua, "__seen"),
+      saved: await globalAsJson(lua, "TauracleAccountSettings"),
     };
   } finally {
     lua.global.close();
@@ -77,22 +78,22 @@ async function asCharacter(name, saved, body) {
 }
 
 test(
-  'two characters on one saved table share the account values and keep separate overrides across logouts',
+  "two characters on one saved table share the account values and keep separate overrides across logouts",
   skipIf(skip),
   async () => {
     const turok = await asCharacter(
-      'Turok',
+      "Turok",
       null,
       '__store:Write("questPins", false, "account") __store:Write("sellJunk", true, "account")',
     );
     assert.deepEqual(
       turok.seen,
       { questPins: false, sellJunk: true },
-      'Turok reads the account values he wrote',
+      "Turok reads the account values he wrote",
     );
 
     const alice = await asCharacter(
-      'Alicechar',
+      "Alicechar",
       turok.saved,
       '__store:Write("sellJunk", false, "character")',
     );
@@ -103,7 +104,7 @@ test(
     );
 
     const turokAgain = await asCharacter(
-      'Turok',
+      "Turok",
       alice.saved,
       '__store:Write("questPins", true, "character")',
     );
@@ -113,7 +114,7 @@ test(
       "Alicechar's override does not reach Turok",
     );
 
-    const aliceAgain = await asCharacter('Alicechar', turokAgain.saved, '');
+    const aliceAgain = await asCharacter("Alicechar", turokAgain.saved, "");
     assert.deepEqual(
       aliceAgain.seen,
       { questPins: false, sellJunk: false },
@@ -122,25 +123,25 @@ test(
 
     assert.deepEqual(aliceAgain.saved.global, { questPins: false, sellJunk: true });
     assert.deepEqual(aliceAgain.saved.char, {
-      'Turok - PvE': { questPins: true },
-      'Alicechar - PvE': { sellJunk: false },
+      "Turok - PvE": { questPins: true },
+      "Alicechar - PvE": { sellJunk: false },
     });
   },
 );
 
-test('a cleared override is gone from the saved table after logout', skipIf(skip), async () => {
-  const set = await asCharacter('Turok', null, '__store:Write("sellJunk", true, "character")');
+test("a cleared override is gone from the saved table after logout", skipIf(skip), async () => {
+  const set = await asCharacter("Turok", null, '__store:Write("sellJunk", true, "character")');
   const cleared = await asCharacter(
-    'Turok',
+    "Turok",
     set.saved,
     '__store:Write("sellJunk", nil, "character")',
   );
-  assert.deepEqual(cleared.seen, { questPins: 'default', sellJunk: 'default' });
-  assert.equal(cleared.saved.char, undefined, 'AceDB drops the empty character section at logout');
+  assert.deepEqual(cleared.seen, { questPins: "default", sellJunk: "default" });
+  assert.equal(cleared.saved.char, undefined, "AceDB drops the empty character section at logout");
 });
 
-test('the TOC saves the settings account-wide and no longer names the per-character table', () => {
-  const toc = readFileSync(join(addon, 'Tauracle.toc'), 'utf8');
+test("the TOC saves the settings account-wide and no longer names the per-character table", () => {
+  const toc = readFileSync(join(addon, "Tauracle.toc"), "utf8");
   assert.match(toc, /^## SavedVariables: .*\bTauracleAccountSettings\b/m);
   assert.doesNotMatch(toc, /^## SavedVariablesPerCharacter: .*\bTauracle(Account)?Settings\b/m);
   assert.doesNotMatch(toc, /\bTauracleSettings\b/);

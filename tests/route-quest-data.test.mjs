@@ -1,18 +1,19 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { addonRoot, repoRoot } from '../tools/config.mjs';
-import { globalAsJson } from '../tools/lua.mjs';
-import { loadAdapter, run, stubEngine } from '../tools/questie.mjs';
-import { readJsonl } from '../tools/forever/lib/jsonl.mjs';
-import { skipIf } from './skip-if.mjs';
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
 
-const dataAddon = join(addonRoot, 'Tauracle_Data');
-const plan = join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua');
-const missing = [join(dataAddon, 'Quests.lua'), plan].filter((f) => !existsSync(f));
+import { addonRoot, repoRoot } from "../tools/config.mjs";
+import { readJsonl } from "../tools/forever/lib/jsonl.mjs";
+import { globalAsJson } from "../tools/lua.mjs";
+import { loadAdapter, run, stubEngine } from "../tools/questie.mjs";
+import { skipIf } from "./skip-if.mjs";
+
+const dataAddon = join(addonRoot, "Tauracle_Data");
+const plan = join(addonRoot, "Tauracle", "Generated", "Plan.lua");
+const missing = [join(dataAddon, "Quests.lua"), plan].filter((f) => !existsSync(f));
 const skip = missing.length
-  ? `missing ${missing.join(', ')} (node tools/data.mjs, tools/plan.mjs)`
+  ? `missing ${missing.join(", ")} (node tools/data.mjs, tools/plan.mjs)`
   : false;
 
 const READ = String.raw`
@@ -56,45 +57,45 @@ async function read(faction, { questIds = [], npcIds = [], before = ENDPOINTS } 
     await loadAdapter(lua, { plan, dataAddon });
     await run(
       lua,
-      join(dataAddon, 'Quests.lua'),
-      'Tauracle_Data/Quests.lua',
+      join(dataAddon, "Quests.lua"),
+      "Tauracle_Data/Quests.lua",
       '"Tauracle_Data"',
-      '{}',
+      "{}",
     );
     await lua.doString(before);
     await run(
       lua,
-      join(addonRoot, 'Tauracle', 'Sources', 'TauracleData', 'Quests.lua'),
-      'Tauracle/Sources/TauracleData/Quests.lua',
+      join(addonRoot, "Tauracle", "Sources", "TauracleData", "Quests.lua"),
+      "Tauracle/Sources/TauracleData/Quests.lua",
       '"Tauracle"',
-      '__tauracle',
+      "__tauracle",
     );
-    lua.global.set('__questIds', questIds);
-    lua.global.set('__npcIds', npcIds);
+    lua.global.set("__questIds", questIds);
+    lua.global.set("__npcIds", npcIds);
     await lua.doString(READ);
-    return await globalAsJson(lua, '__out');
+    return await globalAsJson(lua, "__out");
   } finally {
     lua.global.close();
   }
 }
 
-const list = (v) => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []);
+const list = (v) => (Array.isArray(v) ? v : v && typeof v === "object" ? Object.values(v) : []);
 const near = (points, uiMapId, x, y, within) =>
   list(points).some((p) => p.uiMapId === uiMapId && Math.hypot(p.x - x, p.y - y) <= within);
 
 test(
-  'a start or end override brings in no giver of the other faction, and The Islander starts at the Horde trainers',
+  "a start or end override brings in no giver of the other faction, and The Islander starts at the Horde trainers",
   skipIf(skip),
   async () => {
-    for (const faction of ['Horde', 'Alliance']) {
-      const other = faction === 'Horde' ? 'A' : 'H';
+    for (const faction of ["Horde", "Alliance"]) {
+      const other = faction === "Horde" ? "A" : "H";
       const out = await read(faction, { questIds: [1718] });
       const plain = await read(faction, { before: WITHOUT_ENDPOINTS });
       const leaks = [];
       for (const [id, q] of Object.entries(out.leaks)) {
         for (const [ids, factions, field] of [
-          [q.starters, q.startF, 'starters'],
-          [q.finishers, q.endF, 'finishers'],
+          [q.starters, q.startF, "starters"],
+          [q.finishers, q.endF, "finishers"],
         ]) {
           const was = list(plain.leaks[id]?.[field]);
           list(ids).forEach((npcId, i) => {
@@ -104,66 +105,66 @@ test(
         }
       }
       assert.deepEqual(leaks, [], `${faction} givers of the other faction`);
-      if (faction === 'Horde')
+      if (faction === "Horde")
         assert.ok(
-          list(out.quests['1718'].starters).includes(3041),
-          `Horde 1718 starters ${JSON.stringify(out.quests['1718'].starters)}`,
+          list(out.quests["1718"].starters).includes(3041),
+          `Horde 1718 starters ${JSON.stringify(out.quests["1718"].starters)}`,
         );
     }
   },
 );
 
 test(
-  'a start override naming an Alliance npc leaves the Horde givers in place',
+  "a start override naming an Alliance npc leaves the Horde givers in place",
   skipIf(skip),
   async () => {
     const before = `local ns = __tauracle; ns.GeneratedQuests = ns.GeneratedQuests or {}; ns.GeneratedQuests[1718] = { start = { kind = "npc", id = 5479 } }
 ${ENDPOINTS}`;
-    const horde = await read('Horde', { questIds: [1718], before });
-    assert.ok(list(horde.quests['1718'].starters).includes(3041));
-    assert.ok(!list(horde.quests['1718'].starters).includes(5479));
-    const alliance = await read('Alliance', { questIds: [1718], before });
-    assert.deepEqual(list(alliance.quests['1718'].starters), [5479]);
+    const horde = await read("Horde", { questIds: [1718], before });
+    assert.ok(list(horde.quests["1718"].starters).includes(3041));
+    assert.ok(!list(horde.quests["1718"].starters).includes(5479));
+    const alliance = await read("Alliance", { questIds: [1718], before });
+    assert.deepEqual(list(alliance.quests["1718"].starters), [5479]);
   },
 );
 
 test(
-  'no objective list is emptied where QuestieDB places one; Wowhead list rows and groups keep their targets',
+  "no objective list is emptied where QuestieDB places one; Wowhead list rows and groups keep their targets",
   skipIf(skip),
   async () => {
-    const out = await read('Horde', { questIds: [4966, 94414, 4285, 2843, 94489, 93927, 28] });
+    const out = await read("Horde", { questIds: [4966, 94414, 4285, 2843, 94489, 93927, 28] });
     const q = (id) => out.quests[String(id)];
     const first = list(q(4966).objectives)[0];
     assert.equal(first.id, 10720);
     assert.ok(
       near(first.points, 1441, 0.214, 0.318, 0.03),
-      'Protector of the People near 21.4,31.8 in Thousand Needles',
+      "Protector of the People near 21.4,31.8 in Thousand Needles",
     );
     for (const id of [94414, 4285, 2843])
       assert.ok(list(q(id)?.objectives).length > 0, `quest ${id} keeps its objectives`);
     const wounds = list(q(94489).objectives);
     assert.equal(wounds.length, 2);
-    assert.equal(wounds[1].id, 258130, 'objective 2 is Jorel Windsinger');
+    assert.equal(wounds[1].id, 258130, "objective 2 is Jorel Windsinger");
     const bauble = list(q(28).objectives);
     assert.ok(
-      !bauble.some((o) => o.kind === 'item' && o.id === 15877),
-      'the Shrine Bauble QuestieDB provides is no objective',
+      !bauble.some((o) => o.kind === "item" && o.id === 15877),
+      "the Shrine Bauble QuestieDB provides is no objective",
     );
   },
 );
 
 test(
-  'the objective order is the quest log order: A Last Request lists the Bloody Note before Skypriest Aanders',
+  "the objective order is the quest log order: A Last Request lists the Bloody Note before Skypriest Aanders",
   skipIf(skip),
   async () => {
-    const out = await read('Alliance', { questIds: [93927] });
-    const names = list(out.quests['93927']?.objectives).map((o) => o.name);
-    assert.deepEqual(names.slice(0, 2), ['Bloody Note', 'Skypriest Aanders']);
+    const out = await read("Alliance", { questIds: [93927] });
+    const names = list(out.quests["93927"]?.objectives).map((o) => o.name);
+    assert.deepEqual(names.slice(0, 2), ["Bloody Note", "Skypriest Aanders"]);
   },
 );
 
 test(
-  'a page objective and its QuestieDB event twin are one objective: the list is as long as the quest log',
+  "a page objective and its QuestieDB event twin are one objective: the list is as long as the quest log",
   skipIf(skip),
   async () => {
     const rows = {
@@ -178,7 +179,7 @@ test(
       98071: 2,
     };
     let seen = 0;
-    for (const faction of ['Horde', 'Alliance']) {
+    for (const faction of ["Horde", "Alliance"]) {
       const out = await read(faction, { questIds: Object.keys(rows).map(Number) });
       for (const [id, q] of Object.entries(out.quests)) {
         seen += 1;
@@ -187,7 +188,7 @@ test(
           rows[id],
           `${faction} ${id} ${list(q.objectives)
             .map((o) => `${o.kind}:${o.id ?? o.name}`)
-            .join(' | ')}`,
+            .join(" | ")}`,
         );
       }
     }
@@ -195,9 +196,9 @@ test(
   },
 );
 
-test('the Deeprun Tram givers have no (0,0) placeholder point', skipIf(skip), async () => {
-  const out = await read('Alliance', { questIds: [6661, 6662] });
-  for (const id of ['6661', '6662']) {
+test("the Deeprun Tram givers have no (0,0) placeholder point", skipIf(skip), async () => {
+  const out = await read("Alliance", { questIds: [6661, 6662] });
+  for (const id of ["6661", "6662"]) {
     for (const p of [...list(out.quests[id].starts), ...list(out.quests[id].ends)]) {
       assert.ok(p.x > 0 && p.y > 0, `${id} ${JSON.stringify(p)}`);
     }
@@ -205,10 +206,10 @@ test('the Deeprun Tram givers have no (0,0) placeholder point', skipIf(skip), as
 });
 
 test(
-  'Mulgore, Redridge and Eastern Plaguelands npcs keep no Classic-frame copy of their spawn',
+  "Mulgore, Redridge and Eastern Plaguelands npcs keep no Classic-frame copy of their spawn",
   skipIf(skip),
   async () => {
-    const out = await read('Horde', { npcIds: [3690, 3685, 3064] });
+    const out = await read("Horde", { npcIds: [3690, 3685, 3064] });
     for (const [id, points] of Object.entries(out.npcs)) {
       const mulgore = list(points).filter((p) => p.uiMapId === 1412);
       assert.ok(mulgore.length > 0, `${id} has Mulgore spawns`);
@@ -224,13 +225,13 @@ test(
 );
 
 test(
-  'Redridge npcs whose own Forever spawn sits beside a converted copy keep only the Forever spawn',
+  "Redridge npcs whose own Forever spawn sits beside a converted copy keep only the Forever spawn",
   skipIf(skip),
   async () => {
-    const out = await read('Alliance', { npcIds: [379, 903] });
+    const out = await read("Alliance", { npcIds: [379, 903] });
     for (const [id, copy] of [
-      ['379', [27, 45.6]],
-      ['903', [31.6, 57.2]],
+      ["379", [27, 45.6]],
+      ["903", [31.6, 57.2]],
     ]) {
       const redridge = list(out.npcs[id]).filter((p) => p.uiMapId === 1433);
       assert.ok(redridge.length > 0, `${id} has Redridge spawns`);
@@ -243,18 +244,18 @@ test(
 );
 
 test(
-  'a Wowhead objective location keeps the QuestieDB maps it leaves out',
+  "a Wowhead objective location keeps the QuestieDB maps it leaves out",
   skipIf(skip),
   async () => {
-    const horde = await read('Horde', { questIds: [97558] });
-    const hide = horde.quests['97558'].objectives.find((o) => o.kind === 'item' && o.id === 278243);
+    const horde = await read("Horde", { questIds: [97558] });
+    const hide = horde.quests["97558"].objectives.find((o) => o.kind === "item" && o.id === 278243);
     assert.ok(
       list(hide.points).some((p) => p.uiMapId === 1420),
       `97558 Darkhound Hide keeps its Tirisfal points: ${JSON.stringify(list(hide.points).slice(0, 4))}`,
     );
-    const alliance = await read('Alliance', { questIds: [1644, 1648] });
-    for (const id of ['1644', '1648']) {
-      const linen = alliance.quests[id].objectives.find((o) => o.kind === 'item' && o.id === 2589);
+    const alliance = await read("Alliance", { questIds: [1644, 1648] });
+    for (const id of ["1644", "1648"]) {
+      const linen = alliance.quests[id].objectives.find((o) => o.kind === "item" && o.id === 2589);
       const maps = new Set(list(linen.points).map((p) => p.uiMapId));
       assert.ok(
         maps.has(1426) && maps.has(1432),
@@ -265,15 +266,15 @@ test(
 );
 
 test(
-  'an objective item vendors sell is placed at its vendors only, never at Wowhead drop or container places',
+  "an objective item vendors sell is placed at its vendors only, never at Wowhead drop or container places",
   skipIf(skip),
   async () => {
     const vendors = [];
-    for await (const r of readJsonl(join(repoRoot, 'data', 'forever', 'store', 'item.jsonl'))) {
+    for await (const r of readJsonl(join(repoRoot, "data", "forever", "store", "item.jsonl"))) {
       if (r.id === 6529 || r.id === 6530) vendors.push(...(r.fields?.extra?.vendors ?? []));
     }
-    const out = await read('Alliance', { questIds: [95065], npcIds: vendors });
-    const items = out.quests['95065'].objectives.filter((o) => o.kind === 'item');
+    const out = await read("Alliance", { questIds: [95065], npcIds: vendors });
+    const items = out.quests["95065"].objectives.filter((o) => o.kind === "item");
     assert.deepEqual(items.map((o) => o.id).sort(), [6529, 6530]);
     const spawns = vendors.flatMap((id) => list(out.npcs[String(id)]));
     for (const o of items) {
@@ -289,11 +290,11 @@ test(
 );
 
 test(
-  'quest levels follow the Forever change Wowhead logs, else the majority of the sources',
+  "quest levels follow the Forever change Wowhead logs, else the majority of the sources",
   skipIf(skip),
   async () => {
-    const out = await read('Alliance', { questIds: [631, 299] });
-    assert.equal(out.quests['631'].requiredLevel, 26);
-    assert.equal(out.quests['299'].requiredLevel, 22);
+    const out = await read("Alliance", { questIds: [631, 299] });
+    assert.equal(out.quests["631"].requiredLevel, 26);
+    assert.equal(out.quests["299"].requiredLevel, 22);
   },
 );

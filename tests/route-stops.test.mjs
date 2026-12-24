@@ -1,11 +1,12 @@
-import { after, before, describe, test } from 'node:test';
-import assert from 'node:assert/strict';
-import { harness, missing, turokLog } from './route-stops/harness.mjs';
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
 
-const skip = missing.length ? `missing ${missing.join(', ')}` : false;
-const G = '26-30 Ashenvale / Thousand Needles';
-const grind = turokLog('turok-28-grind.json');
-const ashenvale = turokLog('turok-28-ashenvale.json');
+import { harness, missing, turokLog } from "./route-stops/harness.mjs";
+
+const skip = missing.length ? `missing ${missing.join(", ")}` : false;
+const G = "26-30 Ashenvale / Thousand Needles";
+const grind = turokLog("turok-28-grind.json");
+const ashenvale = turokLog("turok-28-ashenvale.json");
 const TURNED_IN_BEFORE_181 = [4904, 5064, 4767, 4966];
 const FREEWIND = { uiMapId: 1441, x: 0.46, y: 0.515 };
 const THUNDER_BLUFF = { uiMapId: 1456, x: 0.45, y: 0.55 };
@@ -13,7 +14,7 @@ const FROSTMAW_GIVER = { uiMapId: 1456, x: 0.612, y: 0.806 };
 const FATE_GIVER = { uiMapId: 1456, x: 0.362, y: 0.598 };
 
 const fills = (r) =>
-  r.journal.filter((j) => j.kind === 'route-fill').map((j) => ({ quest: j.subject, ...j.data }));
+  r.journal.filter((j) => j.kind === "route-fill").map((j) => ({ quest: j.subject, ...j.data }));
 
 describe("the real route service on Turok's saved state", { skip }, () => {
   let h;
@@ -33,7 +34,7 @@ describe("the real route service on Turok's saved state", { skip }, () => {
       ...o,
     });
 
-  test('a grind step measures grinding: the fill offers only quests that beat it, and side work faces the same bar', async (t) => {
+  test("a grind step measures grinding: the fill offers only quests that beat it, and side work faces the same bar", async (t) => {
     const r = await atGrind();
     const fill = fills(r).at(-1);
     t.diagnostic(
@@ -50,10 +51,10 @@ describe("the real route service on Turok's saved state", { skip }, () => {
     );
     const low = r.work.filter((w) => !(w.bar >= fill.rate - 0.001));
     assert.ok(r.work.length > 0);
-    assert.deepEqual(low, [], 'every side-work bar is at least the grind rate');
+    assert.deepEqual(low, [], "every side-work bar is at least the grind rate");
     assert.ok(
       r.notes.some((n) => n.startsWith("Grinding at the guide's spot: about ")),
-      'the hover gives the estimate',
+      "the hover gives the estimate",
     );
   });
 
@@ -73,11 +74,11 @@ describe("the real route service on Turok's saved state", { skip }, () => {
     );
     assert.ok(
       !r.work.some((w) => r.shown === `tauracle:work:${w.questId}`),
-      'no side work passes a zero bar',
+      "no side work passes a zero bar",
     );
   });
 
-  test('a fill pays for the trip back to the grind: no flight to Thunder Bluff for one turn-in the guide makes later', async () => {
+  test("a fill pays for the trip back to the grind: no flight to Thunder Bluff for one turn-in the guide makes later", async () => {
     const r = await atGrind({
       at: { uiMapId: 1441, x: 0.456, y: 0.504 },
       log: [...grind.log, { id: 5062, complete: true }],
@@ -86,13 +87,13 @@ describe("the real route service on Turok's saved state", { skip }, () => {
     assert.equal(r.shown, `${G}#134`, `shown ${r.shown} (${r.plan?.text})`);
   });
 
-  test('at #181 the fill weighs a quest by the time it adds to the trip to the grind spot', async (t) => {
+  test("at #181 the fill weighs a quest by the time it adds to the trip to the grind spot", async (t) => {
     const at181 = (o) => atGrind({ mark: `${G}#181`, done: TURNED_IN_BEFORE_181, ...o });
     const short = { xp: grind.fixture.max - 6000 };
     const long = await at181({ at: FREEWIND });
     assert.equal(
       long.shown,
-      '30-32 Thousand Needles#14',
+      "30-32 Thousand Needles#14",
       `a long grind gives way to the quests there (shown ${long.shown})`,
     );
     const freewind = await at181({ ...short, at: FREEWIND });
@@ -103,36 +104,36 @@ describe("the real route service on Turok's saved state", { skip }, () => {
     );
     const border = { ...short, level: 29, at: { uiMapId: 1444, x: 0.889, y: 0.412 } };
     const untaken = await at181(border);
-    const harvester = fills(untaken).filter((f) => String(f.quest) === '897');
+    const harvester = fills(untaken).filter((f) => String(f.quest) === "897");
     assert.ok(
-      untaken.shown !== 'tauracle:fill:897' && harvester.length === 0,
+      untaken.shown !== "tauracle:fill:897" && harvester.length === 0,
       `The Harvester starts from a rare mob's drop, so it is no stop (shown ${untaken.shown})`,
     );
     const feralas = await at181({ ...border, log: [...grind.log, { id: 897, complete: true }] });
     t.diagnostic(`shown ${feralas.shown}; fill ${JSON.stringify(fills(feralas).at(-1))}`);
     assert.equal(
       feralas.shown,
-      'tauracle:fill:897',
-      'from the Feralas border The Harvester lies on the way and still pays',
+      "tauracle:fill:897",
+      "from the Feralas border The Harvester lies on the way and still pays",
     );
   });
 
-  test('open work by the straight line of a long flight, in a third zone, is no stop on the way', async (t) => {
+  test("open work by the straight line of a long flight, in a third zone, is no stop on the way", async (t) => {
     const r = await h.run({
       level: 28,
       mark: `${G}#101`,
       at: ashenvale.fixture.position,
       log: ashenvale.log.filter((q) => !q.complete),
-      skipped: { '6442:o': true },
+      skipped: { "6442:o": true },
       worthAll: true,
     });
     const third = r.work.filter((w) => w.yards <= 400 && !r.maps.includes(w.map));
     t.diagnostic(
-      `third-map work within 400 yd: ${third.map((w) => `${w.questId}@${w.map} ${w.yards}yd`).join(', ')}`,
+      `third-map work within 400 yd: ${third.map((w) => `${w.questId}@${w.map} ${w.yards}yd`).join(", ")}`,
     );
     assert.ok(
       third.some((w) => w.questId === 1062) && third.some((w) => w.questId === 868),
-      'Goblin Invaders and Egg Hunt sit by the line',
+      "Goblin Invaders and Egg Hunt sit by the line",
     );
     assert.ok(
       !third.some((w) => r.shown === `tauracle:work:${w.questId}`),
@@ -140,7 +141,7 @@ describe("the real route service on Turok's saved state", { skip }, () => {
     );
   });
 
-  test('a passed red quest comes back while green and is let go once gray', async () => {
+  test("a passed red quest comes back while green and is let go once gray", async () => {
     const green = await h.run({
       level: 34,
       mark: grind.fixture.mark,
@@ -148,7 +149,7 @@ describe("the real route service on Turok's saved state", { skip }, () => {
       log: [],
       red: [1102],
     });
-    assert.equal(green.shown, 'tauracle:red:1102');
+    assert.equal(green.shown, "tauracle:red:1102");
     const gray = await h.run({
       level: 55,
       mark: grind.fixture.mark,
@@ -156,12 +157,12 @@ describe("the real route service on Turok's saved state", { skip }, () => {
       log: [],
       red: [1102],
     });
-    assert.notEqual(gray.shown, 'tauracle:red:1102');
-    assert.deepEqual(gray.savedRed, [], 'A Vengeful Fate (34) at 55 leaves the saved red set');
+    assert.notEqual(gray.shown, "tauracle:red:1102");
+    assert.deepEqual(gray.savedRed, [], "A Vengeful Fate (34) at 55 leaves the saved red set");
   });
 
-  test('a passed red quest the walk would leave out as too dangerous is not offered, and is kept for later', async () => {
-    assert.ok((await h.element('accept', 1136, 34)).back, 'Frostmaw (37) is held at 34');
+  test("a passed red quest the walk would leave out as too dangerous is not offered, and is kept for later", async () => {
+    assert.ok((await h.element("accept", 1136, 34)).back, "Frostmaw (37) is held at 34");
     const r = await h.run({
       level: 34,
       mark: grind.fixture.mark,
@@ -169,12 +170,12 @@ describe("the real route service on Turok's saved state", { skip }, () => {
       log: [],
       red: [1136],
     });
-    assert.notEqual(r.shown, 'tauracle:red:1136');
+    assert.notEqual(r.shown, "tauracle:red:1136");
     assert.deepEqual(r.savedRed, [1136]);
   });
 
-  test('a follow-up the guide names only behind the quest before it is kept when that quest is passed red: The Escape (863) after Ignition (858)', async () => {
-    const B = '12-17 The Barrens';
+  test("a follow-up the guide names only behind the quest before it is kept when that quest is passed red: The Escape (863) after Ignition (858)", async () => {
+    const B = "12-17 The Barrens";
     const sludge = { uiMapId: 1413, x: 0.56, y: 0.08 };
     const passed = await h.run({
       level: 14,
@@ -192,14 +193,14 @@ describe("the real route service on Turok's saved state", { skip }, () => {
       undone: [863],
       waits: [863],
     });
-    assert.equal(back.shown, 'tauracle:red:863');
+    assert.equal(back.shown, "tauracle:red:863");
     assert.equal(
       back.reason,
-      'Pick up The Escape (passed while another quest came first; on your way)',
+      "Pick up The Escape (passed while another quest came first; on your way)",
     );
   });
 
-  test('turning off quest stops on the way leaves the open-work stops, not the passed red quests', async () => {
+  test("turning off quest stops on the way leaves the open-work stops, not the passed red quests", async () => {
     const off = { routeTurnIns: false };
     const red = await h.run({
       level: 34,
@@ -209,7 +210,7 @@ describe("the real route service on Turok's saved state", { skip }, () => {
       red: [1102],
       settings: off,
     });
-    assert.equal(red.shown, 'tauracle:red:1102');
+    assert.equal(red.shown, "tauracle:red:1102");
     const work = {
       level: 28,
       mark: `${G}#101`,
@@ -217,36 +218,36 @@ describe("the real route service on Turok's saved state", { skip }, () => {
       log: ashenvale.log.filter((q) => !q.complete),
       worthAll: true,
     };
-    assert.equal((await h.run(work)).shown, 'tauracle:work:6442');
-    assert.notEqual((await h.run({ ...work, settings: off })).shown, 'tauracle:work:6442');
+    assert.equal((await h.run(work)).shown, "tauracle:work:6442");
+    assert.notEqual((await h.run({ ...work, settings: off })).shown, "tauracle:work:6442");
   });
 
-  test('an accept no level in reach frees is passed; one held for a while stays', async () => {
-    const guard = await h.element('accept', 556, 30);
+  test("an accept no level in reach frees is passed; one held for a while stays", async () => {
+    const guard = await h.element("accept", 556, 30);
     assert.equal(
       guard.why,
-      'threat',
-      'quest 556 at 30: its arrow leads beside a level 55 Kirin Tor Guard',
+      "threat",
+      "quest 556 at 30: its arrow leads beside a level 55 Kirin Tor Guard",
     );
-    assert.equal(guard.back, true, 'no level in reach frees it');
+    assert.equal(guard.back, true, "no level in reach frees it");
     const prison = await h.assess(544, 30);
     assert.equal(
       prison.held,
       true,
       `Prison Break In (544) at 30: Ricter stands in the internment camp among its Dalaran guards: ${prison.text}`,
     );
-    const reaver = await h.element('accept', 1104, 30);
+    const reaver = await h.element("accept", 1104, 30);
     assert.equal(
       reaver.status,
-      'open',
+      "open",
       "Salt Flat Venom (1104) is no longer held past gray: Vile Sting, its pull's worst add, is a rare elite (store classification 2), one creature over its points",
     );
-    assert.ok(!(await h.assess(1104, 30)).adds.some((a) => a.name === 'Vile Sting'));
-    const thistlefur = await h.element('accept', 216, 22);
+    assert.ok(!(await h.assess(1104, 30)).adds.some((a) => a.name === "Vile Sting"));
+    const thistlefur = await h.element("accept", 216, 22);
     assert.equal(
       thistlefur.status,
-      'open',
-      'Between a Rock and a Thistlefur (216) at 22 stays on the route',
+      "open",
+      "Between a Rock and a Thistlefur (216) at 22 stays on the route",
     );
     assert.ok(
       thistlefur.back > 22 && !thistlefur.gray,
@@ -258,7 +259,7 @@ describe("the real route service on Turok's saved state", { skip }, () => {
     const arnak = await h.assess(5147, 28);
     assert.ok(!arnak.adds.some((a) => /Healing Ward/.test(a.name)), arnak.text);
     assert.ok(
-      !arnak.adds.some((a) => a.name === 'Arnak Grimtotem'),
+      !arnak.adds.some((a) => a.name === "Arnak Grimtotem"),
       `one Arnak to kill (the store's Wowhead tooltip: Arnak's Hoof, no amount) is not his own add: ${arnak.text}`,
     );
     const hammer = await h.assess(676, 30);
@@ -270,22 +271,22 @@ describe("the real route service on Turok's saved state", { skip }, () => {
     assert.equal(bump.held, true, bump.text);
     assert.ok(!bump.adds.some((a) => /Qiraji|Anubisath/.test(a.name)), bump.text);
   });
-  test('an event quest is never held by a static pull: Protect Kanati Greycloud (4966), which Turok finished at 28', async () => {
+  test("an event quest is never held by a static pull: Protect Kanati Greycloud (4966), which Turok finished at 28", async () => {
     const kanati = await h.assess(4966, 28);
     assert.equal(kanati.held ?? false, false, kanati.text);
-    const accept = await h.element('accept', 4966, 28);
+    const accept = await h.element("accept", 4966, 28);
     assert.equal(accept.back ?? null, null);
   });
   const grindCampLua = [
-    'local ns, api = __addon_ns, __addon_ns.ClientApi',
+    "local ns, api = __addon_ns, __addon_ns.ClientApi",
     'local camp = ns.RouteFill.GrindCamp({ source = ns.Mobs, size = api.MapSize, uiMapId = 1424, x = 0.3, y = 0.7, level = 30, faction = "Horde",',
-    '  toGo = 40000, risky = function() return false end })',
-    'local rares = {}',
+    "  toGo = 40000, risky = function() return false end })",
+    "local rares = {}",
     'for i, r in ipairs(camp and camp.rares or {}) do rares[i] = r.name .. " " .. r.level .. " " .. r.rank end',
     'return camp and (camp.name .. ": " .. table.concat(rares, ", ")) or "no camp"',
-  ].join('\n');
-  test('the Hillsbrad grind camp of Torn Fin Coastrunners at 30 names Scargil, the level 30 rare listed beside it', () => {
+  ].join("\n");
+  test("the Hillsbrad grind camp of Torn Fin Coastrunners at 30 names Scargil, the level 30 rare listed beside it", () => {
     const named = h.lua.doStringSync(grindCampLua);
-    assert.equal(named, 'Torn Fin Coastrunner: Scargil 30 rare');
+    assert.equal(named, "Torn Fin Coastrunner: Scargil 30 rare");
   });
 });

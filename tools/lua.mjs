@@ -1,4 +1,4 @@
-import { LuaFactory } from 'wasmoon';
+import { LuaFactory } from "wasmoon";
 
 const factory = new LuaFactory();
 
@@ -45,7 +45,7 @@ export async function createEngine() {
 /** Converts a Lua value held in a global to plain JSON data. */
 export async function globalAsJson(lua, name) {
   await lua.doString(`__tauracle_out = __tauracle_to_json(${name})`);
-  return JSON.parse(lua.global.get('__tauracle_out'));
+  return JSON.parse(lua.global.get("__tauracle_out"));
 }
 
 /** The values of a Lua table that globalAsJson gave as an array or, when its keys have gaps, as an object. */

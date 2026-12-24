@@ -1,6 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { byCodeUnit } from '../order.mjs';
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { repoRoot } from "../config.mjs";
+import { mobName } from "../forever/extract/rxp.mjs";
+import { dangersToForever, installedFrames, share, withoutEraCopies } from "../forever/frames.mjs";
+import { readJsonl } from "../forever/lib/jsonl.mjs";
+import { byCodeUnit } from "../order.mjs";
 import {
   GATHER_ICONS,
   readGatherNodes,
@@ -8,24 +13,20 @@ import {
   readRXPDangers,
   readRXPEmergency,
   rxpTravel,
-} from '../vendor.mjs';
-import { mobName } from '../forever/extract/rxp.mjs';
-import { dangersToForever, installedFrames, share, withoutEraCopies } from '../forever/frames.mjs';
-import { readJsonl } from '../forever/lib/jsonl.mjs';
-import { repoRoot } from '../config.mjs';
-import { HEADER, luaLiteral } from './literal.mjs';
-import { SIDE_FACTION } from './quests.mjs';
+} from "../vendor.mjs";
+import { HEADER, luaLiteral } from "./literal.mjs";
+import { SIDE_FACTION } from "./quests.mjs";
 
-const rxpForever = (addonsDir) => join(addonsDir, 'RXPGuides', 'DB', 'forever');
-const rxpLicense = (addonsDir) => join(addonsDir, 'RXPGuides', 'LICENSE');
+const rxpForever = (addonsDir) => join(addonsDir, "RXPGuides", "DB", "forever");
+const rxpLicense = (addonsDir) => join(addonsDir, "RXPGuides", "LICENSE");
 
 async function readGather(addonsDir) {
-  const src = join(addonsDir, 'GatherLite');
-  if (!existsSync(join(src, 'scripts', 'nodes.lua'))) return null;
-  const nodes = existsSync(join(src, 'plugins', 'database', 'data', 'forever.lua'))
+  const src = join(addonsDir, "GatherLite");
+  if (!existsSync(join(src, "scripts", "nodes.lua"))) return null;
+  const nodes = existsSync(join(src, "plugins", "database", "data", "forever.lua"))
     ? await readGatherNodes(src)
     : {};
-  return { objects: await readGatherObjects(src), nodes, licenses: [join(src, 'LICENSE')] };
+  return { objects: await readGatherObjects(src), nodes, licenses: [join(src, "LICENSE")] };
 }
 
 /** The store's spawns of the `type` records `wanted` takes, by `keyOf` (id or name); empty without the store's file. */
@@ -83,25 +84,25 @@ function compileGather({ objects = {}, nodes = {}, licenses = [] }) {
 function renderGatherLua(_rows, { objects, ids, nodes }) {
   return [
     HEADER,
-    '-- objects = each gatherable kind { kind, name, label, aliases?, minSkill?, levels?, icon under iconRoot }, ids[objectId] =',
+    "-- objects = each gatherable kind { kind, name, label, aliases?, minSkill?, levels?, icon under iconRoot }, ids[objectId] =",
     "-- its index in objects; nodes[objectId][uiMapId] = { x1, y1, x2, y2, ... } in 0-1 map units (GatherLite's Forever nodes).",
-    'TauracleData.gather = {',
+    "TauracleData.gather = {",
     `iconRoot=${luaLiteral(GATHER_ICONS)},`,
     `objects=${luaLiteral(objects)},`,
     `ids=${luaLiteral(ids)},`,
-    'nodes={',
+    "nodes={",
     ...Object.keys(nodes)
       .sort((a, b) => a - b)
       .map((id) => `[${id}]=${luaLiteral(nodes[id])},`),
-    '},',
-    '}',
-    '',
-  ].join('\n');
+    "},",
+    "}",
+    "",
+  ].join("\n");
 }
 
 async function readTravel(addonsDir) {
   const dir = rxpForever(addonsDir);
-  if (!['flightData.lua', 'SpiritHealerDB.lua'].every((f) => existsSync(join(dir, f)))) return null;
+  if (!["flightData.lua", "SpiritHealerDB.lua"].every((f) => existsSync(join(dir, f)))) return null;
   const { flights, zones, healers, masters } = await rxpTravel(dir);
   return { flights, zones, healers, masters, licenses: [rxpLicense(addonsDir)] };
 }
@@ -114,7 +115,7 @@ export function withStoreFlights(flights, masters, taxi) {
   const out = structuredClone(flights);
   let filled = 0;
   for (const { id, fields, singleSource } of taxi) {
-    for (const bySide of Object.values(singleSource?.['extra.flightSeconds'] ?? {})) {
+    for (const bySide of Object.values(singleSource?.["extra.flightSeconds"] ?? {})) {
       for (const [side, stops] of Object.entries(bySide)) {
         const names = masters[SIDE_FACTION[side]] ?? {};
         for (const to of names[id] ? stops : []) {
@@ -160,7 +161,7 @@ function roads(records, frames) {
     records.flatMap((r) => (r.fields.extra.exits ?? []).map((e) => [`${r.id}:${e.to}`, e])),
   );
   return [...marks].flatMap(([key, e]) => {
-    const [a, b] = key.split(':').map(Number);
+    const [a, b] = key.split(":").map(Number);
     const back = a < b && marks.get(`${b}:${a}`);
     const from = back && frames?.toWorld(a, e.x / 100, e.y / 100);
     const to = back && frames?.toWorld(b, back.x / 100, back.y / 100);
@@ -197,8 +198,8 @@ async function buildTravel({ addonsDir, storeDir, zoneRows = [] }) {
     const path = join(storeDir, `${type}.jsonl`);
     return existsSync(path) ? Array.fromAsync(readJsonl(path)) : [];
   };
-  const taxi = await records('taxi');
-  const ways = await records('travel');
+  const taxi = await records("taxi");
+  const ways = await records("travel");
   const { flights, filled } = withStoreFlights(input.flights, input.masters, taxi);
   return {
     ...compileTravel({
@@ -234,17 +235,17 @@ function renderTravelLua(_rows, { travel }) {
     "-- flight master; healers[instance] = { { x, y, name } } spirit healers in world yards (RestedXP's Forever travel data;",
     "-- a flight it does not time has the store's time, from one source alone); places[faction][taxi name] = { x, y, inst, links }, the",
     "-- client's own taxi node in world yards; roads = { { a, b, uiMapId, x, y } } zone crossings and boats = { { kind, name, to,",
-    '-- uiMapId, x, y } } docks, in map percent.',
+    "-- uiMapId, x, y } } docks, in map percent.",
     `TauracleData.travel = ${luaLiteral(travel)}`,
-    '',
-  ].join('\n');
+    "",
+  ].join("\n");
 }
 
-const QUESTIE_ZONES = ['QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'];
+const QUESTIE_ZONES = ["QuestieDB", "support", "Forever", "Zones", "areaIdToUiMapId.lua"];
 
 async function readSurvival(addonsDir) {
   if (
-    !existsSync(join(rxpForever(addonsDir), 'dangerousMobs.lua')) ||
+    !existsSync(join(rxpForever(addonsDir), "dangerousMobs.lua")) ||
     !existsSync(join(addonsDir, ...QUESTIE_ZONES))
   )
     return null;
@@ -263,14 +264,14 @@ async function dangersOnMaps(dangers, storeDir, redrawn) {
   if (!rows.length) return dangers;
   const spawns = await storeSpawns(
     storeDir,
-    'npc',
+    "npc",
     (r) => r.fields?.name,
     new Set(rows.map((r) => mobName(r.name))),
   );
   return dangersToForever(dangers, (name) => spawns.get(mobName(name)), redrawn);
 }
 
-const MOB_FIELDS = ['name', 'min', 'max', 'class', 'move', 'notes'];
+const MOB_FIELDS = ["name", "min", "max", "class", "move", "notes"];
 
 export function compileSurvival({
   emergency = { items: {}, spells: {} },
@@ -302,16 +303,16 @@ export function compileSurvival({
 function renderSurvivalLua(_rows, { emergency, mobs, places }) {
   return [
     HEADER,
-    '-- emergency = { items = { [itemId] = label }, spells = { [race, class or professions] = { [spellId] = label } } };',
-    `-- mobs = { { ${MOB_FIELDS.join(', ')} } } (false where RestedXP gives none); dangers[faction][uiMapId] = { { mob index, x, y,`,
+    "-- emergency = { items = { [itemId] = label }, spells = { [race, class or professions] = { [spellId] = label } } };",
+    `-- mobs = { { ${MOB_FIELDS.join(", ")} } } (false where RestedXP gives none); dangers[faction][uiMapId] = { { mob index, x, y,`,
     "-- patrol (1 or 0)?, path? } } in 0-1 map units (RestedXP's Forever dangerous mobs).",
-    'TauracleData.survival = {',
+    "TauracleData.survival = {",
     `emergency=${luaLiteral(emergency)},`,
     `mobs=${luaLiteral(mobs)},`,
     `dangers=${luaLiteral(places)},`,
-    '}',
-    '',
-  ].join('\n');
+    "}",
+    "",
+  ].join("\n");
 }
 
 async function buildGather({ addonsDir, storeDir, redrawn = new Map() }) {
@@ -320,7 +321,7 @@ async function buildGather({ addonsDir, storeDir, redrawn = new Map() }) {
   const spawns = redrawn.size
     ? await storeSpawns(
         storeDir,
-        'object',
+        "object",
         (r) => r.id,
         new Set(Object.keys(input.nodes).map(Number)),
       )
@@ -331,7 +332,7 @@ async function buildGather({ addonsDir, storeDir, redrawn = new Map() }) {
 /** The mobs data/overrides/mobs.json lists as walking about a ground (`wanders`), as danger rows on every faction's list. */
 function withWanderers(dangers) {
   const { wanders } = JSON.parse(
-    readFileSync(join(repoRoot, 'data', 'overrides', 'mobs.json'), 'utf8'),
+    readFileSync(join(repoRoot, "data", "overrides", "mobs.json"), "utf8"),
   );
   return Object.fromEntries(
     Object.entries(dangers).map(([faction, byMap]) => {
@@ -359,20 +360,20 @@ async function buildSurvival({ addonsDir, storeDir, redrawn = new Map() }) {
 }
 
 export const gather = {
-  name: 'gather',
-  file: 'Gather.lua',
+  name: "gather",
+  file: "Gather.lua",
   build: buildGather,
   render: renderGatherLua,
 };
 export const travel = {
-  name: 'travel',
-  file: 'Travel.lua',
+  name: "travel",
+  file: "Travel.lua",
   build: buildTravel,
   render: renderTravelLua,
 };
 export const survival = {
-  name: 'survival',
-  file: 'Survival.lua',
+  name: "survival",
+  file: "Survival.lua",
   build: buildSurvival,
   render: renderSurvivalLua,
 };

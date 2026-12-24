@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { relative } from 'node:path';
-import { createEngine, globalAsJson } from './lua.mjs';
-import { loadedFiles } from './addon-scan.mjs';
-import { printLine } from './print.mjs';
+import { readFileSync } from "node:fs";
+import { relative } from "node:path";
+
+import { loadedFiles } from "./addon-scan.mjs";
+import { createEngine, globalAsJson } from "./lua.mjs";
+import { printLine } from "./print.mjs";
 
 const LIMITS = { upvalues: 60, locals: 200, registers: 250, constants: 262143 };
 
@@ -63,20 +64,20 @@ end
 export function literalCount(src) {
   const TOKEN =
     /--\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*|\[(=*)\[[\s\S]*?\]\2\]|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|0[xX][0-9a-fA-F]+|\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?|[A-Za-z_]\w*/g;
-  const tokens = [...src.matchAll(TOKEN)].map((m) => m[0]).filter((t) => !t.startsWith('--'));
+  const tokens = [...src.matchAll(TOKEN)].map((m) => m[0]).filter((t) => !t.startsWith("--"));
   return new Set(tokens).size;
 }
 
 /** Per-function counts for one source, and each count over its Lua 5.1 limit. */
 export async function checkSource(lua, src, name) {
-  lua.global.set('__lua51_src', src);
+  lua.global.set("__lua51_src", src);
   await lua.doString(`__lua51_out = __lua51_stats(__lua51_src, ${JSON.stringify(name)})`);
-  const out = await globalAsJson(lua, '__lua51_out');
+  const out = await globalAsJson(lua, "__lua51_out");
   if (out.error) return { name, error: out.error, over: [`does not compile: ${out.error}`] };
   const literals = literalCount(src);
   const over = [];
   for (const f of out.rows) {
-    for (const key of ['upvalues', 'locals', 'registers']) {
+    for (const key of ["upvalues", "locals", "registers"]) {
       if (f[key] > LIMITS[key])
         over.push(`function at line ${f.line}: ${key} ${f[key]} > ${LIMITS[key]}`);
     }
@@ -90,10 +91,10 @@ export async function checkSource(lua, src, name) {
   return {
     name,
     functions: out.rows.length,
-    upvalues: peak('upvalues'),
-    locals: peak('locals'),
-    registers: peak('registers'),
-    constants: peak('constants'),
+    upvalues: peak("upvalues"),
+    locals: peak("locals"),
+    registers: peak("registers"),
+    constants: peak("constants"),
     literals,
     over,
   };
@@ -104,9 +105,9 @@ export async function checkAddon(addonDir) {
   const lua = await createChecker();
   try {
     const results = [];
-    for (const file of loadedFiles(addonDir).filter((f) => f.toLowerCase().endsWith('.lua'))) {
-      const src = readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
-      results.push(await checkSource(lua, src, relative(addonDir, file).replaceAll('\\', '/')));
+    for (const file of loadedFiles(addonDir).filter((f) => f.toLowerCase().endsWith(".lua"))) {
+      const src = readFileSync(file, "utf8").replace(/^\uFEFF/, "");
+      results.push(await checkSource(lua, src, relative(addonDir, file).replaceAll("\\", "/")));
     }
     return results;
   } finally {
@@ -123,7 +124,7 @@ export async function createChecker() {
 
 if (import.meta.main) {
   const dir = process.argv[2];
-  if (!dir) throw new Error('usage: node tools/lua51-limits.mjs <addon folder>');
+  if (!dir) throw new Error("usage: node tools/lua51-limits.mjs <addon folder>");
   let bad = 0;
   for (const r of await checkAddon(dir)) {
     printLine(

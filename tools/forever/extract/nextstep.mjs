@@ -1,18 +1,19 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { repoRoot } from '../../config.mjs';
-import { readNextStep } from '../../nextstep.mjs';
-import { byCodeUnit } from '../../order.mjs';
-import { extraRecords } from './lib.mjs';
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
-export const SOURCE = 'nextstep';
+import { repoRoot } from "../../config.mjs";
+import { readNextStep } from "../../nextstep.mjs";
+import { byCodeUnit } from "../../order.mjs";
+import { extraRecords } from "./lib.mjs";
+
+export const SOURCE = "nextstep";
 
 /** The QuestRoute folder: installed under the AddOns folder, else the download under .work/tauracle/nextstep/. */
 export const nextStepDir = (addonsDir, repo = repoRoot) =>
   [
-    join(addonsDir, 'QuestRoute'),
-    join(repo, '.work', 'tauracle', 'nextstep', 'download', 'extracted', 'QuestRoute'),
-  ].find((d) => existsSync(join(d, 'Learned.lua'))) ?? null;
+    join(addonsDir, "QuestRoute"),
+    join(repo, ".work", "tauracle", "nextstep", "download", "extracted", "QuestRoute"),
+  ].find((d) => existsSync(join(d, "Learned.lua"))) ?? null;
 
 /**
  * Next Step's learned objective spots ({ "<questId>:o<n>": { x, y, inst, zone?, sub? } } in world yards) and objective
@@ -42,7 +43,7 @@ export function questRecords(spots, notes = {}) {
   }
   for (const [key, text] of Object.entries(notes ?? {})) {
     const at = extraOf(key);
-    if (at && typeof text === 'string') {
+    if (at && typeof text === "string") {
       at.extra.notes ??= [];
       at.extra.notes.push({ objective: at.objective, text });
     }
@@ -58,7 +59,7 @@ export function questRecords(spots, notes = {}) {
  * Area name -> area ids from QuestieDB's zone tables: areaIdToUiMapId.lua names each row's area in a comment
  * (`[111] = 1436, -- Jangolode Mine -> Westfall`), dungeons.lua first in its row (`[718] = {"Wailing Caverns",...`).
  */
-export function areaIdsByName(areaToUiMap, dungeons = '') {
+export function areaIdsByName(areaToUiMap, dungeons = "") {
   const byName = new Map();
   const add = (id, name) => {
     const list = byName.get(name) ?? byName.set(name, []).get(name);
@@ -122,10 +123,10 @@ export async function extract(addonsDir, { repo = repoRoot } = {}) {
   const dir = nextStepDir(addonsDir, repo);
   if (!dir) return { build: null, byType: {} };
   const seed = await readNextStep(dir);
-  const zones = join(addonsDir, 'QuestieDB', 'support', 'Forever', 'Zones');
+  const zones = join(addonsDir, "QuestieDB", "support", "Forever", "Zones");
   const read = (file) =>
-    existsSync(join(zones, file)) ? readFileSync(join(zones, file), 'utf8') : '';
-  const areaIds = areaIdsByName(read('areaIdToUiMapId.lua'), read('dungeons.lua'));
+    existsSync(join(zones, file)) ? readFileSync(join(zones, file), "utf8") : "";
+  const areaIds = areaIdsByName(read("areaIdToUiMapId.lua"), read("dungeons.lua"));
   return {
     build: seed.version,
     byType: {

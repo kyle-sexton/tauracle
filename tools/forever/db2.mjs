@@ -7,11 +7,12 @@
 // build; --force revalidates each CSV with a conditional request. Writes <type>.jsonl (contract records, sorted by
 // id) and manifest.json: per table rows/via/hash/orphans, absent and failed tables, per type expected (ids in the
 // type's identity tables), collected, missing, failed and hiddenInClient (ids without a row in the type's name table).
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { byCodeUnit } from '../order.mjs';
-import { printLine } from '../print.mjs';
-import { fetchPage, liveOptions, rawBody, writeAtomic } from '../web.mjs';
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
+import { byCodeUnit } from "../order.mjs";
+import { printLine } from "../print.mjs";
+import { fetchPage, liveOptions, rawBody, writeAtomic } from "../web.mjs";
 import {
   buildChanged,
   currentBuild,
@@ -20,18 +21,18 @@ import {
   PRODUCT,
   readConfig,
   writeJsonAtomic,
-} from './build.mjs';
-import { parseCsv } from './lib/csv.mjs';
-import { readJson, sha256, typed } from './lib/jsonl.mjs';
+} from "./build.mjs";
+import { parseCsv } from "./lib/csv.mjs";
+import { readJson, sha256, typed } from "./lib/jsonl.mjs";
 
-const SOURCE = 'db2';
+const SOURCE = "db2";
 const MISSING_CAP = 1000;
 const PROGRESS_EVERY = 500;
 
-const num = (s) => (s === undefined || s === '' ? undefined : Number(s));
+const num = (s) => (s === undefined || s === "" ? undefined : Number(s));
 /** A reference id: 0 means none. */
 const ref = (s) => (num(s) ? num(s) : undefined);
-const text = (s) => (s === undefined || s === '' ? undefined : s);
+const text = (s) => (s === undefined || s === "" ? undefined : s);
 const nonzero = (values) => values.map(num).filter((v) => v);
 const series = (row, prefix) => {
   const out = [];
@@ -49,7 +50,7 @@ const RANK = /^Rank (\d+)$/;
  */
 export const TABLE_MAP = {
   Item: {
-    type: 'item',
+    type: "item",
     identity: true,
     fields: (r) => ({
       class: num(r.ClassID),
@@ -58,11 +59,11 @@ export const TABLE_MAP = {
     }),
   },
   ItemSparse: {
-    type: 'item',
+    type: "item",
     identity: true,
     named: true,
     fields: (r) => {
-      const stats = series(r, 'StatModifier_bonusStat_')
+      const stats = series(r, "StatModifier_bonusStat_")
         .map((stat, i) => ({ stat: num(stat), allocation: num(r[`StatPercentEditor_${i}`]) }))
         .filter((s) => s.stat !== -1);
       const skill = ref(r.RequiredSkill);
@@ -88,16 +89,16 @@ export const TABLE_MAP = {
     },
   },
   SpellName: {
-    type: 'spell',
+    type: "spell",
     identity: true,
     named: true,
     fields: (r) => ({ name: text(r.Name_lang) }),
   },
   Spell: {
-    type: 'spell',
+    type: "spell",
     identity: true,
     fields: (r) => {
-      const rank = RANK.exec(r.NameSubtext_lang ?? '');
+      const rank = RANK.exec(r.NameSubtext_lang ?? "");
       return {
         rank: rank ? Number(rank[1]) : undefined,
         extra: {
@@ -109,31 +110,31 @@ export const TABLE_MAP = {
     },
   },
   SpellLevels: {
-    type: 'spell',
-    key: 'SpellID',
-    where: (r) => r.DifficultyID === '0',
+    type: "spell",
+    key: "SpellID",
+    where: (r) => r.DifficultyID === "0",
     fields: (r) => ({
       extra: { baseLevel: num(r.BaseLevel), maxLevel: num(r.MaxLevel) },
       level: num(r.SpellLevel),
     }),
   },
   SpellMisc: {
-    type: 'spell',
-    key: 'SpellID',
-    where: (r) => r.DifficultyID === '0',
+    type: "spell",
+    key: "SpellID",
+    where: (r) => r.DifficultyID === "0",
     fields: (r) => ({ school: num(r.SchoolMask) }),
   },
   Talent: {
-    type: 'talent',
+    type: "talent",
     identity: true,
-    needs: ['SpellName'],
+    needs: ["SpellName"],
     fields: (r, lookup) => {
-      const ranks = nonzero(series(r, 'SpellRank_'));
-      const prereqs = series(r, 'PrereqTalent_')
+      const ranks = nonzero(series(r, "SpellRank_"));
+      const prereqs = series(r, "PrereqTalent_")
         .map((id, i) => ({ talentId: num(id), rank: num(r[`PrereqRank_${i}`]) }))
         .filter((p) => p.talentId);
       return {
-        name: ranks.length ? text(lookup('SpellName', ranks[0])?.Name_lang) : undefined,
+        name: ranks.length ? text(lookup("SpellName", ranks[0])?.Name_lang) : undefined,
         extra: {
           tabId: num(r.TabID),
           tier: num(r.TierID),
@@ -145,15 +146,15 @@ export const TABLE_MAP = {
     },
   },
   TalentTab: {
-    type: 'talent',
-    via: 'TabID',
+    type: "talent",
+    via: "TabID",
     fields: (r) => ({
       classes: num(r.ClassMask),
       extra: { tabName: text(r.Name_lang), tabOrder: num(r.OrderIndex) },
     }),
   },
   SkillLine: {
-    type: 'skill',
+    type: "skill",
     identity: true,
     fields: (r) => ({
       name: text(r.DisplayName_lang),
@@ -165,8 +166,8 @@ export const TABLE_MAP = {
     }),
   },
   SkillLineAbility: {
-    type: 'skill',
-    key: 'SkillLine',
+    type: "skill",
+    key: "SkillLine",
     many: true,
     fields: (rows) => ({
       extra: {
@@ -185,7 +186,7 @@ export const TABLE_MAP = {
     }),
   },
   AreaTable: {
-    type: 'zone',
+    type: "zone",
     identity: true,
     fields: (r) => ({
       name: text(r.AreaName_lang),
@@ -199,28 +200,28 @@ export const TABLE_MAP = {
     }),
   },
   Map: {
-    type: 'zone',
-    via: 'ContinentID',
+    type: "zone",
+    via: "ContinentID",
     fields: (r) => ({ extra: { mapName: text(r.MapName_lang) } }),
   },
   UiMapAssignment: {
-    type: 'zone',
-    key: 'AreaID',
+    type: "zone",
+    key: "AreaID",
     many: true,
-    needs: ['UiMap'],
+    needs: ["UiMap"],
     fields: (rows, lookup) => {
       const ids = [...new Set(rows.map((r) => num(r.UiMapID)))].sort((a, b) => a - b);
       return {
         extra: {
           uiMapId: ids[0],
-          uiMaps: ids.map((id) => ({ id, name: text(lookup('UiMap', id)?.Name_lang) })),
+          uiMaps: ids.map((id) => ({ id, name: text(lookup("UiMap", id)?.Name_lang) })),
         },
       };
     },
   },
-  UiMap: { type: 'zone', lookup: true },
+  UiMap: { type: "zone", lookup: true },
   TaxiNodes: {
-    type: 'taxi',
+    type: "taxi",
     identity: true,
     fields: (r) => ({
       name: text(r.Name_lang),
@@ -228,13 +229,13 @@ export const TABLE_MAP = {
         mapId: num(r.ContinentID),
         position: { x: num(r.Pos_0), y: num(r.Pos_1), z: num(r.Pos_2) },
         flags: num(r.Flags),
-        mountCreatureIds: series(r, 'MountCreatureID_').map(num),
+        mountCreatureIds: series(r, "MountCreatureID_").map(num),
       },
     }),
   },
   TaxiPath: {
-    type: 'taxi',
-    key: 'FromTaxiNode',
+    type: "taxi",
+    key: "FromTaxiNode",
     many: true,
     fields: (rows) => ({
       extra: {
@@ -245,10 +246,10 @@ export const TABLE_MAP = {
     }),
   },
   Faction: {
-    type: 'faction',
+    type: "faction",
     identity: true,
     fields: (r) => {
-      const reputation = series(r, 'ReputationBase_')
+      const reputation = series(r, "ReputationBase_")
         .map((base, slot) => ({
           slot,
           raceMasks: series(r, `ReputationRaceMasks${slot}_`).map(num),
@@ -270,14 +271,14 @@ export const TABLE_MAP = {
     },
   },
   ItemSet: {
-    type: 'itemset',
+    type: "itemset",
     identity: true,
     fields: (r) => {
       const skill = ref(r.RequiredSkill);
       return {
         name: text(r.Name_lang),
         extra: {
-          itemIds: nonzero(series(r, 'ItemID_')),
+          itemIds: nonzero(series(r, "ItemID_")),
           requiredSkill: skill,
           requiredSkillRank: skill ? num(r.RequiredSkillRank) : undefined,
         },
@@ -285,7 +286,7 @@ export const TABLE_MAP = {
     },
   },
   DungeonEncounter: {
-    type: 'encounter',
+    type: "encounter",
     identity: true,
     fields: (r) => ({
       name: text(r.Name_lang),
@@ -298,7 +299,7 @@ export const TABLE_MAP = {
     }),
   },
   QuestV2: {
-    type: 'quest',
+    type: "quest",
     identity: true,
     fields: (r) => ({ extra: { uniqueBitFlag: num(r.UniqueBitFlag) } }),
   },
@@ -313,11 +314,11 @@ function clean(part) {
   const out = {};
   for (const [k, v] of Object.entries(part)) {
     if (v === undefined) continue;
-    if (k === 'extra') {
+    if (k === "extra") {
       const extra = clean(v);
       if (Object.keys(extra).length) out.extra = extra;
-    } else if (v && typeof v === 'object' && !Array.isArray(v)) out[k] = clean(v);
-    else if (Array.isArray(v)) out[k] = v.map((e) => (e && typeof e === 'object' ? clean(e) : e));
+    } else if (v && typeof v === "object" && !Array.isArray(v)) out[k] = clean(v);
+    else if (Array.isArray(v)) out[k] = v.map((e) => (e && typeof e === "object" ? clean(e) : e));
     else out[k] = v;
   }
   return out;
@@ -325,14 +326,14 @@ function clean(part) {
 
 function merge(fields, part) {
   for (const [k, v] of Object.entries(clean(part))) {
-    if (k === 'extra') fields.extra = { ...fields.extra, ...v };
+    if (k === "extra") fields.extra = { ...fields.extra, ...v };
     else fields[k] = v;
   }
 }
 
 const isAbsent = (error) =>
   /^HTTP_40[04]$/.test(error.code) ||
-  (error.code === 'RECENTLY_FAILED' && /^HTTP_40[04]$/.test(error.failure?.code ?? ''));
+  (error.code === "RECENTLY_FAILED" && /^HTTP_40[04]$/.test(error.failure?.code ?? ""));
 
 function tablesFor(types) {
   const wanted = new Set();
@@ -347,7 +348,7 @@ function tablesFor(types) {
 /** Indexes each fetched table's rows by the column its role joins on. */
 function indexTable(def, parsed) {
   const rows = def.where ? parsed.rows.filter((r) => def.where(r.values)) : parsed.rows;
-  const column = def.key ?? 'ID';
+  const column = def.key ?? "ID";
   const index = new Map();
   for (const row of rows) {
     const k = Number(row.values[column]);
@@ -369,7 +370,7 @@ function buildType(type, tables) {
   for (const [name] of identities) {
     for (const [id, row] of tables[name].index) {
       if (Number.isSafeInteger(id)) ids.add(id);
-      else failed.push({ id: row.values.ID ?? null, code: 'BAD_ID', table: name });
+      else failed.push({ id: row.values.ID ?? null, code: "BAD_ID", table: name });
     }
   }
   const sorted = [...ids].sort((a, b) => a - b);
@@ -407,12 +408,12 @@ function buildType(type, tables) {
         for (const r of rows) raws.push(r.raw);
         merge(fields, d.fields(d.many ? rows.map((r) => r.values) : hit.values, lookup));
       }
-      return { id, type, source: SOURCE, fields, hash: sha256(raws.join('\n')) };
+      return { id, type, source: SOURCE, fields, hash: sha256(raws.join("\n")) };
     },
   };
 }
 
-const outDirOf = (root, out) => out ?? join(root, 'out', SOURCE);
+const outDirOf = (root, out) => out ?? join(root, "out", SOURCE);
 
 function countBy(values) {
   const counts = {};
@@ -421,7 +422,7 @@ function countBy(values) {
     Object.entries(counts)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([k, n]) => `${k}:${n}`)
-      .join(',') || 'none'
+      .join(",") || "none"
   );
 }
 
@@ -445,12 +446,12 @@ export async function runDb2({
 }) {
   const started = Date.now();
   const outDir = outDirOf(root, out);
-  const manifestPath = join(outDir, 'manifest.json');
+  const manifestPath = join(outDir, "manifest.json");
   const local = localBuild({ wowRoot, product });
   const tableNames = tablesFor(types);
   if (dryRun) {
     const urls = tableNames.map((t) => tableUrl(t, local.version));
-    log(`plan db2 build=${local.version} types=${types.join(',')} tables=${tableNames.length}`);
+    log(`plan db2 build=${local.version} types=${types.join(",")} tables=${tableNames.length}`);
     for (const url of urls) log(`would fetch ${url}`);
     return { ok: true, skipped: false, urls };
   }
@@ -478,10 +479,10 @@ export async function runDb2({
   const build = await currentBuild({ wowRoot, product, web, force });
   if (!build.wago)
     throw typed(
-      'BUILD_NOT_ON_WAGO',
+      "BUILD_NOT_ON_WAGO",
       `wago.tools lists no ${product} build with key ${build.buildKey} (${build.version})`,
     );
-  const vias = build.via === 'cache' ? [] : [build.via];
+  const vias = build.via === "cache" ? [] : [build.via];
   const fetchOpts = {
     ...web,
     raw: true,
@@ -514,8 +515,8 @@ export async function runDb2({
           absentTables.push(name);
           log(`absent ${name} code=${error.code} build=${build.version}`);
         } else {
-          failedTables.push({ table: name, code: error.code ?? 'UNKNOWN' });
-          log(`failed ${name} code=${error.code ?? 'UNKNOWN'} reason="${error.message}"`);
+          failedTables.push({ table: name, code: error.code ?? "UNKNOWN" });
+          log(`failed ${name} code=${error.code ?? "UNKNOWN"} reason="${error.message}"`);
         }
       }
     }),
@@ -565,7 +566,7 @@ export async function runDb2({
           `progress ${type} done=${i + 1}/${inRange.length} via=${countBy(typeVias)} failed=${t.failed.length}`,
         );
     }
-    const body = lines.length ? `${lines.join('\n')}\n` : '';
+    const body = lines.length ? `${lines.join("\n")}\n` : "";
     writeAtomic(join(outDir, `${type}.jsonl`), body);
     const missing = inRange.slice(chosen.length);
     manifest.types[type] = {
@@ -603,7 +604,7 @@ export async function runDb2({
         manifest.types[ty] && !manifest.types[ty].partial && !manifest.types[ty].failed.length,
     ) && !failedTables.length;
   writeJsonAtomic(manifestPath, manifest);
-  const requests = vias.filter((v) => v !== 'cache').length;
+  const requests = vias.filter((v) => v !== "cache").length;
   log(
     `done db2 build=${build.version} types=${types.length} tables=${tableNames.length} absent=${absentTables.length} failed=${failedTables.length} requests=${requests} via=${countBy(vias)} ms=${Date.now() - started}`,
   );
@@ -615,23 +616,23 @@ function parseArgs(argv) {
     const i = argv.indexOf(name);
     return i >= 0 ? argv[i + 1] : undefined;
   };
-  const type = flag('--type');
-  const idRange = flag('--ids');
-  const types = type ? type.split(',') : TYPES;
+  const type = flag("--type");
+  const idRange = flag("--ids");
+  const types = type ? type.split(",") : TYPES;
   const unknown = types.filter((t) => !TYPES.includes(t));
   if (unknown.length)
-    throw typed('USAGE', `unknown --type ${unknown.join(',')}; db2 has ${TYPES.join(',')}`);
-  const ids = idRange ? idRange.split('-').map(Number) : undefined;
+    throw typed("USAGE", `unknown --type ${unknown.join(",")}; db2 has ${TYPES.join(",")}`);
+  const ids = idRange ? idRange.split("-").map(Number) : undefined;
   if (ids && (ids.length !== 2 || ids.some((n) => !Number.isInteger(n))))
-    throw typed('USAGE', '--ids takes a-b');
+    throw typed("USAGE", "--ids takes a-b");
   return {
     types,
     ids,
-    max: flag('--max') ? Number(flag('--max')) : undefined,
-    out: flag('--out'),
-    product: flag('--product'),
-    dryRun: argv.includes('--dry-run'),
-    force: argv.includes('--force'),
+    max: flag("--max") ? Number(flag("--max")) : undefined,
+    out: flag("--out"),
+    product: flag("--product"),
+    dryRun: argv.includes("--dry-run"),
+    force: argv.includes("--force"),
   };
 }
 
@@ -648,7 +649,7 @@ if (import.meta.main) {
     });
     if (!result.ok) process.exitCode = 1;
   } catch (error) {
-    console.error(`db2 failed code=${error.code ?? 'UNKNOWN'} reason="${error.message}"`);
+    console.error(`db2 failed code=${error.code ?? "UNKNOWN"} reason="${error.message}"`);
     process.exitCode = 1;
   }
 }

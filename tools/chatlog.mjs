@@ -1,4 +1,4 @@
-import { closeSync, openSync, readSync, statSync } from 'node:fs';
+import { closeSync, openSync, readSync, statSync } from "node:fs";
 
 /** Whether a chat log line is worth a session's attention: it names Tauracle or reports an error. */
 export const wanted = (line) => /Tauracle/.test(line) || /\berror\b/i.test(line);
@@ -24,7 +24,7 @@ export function tail(path) {
       if (now < offset) offset = 0;
       if (now === offset) return [];
       const buffer = Buffer.alloc(now - offset);
-      const fd = openSync(path, 'r');
+      const fd = openSync(path, "r");
       try {
         readSync(fd, buffer, 0, buffer.length, offset);
       } finally {
@@ -35,10 +35,10 @@ export function tail(path) {
       offset += end + 1;
       return buffer
         .subarray(0, end)
-        .toString('utf8')
-        .split('\n')
-        .map((line) => line.replace(/\r$/, ''))
-        .filter((line) => line !== '');
+        .toString("utf8")
+        .split("\n")
+        .map((line) => line.replace(/\r$/, ""))
+        .filter((line) => line !== "");
     },
   };
 }

@@ -1,40 +1,41 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { repoRoot } from '../config.mjs';
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
-const AUTHORITY_PATH = join(repoRoot, 'data', 'authority.json');
+import { repoRoot } from "../config.mjs";
+
+const AUTHORITY_PATH = join(repoRoot, "data", "authority.json");
 const RULE_KEYS = Object.freeze([
-  'order',
-  'agreement',
-  'uncounted',
-  'unlisted',
-  'tiebreak',
-  'baseline',
-  'fillPoints',
+  "order",
+  "agreement",
+  "uncounted",
+  "unlisted",
+  "tiebreak",
+  "baseline",
+  "fillPoints",
 ]);
-const TIEBREAK_KEYS = Object.freeze(['kind', 'witness', 'flag', 'prefer', 'over', 'label']);
+const TIEBREAK_KEYS = Object.freeze(["kind", "witness", "flag", "prefer", "over", "label"]);
 
 export class AuthorityError extends Error {
   constructor(message) {
     super(message);
-    this.code = 'BAD_AUTHORITY';
+    this.code = "BAD_AUTHORITY";
   }
 }
 
-const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
-const isName = (v) => typeof v === 'string' && v.length > 0;
+const isObject = (v) => v && typeof v === "object" && !Array.isArray(v);
+const isName = (v) => typeof v === "string" && v.length > 0;
 
 function checkRule(rule, at, fail) {
-  if (!isObject(rule)) fail(at, 'must be an object');
+  if (!isObject(rule)) fail(at, "must be an object");
   for (const k of Object.keys(rule))
     if (!RULE_KEYS.includes(k))
-      fail(`${at}.${k}`, `unknown key (allowed: ${RULE_KEYS.join(', ')})`);
+      fail(`${at}.${k}`, `unknown key (allowed: ${RULE_KEYS.join(", ")})`);
   if (!Array.isArray(rule.order) || !rule.order.length)
-    fail(`${at}.order`, 'must be a non-empty array of tiers');
+    fail(`${at}.order`, "must be a non-empty array of tiers");
   const tiers = rule.order.map((tier, i) => {
     const names = Array.isArray(tier) ? tier : [tier];
     if (!names.length || !names.every(isName))
-      fail(`${at}.order[${i}]`, 'must be a source name or a non-empty array of source names');
+      fail(`${at}.order[${i}]`, "must be a source name or a non-empty array of source names");
     return names;
   });
   const seen = new Set();
@@ -42,39 +43,39 @@ function checkRule(rule, at, fail) {
     if (seen.has(name)) fail(`${at}.order`, `source "${name}" is listed twice`);
     seen.add(name);
   }
-  if (rule.agreement !== undefined && typeof rule.agreement !== 'boolean')
-    fail(`${at}.agreement`, 'must be true or false');
+  if (rule.agreement !== undefined && typeof rule.agreement !== "boolean")
+    fail(`${at}.agreement`, "must be true or false");
   if (
     rule.uncounted !== undefined &&
     !(Array.isArray(rule.uncounted) && rule.uncounted.every((c) => seen.has(c)))
   )
-    fail(`${at}.uncounted`, 'must be an array of sources in the order');
-  if (rule.unlisted !== undefined && !['last', 'ignore'].includes(rule.unlisted))
+    fail(`${at}.uncounted`, "must be an array of sources in the order");
+  if (rule.unlisted !== undefined && !["last", "ignore"].includes(rule.unlisted))
     fail(`${at}.unlisted`, 'must be "last" or "ignore"');
-  if (rule.fillPoints !== undefined && typeof rule.fillPoints !== 'boolean')
-    fail(`${at}.fillPoints`, 'must be true or false');
+  if (rule.fillPoints !== undefined && typeof rule.fillPoints !== "boolean")
+    fail(`${at}.fillPoints`, "must be true or false");
   if (rule.baseline !== undefined && !seen.has(rule.baseline))
     fail(`${at}.baseline`, `"${rule.baseline}" is not in the order`);
   if (rule.tiebreak !== undefined && !Array.isArray(rule.tiebreak))
-    fail(`${at}.tiebreak`, 'must be an array');
+    fail(`${at}.tiebreak`, "must be an array");
   (rule.tiebreak ?? []).forEach((t, i) => {
     const tat = `${at}.tiebreak[${i}]`;
-    if (!isObject(t)) fail(tat, 'must be an object');
+    if (!isObject(t)) fail(tat, "must be an object");
     for (const k of Object.keys(t))
       if (!TIEBREAK_KEYS.includes(k))
-        fail(`${tat}.${k}`, `unknown key (allowed: ${TIEBREAK_KEYS.join(', ')})`);
-    if (t.kind !== 'witness') fail(`${tat}.kind`, 'must be "witness"');
-    for (const k of ['witness', 'prefer', 'over'])
+        fail(`${tat}.${k}`, `unknown key (allowed: ${TIEBREAK_KEYS.join(", ")})`);
+    if (t.kind !== "witness") fail(`${tat}.kind`, 'must be "witness"');
+    for (const k of ["witness", "prefer", "over"])
       if (!seen.has(t[k])) fail(`${tat}.${k}`, `${JSON.stringify(t[k])} is not in the order`);
     if (!isName(t.flag)) fail(`${tat}.flag`, "must name the witness candidate's flag");
     if (new Set([t.witness, t.prefer, t.over]).size !== 3)
-      fail(tat, 'witness, prefer and over must be three different sources');
+      fail(tat, "witness, prefer and over must be three different sources");
   });
   return Object.freeze({
     tiers: Object.freeze(tiers.map((t) => Object.freeze([...t]))),
     agreement: rule.agreement ?? true,
     uncounted: Object.freeze([...(rule.uncounted ?? [])]),
-    unlisted: rule.unlisted ?? 'last',
+    unlisted: rule.unlisted ?? "last",
     tiebreak: Object.freeze(
       (rule.tiebreak ?? []).map((t) =>
         Object.freeze({ ...t, label: t.label ?? `${t.witness} ${t.flag} agrees with ${t.prefer}` }),
@@ -108,21 +109,21 @@ function checkRule(rule, at, fail) {
  * A disagreement is settled when the winner's tier outranks the dissenter, agreement picked it, or a tie-break fired;
  * any other disagreement is unresolved: the winner is still the first in preference, and the caller reports it.
  */
-export function validateAuthority(json, file = 'data/authority.json') {
+export function validateAuthority(json, file = "data/authority.json") {
   const fail = (at, problem) => {
     throw new AuthorityError(`${file}: ${at}: ${problem}`);
   };
-  if (!isObject(json)) fail('(root)', 'must be an object');
+  if (!isObject(json)) fail("(root)", "must be an object");
   for (const k of Object.keys(json))
-    if (!['version', 'types', '$comment'].includes(k))
-      fail(k, 'unknown key (allowed: version, types, $comment)');
-  if (json.version !== 1) fail('version', `must be 1, got ${JSON.stringify(json.version)}`);
-  if (!isObject(json.types)) fail('types', 'must be an object');
-  if (!isObject(json.types['*'])) fail('types.*', 'the default type is required');
+    if (!["version", "types", "$comment"].includes(k))
+      fail(k, "unknown key (allowed: version, types, $comment)");
+  if (json.version !== 1) fail("version", `must be 1, got ${JSON.stringify(json.version)}`);
+  if (!isObject(json.types)) fail("types", "must be an object");
+  if (!isObject(json.types["*"])) fail("types.*", "the default type is required");
   const types = {};
   for (const [type, fields] of Object.entries(json.types)) {
-    if (!isObject(fields)) fail(`types.${type}`, 'must be an object of field rules');
-    if (!fields['*']) fail(`types.${type}.*`, 'every type needs a "*" default rule');
+    if (!isObject(fields)) fail(`types.${type}`, "must be an object of field rules");
+    if (!fields["*"]) fail(`types.${type}.*`, 'every type needs a "*" default rule');
     types[type] = Object.freeze(
       Object.fromEntries(
         Object.entries(fields).map(([field, rule]) => [
@@ -139,10 +140,10 @@ export function validateAuthority(json, file = 'data/authority.json') {
 export function loadAuthority(path = AUTHORITY_PATH) {
   let json;
   try {
-    json = JSON.parse(readFileSync(path, 'utf8'));
+    json = JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
     throw new AuthorityError(
-      `${path}: ${error.code === 'ENOENT' ? 'not found' : `not JSON (${error.message})`}`,
+      `${path}: ${error.code === "ENOENT" ? "not found" : `not JSON (${error.message})`}`,
     );
   }
   return validateAuthority(json, path);
@@ -151,7 +152,7 @@ export function loadAuthority(path = AUTHORITY_PATH) {
 /** The rule for one field of one type. */
 export function ruleFor(authority, type, field) {
   const row = authority.types[type];
-  return row?.[field] ?? row?.['*'] ?? authority.types['*']['*'];
+  return row?.[field] ?? row?.["*"] ?? authority.types["*"]["*"];
 }
 
 /** Every source a rule lists, best first. */
@@ -163,7 +164,7 @@ function placeOf(rule, source) {
     const i = rule.tiers[t].indexOf(source);
     if (i >= 0) return [t, i];
   }
-  return rule.unlisted === 'ignore' ? null : [rule.tiers.length, 0];
+  return rule.unlisted === "ignore" ? null : [rule.tiers.length, 0];
 }
 
 /** A comparator of source names: listed best first, then unlisted by name. */
@@ -205,23 +206,23 @@ export function decide(rule, candidates, compare) {
       const leaders = scored.filter(([, n]) => n === best).map(([s]) => s);
       winner = leaders[0];
       const tied = leaders.length > 1 && leaders.some((s) => differ(winner, s));
-      basis = tied ? 'preference' : 'agreement';
-    } else basis = 'preference';
+      basis = tied ? "preference" : "agreement";
+    } else basis = "preference";
   }
   let tieBreak = null;
   for (const t of rule.tiebreak) {
     const flag = candidates[t.witness]?.[t.flag];
-    const flagged = typeof flag === 'boolean' && flag;
+    const flagged = typeof flag === "boolean" && flag;
     if (winner !== t.over || !(t.prefer in candidates) || !flagged) continue;
     if (differ(t.over, t.prefer) && agree(t.witness, t.prefer) && differ(t.witness, t.over)) {
       winner = t.prefer;
       tieBreak = t.label;
-      basis = 'tiebreak';
+      basis = "tiebreak";
       break;
     }
   }
   const disagree = ranked.filter((s) => s !== winner && differ(winner, s));
-  basis ??= ranked.length === 1 ? 'single' : disagree.length ? 'authority' : 'unanimous';
+  basis ??= ranked.length === 1 ? "single" : disagree.length ? "authority" : "unanimous";
   const base = rule.baseline;
   const changesBaseline =
     base !== null && winner !== base && (!(base in candidates) || differ(winner, base));
@@ -231,7 +232,7 @@ export function decide(rule, candidates, compare) {
     disagree,
     tieBreak,
     basis,
-    unresolved: basis === 'preference',
+    unresolved: basis === "preference",
     changesBaseline,
   };
 }

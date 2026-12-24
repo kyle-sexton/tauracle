@@ -2,49 +2,50 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
-} from 'node:fs';
-import { join } from 'node:path';
-import { addonRoot, loadConfig } from './config.mjs';
-import { readGlobals } from './lua.mjs';
-import { byCodeUnit } from './order.mjs';
-import { printLine } from './print.mjs';
-import { phaseLua } from './questie-phases.mjs';
-import { zoneIds } from './route.mjs';
+} from "node:fs";
+import { join } from "node:path";
+
+import { addonRoot, loadConfig } from "./config.mjs";
+import { readGlobals } from "./lua.mjs";
+import { byCodeUnit } from "./order.mjs";
+import { printLine } from "./print.mjs";
+import { phaseLua } from "./questie-phases.mjs";
+import { zoneIds } from "./route.mjs";
 
 // Paths under RXPGuides' libs/, in the load order of its embeds_Mainline.xml (the file this client loads);
 // a `mainline/` copy lands without that prefix. Only the AceGUI widgets the options dialog builds are copied:
 // the edit boxes call ClearCursor, which only ClientApi may call.
 const LIBS = [
-  'LibStub/LibStub.lua',
-  'CallbackHandler-1.0/CallbackHandler-1.0.lua',
-  'AceDB-3.0/AceDB-3.0.lua',
-  'AceGUI-3.0/AceGUI-3.0.lua',
-  ...['BlizOptionsGroup', 'InlineGroup', 'ScrollFrame', 'SimpleGroup', 'TreeGroup'].map(
+  "LibStub/LibStub.lua",
+  "CallbackHandler-1.0/CallbackHandler-1.0.lua",
+  "AceDB-3.0/AceDB-3.0.lua",
+  "AceGUI-3.0/AceGUI-3.0.lua",
+  ...["BlizOptionsGroup", "InlineGroup", "ScrollFrame", "SimpleGroup", "TreeGroup"].map(
     (w) => `AceGUI-3.0/widgets/AceGUIContainer-${w}.lua`,
   ),
-  ...['Button', 'CheckBox', 'Heading', 'Label'].map(
+  ...["Button", "CheckBox", "Heading", "Label"].map(
     (w) => `AceGUI-3.0/widgets/AceGUIWidget-${w}.lua`,
   ),
-  'mainline/AceConfig-3.0/AceConfigRegistry-3.0/AceConfigRegistry-3.0.lua',
-  'mainline/AceConfig-3.0/AceConfigCmd-3.0/AceConfigCmd-3.0.lua',
-  'mainline/AceConfig-3.0/AceConfigDialog-3.0/AceConfigDialog-3.0.lua',
-  'mainline/AceConfig-3.0/AceConfig-3.0.lua',
-  'HereBeDragons/HereBeDragons-2.0.lua',
-  'HereBeDragons/HereBeDragons-Pins-2.0.lua',
+  "mainline/AceConfig-3.0/AceConfigRegistry-3.0/AceConfigRegistry-3.0.lua",
+  "mainline/AceConfig-3.0/AceConfigCmd-3.0/AceConfigCmd-3.0.lua",
+  "mainline/AceConfig-3.0/AceConfigDialog-3.0/AceConfigDialog-3.0.lua",
+  "mainline/AceConfig-3.0/AceConfig-3.0.lua",
+  "HereBeDragons/HereBeDragons-2.0.lua",
+  "HereBeDragons/HereBeDragons-Pins-2.0.lua",
 ];
 // RXPGuides ships its Ace3 copies without Ace3's BSD notice; GatherLite (a source already) ships it.
-const ACE_LICENSE = join('GatherLite', 'scripts', 'libraries', 'Ace3-LICENSE.txt');
+const ACE_LICENSE = join("GatherLite", "scripts", "libraries", "Ace3-LICENSE.txt");
 
 /** A source addon's Lua text without its byte order mark. */
-const readLua = (...parts) => readFileSync(join(...parts), 'utf8').replace(/^\uFEFF/, '');
+const readLua = (...parts) => readFileSync(join(...parts), "utf8").replace(/^\uFEFF/, "");
 /** The text of RXPGuides' DB/forever/`name` with its `addon` bound to the chunk's global __rxp. */
 function bindRxp(name, body) {
-  const bound = body.replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp');
+  const bound = body.replace(/^local _, addon = \.\.\.$/m, "local _, addon = nil, __rxp");
   if (bound === body)
     throw new Error(
       `RXPGuides ${name} no longer starts with \`local _, addon = ...\`; update tools/vendor.mjs`,
@@ -53,45 +54,45 @@ function bindRxp(name, body) {
 }
 
 function vendorQuestieDB(addonsDir, outRoot) {
-  const dest = join(outRoot, 'Tauracle_QuestieDB');
+  const dest = join(outRoot, "Tauracle_QuestieDB");
   rmSync(dest, { recursive: true, force: true });
-  cpSync(join(addonsDir, 'QuestieDB'), dest, { recursive: true });
-  rmSync(join(dest, 'QuestieDB_Camelot.toc'), { force: true });
-  const toc = join(dest, 'Tauracle_QuestieDB.toc');
-  renameSync(join(dest, 'QuestieDB_Forever.toc'), toc);
-  const text = readFileSync(toc, 'utf8').replaceAll(
-    'Interface\\AddOns\\QuestieDB\\',
-    'Interface\\AddOns\\Tauracle_QuestieDB\\',
+  cpSync(join(addonsDir, "QuestieDB"), dest, { recursive: true });
+  rmSync(join(dest, "QuestieDB_Camelot.toc"), { force: true });
+  const toc = join(dest, "Tauracle_QuestieDB.toc");
+  renameSync(join(dest, "QuestieDB_Forever.toc"), toc);
+  const text = readFileSync(toc, "utf8").replaceAll(
+    "Interface\\AddOns\\QuestieDB\\",
+    "Interface\\AddOns\\Tauracle_QuestieDB\\",
   );
   writeFileSync(toc, text);
-  const apiFile = join(dest, 'src', 'api.lua');
-  const api = readFileSync(apiFile, 'utf8')
+  const apiFile = join(dest, "src", "api.lua");
+  const api = readFileSync(apiFile, "utf8")
     .replace(
       /^(\s*)_G\[entityType\.name \.\. "DB"\] = entity$/m,
-      '$1-- Tauracle copy: entity globals stay with the original QuestieDB',
+      "$1-- Tauracle copy: entity globals stay with the original QuestieDB",
     )
-    .replace(/^_G\.GetLibQuestieDB = .*\n/m, '')
-    .replace(/^(\s*)_G\.LibQuestieDB = .+$/gm, '$1local _ = LibQuestieDB')
+    .replace(/^_G\.GetLibQuestieDB = .*\n/m, "")
+    .replace(/^(\s*)_G\.LibQuestieDB = .+$/gm, "$1local _ = LibQuestieDB")
     .replace(
       /^return LibQuestieDB\s*$/m,
-      '_G.TauracleQuestieDB = LibQuestieDB\n\nreturn LibQuestieDB\n',
+      "_G.TauracleQuestieDB = LibQuestieDB\n\nreturn LibQuestieDB\n",
     );
   if (!/^_G\.TauracleQuestieDB = LibQuestieDB$/m.test(api))
     throw new Error(
-      'QuestieDB src/api.lua no longer returns LibQuestieDB; update tools/vendor.mjs',
+      "QuestieDB src/api.lua no longer returns LibQuestieDB; update tools/vendor.mjs",
     );
   writeFileSync(apiFile, api);
   const contract = /^## X-Contract-Version: (\d+)/m.exec(text);
-  return { source: 'QuestieDB', version: contract ? `contract-${contract[1]}` : 'unknown' };
+  return { source: "QuestieDB", version: contract ? `contract-${contract[1]}` : "unknown" };
 }
 
 export function vendorLibs(addonsDir, outRoot) {
   for (const file of LIBS) {
-    const text = readFileSync(join(addonsDir, 'RXPGuides', 'libs', file), 'utf8');
-    if (file.startsWith('HereBeDragons/') && !/LibStub:NewLibrary\(/.test(text))
+    const text = readFileSync(join(addonsDir, "RXPGuides", "libs", file), "utf8");
+    if (file.startsWith("HereBeDragons/") && !/LibStub:NewLibrary\(/.test(text))
       throw new Error(`${file} is not a LibStub library; update tools/vendor.mjs`);
-    const dest = join(outRoot, 'Tauracle', 'Vendor', 'Libs', file.replace(/^mainline\//, ''));
-    mkdirSync(join(dest, '..'), { recursive: true });
+    const dest = join(outRoot, "Tauracle", "Vendor", "Libs", file.replace(/^mainline\//, ""));
+    mkdirSync(join(dest, ".."), { recursive: true });
     writeFileSync(
       dest,
       text.replace(/"HereBeDragons-(2\.0|Pins-2\.0)"/g, '"HereBeDragonsTauracle-$1"'),
@@ -100,13 +101,13 @@ export function vendorLibs(addonsDir, outRoot) {
   const aceLicense = join(addonsDir, ACE_LICENSE);
   if (!existsSync(aceLicense))
     throw new Error(`${ACE_LICENSE} is missing; Ace3's notice must travel with its copy`);
-  cpSync(aceLicense, join(outRoot, 'Tauracle', 'Vendor', 'Libs', 'Ace3-LICENSE.txt'));
-  const arrow = join(addonsDir, 'RXPGuides', 'Textures', 'rxp_navigation_arrow-1.blp');
+  cpSync(aceLicense, join(outRoot, "Tauracle", "Vendor", "Libs", "Ace3-LICENSE.txt"));
+  const arrow = join(addonsDir, "RXPGuides", "Textures", "rxp_navigation_arrow-1.blp");
   if (existsSync(arrow)) {
-    mkdirSync(join(outRoot, 'Tauracle', 'Vendor', 'Textures'), { recursive: true });
-    cpSync(arrow, join(outRoot, 'Tauracle', 'Vendor', 'Textures', 'arrow.blp'));
+    mkdirSync(join(outRoot, "Tauracle", "Vendor", "Textures"), { recursive: true });
+    cpSync(arrow, join(outRoot, "Tauracle", "Vendor", "Textures", "arrow.blp"));
   }
-  return { source: 'RXPGuides-Libs', version: 'copied' };
+  return { source: "RXPGuides-Libs", version: "copied" };
 }
 
 const PAWN_IGNORE = -1000000;
@@ -133,29 +134,29 @@ function PawnAddPluginScaleProvider(_, _, addScales) addScales() end
 `;
 
 const PAWN_DROPPED = [
-  'Mana',
-  'Health',
-  'BaseArmor',
-  'BonusArmor',
-  'Multistrike',
-  'ResilienceRating',
-  'SpellPower',
-  'Corruption',
-  'DominationSocket',
-  'PrismaticSocket',
-  'RedSocket',
-  'YellowSocket',
-  'BlueSocket',
-  'MetaSocket',
-  'CogwheelSocket',
-  'ShaTouchedSocket',
-  'ColorlessSocket',
+  "Mana",
+  "Health",
+  "BaseArmor",
+  "BonusArmor",
+  "Multistrike",
+  "ResilienceRating",
+  "SpellPower",
+  "Corruption",
+  "DominationSocket",
+  "PrismaticSocket",
+  "RedSocket",
+  "YellowSocket",
+  "BlueSocket",
+  "MetaSocket",
+  "CogwheelSocket",
+  "ShaTouchedSocket",
+  "ColorlessSocket",
 ];
-const PAWN_UNIGNORABLE = ['Strength', 'Agility', 'Stamina', 'Intellect'];
+const PAWN_UNIGNORABLE = ["Strength", "Agility", "Stamina", "Intellect"];
 const PAWN_FOLDS = [
-  ['HitRating', 'SpellHitRating'],
-  ['CritRating', 'SpellCritRating'],
-  ['HasteRating', 'SpellHasteRating'],
+  ["HitRating", "SpellHitRating"],
+  ["CritRating", "SpellCritRating"],
+  ["HasteRating", "SpellHasteRating"],
 ];
 
 function pawnWeights({ base, weights, neverUsable }) {
@@ -175,20 +176,20 @@ function pawnWeights({ base, weights, neverUsable }) {
 
 /** Pawn's Forever scales from the AddOns folder: [{ class, spec, weights }], weights as pawnWeights applies them. */
 export async function readPawnScales(addonsDir) {
-  const read = (file) => readLua(addonsDir, 'Pawn', file);
+  const read = (file) => readLua(addonsDir, "Pawn", file);
   const { __scales } = await readGlobals(
-    `${PAWN_STUBS}\n${read('ScaleTemplates.lua')}\n${read('ClassicHawsJon.lua')}`,
-    ['__scales'],
+    `${PAWN_STUBS}\n${read("ScaleTemplates.lua")}\n${read("ClassicHawsJon.lua")}`,
+    ["__scales"],
   );
   return __scales.map((s) => ({ class: s.class, spec: s.spec, weights: pawnWeights(s) }));
 }
 
 /** RXPGuides' Forever stat weights (DB/forever/StatWeights.lua) as [{ class, kind, min, max, title, weights, spec? }], by key. */
 export async function readRXPStatWeights(src) {
-  const body = bindRxp('StatWeights.lua', readLua(src, 'DB', 'forever', 'StatWeights.lua'));
+  const body = bindRxp("StatWeights.lua", readLua(src, "DB", "forever", "StatWeights.lua"));
   const { __weights } = await readGlobals(
     `__rxp = { game = "FOREVER" }\n${body}\n__weights = __rxp.statWeights`,
-    ['__weights'],
+    ["__weights"],
   );
   return Object.keys(__weights)
     .sort(byCodeUnit)
@@ -196,7 +197,7 @@ export async function readRXPStatWeights(src) {
       const raw = __weights[key];
       const weights = Object.fromEntries(
         Object.entries(raw).filter(
-          ([k, v]) => /^(ITEM_MOD_|STAT_|RESISTANCE)/.test(k) && typeof v === 'number' && v !== 0,
+          ([k, v]) => /^(ITEM_MOD_|STAT_|RESISTANCE)/.test(k) && typeof v === "number" && v !== 0,
         ),
       );
       const set = {
@@ -214,20 +215,20 @@ export async function readRXPStatWeights(src) {
 
 /** RXPGuides' Forever trainer list (DB/forever/spells.lua) as { <CLASS>: { <level>: [spellId] } }, or null when absent. */
 export async function readRXPTrainerList(src) {
-  const file = join(src, 'DB', 'forever', 'spells.lua');
+  const file = join(src, "DB", "forever", "spells.lua");
   if (!existsSync(file)) return null;
-  const body = bindRxp('spells.lua', readLua(file));
+  const body = bindRxp("spells.lua", readLua(file));
   const stub =
     '__rxp = { game = "FOREVER", player = { season = 0 } }\nC_Spell = { RequestLoadSpellData = function() end }';
   const { __list } = await readGlobals(`${stub}\n${body}\n__list = __rxp.defaultSpellList`, [
-    '__list',
+    "__list",
   ]);
   return Object.fromEntries(
     Object.entries(__list ?? {}).filter(([key]) => key === key.toUpperCase()),
   );
 }
 
-const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The text of the table literal assigned to `name` in Lua source (`name = { ... }`), braces balanced, or null. */
 export function tableLiteral(src, name) {
@@ -238,16 +239,16 @@ export function tableLiteral(src, name) {
   for (let i = start.index + start[0].length - 1; i < src.length; i++) {
     const c = src[i];
     if (quote) {
-      if (c === '\\') i++;
+      if (c === "\\") i++;
       else if (c === quote) quote = null;
     } else if (c === '"' || c === "'") quote = c;
-    else if (c === '{') depth++;
-    else if (c === '}' && --depth === 0) return src.slice(start.index + start[0].length - 1, i + 1);
+    else if (c === "{") depth++;
+    else if (c === "}" && --depth === 0) return src.slice(start.index + start[0].length - 1, i + 1);
   }
   return null;
 }
 
-const RACE_TOKENS = { 'Night Elf': 'NightElf' };
+const RACE_TOKENS = { "Night Elf": "NightElf" };
 
 /** One place per row from a dangerous-mob Location: each `.pin` point, and a `.line` patrol at its first point with its whole `path` ([x, y] in 0-1). */
 export function dangerPlaces(location, zones) {
@@ -258,7 +259,7 @@ export function dangerPlaces(location, zones) {
     const m = /^\s*\.(pin|line)\s+([^,]+),(.*)$/.exec(part);
     if (!m) continue;
     const uiMapId = zones.get(m[2].trim());
-    const numbers = m[3].split(',').map((s) => Number.parseFloat(s));
+    const numbers = m[3].split(",").map((s) => Number.parseFloat(s));
     const [x, y] = numbers;
     if (uiMapId === undefined) {
       unresolved++;
@@ -278,7 +279,7 @@ export function dangerPlaces(location, zones) {
       uiMapId,
       x: fraction(x),
       y: fraction(y),
-      ...(m[1] === 'line' ? { patrol: true, ...(path.length > 1 ? { path } : {}) } : {}),
+      ...(m[1] === "line" ? { patrol: true, ...(path.length > 1 ? { path } : {}) } : {}),
     });
   }
   return { places, unresolved };
@@ -290,18 +291,18 @@ export function dangerPlaces(location, zones) {
  * x and y in 0-1, one row per place.
  */
 export async function readRXPDangers(addonsDir) {
-  const body = readLua(addonsDir, 'RXPGuides', 'DB', 'forever', 'dangerousMobs.lua');
+  const body = readLua(addonsDir, "RXPGuides", "DB", "forever", "dangerousMobs.lua");
   const last = /^addon\.dangerousMobs = dangerousMobs\[_G\.UnitFactionGroup\("player"\)\]\s*$/m;
   if (!last.test(body))
     throw new Error(
-      'RXPGuides dangerousMobs.lua no longer ends by picking the faction; update tools/vendor.mjs',
+      "RXPGuides dangerousMobs.lua no longer ends by picking the faction; update tools/vendor.mjs",
     );
-  const chunk = bindRxp('dangerousMobs.lua', body).replace(last, '__mobs = dangerousMobs');
-  const { __mobs } = await readGlobals(`__rxp = { game = "FOREVER" }\n${chunk}`, ['__mobs']);
+  const chunk = bindRxp("dangerousMobs.lua", body).replace(last, "__mobs = dangerousMobs");
+  const { __mobs } = await readGlobals(`__rxp = { game = "FOREVER" }\n${chunk}`, ["__mobs"]);
   const zones = zoneIds(
     readFileSync(
-      join(addonsDir, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'),
-      'utf8',
+      join(addonsDir, "QuestieDB", "support", "Forever", "Zones", "areaIdToUiMapId.lua"),
+      "utf8",
     ),
   );
   const dangers = {};
@@ -313,7 +314,7 @@ export async function readRXPDangers(addonsDir) {
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     for (const [name, list] of mobs) {
       for (const mob of list) {
-        const found = dangerPlaces(mob.Location ?? '', zones);
+        const found = dangerPlaces(mob.Location ?? "", zones);
         unresolved += found.unresolved;
         for (const { uiMapId, ...place } of found.places) {
           const row = { name, min: mob.MinLevel, max: mob.MaxLevel, class: mob.Classification };
@@ -332,17 +333,17 @@ export async function readRXPDangers(addonsDir) {
 }
 
 export async function readRXPEmergency(addonsDir) {
-  const file = join(addonsDir, 'RXPGuides', 'DB', 'forever', 'db.lua');
+  const file = join(addonsDir, "RXPGuides", "DB", "forever", "db.lua");
   if (!existsSync(file)) return null;
-  const db = readFileSync(file, 'utf8');
-  const literals = ['addon.emergencyItems', 'addon.emergencySpells'].map((name) => {
+  const db = readFileSync(file, "utf8");
+  const literals = ["addon.emergencyItems", "addon.emergencySpells"].map((name) => {
     const text = tableLiteral(db, name);
     if (!text) throw new Error(`RXPGuides db.lua has no ${name} table; update tools/vendor.mjs`);
     return text;
   });
   const { __items, __spells } = await readGlobals(
     `__items = ${literals[0]}\n__spells = ${literals[1]}`,
-    ['__items', '__spells'],
+    ["__items", "__spells"],
   );
   const spells = {};
   for (const [key, list] of Object.entries(__spells)) {
@@ -372,21 +373,21 @@ export async function rxpTravel(dir) {
       throw new Error(
         `RXPGuides ${file} no longer starts with \`local _, addon = ...\`; update tools/vendor.mjs`,
       );
-    return `do\n${body.replace(RXP_HEADER, 'local _, addon = nil, __rxp')}\nend`;
+    return `do\n${body.replace(RXP_HEADER, "local _, addon = nil, __rxp")}\nend`;
   };
-  const zonesLiteral = existsSync(join(dir, 'db.lua'))
-    ? tableLiteral(readFileSync(join(dir, 'db.lua'), 'utf8'), 'addon.FPbyZone')
+  const zonesLiteral = existsSync(join(dir, "db.lua"))
+    ? tableLiteral(readFileSync(join(dir, "db.lua"), "utf8"), "addon.FPbyZone")
     : null;
   const { __fp, __healers, __zones } = await readGlobals(
     [
       '__rxp = { game = "FOREVER" }',
-      chunk('flightData.lua'),
-      chunk('SpiritHealerDB.lua'),
-      '__fp = __rxp.FPDB',
-      '__healers = __rxp.SpiritHealerWorld',
-      `__zones = ${zonesLiteral ?? '{}'}`,
-    ].join('\n'),
-    ['__fp', '__healers', '__zones'],
+      chunk("flightData.lua"),
+      chunk("SpiritHealerDB.lua"),
+      "__fp = __rxp.FPDB",
+      "__healers = __rxp.SpiritHealerWorld",
+      `__zones = ${zonesLiteral ?? "{}"}`,
+    ].join("\n"),
+    ["__fp", "__healers", "__zones"],
   );
   const flights = {};
   const zones = {};
@@ -403,7 +404,7 @@ export async function rxpTravel(dir) {
     flights[faction] = times;
     for (const [id, node] of entries(nodes)) {
       for (const [to, seconds] of entries(node)) {
-        if (to === 'name' || typeof seconds !== 'number' || !names[to] || !names[id]) continue;
+        if (to === "name" || typeof seconds !== "number" || !names[to] || !names[id]) continue;
         times[names[id]][names[to]] = seconds;
       }
     }
@@ -422,36 +423,36 @@ export async function rxpTravel(dir) {
 
 // MIT asks that its notice travel with every copy: the source's LICENSE goes beside the vendored files.
 function copyLicense(src, dest, source) {
-  const file = join(src, 'LICENSE');
+  const file = join(src, "LICENSE");
   if (!existsSync(file)) throw new Error(`${source} has no LICENSE file; update tools/vendor.mjs`);
   mkdirSync(dest, { recursive: true });
-  cpSync(file, join(dest, 'LICENSE'));
+  cpSync(file, join(dest, "LICENSE"));
 }
 
 const WT_STUB = [
   '__wt = { ClassData = {}, gameVersion = "forever", locale = "enUS", L = { OR = " or " } }',
-  'tinsert = table.insert',
-  'function __wt.isEra() return false end function __wt.isTBC() return false end function __wt.isForever() return true end',
-  'function __wt.forClass(token) __wt.ClassData[token] = __wt.ClassData[token] or {} return __wt.ClassData[token] end',
-].join('\n');
+  "tinsert = table.insert",
+  "function __wt.isEra() return false end function __wt.isTBC() return false end function __wt.isForever() return true end",
+  "function __wt.forClass(token) __wt.ClassData[token] = __wt.ClassData[token] or {} return __wt.ClassData[token] end",
+].join("\n");
 const wtBody = (path) =>
-  readLua(path).replace(/^local _, wt = \.\.\.$/m, 'local _, wt = nil, __wt');
+  readLua(path).replace(/^local _, wt = \.\.\.$/m, "local _, wt = nil, __wt");
 const RANK_FILES = {
-  186: 'Mining.lua',
-  182: 'Herbalism.lua',
-  393: 'Skinning.lua',
-  129: 'FirstAid.lua',
+  186: "Mining.lua",
+  182: "Herbalism.lua",
+  393: "Skinning.lua",
+  129: "FirstAid.lua",
 };
 
 async function whatsTrainingRanks(root) {
   const ranks = {};
   for (const [line, file] of Object.entries(RANK_FILES)) {
-    const path = join(root, 'Crafting', 'Recipes', 'Camelot', file);
+    const path = join(root, "Crafting", "Recipes", "Camelot", file);
     if (!existsSync(path)) continue;
     const src = readLua(path);
     const { __recipes } = await readGlobals(
-      `local ns = { L = setmetatable({}, { __index = function(_, k) return k end }) }\n${src.replace(/^local _, ns = \.\.\.$/m, '')}\n__recipes = ns.Recipes`,
-      ['__recipes'],
+      `local ns = { L = setmetatable({}, { __index = function(_, k) return k end }) }\n${src.replace(/^local _, ns = \.\.\.$/m, "")}\n__recipes = ns.Recipes`,
+      ["__recipes"],
     );
     ranks[line] = (__recipes[line] ?? [])
       .filter((r) => r.rank)
@@ -459,7 +460,7 @@ async function whatsTrainingRanks(root) {
         spell: r.spell,
         skill: r.skill,
         rank: r.rank,
-        source: r.source?.[0] ?? 'trainer',
+        source: r.source?.[0] ?? "trainer",
         ...(r.cost === undefined ? {} : { cost: r.cost }),
         ...(r.level ? { level: r.level } : {}),
         ...(r.teach === undefined ? {} : { item: r.teach }),
@@ -477,7 +478,7 @@ async function whatsTrainingRanks(root) {
 
 function foldSupersede(path, byClass, data) {
   if (!existsSync(path)) return;
-  const { rows = [] } = JSON.parse(readFileSync(path, 'utf8'));
+  const { rows = [] } = JSON.parse(readFileSync(path, "utf8"));
   const tokens = new Set([...Object.keys(byClass), ...Object.keys(data.questSpells)]);
   for (const token of tokens) {
     const ids = new Set(Object.keys(data.questSpells[token] ?? {}).map(Number));
@@ -492,8 +493,8 @@ function foldSupersede(path, byClass, data) {
 
 /** WhatsTraining's Forever data: { byClass: { <CLASS>: spellsByLevel }, data: the ns.TrainerData tables }. */
 export async function readWhatsTraining(addonsDir, supersedePath) {
-  const root = join(addonsDir, 'WhatsTraining');
-  const dir = join(root, 'Classes', 'Camelot');
+  const root = join(addonsDir, "WhatsTraining");
+  const dir = join(root, "Classes", "Camelot");
   const byClass = {};
   const data = {
     overridden: {},
@@ -505,12 +506,12 @@ export async function readWhatsTraining(addonsDir, supersedePath) {
     ranks: {},
   };
   for (const file of readdirSync(dir)
-    .filter((f) => f.endsWith('.lua') && f !== 'WeaponSkills.lua')
+    .filter((f) => f.endsWith(".lua") && f !== "WeaponSkills.lua")
     .sort()) {
     const out =
-      '__out = { classes = __wt.ClassData, quests = __wt.QuestSpells, factions = __wt.TrainerFactions }';
+      "__out = { classes = __wt.ClassData, quests = __wt.QuestSpells, factions = __wt.TrainerFactions }";
     const { __out } = await readGlobals(`${WT_STUB}\n${wtBody(join(dir, file))}\n${out}`, [
-      '__out',
+      "__out",
     ]);
     for (const [token, d] of Object.entries(__out.classes ?? {})) {
       if (d.spellsByLevel) byClass[token] = d.spellsByLevel;
@@ -525,17 +526,17 @@ export async function readWhatsTraining(addonsDir, supersedePath) {
     if (__out.quests) data.questSpells = __out.quests;
     if (__out.factions) data.factions = __out.factions;
   }
-  const shared = join(root, 'Classes', 'WeaponSkills.lua');
+  const shared = join(root, "Classes", "WeaponSkills.lua");
   if (existsSync(shared)) {
-    const camelot = join(dir, 'WeaponSkills.lua');
+    const camelot = join(dir, "WeaponSkills.lua");
     const chunk = [
       WT_STUB,
       wtBody(shared),
-      existsSync(camelot) ? wtBody(camelot) : '',
-      '__skills = __wt.WeaponSkills',
-      '__zones = __wt.zoneUiMapIds',
-    ].join('\n');
-    const { __skills, __zones } = await readGlobals(chunk, ['__skills', '__zones']);
+      existsSync(camelot) ? wtBody(camelot) : "",
+      "__skills = __wt.WeaponSkills",
+      "__zones = __wt.zoneUiMapIds",
+    ].join("\n");
+    const { __skills, __zones } = await readGlobals(chunk, ["__skills", "__zones"]);
     for (const [id, s] of Object.entries(__skills)) {
       const trainers = {};
       for (const [side, list] of Object.entries(s.trainers ?? {})) {
@@ -591,19 +592,19 @@ export async function questiePolicy(questieDir) {
   const chunk = [
     QUESTIE_STUB,
     phaseLua(questieDir),
-    read('Database', 'Corrections', 'QuestieQuestBlacklist.lua'),
-    read('Database', 'Corrections', 'questTagInfoCorrections.lua'),
-    read('Modules', 'Auto', 'DisallowedIDs.lua'),
-    '__blacklist = __modules.QuestieQuestBlacklist:Load()',
-    '__modules.QuestieDB.private.InitializeQuestTagInfoCorrections()',
-    '__tags = {}',
-    'for id, tag in pairs(__modules.QuestieDB.private.questTagCorrections) do __tags[tostring(id)] = tag[1] end',
-    '__deny = __modules.AutoQuesting.private',
-    '__deny = { npcs = __deny.disallowedNPCs, accept = __deny.disallowedQuests.accept, turnIn = __deny.disallowedQuests.turnIn }',
-    '__hide = {}',
+    read("Database", "Corrections", "QuestieQuestBlacklist.lua"),
+    read("Database", "Corrections", "questTagInfoCorrections.lua"),
+    read("Modules", "Auto", "DisallowedIDs.lua"),
+    "__blacklist = __modules.QuestieQuestBlacklist:Load()",
+    "__modules.QuestieDB.private.InitializeQuestTagInfoCorrections()",
+    "__tags = {}",
+    "for id, tag in pairs(__modules.QuestieDB.private.questTagCorrections) do __tags[tostring(id)] = tag[1] end",
+    "__deny = __modules.AutoQuesting.private",
+    "__deny = { npcs = __deny.disallowedNPCs, accept = __deny.disallowedQuests.accept, turnIn = __deny.disallowedQuests.turnIn }",
+    "__hide = {}",
     'for id, v in pairs(__blacklist) do if v == true then __hide[tostring(id)] = true elseif v == "HIDE_ON_MAP" then __hide[tostring(id)] = "map" end end',
-  ].join('\n');
-  const { __hide, __tags, __deny } = await readGlobals(chunk, ['__hide', '__tags', '__deny']);
+  ].join("\n");
+  const { __hide, __tags, __deny } = await readGlobals(chunk, ["__hide", "__tags", "__deny"]);
   const ids = (o) => Object.fromEntries(Object.keys(o ?? {}).map((id) => [id, true]));
   return {
     blacklist: __hide,
@@ -614,46 +615,46 @@ export async function questiePolicy(questieDir) {
 }
 
 function townsfolkSupplies(questieDir) {
-  const file = join(questieDir, 'Modules', 'QuestieMenu', 'Townsfolk.lua');
+  const file = join(questieDir, "Modules", "QuestieMenu", "Townsfolk.lua");
   if (!existsSync(file)) return { food: [], drink: [] };
-  const text = readFileSync(file, 'utf8');
+  const text = readFileSync(file, "utf8");
   const list = (name) => {
     const m = new RegExp(`local ${name} = \\{(?:[^\\n]*--[^\\n]*\\n)?([\\d,\\s]+)\\}`).exec(text);
     if (!m) throw new Error(`Questie Townsfolk.lua has no ${name} list; update tools/vendor.mjs`);
     return m[1]
-      .split(',')
+      .split(",")
       .map((s) => Number(s.trim()))
       .filter(Boolean);
   };
-  return { food: list('food'), drink: list('drink') };
+  return { food: list("food"), drink: list("drink") };
 }
 
 // Nothing under plugins/routes/navigation/ (GPL-3.0, which would make Tauracle GPL) is ever read.
-const GATHER_KINDS = new Set(['ore', 'herb', 'container', 'fishing']);
-export const GATHER_ICONS = 'Interface\\AddOns\\Tauracle\\Vendor\\GatherLite\\icons\\';
+const GATHER_KINDS = new Set(["ore", "herb", "container", "fishing"]);
+export const GATHER_ICONS = "Interface\\AddOns\\Tauracle\\Vendor\\GatherLite\\icons\\";
 
 async function gatherLabels(src) {
-  const file = join(src, 'scripts', 'locales', 'enUS.lua');
+  const file = join(src, "scripts", "locales", "enUS.lua");
   if (!existsSync(file)) return {};
   const body = readLua(file);
   const stub =
-    '__L = {}\nLibStub = function() return { NewLocale = function() return __L end } end';
-  const { __L } = await readGlobals(`${stub}\n${body}`, ['__L']);
+    "__L = {}\nLibStub = function() return { NewLocale = function() return __L end } end";
+  const { __L } = await readGlobals(`${stub}\n${body}`, ["__L"]);
   return __L ?? {};
 }
 
 /** GatherLite's gatherable objects (scripts/nodes.lua) as { <objectId>: { kind, name, label, aliases?, minSkill?, levels?, icon } }. */
 export async function readGatherObjects(src) {
-  const nodesLua = readFileSync(join(src, 'scripts', 'nodes.lua'), 'utf8').replace(
+  const nodesLua = readFileSync(join(src, "scripts", "nodes.lua"), "utf8").replace(
     /^local name, _GatherLite = \.\.\.;?$/m,
     '_GatherLite = { name = "GatherLite" }',
   );
-  const { __db } = await readGlobals(`${nodesLua}\n__db = _GatherLite.nodeDB`, ['__db']);
+  const { __db } = await readGlobals(`${nodesLua}\n__db = _GatherLite.nodeDB`, ["__db"]);
   const labels = await gatherLabels(src);
   const objects = {};
   for (const node of __db) {
     if (!GATHER_KINDS.has(node.type)) continue;
-    const icon = GATHER_ICONS + node.icon.replace(/^Interface\\AddOns\\GatherLite\\icons\\/, '');
+    const icon = GATHER_ICONS + node.icon.replace(/^Interface\\AddOns\\GatherLite\\icons\\/, "");
     const levels = Array.isArray(node.levels) ? node.levels : [];
     const aliases = (node.aliases ?? []).map((a) => labels[`node.${a}`]).filter(Boolean);
     const object = {
@@ -673,47 +674,47 @@ export async function readGatherObjects(src) {
 /** GatherLite's Forever node positions (plugins/database/data/forever.lua) as { <objectId>: { <uiMapId>: [x1, y1, x2, y2, ...] } } in 0-1 map units. */
 export async function readGatherNodes(src) {
   const chunk = readFileSync(
-    join(src, 'plugins', 'database', 'data', 'forever.lua'),
-    'utf8',
-  ).replace(/^local _, addon = \.\.\.$/m, 'local addon = {}');
+    join(src, "plugins", "database", "data", "forever.lua"),
+    "utf8",
+  ).replace(/^local _, addon = \.\.\.$/m, "local addon = {}");
   if (!/^local addon = \{\}$/m.test(chunk))
     throw new Error(
-      'GatherLite forever.lua no longer starts with `local _, addon = ...`; update tools/vendor.mjs',
+      "GatherLite forever.lua no longer starts with `local _, addon = ...`; update tools/vendor.mjs",
     );
-  const { __nodes } = await readGlobals(`${chunk}\n__nodes = addon.predefined`, ['__nodes']);
+  const { __nodes } = await readGlobals(`${chunk}\n__nodes = addon.predefined`, ["__nodes"]);
   return __nodes ?? {};
 }
 
 async function vendorGatherLite(addonsDir, outRoot) {
-  const src = join(addonsDir, 'GatherLite');
-  const dest = join(outRoot, 'Tauracle', 'Vendor', 'GatherLite');
+  const src = join(addonsDir, "GatherLite");
+  const dest = join(outRoot, "Tauracle", "Vendor", "GatherLite");
   rmSync(dest, { recursive: true, force: true });
   mkdirSync(dest, { recursive: true });
-  cpSync(join(src, 'icons'), join(dest, 'icons'), { recursive: true });
-  copyLicense(src, dest, 'GatherLite');
-  return { source: 'GatherLite-Icons', version: 'copied' };
+  cpSync(join(src, "icons"), join(dest, "icons"), { recursive: true });
+  copyLicense(src, dest, "GatherLite");
+  return { source: "GatherLite-Icons", version: "copied" };
 }
 
 const MOVED_TO_DATA = [
-  ['Pawn'],
-  ['RestedXP', 'StatWeights.lua'],
-  ['RestedXP', 'Survival.lua'],
-  ['RestedXP', 'Travel.lua'],
-  ['RestedXP', 'Spells.lua'],
-  ['Questie'],
+  ["Pawn"],
+  ["RestedXP", "StatWeights.lua"],
+  ["RestedXP", "Survival.lua"],
+  ["RestedXP", "Travel.lua"],
+  ["RestedXP", "Spells.lua"],
+  ["Questie"],
 ];
 
 function removeMovedToData(outRoot) {
   for (const parts of MOVED_TO_DATA)
-    rmSync(join(outRoot, 'Tauracle', 'Vendor', ...parts), { recursive: true, force: true });
+    rmSync(join(outRoot, "Tauracle", "Vendor", ...parts), { recursive: true, force: true });
 }
 
 const SOURCE_TOCS = [
-  ['QuestieDB', 'QuestieDB_Forever.toc'],
-  ['RXPGuides', 'RXPGuides.toc'],
-  ['Pawn', 'Pawn.toc'],
-  ['WhatsTraining', 'WhatsTraining.toc'],
-  ['GatherLite', 'GatherLite.toc'],
+  ["QuestieDB", "QuestieDB_Forever.toc"],
+  ["RXPGuides", "RXPGuides.toc"],
+  ["Pawn", "Pawn.toc"],
+  ["WhatsTraining", "WhatsTraining.toc"],
+  ["GatherLite", "GatherLite.toc"],
 ];
 
 /** [{ id, version }]: each source addon's installed TOC version ('missing' when it is not installed). */
@@ -721,8 +722,8 @@ export function installedVersions(addonsDir) {
   return SOURCE_TOCS.map(([id, toc]) => {
     const path = join(addonsDir, id, toc);
     const version = existsSync(path)
-      ? (/^## Version:\s*(\S+)/m.exec(readFileSync(path, 'utf8'))?.[1] ?? 'unknown')
-      : 'missing';
+      ? (/^## Version:\s*(\S+)/m.exec(readFileSync(path, "utf8"))?.[1] ?? "unknown")
+      : "missing";
     return { id, version };
   });
 }
@@ -738,8 +739,8 @@ async function vendorAll(addonsDir, outRoot) {
 }
 
 if (import.meta.main) {
-  const addonsDir = join(loadConfig().wowRoot, 'Interface', 'AddOns');
-  if (!existsSync(join(addonsDir, 'QuestieDB')))
+  const addonsDir = join(loadConfig().wowRoot, "Interface", "AddOns");
+  if (!existsSync(join(addonsDir, "QuestieDB")))
     throw new Error(`QuestieDB is not installed in ${addonsDir}`);
   for (const r of await vendorAll(addonsDir, addonRoot)) printLine(`${r.source} ${r.version}`);
 }

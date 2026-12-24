@@ -7,29 +7,30 @@
  * Prints `done source=<s> build=<b> <type>=<n> ...` per source written, `skipped source=<s> reason=...` for a source
  * not installed, and `failed source=<s> code=<c>` (exit code 1) for one that could not be read.
  */
-import { existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { parseArgs } from 'node:util';
-import { repoRoot } from '../config.mjs';
-import { printLine } from '../print.mjs';
-import { foreverRoot } from './build.mjs';
-import { readJson, typed } from './lib/jsonl.mjs';
-import { writeSource } from './extract/lib.mjs';
-import * as clientCache from './extract/client-cache.mjs';
-import * as dungeonJournal from './extract/dungeon-journal.mjs';
-import * as ellesmere from './extract/ellesmere.mjs';
-import * as gatherlite from './extract/gatherlite.mjs';
-import * as leatrix from './extract/leatrix.mjs';
-import * as nextstep from './extract/nextstep.mjs';
-import * as pawn from './extract/pawn.mjs';
-import * as questie from './extract/questie.mjs';
-import * as rxp from './extract/rxp.mjs';
-import * as saves from './extract/saves.mjs';
-import * as spoken from './extract/spoken.mjs';
-import * as whatstraining from './extract/whatstraining.mjs';
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+
+import { repoRoot } from "../config.mjs";
+import { printLine } from "../print.mjs";
+import { foreverRoot } from "./build.mjs";
+import * as clientCache from "./extract/client-cache.mjs";
+import * as dungeonJournal from "./extract/dungeon-journal.mjs";
+import * as ellesmere from "./extract/ellesmere.mjs";
+import * as gatherlite from "./extract/gatherlite.mjs";
+import * as leatrix from "./extract/leatrix.mjs";
+import { writeSource } from "./extract/lib.mjs";
+import * as nextstep from "./extract/nextstep.mjs";
+import * as pawn from "./extract/pawn.mjs";
+import * as questie from "./extract/questie.mjs";
+import * as rxp from "./extract/rxp.mjs";
+import * as saves from "./extract/saves.mjs";
+import * as spoken from "./extract/spoken.mjs";
+import * as whatstraining from "./extract/whatstraining.mjs";
+import { readJson, typed } from "./lib/jsonl.mjs";
 
 export const EXTRACTORS = Object.freeze({
-  'client-cache': clientCache,
+  "client-cache": clientCache,
   saves,
   questie,
   rxp,
@@ -38,7 +39,7 @@ export const EXTRACTORS = Object.freeze({
   pawn,
   nextstep,
   spoken,
-  'dungeon-journal': dungeonJournal,
+  "dungeon-journal": dungeonJournal,
   leatrix,
   ellesmere,
 });
@@ -60,8 +61,8 @@ export async function extractAll({
     const extractor = EXTRACTORS[name];
     if (!extractor)
       throw typed(
-        'BAD_SOURCE',
-        `unknown source ${name} (known: ${Object.keys(EXTRACTORS).join(', ')})`,
+        "BAD_SOURCE",
+        `unknown source ${name} (known: ${Object.keys(EXTRACTORS).join(", ")})`,
       );
     try {
       const { build, byType } = await extractor.extract(addonsDir, { out });
@@ -73,13 +74,13 @@ export async function extractAll({
       const counts = writeSource(out, extractor.SOURCE, byType, { build });
       result[name] = counts;
       log(
-        `done source=${extractor.SOURCE} build=${build ?? '-'} ${Object.entries(counts)
+        `done source=${extractor.SOURCE} build=${build ?? "-"} ${Object.entries(counts)
           .map(([t, n]) => `${t}=${n}`)
-          .join(' ')}`,
+          .join(" ")}`,
       );
     } catch (error) {
       failed[extractor.SOURCE] = error.message;
-      console.error(`failed source=${extractor.SOURCE} code=${error.code ?? 'ERROR'}`, error);
+      console.error(`failed source=${extractor.SOURCE} code=${error.code ?? "ERROR"}`, error);
     }
   }
   return { result, failed };
@@ -88,16 +89,16 @@ export async function extractAll({
 if (import.meta.main) {
   const { values } = parseArgs({
     options: {
-      source: { type: 'string' },
-      out: { type: 'string' },
-      addons: { type: 'string' },
-      config: { type: 'string' },
+      source: { type: "string" },
+      out: { type: "string" },
+      addons: { type: "string" },
+      config: { type: "string" },
     },
   });
-  const configPath = resolve(values.config ?? join(repoRoot, 'tauracle.config.json'));
+  const configPath = resolve(values.config ?? join(repoRoot, "tauracle.config.json"));
   const config = readJson(configPath, {});
   const addonsDir =
-    values.addons ?? (config.wowRoot ? join(config.wowRoot, 'Interface', 'AddOns') : null);
+    values.addons ?? (config.wowRoot ? join(config.wowRoot, "Interface", "AddOns") : null);
   if (!addonsDir || !existsSync(addonsDir)) {
     console.error(
       `failed code=NO_ADDONS no AddOns folder: pass --addons or set wowRoot in ${configPath}`,
@@ -107,7 +108,7 @@ if (import.meta.main) {
     const { failed } = await extractAll({
       addonsDir,
       out: values.out ? resolve(values.out) : undefined,
-      sources: values.source?.split(','),
+      sources: values.source?.split(","),
     });
     if (Object.keys(failed).length) process.exitCode = 1;
   }

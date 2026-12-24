@@ -1,25 +1,26 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { createEngine, globalAsJson } from '../tools/lua.mjs';
-import { toLua } from '../tools/route-audit.mjs';
-import { classicXp, loadAddon, loadRoute, questsById, XP_FILE } from './route-lua.mjs';
-import { skipIf } from './skip-if.mjs';
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
 
-const root = join(import.meta.dirname, '..');
-const routeFile = join(root, 'addon/Tauracle_RouteHorde/Route.lua');
-const questDir = join(root, 'data/quests/Horde');
+import { createEngine, globalAsJson } from "../tools/lua.mjs";
+import { toLua } from "../tools/route-audit.mjs";
+import { classicXp, loadAddon, loadRoute, questsById, XP_FILE } from "./route-lua.mjs";
+import { skipIf } from "./skip-if.mjs";
+
+const root = join(import.meta.dirname, "..");
+const routeFile = join(root, "addon/Tauracle_RouteHorde/Route.lua");
+const questDir = join(root, "data/quests/Horde");
 const missing = [routeFile, questDir, XP_FILE].filter((f) => !existsSync(f));
 
-const FROM = '17-22 Stonetalon/Barrens/Ashenvale#268';
-const TURNIN = '26-30 Ashenvale / Thousand Needles#147';
+const FROM = "17-22 Stonetalon/Barrens/Ashenvale#268";
+const TURNIN = "26-30 Ashenvale / Thousand Needles#147";
 const STEELSNAP = 1131;
 const THUNDER_BLUFF = 1456;
 const NEEDLES = 1441;
-const SPYING = '26-30 Ashenvale / Thousand Needles#162';
-const HINT = '26-30 Ashenvale / Thousand Needles#131';
-const CLOSER = '26-30 Ashenvale / Thousand Needles#134';
+const SPYING = "26-30 Ashenvale / Thousand Needles#162";
+const HINT = "26-30 Ashenvale / Thousand Needles#131";
+const CLOSER = "26-30 Ashenvale / Thousand Needles#134";
 
 const WALK = String.raw`
 local P, R = __addon_ns.RoutePort, __addon_ns.QuestRules
@@ -83,19 +84,19 @@ __out.readyAlso = alsoAt(__spying)
 
 test(
   "route: Turok (28) with Steelsnap's Rib 0/1 is never sent to hand Steelsnap in",
-  skipIf(missing.length ? `missing ${missing.join(', ')}` : false),
+  skipIf(missing.length ? `missing ${missing.join(", ")}` : false),
   async (t) => {
-    t.diagnostic(`real data: ${[routeFile, questDir, XP_FILE].join(', ')}`);
-    const Q = questsById('Horde');
+    t.diagnostic(`real data: ${[routeFile, questDir, XP_FILE].join(", ")}`);
+    const Q = questsById("Horde");
     const XP = classicXp();
     const log = JSON.parse(
-      readFileSync(join(root, 'tests/fixtures/route/turok-28-questlog.json'), 'utf8'),
+      readFileSync(join(root, "tests/fixtures/route/turok-28-questlog.json"), "utf8"),
     ).quests;
     const steelsnap = log.find((q) => q.id === STEELSNAP);
     assert.deepEqual(
       steelsnap && { complete: steelsnap.complete, objectives: steelsnap.objectives },
       { complete: false, objectives: [{ have: 0, need: 1, done: false }] },
-      'the fixture holds Steelsnap at 0/1',
+      "the fixture holds Steelsnap at 0/1",
     );
     const lua = await createEngine();
     let out;
@@ -103,17 +104,17 @@ test(
       await loadAddon(
         lua,
         [
-          'Core/Boot.lua',
-          'Features/Route/Filter.lua',
-          'Features/Route/Port.lua',
-          'Features/Route/Walk.lua',
-          'Features/Route/StopRules.lua',
-          'Features/Quests/Rules.lua',
-          'Display/RouteLine.lua',
+          "Core/Boot.lua",
+          "Features/Route/Filter.lua",
+          "Features/Route/Port.lua",
+          "Features/Route/Walk.lua",
+          "Features/Route/StopRules.lua",
+          "Features/Quests/Rules.lua",
+          "Display/RouteLine.lua",
         ],
-        '{ ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end } }',
+        "{ ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end } }",
       );
-      await loadRoute(lua, readFileSync(routeFile, 'utf8'));
+      await loadRoute(lua, readFileSync(routeFile, "utf8"));
       await lua.doString(
         `__levels = ${toLua(Object.fromEntries(Object.entries(Q).map(([k, q]) => [k, q.level])))}`,
       );
@@ -129,17 +130,17 @@ test(
       );
       await lua.doString(`__hint = ${JSON.stringify(HINT)}`);
       await lua.doString(WALK);
-      out = await globalAsJson(lua, '__out');
+      out = await globalAsJson(lua, "__out");
     } finally {
       lua.global.close();
     }
     t.diagnostic(
-      'done set: quests the chain names before the mark and not in the log (UNVERIFIED, as route-turok-27); travel: Thunder Bluff steps near, others REALIGN_FAR',
+      "done set: quests the chain names before the mark and not in the log (UNVERIFIED, as route-turok-27); travel: Thunder Bluff steps near, others REALIGN_FAR",
     );
-    const show = (s) => `${s.id} ${s.open.map((e) => `${e.kind}:${e.questId}`).join(',')}`;
-    t.diagnostic(`realign from ${FROM}: ${out.landed ? show(out.landed) : 'none'} (${out.why})`);
-    t.diagnostic(`walk from #147, 0/1: ${out.walk.map(show).join(' | ')}`);
-    t.diagnostic(`walk from #147, 1/1: ${out.readyWalk.map(show).join(' | ')}`);
+    const show = (s) => `${s.id} ${s.open.map((e) => `${e.kind}:${e.questId}`).join(",")}`;
+    t.diagnostic(`realign from ${FROM}: ${out.landed ? show(out.landed) : "none"} (${out.why})`);
+    t.diagnostic(`walk from #147, 0/1: ${out.walk.map(show).join(" | ")}`);
+    t.diagnostic(`walk from #147, 1/1: ${out.readyWalk.map(show).join(" | ")}`);
     t.diagnostic(`frame at #162, 0/1: ${out.also.line}`);
     t.diagnostic(`frame at #162, 1/1: ${out.readyAlso.line}`);
 
@@ -147,10 +148,10 @@ test(
       out.turnin > out.from,
       `#147 is after the mark, where D48 weighs it (${out.turnin} > ${out.from})`,
     );
-    assert.notEqual(out.landed?.id, TURNIN, 'Realign never lands on the Steelsnap turn-in at 0/1');
+    assert.notEqual(out.landed?.id, TURNIN, "Realign never lands on the Steelsnap turn-in at 0/1");
     const ready = new Set(log.filter((q) => q.complete).map((q) => q.id));
     for (const e of out.landed?.open ?? []) {
-      if (e.kind === 'turnin')
+      if (e.kind === "turnin")
         assert.ok(
           ready.has(e.questId),
           `Realign landed on a turn-in of ${e.questId}, not ready in the log`,
@@ -159,13 +160,13 @@ test(
     assert.equal(
       out.walk[0].id,
       TURNIN,
-      'the walk from the saved #147 mark waits there, as RXPGuides does until the quest is turned in',
+      "the walk from the saved #147 mark waits there, as RXPGuides does until the quest is turned in",
     );
     assert.ok(
-      !out.walk.some((s) => s.open.some((e) => e.kind === 'turnin' && e.questId === STEELSNAP)),
-      'no step offers the Steelsnap turn-in as ready to hand in',
+      !out.walk.some((s) => s.open.some((e) => e.kind === "turnin" && e.questId === STEELSNAP)),
+      "no step offers the Steelsnap turn-in as ready to hand in",
     );
-    assert.equal(out.kept, true, 'Steelsnap stays on the route (Port.Ahead or Port.Behind)');
+    assert.equal(out.kept, true, "Steelsnap stays on the route (Port.Ahead or Port.Behind)");
     assert.equal(
       out.readyWalk[0].id,
       TURNIN,
@@ -174,12 +175,12 @@ test(
     assert.equal(
       out.closer,
       CLOSER,
-      'the steelsnap label of the dropped Thalanaar Moonwell step (RestedXP Horde 20-30.lua:3874) sits on the next kept step',
+      "the steelsnap label of the dropped Thalanaar Moonwell step (RestedXP Horde 20-30.lua:3874) sits on the next kept step",
     );
     assert.equal(
       out.also.id,
       HINT,
-      'at #162 Grimtotem Spying the closed Steelsnap hint is the Also line (D69): the quest is in the log, 0/1, its turn-in on the route',
+      "at #162 Grimtotem Spying the closed Steelsnap hint is the Also line (D69): the quest is in the log, 0/1, its turn-in on the route",
     );
     assert.equal(
       out.also.line,
@@ -192,7 +193,7 @@ test(
       "with Steelsnap's Rib 1/1 the Steelsnap Also line is gone",
     );
     assert.ok(
-      !out.readyAlso.line.includes('Steelsnap'),
+      !out.readyAlso.line.includes("Steelsnap"),
       `with Steelsnap's Rib 1/1 no Also line names Steelsnap (${out.readyAlso.line})`,
     );
   },

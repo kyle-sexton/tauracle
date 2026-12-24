@@ -1,53 +1,54 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { parseArgs } from 'node:util';
-import { loadConfig, repoRoot } from './config.mjs';
-import { CLASS_IDS } from './forever/extract/whatstraining.mjs';
-import { savePath } from './journal.mjs';
-import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
-import { buildPlan, pickResearch, renderPlanLua } from './plan.mjs';
-import { printLine } from './print.mjs';
-import { toLua } from './route-audit.mjs';
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { parseArgs } from "node:util";
+
+import { loadConfig, repoRoot } from "./config.mjs";
+import { CLASS_IDS } from "./forever/extract/whatstraining.mjs";
+import { savePath } from "./journal.mjs";
+import { createEngine, globalAsJson, readGlobals } from "./lua.mjs";
+import { buildPlan, pickResearch, renderPlanLua } from "./plan.mjs";
+import { printLine } from "./print.mjs";
+import { toLua } from "./route-audit.mjs";
 
 const FILES = [
-  'Core/Boot.lua',
-  '@plan',
-  'Core/Facade.lua',
-  'Core/ClientApi/Base.lua',
-  'Core/ClientApi/Items.lua',
-  'Core/ClientApi/Spells.lua',
-  'Core/ClientApi/Settings.lua',
-  'Core/ClientApi/Bars.lua',
-  'Core/ClientApi/Frames.lua',
-  'Core/ClientApi/Spellbook.lua',
-  'Core/ClientApi/Group.lua',
-  'Core/Events.lua',
-  'Core/CombatQueue.lua',
-  'Kernel/Journal.lua',
-  'Kernel/Plan.lua',
-  'Kernel/Settings.lua',
-  'Kernel/Features.lua',
-  'Kernel/Notices.lua',
-  'Adapters/Settings/Memory.lua',
-  'Display/Dialog.lua',
-  'Features/Quests/Options.lua',
-  'Features/Gear/Options.lua',
-  'Features/Training/Options.lua',
-  'Features/Talents/Options.lua',
-  'Features/Gathering/Options.lua',
-  'Features/Settings/Options.lua',
-  'Features/Route/Options.lua',
-  'Features/Automation/Options.lua',
-  'Features/CombatSetup/Options.lua',
-  'Features/CombatSetup/Service.lua',
-  'Features/CombatSetup/Confirm.lua',
-  'Features/CombatSetup/Setup.lua',
-  'Features/BarLayout/Service.lua',
-  'Features/BarLayout/PreviewText.lua',
-  'Features/BarLayout/Preview.lua',
-  'Features/Context/Service.lua',
-  'Features/Context/Options.lua',
-  'Features/Context/Live.lua',
+  "Core/Boot.lua",
+  "@plan",
+  "Core/Facade.lua",
+  "Core/ClientApi/Base.lua",
+  "Core/ClientApi/Items.lua",
+  "Core/ClientApi/Spells.lua",
+  "Core/ClientApi/Settings.lua",
+  "Core/ClientApi/Bars.lua",
+  "Core/ClientApi/Frames.lua",
+  "Core/ClientApi/Spellbook.lua",
+  "Core/ClientApi/Group.lua",
+  "Core/Events.lua",
+  "Core/CombatQueue.lua",
+  "Kernel/Journal.lua",
+  "Kernel/Plan.lua",
+  "Kernel/Settings.lua",
+  "Kernel/Features.lua",
+  "Kernel/Notices.lua",
+  "Adapters/Settings/Memory.lua",
+  "Display/Dialog.lua",
+  "Features/Quests/Options.lua",
+  "Features/Gear/Options.lua",
+  "Features/Training/Options.lua",
+  "Features/Talents/Options.lua",
+  "Features/Gathering/Options.lua",
+  "Features/Settings/Options.lua",
+  "Features/Route/Options.lua",
+  "Features/Automation/Options.lua",
+  "Features/CombatSetup/Options.lua",
+  "Features/CombatSetup/Service.lua",
+  "Features/CombatSetup/Confirm.lua",
+  "Features/CombatSetup/Setup.lua",
+  "Features/BarLayout/Service.lua",
+  "Features/BarLayout/PreviewText.lua",
+  "Features/BarLayout/Preview.lua",
+  "Features/Context/Service.lua",
+  "Features/Context/Options.lua",
+  "Features/Context/Live.lua",
 ];
 
 function parseMacrosCache(text) {
@@ -56,8 +57,8 @@ function parseMacrosCache(text) {
   for (const line of text.split(/\r?\n/)) {
     const head = line.match(/^VER \d+ \S+ "([^"]*)" "[^"]*"$/);
     if (head) cur = { name: head[1], lines: [] };
-    else if (line === 'END' && cur) {
-      out.push({ name: cur.name, body: cur.lines.join('\n') });
+    else if (line === "END" && cur) {
+      out.push({ name: cur.name, body: cur.lines.join("\n") });
       cur = null;
     } else if (cur) cur.lines.push(line);
   }
@@ -66,7 +67,7 @@ function parseMacrosCache(text) {
 
 function parseSlots(line) {
   const out = {};
-  for (const part of String(line ?? '').split(/,(?=\d+=)/)) {
+  for (const part of String(line ?? "").split(/,(?=\d+=)/)) {
     const m = part.match(/^(\d+)=(\w+):(.*)$/);
     if (!m) continue;
     const [, slot, kind, rest] = m;
@@ -78,8 +79,8 @@ function parseSlots(line) {
 
 function readForeverSpells(dir) {
   const out = new Map();
-  for (const line of readFileSync(join(dir, 'out', 'wowhead-list', 'spell.jsonl'), 'utf8').split(
-    '\n',
+  for (const line of readFileSync(join(dir, "out", "wowhead-list", "spell.jsonl"), "utf8").split(
+    "\n",
   )) {
     if (!line) continue;
     const r = JSON.parse(line);
@@ -105,11 +106,11 @@ function classOf(ids, spells) {
 
 const lastOf = (entries, kind) => entries.findLast((e) => e.kind === kind);
 
-function bookOf({ seen = {}, noticed = '', level, classId, unbought = [], spells }) {
+function bookOf({ seen = {}, noticed = "", level, classId, unbought = [], spells }) {
   const book = new Map(Object.entries(seen).map(([name, id]) => [name, Number(id)]));
   const classBit = 2 ** (classId - 1);
   const skip = new Set(unbought.map(Number));
-  for (const name of String(noticed).split(',').filter(Boolean)) {
+  for (const name of String(noticed).split(",").filter(Boolean)) {
     let best = null;
     for (const [id, s] of spells) {
       if (
@@ -130,22 +131,22 @@ function bookOf({ seen = {}, noticed = '', level, classId, unbought = [], spells
 /** The real data of one character: save, journal, macros, spellbook. Throws naming what is missing. */
 export async function readCharacter(
   character,
-  { config = loadConfig(), foreverDir = join(repoRoot, 'data', 'forever') } = {},
+  { config = loadConfig(), foreverDir = join(repoRoot, "data", "forever") } = {},
 ) {
-  const file = savePath(join(config.wowRoot, 'WTF'), character);
+  const file = savePath(join(config.wowRoot, "WTF"), character);
   if (!file) throw new Error(`no Tauracle save for ${character} under ${config.wowRoot}/WTF`);
-  const macrosFile = join(dirname(dirname(file)), 'macros-cache.txt');
+  const macrosFile = join(dirname(dirname(file)), "macros-cache.txt");
   if (!existsSync(macrosFile)) throw new Error(`no macros-cache.txt beside ${file}`);
   const { TauracleCharacter: saved, TauracleJournal: journal } = await readGlobals(
-    readFileSync(file, 'utf8'),
-    ['TauracleCharacter', 'TauracleJournal'],
+    readFileSync(file, "utf8"),
+    ["TauracleCharacter", "TauracleJournal"],
   );
   const entries = journal?.entries ?? [];
-  const bars = lastOf(entries, 'bars');
-  const preview = lastOf(entries, 'bar-layout-preview');
-  const trainer = lastOf(entries, 'trainer');
-  const branch = lastOf(entries, 'macro-branch');
-  const mode = lastOf(entries, 'mode-switch');
+  const bars = lastOf(entries, "bars");
+  const preview = lastOf(entries, "bar-layout-preview");
+  const trainer = lastOf(entries, "trainer");
+  const branch = lastOf(entries, "macro-branch");
+  const mode = lastOf(entries, "mode-switch");
   if (!bars || !preview || !branch)
     throw new Error(
       `${character}'s journal lacks a bars, bar-layout-preview or macro-branch entry: log in, open the preview, /reload`,
@@ -172,8 +173,8 @@ export async function readCharacter(
     ]),
   );
   const stances = String(branch.data.stances)
-    .split(',')
-    .map((s) => Number(s.split('=')[0]));
+    .split(",")
+    .map((s) => Number(s.split("=")[0]));
   const spec = /^(?:spec \d+ of \d+, )?(.+) \((\d+) points\)$/.exec(preview.data.spec);
   const classFile = classOf(Object.values(saved.barLayout?.seen ?? {}), spells);
   const book = bookOf({
@@ -181,8 +182,8 @@ export async function readCharacter(
     noticed: saved.barLayout?.noticed,
     level,
     classId: CLASS_IDS[classFile],
-    unbought: String(trainer?.data?.spells ?? '')
-      .split(',')
+    unbought: String(trainer?.data?.spells ?? "")
+      .split(",")
       .filter(Boolean),
     spells,
   });
@@ -199,15 +200,15 @@ export async function readCharacter(
     spells,
     talent: spec ? { name: spec[1], points: Number(spec[2]) } : null,
     context: mode?.data?.context,
-    macros: parseMacrosCache(readFileSync(macrosFile, 'utf8')),
+    macros: parseMacrosCache(readFileSync(macrosFile, "utf8")),
   };
 }
 
 function planLua(repo = repoRoot) {
-  const readJson = (p) => JSON.parse(readFileSync(join(repo, p), 'utf8'));
-  const shared = readJson('data/research/shared-macros.json');
-  const barRoles = readJson('data/research/bar-roles.json');
-  const plans = readJson('data/specs.json').specs.map((s) =>
+  const readJson = (p) => JSON.parse(readFileSync(join(repo, p), "utf8"));
+  const shared = readJson("data/research/shared-macros.json");
+  const barRoles = readJson("data/research/bar-roles.json");
+  const plans = readJson("data/specs.json").specs.map((s) =>
     buildPlan(s, pickResearch(s, { repo }).research, shared, barRoles.items),
   );
   return renderPlanLua(plans, { barRoles });
@@ -330,11 +331,11 @@ __replay = out
 
 /** Whether one [..] group of a macro clause holds for a key pressed with no modifier, `state` the form and group. */
 function holds(group, state) {
-  for (const raw of group.split(',')) {
+  for (const raw of group.split(",")) {
     const t = raw.trim();
-    if (t === '' || t.startsWith('@')) continue;
-    const [word, arg] = t.split(':');
-    const forms = arg ? arg.split('/').map(Number) : null;
+    if (t === "" || t.startsWith("@")) continue;
+    const [word, arg] = t.split(":");
+    const forms = arg ? arg.split("/").map(Number) : null;
     const ok = {
       mod: false,
       nomod: true,
@@ -358,12 +359,12 @@ function holds(group, state) {
 }
 
 function castOf(body, state) {
-  for (const line of String(body ?? '').split('\n')) {
+  for (const line of String(body ?? "").split("\n")) {
     const m = line.match(/^\/(?:cast|use)\s+(.*)$/);
     if (!m) continue;
-    for (const clause of m[1].split(';')) {
+    for (const clause of m[1].split(";")) {
       const groups = [...clause.matchAll(/\[([^\]]*)\]/g)].map((g) => g[1]);
-      const action = clause.replace(/\[[^\]]*\]/g, '').trim();
+      const action = clause.replace(/\[[^\]]*\]/g, "").trim();
       if (groups.length === 0 || groups.some((g) => holds(g, state))) return action || null;
     }
   }
@@ -378,14 +379,14 @@ export async function replayBars(real, { repo = repoRoot } = {}) {
     const names = {};
     for (const [id, s] of real.spells) if (s.name) names[id] = s.name;
     for (const a of Object.values(real.actions))
-      if (a.kind === 'spell' && a.id) names[a.id] = a.name;
-    await lua.doString('__addon_ns = {}');
+      if (a.kind === "spell" && a.id) names[a.id] = a.name;
+    await lua.doString("__addon_ns = {}");
     for (const file of FILES) {
       const source =
-        file === '@plan'
+        file === "@plan"
           ? planLua(repo)
-          : readFileSync(join(repo, 'addon', 'Tauracle', file), 'utf8');
-      lua.global.set('__src', source);
+          : readFileSync(join(repo, "addon", "Tauracle", file), "utf8");
+      lua.global.set("__src", source);
       await lua.doString(
         `assert(load(__src, ${JSON.stringify(`@${file}`)}))("Tauracle", __addon_ns); __src = nil`,
       );
@@ -399,14 +400,14 @@ export async function replayBars(real, { repo = repoRoot } = {}) {
         level: real.level,
         class: classFile,
         classId: CLASS_IDS[classFile],
-        faction: 'Horde',
+        faction: "Horde",
         talent: real.talent,
         actions: Object.fromEntries(Object.entries(real.actions).map(([k, v]) => [Number(k), v])),
       })}`,
     );
     await lua.doString(`__real.names = ${toLua(names)}`);
     await lua.doString(DRIVER);
-    const out = await globalAsJson(lua, '__replay');
+    const out = await globalAsJson(lua, "__replay");
     const pages = out.pages.map((p) => {
       const keys = [];
       for (let key = 1; key <= 12; key++) {
@@ -414,9 +415,9 @@ export async function replayBars(real, { repo = repoRoot } = {}) {
         const a = out.proposed[slot];
         const state = { form: p.form, stealth: p.stealth, grouped: false };
         const saved =
-          a?.kind === 'macro' ? real.macros.find((m) => m.name === a.name)?.body : undefined;
+          a?.kind === "macro" ? real.macros.find((m) => m.name === a.name)?.body : undefined;
         const casts = a
-          ? a.kind === 'macro'
+          ? a.kind === "macro"
             ? castOf(out.bodies[a.name] ?? saved, state)
             : a.name
           : null;
@@ -441,29 +442,29 @@ export function formatReplay(character, out) {
     `${character}: ${out.mode}; spec ${out.spec}; preview changes=${out.changes.length}; writes: bars=${out.writes.bars} macro edits=${out.writes.macros} other=${out.writes.other}`,
   ];
   for (const p of out.pages) {
-    lines.push(`${p.label} (page ${p.page}, form ${p.form}${p.stealth ? ', stealthed' : ''}):`);
+    lines.push(`${p.label} (page ${p.page}, form ${p.form}${p.stealth ? ", stealthed" : ""}):`);
     for (const k of p.keys) {
-      const macro = k.action?.startsWith('macro:')
-        ? ` -> ${k.casts ?? 'nothing'}${'was' in k && k.was !== k.casts ? ` (macros-cache.txt now: ${k.was ?? 'nothing'})` : ''}`
-        : '';
-      lines.push(`  key ${k.key} slot ${k.slot}: ${k.action ?? 'empty'}${macro}`);
+      const macro = k.action?.startsWith("macro:")
+        ? ` -> ${k.casts ?? "nothing"}${"was" in k && k.was !== k.casts ? ` (macros-cache.txt now: ${k.was ?? "nothing"})` : ""}`
+        : "";
+      lines.push(`  key ${k.key} slot ${k.slot}: ${k.action ?? "empty"}${macro}`);
     }
   }
   lines.push(`dropped form branches: ${JSON.stringify(out.dropped)}`);
-  lines.push(`changes: ${out.changes.join(', ') || 'none'}`);
-  lines.push(`not placed: ${out.notPlaced.join(', ') || 'none'}`);
+  lines.push(`changes: ${out.changes.join(", ") || "none"}`);
+  lines.push(`not placed: ${out.notPlaced.join(", ") || "none"}`);
   lines.push(
-    `after a spell is learned: offers=${out.offers.length}${out.offers[0] ? ` "${out.offers[0]}"` : ''}; notice: ${out.notices[0] ?? 'none'}`,
+    `after a spell is learned: offers=${out.offers.length}${out.offers[0] ? ` "${out.offers[0]}"` : ""}; notice: ${out.notices[0] ?? "none"}`,
   );
-  return lines.join('\n');
+  return lines.join("\n");
 }
 
 if (import.meta.main) {
   const { values: cli } = parseArgs({
     options: {
-      character: { type: 'string', default: 'Turok' },
-      forever: { type: 'string' },
-      json: { type: 'boolean' },
+      character: { type: "string", default: "Turok" },
+      forever: { type: "string" },
+      json: { type: "boolean" },
     },
   });
   const real = await readCharacter(cli.character, cli.forever ? { foreverDir: cli.forever } : {});

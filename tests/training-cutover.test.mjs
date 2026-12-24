@@ -1,16 +1,17 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { loadConfig, repoRoot } from '../tools/config.mjs';
-import { buildData } from '../tools/data.mjs';
-import { extractAll } from '../tools/forever/extract.mjs';
-import { readWhatsTraining } from '../tools/vendor.mjs';
-import { createEngine, globalAsJson } from '../tools/lua.mjs';
-import { skipIf } from './skip-if.mjs';
-import { tempDir } from './temp-dir.mjs';
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
 
-const storeDir = join(repoRoot, 'data', 'forever', 'store');
+import { loadConfig, repoRoot } from "../tools/config.mjs";
+import { buildData } from "../tools/data.mjs";
+import { extractAll } from "../tools/forever/extract.mjs";
+import { createEngine, globalAsJson } from "../tools/lua.mjs";
+import { readWhatsTraining } from "../tools/vendor.mjs";
+import { skipIf } from "./skip-if.mjs";
+import { tempDir } from "./temp-dir.mjs";
+
+const storeDir = join(repoRoot, "data", "forever", "store");
 const CLASSES = {
   WARRIOR: [1, 2],
   PALADIN: [1, 2],
@@ -26,35 +27,35 @@ const LEVELS = [10, 20, 40, 60];
 
 let addonsDir;
 function missing() {
-  for (const f of ['spell.jsonl', 'npc.jsonl'])
+  for (const f of ["spell.jsonl", "npc.jsonl"])
     if (!existsSync(join(storeDir, f)))
       return `no ${f} in data/forever/store (node tools/forever.mjs --daily)`;
   try {
-    addonsDir = join(loadConfig().wowRoot, 'Interface', 'AddOns');
+    addonsDir = join(loadConfig().wowRoot, "Interface", "AddOns");
   } catch (e) {
     return e.message;
   }
-  if (!existsSync(join(addonsDir, 'WhatsTraining', 'Classes', 'Camelot')))
-    return 'WhatsTraining is not installed';
+  if (!existsSync(join(addonsDir, "WhatsTraining", "Classes", "Camelot")))
+    return "WhatsTraining is not installed";
   return false;
 }
 
 const toLua = (v) => {
-  if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object')
+  if (Array.isArray(v)) return `{${v.map(toLua).join(",")}}`;
+  if (v && typeof v === "object")
     return `{${Object.entries(v)
       .map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`)
-      .join(',')}}`;
+      .join(",")}}`;
   return v === null || v === undefined
-    ? 'nil'
-    : typeof v === 'string'
+    ? "nil"
+    : typeof v === "string"
       ? JSON.stringify(v)
       : String(v);
 };
 
 async function both(t) {
-  const out = tempDir(t, 'tauracle-training-cutover-');
-  await extractAll({ addonsDir, out, sources: ['whatstraining'], log: () => {} });
+  const out = tempDir(t, "tauracle-training-cutover-");
+  await extractAll({ addonsDir, out, sources: ["whatstraining"], log: () => {} });
   const { domains } = await buildData({
     storeDir,
     outRoot: out,
@@ -63,22 +64,22 @@ async function both(t) {
   });
   const { byClass, data } = await readWhatsTraining(
     addonsDir,
-    join(repoRoot, 'data', 'spell-supersede.json'),
+    join(repoRoot, "data", "spell-supersede.json"),
   );
   const lua = await createEngine();
   t.after(() => lua.global.close());
-  for (const f of ['Begin.lua', 'Zones.lua', 'Training.lua'])
-    await lua.doString(readFileSync(join(out, 'Tauracle_Data', f), 'utf8'));
-  await lua.doString('__addon_ns = {}');
+  for (const f of ["Begin.lua", "Zones.lua", "Training.lua"])
+    await lua.doString(readFileSync(join(out, "Tauracle_Data", f), "utf8"));
+  await lua.doString("__addon_ns = {}");
   for (const f of [
-    'addon/Tauracle/Core/Boot.lua',
-    'addon/Tauracle/Core/ClientApi/Base.lua',
-    'addon/Tauracle/Core/ClientApi/Frames.lua',
-    'addon/Tauracle/Sources/TauracleData/Adapter.lua',
-    'addon/Tauracle/Sources/TauracleData/Trainer.lua',
-    'tests/lua/support/WhatsTrainingSource.lua',
+    "addon/Tauracle/Core/Boot.lua",
+    "addon/Tauracle/Core/ClientApi/Base.lua",
+    "addon/Tauracle/Core/ClientApi/Frames.lua",
+    "addon/Tauracle/Sources/TauracleData/Adapter.lua",
+    "addon/Tauracle/Sources/TauracleData/Trainer.lua",
+    "tests/lua/support/WhatsTrainingSource.lua",
   ]) {
-    lua.global.set('__src', readFileSync(join(repoRoot, f), 'utf8'));
+    lua.global.set("__src", readFileSync(join(repoRoot, f), "utf8"));
     await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
   }
   await lua.doString(
@@ -88,7 +89,7 @@ async function both(t) {
     await lua.doString(
       `__answer = __addon_ns.SourceAdapters.${adapter}.provides.TrainerSource:${call}`,
     );
-    return globalAsJson(lua, '__answer');
+    return globalAsJson(lua, "__answer");
   };
   return { ask, report: domains.training };
 }
@@ -110,30 +111,30 @@ test(
     const unexplained = [];
     for (const [token, races] of Object.entries(CLASSES)) {
       for (const [faction, race] of [
-        ['Alliance', races[0]],
-        ['Horde', races[1]],
+        ["Alliance", races[0]],
+        ["Horde", races[1]],
       ]) {
         for (const level of LEVELS) {
           const call = `SpellsFor("${token}", "${faction}", ${level}, ${race})`;
-          const now = byId(await ask('TauracleDataTrainer', call));
-          const was = byId(await ask('WhatsTraining', call));
+          const now = byId(await ask("TauracleDataTrainer", call));
+          const was = byId(await ask("WhatsTraining", call));
           for (const id of new Set([...now.keys(), ...was.keys()])) {
             const a = now.get(id);
             const b = was.get(id);
             if (!a || !b) {
-              if (!reported(token, id, 'store-only', 'side', 'level'))
-                unexplained.push(`${call} ${id} only ${a ? 'now' : 'before'}`);
+              if (!reported(token, id, "store-only", "side", "level"))
+                unexplained.push(`${call} ${id} only ${a ? "now" : "before"}`);
               continue;
             }
-            if (a.level !== b.level && !reported(token, id, 'level'))
+            if (a.level !== b.level && !reported(token, id, "level"))
               unexplained.push(`${call} ${id} level ${a.level} was ${b.level}`);
-            if (a.cost !== b.cost && !reported(token, id, 'cost'))
+            if (a.cost !== b.cost && !reported(token, id, "cost"))
               unexplained.push(`${call} ${id} cost ${a.cost} was ${b.cost}`);
             if (
               JSON.stringify(sorted(a.requiredIds)) !== JSON.stringify(sorted(b.requiredIds)) ||
               a.requiredTalentId !== b.requiredTalentId
             ) {
-              if (reported(token, id, 'first-rank')) continue;
+              if (reported(token, id, "first-rank")) continue;
               unexplained.push(
                 `${call} ${id} requires ${a.requiredIds}/${a.requiredTalentId} was ${b.requiredIds}/${b.requiredTalentId}`,
               );
@@ -141,8 +142,8 @@ test(
           }
         }
         assert.deepEqual(
-          await ask('TauracleDataTrainer', `TrainerFactions("${token}", "${faction}")`),
-          await ask('WhatsTraining', `TrainerFactions("${token}", "${faction}")`),
+          await ask("TauracleDataTrainer", `TrainerFactions("${token}", "${faction}")`),
+          await ask("WhatsTraining", `TrainerFactions("${token}", "${faction}")`),
           `${token} ${faction} reputations`,
         );
         const quests = async (adapter) =>
@@ -150,52 +151,52 @@ test(
             (x, y) => x.spellId - y.spellId,
           );
         assert.deepEqual(
-          await quests('TauracleDataTrainer'),
-          await quests('WhatsTraining'),
+          await quests("TauracleDataTrainer"),
+          await quests("WhatsTraining"),
           `${token} quest spells`,
         );
       }
       const first = (group) => kinds.get(`${token}:${group[1]}:first-rank`)?.store ?? group[0];
       assert.deepEqual(
-        await ask('TauracleDataTrainer', `RankGroups("${token}")`),
-        (await ask('WhatsTraining', `RankGroups("${token}")`)).map((group) => [
+        await ask("TauracleDataTrainer", `RankGroups("${token}")`),
+        (await ask("WhatsTraining", `RankGroups("${token}")`)).map((group) => [
           first(group),
           ...group.slice(1),
         ]),
         `${token} rank groups`,
       );
     }
-    assert.deepEqual(unexplained, [], 'every spell list difference is a reported disagreement');
+    assert.deepEqual(unexplained, [], "every spell list difference is a reported disagreement");
 
-    const pets = await ask('TauracleDataTrainer', 'PetAbilities("HUNTER")');
-    for (const id of Object.keys(await ask('WhatsTraining', 'PetAbilities("HUNTER")')))
+    const pets = await ask("TauracleDataTrainer", 'PetAbilities("HUNTER")');
+    for (const id of Object.keys(await ask("WhatsTraining", 'PetAbilities("HUNTER")')))
       assert.equal(pets[id], true, `pet ability ${id} kept`);
     const tome = (list) => list.sort((x, y) => x.itemId - y.itemId);
     assert.deepEqual(
-      tome(await ask('TauracleDataTrainer', 'Tomes("WARLOCK")')),
-      tome(await ask('WhatsTraining', 'Tomes("WARLOCK")')),
+      tome(await ask("TauracleDataTrainer", 'Tomes("WARLOCK")')),
+      tome(await ask("WhatsTraining", 'Tomes("WARLOCK")')),
     );
 
     const rankCost = new Set(
-      report.disagreements.filter((d) => d.kind === 'rank-cost').map((d) => d.spellId),
+      report.disagreements.filter((d) => d.kind === "rank-cost").map((d) => d.spellId),
     );
-    const ranks = await ask('TauracleDataTrainer', 'RankUps()');
-    for (const [line, list] of Object.entries(await ask('WhatsTraining', 'RankUps()'))) {
+    const ranks = await ask("TauracleDataTrainer", "RankUps()");
+    for (const [line, list] of Object.entries(await ask("WhatsTraining", "RankUps()"))) {
       const now = ranks[line].map((r) => ({
         ...r,
-        cost: rankCost.has(r.spell) ? 'reported' : r.cost,
+        cost: rankCost.has(r.spell) ? "reported" : r.cost,
       }));
-      const was = list.map((r) => ({ ...r, cost: rankCost.has(r.spell) ? 'reported' : r.cost }));
+      const was = list.map((r) => ({ ...r, cost: rankCost.has(r.spell) ? "reported" : r.cost }));
       assert.deepEqual(now, was, `profession ${line} ranks`);
     }
 
     const moved = new Set(
       report.disagreements
-        .filter((d) => d.kind === 'weapon-master')
+        .filter((d) => d.kind === "weapon-master")
         .map((d) => `${d.spellId}:${d.npc}`),
     );
     for (const token of Object.keys(CLASSES)) {
-      for (const faction of ['Alliance', 'Horde']) {
+      for (const faction of ["Alliance", "Horde"]) {
         const shape = (list) =>
           list
             .sort((x, y) => x.spellId - y.spellId)
@@ -208,9 +209,9 @@ test(
               ),
             }));
         const now = shape(
-          await ask('TauracleDataTrainer', `WeaponSkills("${token}", "${faction}")`),
+          await ask("TauracleDataTrainer", `WeaponSkills("${token}", "${faction}")`),
         );
-        const was = shape(await ask('WhatsTraining', `WeaponSkills("${token}", "${faction}")`));
+        const was = shape(await ask("WhatsTraining", `WeaponSkills("${token}", "${faction}")`));
         assert.deepEqual(now, was, `${token} ${faction} weapon skills`);
       }
     }

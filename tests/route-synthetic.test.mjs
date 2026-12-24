@@ -1,13 +1,14 @@
-import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { test } from 'node:test';
-import { addonRoot } from '../tools/config.mjs';
-import { uiMapFrames } from '../tools/forever/maps.mjs';
-import { byNumber } from '../tools/order.mjs';
-import { auditFaction, toLua } from '../tools/route-audit.mjs';
-import { benchFaction } from '../tools/route-bench.mjs';
-import { tempDir } from './temp-dir.mjs';
+import assert from "node:assert/strict";
+import { cpSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { addonRoot } from "../tools/config.mjs";
+import { uiMapFrames } from "../tools/forever/maps.mjs";
+import { byNumber } from "../tools/order.mjs";
+import { auditFaction, toLua } from "../tools/route-audit.mjs";
+import { benchFaction } from "../tools/route-bench.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const DUROTAR = 1411;
 const FRAMES = uiMapFrames(
@@ -32,25 +33,25 @@ const RACES_BY_QUEST = {
 };
 
 const accept = (questId) => ({
-  elements: [{ kind: 'accept', questId }],
+  elements: [{ kind: "accept", questId }],
   guards: [],
   warnings: [],
-  point: { uiMapId: DUROTAR, zx: 0.5, zy: 0.5, space: 'map' },
+  point: { uiMapId: DUROTAR, zx: 0.5, zy: 0.5, space: "map" },
 });
 
-function builtAddons(t, faction, overrides = '') {
-  const root = tempDir(t, 'tauracle-route-');
+function builtAddons(t, faction, overrides = "") {
+  const root = tempDir(t, "tauracle-route-");
   const write = (path, text) => {
-    mkdirSync(join(root, path, '..'), { recursive: true });
+    mkdirSync(join(root, path, ".."), { recursive: true });
     writeFileSync(join(root, path), text);
   };
-  cpSync(join(addonRoot, 'Tauracle'), join(root, 'Tauracle'), { recursive: true });
+  cpSync(join(addonRoot, "Tauracle"), join(root, "Tauracle"), { recursive: true });
   write(
-    'Tauracle/Generated/Plan.lua',
-    'local _, ns = ...\nns.GeneratedPlan = { plans = {}, defaults = {} }',
+    "Tauracle/Generated/Plan.lua",
+    "local _, ns = ...\nns.GeneratedPlan = { plans = {}, defaults = {} }",
   );
-  for (const file of ['Begin', 'Zones', 'Mobs', 'Travel', 'Quests', 'End'])
-    write(`Tauracle_Data/${file}.lua`, file === 'Begin' ? 'TauracleData = { zones = {} }' : '');
+  for (const file of ["Begin", "Zones", "Mobs", "Travel", "Quests", "End"])
+    write(`Tauracle_Data/${file}.lua`, file === "Begin" ? "TauracleData = { zones = {} }" : "");
   const quests = Object.fromEntries(
     Object.entries(RACES_BY_QUEST).map(([id, races]) => [
       id,
@@ -59,9 +60,9 @@ function builtAddons(t, faction, overrides = '') {
   );
   const guides = [
     {
-      name: 'Synthetic',
+      name: "Synthetic",
       faction,
-      variant: 'standard',
+      variant: "standard",
       defaultfor: faction,
       from: 1,
       to: 2,
@@ -84,8 +85,8 @@ ${overrides}`,
 }
 
 for (const [faction, otherFactionQuests] of [
-  ['Horde', [3, 5]],
-  ['Alliance', [2, 6]],
+  ["Horde", [3, 5]],
+  ["Alliance", [2, 6]],
 ])
   test(`the ${faction} audit flags exactly the quests whose known races all belong to the other faction`, async (t) => {
     const { findings } = await auditFaction(faction, {
@@ -93,30 +94,30 @@ for (const [faction, otherFactionQuests] of [
       frames: FRAMES,
       aggregate: false,
     });
-    const flagged = findings.filter((f) => f.kind === 'quest-other-faction').map((f) => f.questId);
+    const flagged = findings.filter((f) => f.kind === "quest-other-faction").map((f) => f.questId);
     assert.deepEqual([...new Set(flagged)].sort(byNumber), otherFactionQuests);
   });
 
 for (const [elementState, expected] of [
-  ['done', { iterations: 1, stuck: undefined }],
-  ['open', { iterations: 5, stuck: 'Synthetic#1:accept:1:nil' }],
+  ["done", { iterations: 1, stuck: undefined }],
+  ["open", { iterations: 5, stuck: "Synthetic#1:accept:1:nil" }],
 ])
   test(`the bench stops on a step it cannot leave whose element stays ${elementState}`, async (t) => {
     const addons = builtAddons(
       t,
-      'Horde',
+      "Horde",
       `__addon_ns.RoutePort.Current = function(steps) return steps[1] end
 __addon_ns.RoutePort.Element = function() return "${elementState}" end`,
     );
     writeFileSync(
-      join(addons, 'Tauracle_RouteHorde', 'Aggregate.lua'),
-      'local _, ns = ...\nns.GeneratedAggregate = { factions = { Horde = {} } }',
+      join(addons, "Tauracle_RouteHorde", "Aggregate.lua"),
+      "local _, ns = ...\nns.GeneratedAggregate = { factions = { Horde = {} } }",
     );
-    const [run] = await benchFaction('Horde', {
+    const [run] = await benchFaction("Horde", {
       addons,
       frames: FRAMES,
-      sources: ['route'],
-      starts: [['Orc', 'WARRIOR']],
+      sources: ["route"],
+      starts: [["Orc", "WARRIOR"]],
       facts: { xp: {}, counts: {} },
       to: 2,
     });

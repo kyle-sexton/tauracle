@@ -1,11 +1,12 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { globalAsJson } from '../tools/lua.mjs';
-import { mobSource } from './mob-source.mjs';
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { globalAsJson } from "../tools/lua.mjs";
+import { mobSource } from "./mob-source.mjs";
 
 const npc = (id, name, level, extra, spawns) => ({
   id,
-  type: 'npc',
+  type: "npc",
   fields: { name, level, extra, spawns },
   sources: {},
   conflicts: [],
@@ -13,22 +14,22 @@ const npc = (id, name, level, extra, spawns) => ({
 const NPCS = [
   npc(
     4548,
-    'Steelsnap',
+    "Steelsnap",
     30,
-    { classification: 0, creatureType: 'Beast', lines: ['Hyena'], react: [-1, -1] },
+    { classification: 0, creatureType: "Beast", lines: ["Hyena"], react: [-1, -1] },
     [{ uiMapId: 1441, x: 14.6, y: 20 }],
   ),
   npc(
     4249,
-    'Pesterhide Snarler',
+    "Pesterhide Snarler",
     29,
-    { classification: 4, creatureType: 'Beast', lines: ['Hyena'], react: [-1, 0] },
+    { classification: 4, creatureType: "Beast", lines: ["Hyena"], react: [-1, 0] },
     [
       { uiMapId: 1441, x: 14.5, y: 19.9 },
       { uiMapId: 1441, x: 15.2, y: 20 },
     ],
   ),
-  npc(3000, 'Galak Mauler', 28, { classification: 1, creatureType: 'Humanoid', react: [1, -1] }, [
+  npc(3000, "Galak Mauler", 28, { classification: 1, creatureType: "Humanoid", react: [1, -1] }, [
     { uiMapId: 1441, x: 14.9, y: 20.1 },
   ]),
 ];
@@ -40,28 +41,28 @@ const round = (spawns) =>
     y: Math.round(s.y * 1000) / 1000,
   }));
 
-test('MobSource reads back each compiled spawn inside the box asked, and nothing outside it', async (t) => {
+test("MobSource reads back each compiled spawn inside the box asked, and nothing outside it", async (t) => {
   const lua = await mobSource(t, NPCS);
-  await lua.doString('__near = __addon_ns.Mobs:Near(1441, 0.146, 0.20, 0.004, 0.004)');
+  await lua.doString("__near = __addon_ns.Mobs:Near(1441, 0.146, 0.20, 0.004, 0.004)");
   assert.deepEqual(
-    round(await globalAsJson(lua, '__near')),
+    round(await globalAsJson(lua, "__near")),
     [
       { npcId: 4249, x: 0.145, y: 0.199 },
       { npcId: 3000, x: 0.149, y: 0.201 },
       { npcId: 4548, x: 0.146, y: 0.2 },
     ],
-    'the Snarler at 15.2, 20 is outside the box; the rest come back cell by cell',
+    "the Snarler at 15.2, 20 is outside the box; the rest come back cell by cell",
   );
-  await lua.doString('__far = __addon_ns.Mobs:Near(1441, 0.5, 0.5, 0.01, 0.01)');
-  assert.deepEqual(await globalAsJson(lua, '__far'), []);
-  await lua.doString('__other = __addon_ns.Mobs:Near(1413, 0.146, 0.20, 0.01, 0.01)');
-  assert.equal(await globalAsJson(lua, '__other'), null, 'a map with no spawns answers nil');
+  await lua.doString("__far = __addon_ns.Mobs:Near(1441, 0.5, 0.5, 0.01, 0.01)");
+  assert.deepEqual(await globalAsJson(lua, "__far"), []);
+  await lua.doString("__other = __addon_ns.Mobs:Near(1413, 0.146, 0.20, 0.01, 0.01)");
+  assert.equal(await globalAsJson(lua, "__other"), null, "a map with no spawns answers nil");
 });
 
-test('MobSource lists every compiled spawn of one mob across its maps, and nil for a mob it does not hold', async (t) => {
+test("MobSource lists every compiled spawn of one mob across its maps, and nil for a mob it does not hold", async (t) => {
   const lua = await mobSource(t, NPCS);
-  await lua.doString('__s, __none = __addon_ns.Mobs:Spawns(4249), __addon_ns.Mobs:Spawns(1)');
-  const spawns = (await globalAsJson(lua, '__s')).map((p) => ({
+  await lua.doString("__s, __none = __addon_ns.Mobs:Spawns(4249), __addon_ns.Mobs:Spawns(1)");
+  const spawns = (await globalAsJson(lua, "__s")).map((p) => ({
     uiMapId: p.uiMapId,
     x: Math.round(p.x * 1000) / 1000,
     y: Math.round(p.y * 1000) / 1000,
@@ -70,10 +71,10 @@ test('MobSource lists every compiled spawn of one mob across its maps, and nil f
     { uiMapId: 1441, x: 0.145, y: 0.199 },
     { uiMapId: 1441, x: 0.152, y: 0.2 },
   ]);
-  assert.equal(await globalAsJson(lua, '__none'), null);
+  assert.equal(await globalAsJson(lua, "__none"), null);
 });
 
-test('MobSource gives the same spawns when asked again, and reads the new data once it is replaced', async (t) => {
+test("MobSource gives the same spawns when asked again, and reads the new data once it is replaced", async (t) => {
   const lua = await mobSource(t, NPCS);
   await lua.doString(`
     local mobs = __addon_ns.Mobs
@@ -84,7 +85,7 @@ test('MobSource gives the same spawns when asked again, and reads the new data o
     TauracleData.mobs = copy
     __replaced = #mobs:Spawns(4249)`);
   assert.deepEqual(
-    [lua.global.get('__first'), lua.global.get('__again'), lua.global.get('__replaced')],
+    [lua.global.get("__first"), lua.global.get("__again"), lua.global.get("__replaced")],
     [2, 2, 0],
   );
 });
@@ -92,25 +93,25 @@ test('MobSource gives the same spawns when asked again, and reads the new data o
 test("MobSource unpacks a mob row: levels, rank, family and each faction's reaction", async (t) => {
   const lua = await mobSource(t, NPCS);
   await lua.doString(
-    '__a, __b, __c = __addon_ns.Mobs:Mob(4249), __addon_ns.Mobs:Mob(3000), __addon_ns.Mobs:Mob(1)',
+    "__a, __b, __c = __addon_ns.Mobs:Mob(4249), __addon_ns.Mobs:Mob(3000), __addon_ns.Mobs:Mob(1)",
   );
-  assert.deepEqual(await globalAsJson(lua, '__a'), {
+  assert.deepEqual(await globalAsJson(lua, "__a"), {
     id: 4249,
-    name: 'Pesterhide Snarler',
+    name: "Pesterhide Snarler",
     minLevel: 29,
     maxLevel: 29,
-    rank: 'rare',
-    family: 'Hyena',
-    react: { Alliance: 'hostile', Horde: 'neutral' },
+    rank: "rare",
+    family: "Hyena",
+    react: { Alliance: "hostile", Horde: "neutral" },
   });
-  assert.deepEqual(await globalAsJson(lua, '__b'), {
+  assert.deepEqual(await globalAsJson(lua, "__b"), {
     id: 3000,
-    name: 'Galak Mauler',
+    name: "Galak Mauler",
     minLevel: 28,
     maxLevel: 28,
-    rank: 'elite',
-    family: 'Humanoid',
-    react: { Alliance: 'friendly', Horde: 'hostile' },
+    rank: "elite",
+    family: "Humanoid",
+    react: { Alliance: "friendly", Horde: "hostile" },
   });
-  assert.equal(await globalAsJson(lua, '__c'), null);
+  assert.equal(await globalAsJson(lua, "__c"), null);
 });

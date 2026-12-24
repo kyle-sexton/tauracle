@@ -1,22 +1,23 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { createEngine, globalAsJson } from '../tools/lua.mjs';
-import { toLua } from '../tools/route-audit.mjs';
-import { clientMaps, MISSING_MAPS } from './client-maps.mjs';
-import { classicXp, loadAddon, loadRoute, questsById, XP_FILE } from './route-lua.mjs';
-import { skipIf } from './skip-if.mjs';
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
 
-const root = join(import.meta.dirname, '..');
-const routeDir = join(root, 'addon/Tauracle_RouteHorde');
-const questDir = join(root, 'data/quests/Horde');
-const dataDir = join(root, 'addon/Tauracle_Data');
-const missing = [join(routeDir, 'Route.lua'), questDir, join(dataDir, 'Mobs.lua'), XP_FILE]
+import { createEngine, globalAsJson } from "../tools/lua.mjs";
+import { toLua } from "../tools/route-audit.mjs";
+import { clientMaps, MISSING_MAPS } from "./client-maps.mjs";
+import { classicXp, loadAddon, loadRoute, questsById, XP_FILE } from "./route-lua.mjs";
+import { skipIf } from "./skip-if.mjs";
+
+const root = join(import.meta.dirname, "..");
+const routeDir = join(root, "addon/Tauracle_RouteHorde");
+const questDir = join(root, "data/quests/Horde");
+const dataDir = join(root, "addon/Tauracle_Data");
+const missing = [join(routeDir, "Route.lua"), questDir, join(dataDir, "Mobs.lua"), XP_FILE]
   .filter((f) => !existsSync(f))
   .concat(MISSING_MAPS);
 
-const G = '26-30 Ashenvale / Thousand Needles';
+const G = "26-30 Ashenvale / Thousand Needles";
 const STEELSNAP = 1131;
 const TEST_OF_ENDURANCE = 1150;
 const HYPERCAPACITOR_GIZMO = 5151;
@@ -212,42 +213,42 @@ end
 `;
 
 test(
-  'route: Turok (28) replay of 2026-12-06 — Realign never moves the mark back, side stops only when worth it',
-  skipIf(missing.length ? `missing ${missing.join(', ')}` : false),
+  "route: Turok (28) replay of 2026-12-06 — Realign never moves the mark back, side stops only when worth it",
+  skipIf(missing.length ? `missing ${missing.join(", ")}` : false),
   async (t) => {
-    const Q = questsById('Horde');
+    const Q = questsById("Horde");
     const XP = classicXp();
     const save = JSON.parse(
-      readFileSync(join(root, 'tests/fixtures/route/turok-28-grind.json'), 'utf8'),
+      readFileSync(join(root, "tests/fixtures/route/turok-28-grind.json"), "utf8"),
     );
     const ashenvale = JSON.parse(
-      readFileSync(join(root, 'tests/fixtures/route/turok-28-ashenvale.json'), 'utf8'),
+      readFileSync(join(root, "tests/fixtures/route/turok-28-ashenvale.json"), "utf8"),
     );
     const { maps, names } = clientMaps();
     const lua = await createEngine();
     let out;
     try {
-      for (const f of ['Begin.lua', 'Zones.lua', 'Mobs.lua'])
-        await lua.doString(readFileSync(join(dataDir, f), 'utf8'));
+      for (const f of ["Begin.lua", "Zones.lua", "Mobs.lua"])
+        await lua.doString(readFileSync(join(dataDir, f), "utf8"));
       await loadAddon(
         lua,
         [
-          'Core/Boot.lua',
-          'Core/ClientApi/Base.lua',
-          'Core/ClientApi/Frames.lua',
-          'Sources/TauracleData/Adapter.lua',
-          'Features/Survival/Threat.lua',
-          'Features/Route/Filter.lua',
-          'Features/Route/Port.lua',
-          'Features/Route/Walk.lua',
-          'Features/Route/StopRules.lua',
-          'Features/Route/Guide.lua',
-          'Features/Route/Fill.lua',
-          'Features/Quests/Rules.lua',
+          "Core/Boot.lua",
+          "Core/ClientApi/Base.lua",
+          "Core/ClientApi/Frames.lua",
+          "Sources/TauracleData/Adapter.lua",
+          "Features/Survival/Threat.lua",
+          "Features/Route/Filter.lua",
+          "Features/Route/Port.lua",
+          "Features/Route/Walk.lua",
+          "Features/Route/StopRules.lua",
+          "Features/Route/Guide.lua",
+          "Features/Route/Fill.lua",
+          "Features/Quests/Rules.lua",
         ],
-        '{ ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end } }',
+        "{ ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end } }",
       );
-      await loadRoute(lua, readFileSync(join(routeDir, 'Route.lua'), 'utf8'));
+      await loadRoute(lua, readFileSync(join(routeDir, "Route.lua"), "utf8"));
       await lua.doString(`__quests = ${toLua(Q)}`);
       await lua.doString(`__xp = ${toLua(XP)}`);
       await lua.doString(`__maps = ${toLua(maps)}`);
@@ -258,33 +259,33 @@ test(
         `__held = ${toLua(Object.fromEntries(HELD_BY_THREAT_IN_JOURNAL.map((q) => [q, true])))}`,
       );
       await lua.doString(`__into, __max = ${save.xp}, ${save.max}`);
-      await lua.doString(REPLAY.replaceAll('__GUIDE__', G));
-      out = await globalAsJson(lua, '__out');
+      await lua.doString(REPLAY.replaceAll("__GUIDE__", G));
+      out = await globalAsJson(lua, "__out");
     } finally {
       lua.global.close();
     }
 
     t.diagnostic(
-      'before (journal): #134 -realign-> #179, turn-ins 5064 4767, #179 Thalia absent -> meanwhile #181, #179 -> #181 passed,' +
-        ' #181 -realign-> #44 (Ashenvale), work:216, #44 -> #45, Ruul absent -> meanwhile #62 Mastok Wrilehiss (2096 yd)',
+      "before (journal): #134 -realign-> #179, turn-ins 5064 4767, #179 Thalia absent -> meanwhile #181, #179 -> #181 passed," +
+        " #181 -realign-> #44 (Ashenvale), work:216, #44 -> #45, Ruul absent -> meanwhile #62 Mastok Wrilehiss (2096 yd)",
     );
     for (const p of out.presses) {
       t.diagnostic(
-        `journal line ${p.line}: mark ${p.fromId}; old Realign -> ${p.oldId ?? 'none'}; new -> ${p.newId ?? `stays at ${p.fromId}`} (${p.why ?? '-'}); old rule's best new accept: ${p.oldNewId ?? 'none'}`,
+        `journal line ${p.line}: mark ${p.fromId}; old Realign -> ${p.oldId ?? "none"}; new -> ${p.newId ?? `stays at ${p.fromId}`} (${p.why ?? "-"}); old rule's best new accept: ${p.oldNewId ?? "none"}`,
       );
       for (const s of p.aside ?? [])
         t.diagnostic(`  side stop: ${s.name} [${s.quest}] from ${s.step}, ${s.xpPerMinute} xp/min`);
-      t.diagnostic(`  then: ${(p.walk ?? []).join(' | ')}`);
+      t.diagnostic(`  then: ${(p.walk ?? []).join(" | ")}`);
     }
     t.diagnostic(
-      `Ruul Snowhoof absent at #45: journal meanwhile #62 at ${out.meanwhile.journalYards} yd (new rule: ${out.meanwhile.journalNew ?? 'not shown'}); rebuilt walk's next ${out.meanwhile.walk}; new ${out.meanwhile.new ?? 'none (the giver step stays)'}; from the giver: ${out.meanwhile.yards.join(', ')}`,
+      `Ruul Snowhoof absent at #45: journal meanwhile #62 at ${out.meanwhile.journalYards} yd (new rule: ${out.meanwhile.journalNew ?? "not shown"}); rebuilt walk's next ${out.meanwhile.walk}; new ${out.meanwhile.new ?? "none (the giver step stays)"}; from the giver: ${out.meanwhile.yards.join(", ")}`,
     );
     t.diagnostic(
       `Zoram'gar: grinding about ${out.ashenvale.bar} xp/min (Classic mob formula, UNVERIFIED on Forever)`,
     );
     for (const q of out.ashenvale.quests) {
       t.diagnostic(
-        `  [${q.level}] ${q.name} (${q.id})${q.gray ? ' gray' : ''}: ${q.perMinute} xp/min${q.zone ? ` (${q.zone})` : ''} -> ${q.worth ? 'worth it' : 'not worth it'}; triage ${q.bucket}: ${q.reason}`,
+        `  [${q.level}] ${q.name} (${q.id})${q.gray ? " gray" : ""}: ${q.perMinute} xp/min${q.zone ? ` (${q.zone})` : ""} -> ${q.worth ? "worth it" : "not worth it"}; triage ${q.bucket}: ${q.reason}`,
       );
     }
 
@@ -292,12 +293,12 @@ test(
     assert.equal(
       first.oldId,
       `${G}#179`,
-      'the old rule reproduces the first press (journal line 131)',
+      "the old rule reproduces the first press (journal line 131)",
     );
     assert.equal(
       second.oldId,
       `${G}#44`,
-      'the old rule reproduces the jump back to #44 (journal line 141)',
+      "the old rule reproduces the jump back to #44 (journal line 141)",
     );
     for (const p of out.presses) {
       assert.ok(
@@ -305,27 +306,27 @@ test(
         `line ${p.line}: Realign lands at or after the mark, not ${p.newId}`,
       );
     }
-    assert.notEqual(second.newId, `${G}#44`, 'the #181 -> #44 jump does not happen');
+    assert.notEqual(second.newId, `${G}#44`, "the #181 -> #44 jump does not happen");
     assert.ok(
       second.aside.every((s) => s.quest !== 6462),
-      'Troll Charm (#44, Ashenvale) is not worth a side stop from Thousand Needles',
+      "Troll Charm (#44, Ashenvale) is not worth a side stop from Thousand Needles",
     );
     assert.ok(
       Math.abs(out.meanwhile.journalYards - 2096) < 20,
       `Mastok Wrilehiss (#62) is about 2096 yd from Ruul, as the frame said (${out.meanwhile.journalYards})`,
     );
-    assert.equal(out.meanwhile.journalNew, undefined, 'the new rule never shows #62 meanwhile');
+    assert.equal(out.meanwhile.journalNew, undefined, "the new rule never shows #62 meanwhile");
     assert.ok(
       out.meanwhile.new === undefined || out.meanwhile.newSeconds <= 90,
       `the new meanwhile stop is within 90 s of Ruul (${out.meanwhile.new})`,
     );
     const byId = Object.fromEntries(out.ashenvale.quests.map((q) => [q.id, q]));
     for (const [id, name] of [
-      [868, 'Egg Hunt'],
-      [1062, 'Goblin Invaders'],
+      [868, "Egg Hunt"],
+      [1062, "Goblin Invaders"],
     ]) {
       assert.equal(byId[id]?.worth, false, `${name} is not worth a side stop from Zoram'gar`);
-      assert.equal(byId[id]?.bucket, 'abandon', `${name} is not worth finishing`);
+      assert.equal(byId[id]?.bucket, "abandon", `${name} is not worth finishing`);
     }
   },
 );

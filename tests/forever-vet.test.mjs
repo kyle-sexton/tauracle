@@ -1,30 +1,31 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { mergeEntity, normalize } from "../tools/forever/normalize.mjs";
 import {
   AuthorityError,
   decide,
   loadAuthority,
   ruleFor,
   validateAuthority,
-} from '../tools/forever/vet.mjs';
-import { mergeEntity, normalize } from '../tools/forever/normalize.mjs';
-import { formatReport, reportOf } from '../tools/forever.mjs';
-import { putSource } from './jsonl-files.mjs';
-import { tempDir } from './temp-dir.mjs';
+} from "../tools/forever/vet.mjs";
+import { formatReport, reportOf } from "../tools/forever.mjs";
+import { putSource } from "./jsonl-files.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
-const sandbox = (t) => tempDir(t, 'tauracle-vet-');
+const sandbox = (t) => tempDir(t, "tauracle-vet-");
 
 const table = (fields, extraTypes = {}) => ({
   version: 1,
   types: {
-    '*': { '*': { order: ['a', 'b'] } },
+    "*": { "*": { order: ["a", "b"] } },
     ...extraTypes,
-    t: { '*': { order: ['a'] }, ...fields },
+    t: { "*": { order: ["a"] }, ...fields },
   },
 });
-const ruleOf = (rule) => ruleFor(validateAuthority(table({ f: rule })), 't', 'f');
+const ruleOf = (rule) => ruleFor(validateAuthority(table({ f: rule })), "t", "f");
 const run = (rule, values, flags = {}) => {
   const candidates = Object.fromEntries(
     Object.entries(values).map(([s, value]) => [s, { value, ...flags[s] }]),
@@ -38,336 +39,336 @@ const brief = (d) =>
 
 test('the committed data/authority.json loads; a field falls back to its type\'s "*", then to the "*" type', () => {
   const authority = loadAuthority();
-  assert.deepEqual(ruleFor(authority, 'quest', 'start').tiers, [
-    ['observed'],
-    ['foreverdb'],
-    ['wowhead-page'],
-    ['questie', 'rxp', 'whatstraining', 'gatherlite', 'pawn', 'nextstep', 'foreverdb-unseen'],
+  assert.deepEqual(ruleFor(authority, "quest", "start").tiers, [
+    ["observed"],
+    ["foreverdb"],
+    ["wowhead-page"],
+    ["questie", "rxp", "whatstraining", "gatherlite", "pawn", "nextstep", "foreverdb-unseen"],
   ]);
-  assert.equal(ruleFor(authority, 'quest', 'category2'), authority.types.quest['*']);
-  assert.equal(ruleFor(authority, 'item', 'name'), authority.types['*']['*']);
+  assert.equal(ruleFor(authority, "quest", "category2"), authority.types.quest["*"]);
+  assert.equal(ruleFor(authority, "item", "name"), authority.types["*"]["*"]);
 });
 
-test('an uncounted source lends no support: the tie it would have broken stays unresolved, and it still wins alone', () => {
-  const rule = { order: [['a', 'b'], 'copy'] };
-  assert.equal(run(rule, { a: 1, b: 2, copy: 2 }).winner, 'b');
-  assert.deepEqual(brief(run({ ...rule, uncounted: ['copy'] }, { a: 1, b: 2, copy: 2 })), {
-    winner: 'a',
-    basis: 'preference',
+test("an uncounted source lends no support: the tie it would have broken stays unresolved, and it still wins alone", () => {
+  const rule = { order: [["a", "b"], "copy"] };
+  assert.equal(run(rule, { a: 1, b: 2, copy: 2 }).winner, "b");
+  assert.deepEqual(brief(run({ ...rule, uncounted: ["copy"] }, { a: 1, b: 2, copy: 2 })), {
+    winner: "a",
+    basis: "preference",
     unresolved: true,
-    disagree: ['b', 'copy'],
+    disagree: ["b", "copy"],
   });
-  assert.equal(run({ ...rule, uncounted: ['copy'] }, { copy: 2 }).winner, 'copy');
+  assert.equal(run({ ...rule, uncounted: ["copy"] }, { copy: 2 }).winner, "copy");
 });
 
 const BAD = [
   [
-    'a version other than 1',
+    "a version other than 1",
     (j) => {
       j.version = 2;
     },
-    'version',
+    "version",
   ],
   [
     'no "*" type',
     (j) => {
-      delete j.types['*'];
+      delete j.types["*"];
     },
-    'types.*',
+    "types.*",
   ],
   [
     'a type without its "*" rule',
     (j) => {
-      delete j.types.t['*'];
+      delete j.types.t["*"];
     },
-    'types.t.*',
+    "types.t.*",
   ],
   [
-    'an unknown top-level key',
+    "an unknown top-level key",
     (j) => {
       j.order = [];
     },
-    'order',
+    "order",
   ],
   [
-    'an empty order',
+    "an empty order",
     (j) => {
       j.types.t.f = { order: [] };
     },
-    'types.t.f.order',
+    "types.t.f.order",
   ],
   [
-    'a tier that is not names',
+    "a tier that is not names",
     (j) => {
-      j.types.t.f = { order: ['a', [1]] };
+      j.types.t.f = { order: ["a", [1]] };
     },
-    'types.t.f.order[1]',
+    "types.t.f.order[1]",
   ],
   [
-    'a source listed twice',
+    "a source listed twice",
     (j) => {
-      j.types.t.f = { order: ['a', ['b', 'a']] };
+      j.types.t.f = { order: ["a", ["b", "a"]] };
     },
-    'types.t.f.order',
+    "types.t.f.order",
   ],
   [
-    'an unknown rule key',
+    "an unknown rule key",
     (j) => {
-      j.types.t.f = { order: ['a'], winner: 'a' };
+      j.types.t.f = { order: ["a"], winner: "a" };
     },
-    'types.t.f.winner',
+    "types.t.f.winner",
   ],
   [
-    'agreement not a boolean',
+    "agreement not a boolean",
     (j) => {
-      j.types.t.f = { order: ['a'], agreement: 'yes' };
+      j.types.t.f = { order: ["a"], agreement: "yes" };
     },
-    'types.t.f.agreement',
+    "types.t.f.agreement",
   ],
   [
-    'an unknown unlisted policy',
+    "an unknown unlisted policy",
     (j) => {
-      j.types.t.f = { order: ['a'], unlisted: 'first' };
+      j.types.t.f = { order: ["a"], unlisted: "first" };
     },
-    'types.t.f.unlisted',
+    "types.t.f.unlisted",
   ],
   [
-    'an uncounted source outside the order',
+    "an uncounted source outside the order",
     (j) => {
-      j.types.t.f = { order: ['a'], uncounted: ['b'] };
+      j.types.t.f = { order: ["a"], uncounted: ["b"] };
     },
-    'types.t.f.uncounted',
+    "types.t.f.uncounted",
   ],
   [
-    'a baseline outside the order',
+    "a baseline outside the order",
     (j) => {
-      j.types.t.f = { order: ['a'], baseline: 'q' };
+      j.types.t.f = { order: ["a"], baseline: "q" };
     },
-    'types.t.f.baseline',
+    "types.t.f.baseline",
   ],
   [
-    'a tie-break of an unknown kind',
-    (j) => {
-      j.types.t.f = {
-        order: ['a', 'b', 'c'],
-        tiebreak: [{ kind: 'vote', witness: 'c', flag: 'seen', prefer: 'b', over: 'a' }],
-      };
-    },
-    'types.t.f.tiebreak[0].kind',
-  ],
-  [
-    'a tie-break witness outside the order',
+    "a tie-break of an unknown kind",
     (j) => {
       j.types.t.f = {
-        order: ['a', 'b'],
-        tiebreak: [{ kind: 'witness', witness: 'c', flag: 'seen', prefer: 'b', over: 'a' }],
+        order: ["a", "b", "c"],
+        tiebreak: [{ kind: "vote", witness: "c", flag: "seen", prefer: "b", over: "a" }],
       };
     },
-    'types.t.f.tiebreak[0].witness',
+    "types.t.f.tiebreak[0].kind",
   ],
   [
-    'a tie-break naming one source twice',
+    "a tie-break witness outside the order",
     (j) => {
       j.types.t.f = {
-        order: ['a', 'b'],
-        tiebreak: [{ kind: 'witness', witness: 'b', flag: 'seen', prefer: 'b', over: 'a' }],
+        order: ["a", "b"],
+        tiebreak: [{ kind: "witness", witness: "c", flag: "seen", prefer: "b", over: "a" }],
       };
     },
-    'types.t.f.tiebreak[0]',
+    "types.t.f.tiebreak[0].witness",
+  ],
+  [
+    "a tie-break naming one source twice",
+    (j) => {
+      j.types.t.f = {
+        order: ["a", "b"],
+        tiebreak: [{ kind: "witness", witness: "b", flag: "seen", prefer: "b", over: "a" }],
+      };
+    },
+    "types.t.f.tiebreak[0]",
   ],
 ];
 for (const [name, edit, at] of BAD) {
   test(`a bad authority table fails to load, naming the entry: ${name}`, () => {
-    const json = table({ f: { order: ['a', 'b'] } });
+    const json = table({ f: { order: ["a", "b"] } });
     edit(json);
     assert.throws(
-      () => validateAuthority(json, 'x.json'),
+      () => validateAuthority(json, "x.json"),
       (e) =>
         e instanceof AuthorityError &&
-        e.code === 'BAD_AUTHORITY' &&
+        e.code === "BAD_AUTHORITY" &&
         e.message.startsWith(`x.json: ${at}: `),
     );
   });
 }
 
-test('a missing or unparsable authority file fails with BAD_AUTHORITY', (t) => {
+test("a missing or unparsable authority file fails with BAD_AUTHORITY", (t) => {
   const dir = sandbox(t);
-  assert.throws(() => loadAuthority(join(dir, 'none.json')), { code: 'BAD_AUTHORITY' });
-  writeFileSync(join(dir, 'bad.json'), '{ "version": 1,');
-  assert.throws(() => loadAuthority(join(dir, 'bad.json')), { code: 'BAD_AUTHORITY' });
+  assert.throws(() => loadAuthority(join(dir, "none.json")), { code: "BAD_AUTHORITY" });
+  writeFileSync(join(dir, "bad.json"), '{ "version": 1,');
+  assert.throws(() => loadAuthority(join(dir, "bad.json")), { code: "BAD_AUTHORITY" });
 });
 
-test('order: a higher tier wins a disagreement outright; one source is single, agreeing sources are unanimous', () => {
-  assert.deepEqual(brief(run({ order: ['a', 'b'] }, { a: 'x', b: 'y' })), {
-    winner: 'a',
-    basis: 'authority',
+test("order: a higher tier wins a disagreement outright; one source is single, agreeing sources are unanimous", () => {
+  assert.deepEqual(brief(run({ order: ["a", "b"] }, { a: "x", b: "y" })), {
+    winner: "a",
+    basis: "authority",
     unresolved: false,
-    disagree: ['b'],
+    disagree: ["b"],
   });
-  assert.deepEqual(brief(run({ order: ['a', 'b'] }, { b: 'y' })), {
-    winner: 'b',
-    basis: 'single',
+  assert.deepEqual(brief(run({ order: ["a", "b"] }, { b: "y" })), {
+    winner: "b",
+    basis: "single",
     unresolved: false,
     disagree: [],
   });
-  assert.deepEqual(brief(run({ order: ['a', 'b'] }, { a: 'x', b: 'x' })), {
-    winner: 'a',
-    basis: 'unanimous',
+  assert.deepEqual(brief(run({ order: ["a", "b"] }, { a: "x", b: "x" })), {
+    winner: "a",
+    basis: "unanimous",
     unresolved: false,
     disagree: [],
   });
 });
 
 test('unlisted "last": an unlisted source ranks after every listed one, unlisted ones by name; "ignore" drops them', () => {
-  assert.equal(run({ order: ['a'] }, { z: 'x', m: 'y' }).winner, 'm');
-  assert.equal(run({ order: ['a'] }, { z: 'x', a: 'y' }).winner, 'a');
-  assert.equal(run({ order: ['a'], unlisted: 'ignore' }, { z: 'x' }), null);
-  assert.deepEqual(run({ order: ['a'], unlisted: 'ignore' }, { z: 'x', a: 'y' }).ranked, ['a']);
+  assert.equal(run({ order: ["a"] }, { z: "x", m: "y" }).winner, "m");
+  assert.equal(run({ order: ["a"] }, { z: "x", a: "y" }).winner, "a");
+  assert.equal(run({ order: ["a"], unlisted: "ignore" }, { z: "x" }), null);
+  assert.deepEqual(run({ order: ["a"], unlisted: "ignore" }, { z: "x", a: "y" }).ranked, ["a"]);
 });
 
-test('agreement: inside a tier the value more sources share wins, lower tiers counting; a tie stays with preference, unresolved', () => {
-  const rule = { order: [['p', 't', 'l'], 'q'] };
-  assert.deepEqual(brief(run(rule, { p: 'x', t: 'y', l: 'y' })), {
-    winner: 't',
-    basis: 'agreement',
+test("agreement: inside a tier the value more sources share wins, lower tiers counting; a tie stays with preference, unresolved", () => {
+  const rule = { order: [["p", "t", "l"], "q"] };
+  assert.deepEqual(brief(run(rule, { p: "x", t: "y", l: "y" })), {
+    winner: "t",
+    basis: "agreement",
     unresolved: false,
-    disagree: ['p'],
+    disagree: ["p"],
   });
-  assert.deepEqual(brief(run(rule, { p: 'x', t: 'y', q: 'y' })), {
-    winner: 't',
-    basis: 'agreement',
+  assert.deepEqual(brief(run(rule, { p: "x", t: "y", q: "y" })), {
+    winner: "t",
+    basis: "agreement",
     unresolved: false,
-    disagree: ['p'],
+    disagree: ["p"],
   });
-  assert.deepEqual(brief(run(rule, { p: 'x', t: 'y' })), {
-    winner: 'p',
-    basis: 'preference',
+  assert.deepEqual(brief(run(rule, { p: "x", t: "y" })), {
+    winner: "p",
+    basis: "preference",
     unresolved: true,
-    disagree: ['t'],
+    disagree: ["t"],
   });
-  assert.deepEqual(brief(run(rule, { p: 'x', t: 'x', q: 'y' })), {
-    winner: 'p',
-    basis: 'authority',
+  assert.deepEqual(brief(run(rule, { p: "x", t: "x", q: "y" })), {
+    winner: "p",
+    basis: "authority",
     unresolved: false,
-    disagree: ['q'],
+    disagree: ["q"],
   });
 });
 
 test("agreement false: the tier's first source wins and any disagreement inside the tier is unresolved", () => {
   assert.deepEqual(
-    brief(run({ order: [['p', 't', 'l']], agreement: false }, { p: 'x', t: 'y', l: 'y' })),
-    { winner: 'p', basis: 'preference', unresolved: true, disagree: ['t', 'l'] },
+    brief(run({ order: [["p", "t", "l"]], agreement: false }, { p: "x", t: "y", l: "y" })),
+    { winner: "p", basis: "preference", unresolved: true, disagree: ["t", "l"] },
   );
 });
 
-test('values that cannot be compared are neither agreement nor disagreement', () => {
-  assert.deepEqual(brief(run({ order: [['p', 't']] }, { p: 'x', t: 3 })), {
-    winner: 'p',
-    basis: 'unanimous',
+test("values that cannot be compared are neither agreement nor disagreement", () => {
+  assert.deepEqual(brief(run({ order: [["p", "t"]] }, { p: "x", t: 3 })), {
+    winner: "p",
+    basis: "unanimous",
     unresolved: false,
     disagree: [],
   });
 });
 
-test('witness tie-break: a flagged witness that agrees with the lower source and not the winner hands it the field', () => {
+test("witness tie-break: a flagged witness that agrees with the lower source and not the winner hands it the field", () => {
   const rule = {
-    order: ['w', 'q', 'f'],
+    order: ["w", "q", "f"],
     tiebreak: [
-      { kind: 'witness', witness: 'f', flag: 'seen', prefer: 'q', over: 'w', label: 'f saw q' },
+      { kind: "witness", witness: "f", flag: "seen", prefer: "q", over: "w", label: "f saw q" },
     ],
   };
-  const fired = run(rule, { w: 'x', q: 'y', f: 'y' }, { f: { seen: true } });
+  const fired = run(rule, { w: "x", q: "y", f: "y" }, { f: { seen: true } });
   assert.deepEqual(
     { ...brief(fired), tieBreak: fired.tieBreak },
-    { winner: 'q', basis: 'tiebreak', unresolved: false, disagree: ['w'], tieBreak: 'f saw q' },
+    { winner: "q", basis: "tiebreak", unresolved: false, disagree: ["w"], tieBreak: "f saw q" },
   );
   for (const [why, values, flags] of [
-    ['flag not true', { w: 'x', q: 'y', f: 'y' }, { f: { seen: null } }],
-    ['flag is text', { w: 'x', q: 'y', f: 'y' }, { f: { seen: 'false' } }],
-    ['witness agrees with the winner', { w: 'x', q: 'y', f: 'x' }, { f: { seen: true } }],
-    ['no disagreement to break', { w: 'x', q: 'x', f: 'x' }, { f: { seen: true } }],
+    ["flag not true", { w: "x", q: "y", f: "y" }, { f: { seen: null } }],
+    ["flag is text", { w: "x", q: "y", f: "y" }, { f: { seen: "false" } }],
+    ["witness agrees with the winner", { w: "x", q: "y", f: "x" }, { f: { seen: true } }],
+    ["no disagreement to break", { w: "x", q: "x", f: "x" }, { f: { seen: true } }],
   ])
-    assert.equal(run(rule, values, flags).winner, 'w', why);
+    assert.equal(run(rule, values, flags).winner, "w", why);
 });
 
 test("baseline: the decision says whether the winner changes the baseline source's value", () => {
-  const rule = { order: ['w', 'q'], baseline: 'q' };
-  assert.equal(run(rule, { w: 'x', q: 'y' }).changesBaseline, true);
-  assert.equal(run(rule, { w: 'x', q: 'x' }).changesBaseline, false);
-  assert.equal(run(rule, { w: 'x' }).changesBaseline, true);
-  assert.equal(run(rule, { q: 'y' }).changesBaseline, false);
+  const rule = { order: ["w", "q"], baseline: "q" };
+  assert.equal(run(rule, { w: "x", q: "y" }).changesBaseline, true);
+  assert.equal(run(rule, { w: "x", q: "x" }).changesBaseline, false);
+  assert.equal(run(rule, { w: "x" }).changesBaseline, true);
+  assert.equal(run(rule, { q: "y" }).changesBaseline, false);
 });
 
 test("mergeEntity stores no winner for an unsettled field and keeps every source's value under unresolved", () => {
   const authority = validateAuthority({
     version: 1,
-    types: { '*': { '*': { order: ['db2', ['wowhead-page', 'wowhead-tooltip']] } } },
+    types: { "*": { "*": { order: ["db2", ["wowhead-page", "wowhead-tooltip"]] } } },
   });
   const { record, unresolvedFields } = mergeEntity(
-    'npc',
+    "npc",
     1,
-    { 'wowhead-page': { level: 10, name: 'A' }, 'wowhead-tooltip': { level: 12, name: 'A' } },
+    { "wowhead-page": { level: 10, name: "A" }, "wowhead-tooltip": { level: 12, name: "A" } },
     { authority },
   );
-  assert.deepEqual(unresolvedFields, ['level']);
-  assert.deepEqual(record.unresolved, { level: { 'wowhead-page': 10, 'wowhead-tooltip': 12 } });
-  assert.deepEqual(record.fields, { name: 'A' });
-  assert.deepEqual(record.sources, { name: 'wowhead-page' });
+  assert.deepEqual(unresolvedFields, ["level"]);
+  assert.deepEqual(record.unresolved, { level: { "wowhead-page": 10, "wowhead-tooltip": 12 } });
+  assert.deepEqual(record.fields, { name: "A" });
+  assert.deepEqual(record.sources, { name: "wowhead-page" });
 });
 
-test('mergeEntity ranks a ForeverDB record seen in Forever above Wowhead and an unseen one with QuestieDB', () => {
+test("mergeEntity ranks a ForeverDB record seen in Forever above Wowhead and an unseen one with QuestieDB", () => {
   const authority = validateAuthority({
     version: 1,
     types: {
-      '*': { '*': { order: ['foreverdb', 'wowhead-page', ['questie', 'foreverdb-unseen']] } },
+      "*": { "*": { order: ["foreverdb", "wowhead-page", ["questie", "foreverdb-unseen"]] } },
     },
   });
   const seen = mergeEntity(
-    'npc',
+    "npc",
     1,
-    { foreverdb: { name: 'Seen', seenInForever: true }, 'wowhead-page': { name: 'Page' } },
+    { foreverdb: { name: "Seen", seenInForever: true }, "wowhead-page": { name: "Page" } },
     { authority },
   ).record;
-  assert.deepEqual([seen.fields.name, seen.sources.name], ['Seen', 'foreverdb']);
+  assert.deepEqual([seen.fields.name, seen.sources.name], ["Seen", "foreverdb"]);
   const unseen = mergeEntity(
-    'npc',
+    "npc",
     2,
-    { foreverdb: { name: 'Old', seenInForever: false }, 'wowhead-page': { name: 'Page' } },
+    { foreverdb: { name: "Old", seenInForever: false }, "wowhead-page": { name: "Page" } },
     { authority },
   ).record;
-  assert.deepEqual([unseen.fields.name, unseen.sources.name], ['Page', 'wowhead-page']);
+  assert.deepEqual([unseen.fields.name, unseen.sources.name], ["Page", "wowhead-page"]);
   const classic = mergeEntity(
-    'npc',
+    "npc",
     3,
-    { foreverdb: { name: 'Old' }, questie: { name: 'Older' } },
+    { foreverdb: { name: "Old" }, questie: { name: "Older" } },
     { authority },
   ).record;
   assert.equal(classic.fields.name, undefined);
-  assert.deepEqual(classic.unresolved, { name: { questie: 'Older', 'foreverdb-unseen': 'Old' } });
+  assert.deepEqual(classic.unresolved, { name: { questie: "Older", "foreverdb-unseen": "Old" } });
 });
 
 const putNpcs = (root, source, records) =>
   putSource(
     root,
     source,
-    'npc',
-    records.map((r) => ({ ...r, type: 'npc', source, hash: 'h' })),
+    "npc",
+    records.map((r) => ({ ...r, type: "npc", source, hash: "h" })),
   );
 
-test('normalize counts unresolved fields per type with example ids, and the report lists them in its unresolved section', async (t) => {
+test("normalize counts unresolved fields per type with example ids, and the report lists them in its unresolved section", async (t) => {
   const root = sandbox(t);
   putNpcs(
     root,
-    'wowhead-page',
+    "wowhead-page",
     [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, fields: { level: 10 } })),
   );
   putNpcs(
     root,
-    'wowhead-tooltip',
+    "wowhead-tooltip",
     [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, fields: { level: id === 7 ? 10 : 11 } })),
   );
   await normalize({ inRoot: root, outRoot: root, log: () => {} });
-  const manifest = JSON.parse(readFileSync(join(root, 'store', 'manifest.json'), 'utf8'));
+  const manifest = JSON.parse(readFileSync(join(root, "store", "manifest.json"), "utf8"));
   assert.deepEqual(manifest.types.npc.unresolved, { level: 6 });
   assert.deepEqual(manifest.types.npc.unresolvedIds, { level: [1, 2, 3, 4, 5] });
   const text = formatReport(reportOf(manifest));
@@ -375,7 +376,7 @@ test('normalize counts unresolved fields per type with example ids, and the repo
   assert.match(text, /^ {2}npc level=6 e\.g\. 1,2,3,4,5$/m);
 });
 
-test('the unresolved section says none when every disagreement is settled, and names a store merged before the table', () => {
+test("the unresolved section says none when every disagreement is settled, and names a store merged before the table", () => {
   const settled = formatReport(
     reportOf({ types: { npc: { collected: 1, unresolved: {}, unresolvedIds: {} } } }),
   );
@@ -386,29 +387,29 @@ test('the unresolved section says none when every disagreement is settled, and n
 
 const spawn = (x) => ({ spawns: [{ uiMapId: 1413, x, y: 50 }] });
 
-test('ore and herb places come from the gathering addon before the quest database', () => {
+test("ore and herb places come from the gathering addon before the quest database", () => {
   assert.equal(
-    mergeEntity('object', 1731, { gatherlite: spawn(40), questie: spawn(60) }).record.sources
+    mergeEntity("object", 1731, { gatherlite: spawn(40), questie: spawn(60) }).record.sources
       .spawns,
-    'gatherlite',
+    "gatherlite",
   );
   assert.equal(
-    mergeEntity('npc', 1731, { gatherlite: spawn(40), questie: spawn(60) }).record.sources.spawns,
+    mergeEntity("npc", 1731, { gatherlite: spawn(40), questie: spawn(60) }).record.sources.spawns,
     undefined,
-    'of equal rank for NPCs',
+    "of equal rank for NPCs",
   );
 });
 
-for (const type of ['npc', 'object']) {
+for (const type of ["npc", "object"]) {
   test(`ForeverDB's ${type} places repeat the quest database's and break no tie between two pages`, () => {
-    const pages = { 'wowhead-tooltip': spawn(40), 'wowhead-list': spawn(60) };
+    const pages = { "wowhead-tooltip": spawn(40), "wowhead-list": spawn(60) };
     assert.ok(
       mergeEntity(type, 1, { ...pages, foreverdb: { ...spawn(60), seenInForever: true } }).record
         .unresolved.spawns,
     );
     assert.equal(
       mergeEntity(type, 1, { ...pages, questie: spawn(60) }).record.sources.spawns,
-      'wowhead-list',
+      "wowhead-list",
     );
   });
 }

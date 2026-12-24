@@ -1,17 +1,18 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { readGlobals } from '../tools/lua.mjs';
-import { SOURCE_FILES, TAURACLE_FILES } from '../tools/questie.mjs';
+import assert from "node:assert/strict";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { readGlobals } from "../tools/lua.mjs";
+import { SOURCE_FILES, TAURACLE_FILES } from "../tools/questie.mjs";
 import {
   accountSavePath,
   acknowledgeDump,
   copyDumpInputs,
   readDump,
   writeQuestData,
-} from '../tools/snapshot.mjs';
-import { tempDir } from './temp-dir.mjs';
+} from "../tools/snapshot.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const DUMP = String.raw`
 TauracleDump = {
@@ -32,99 +33,99 @@ TauracleDump = {
 `;
 
 function wtfWith(t, source) {
-  const wtf = tempDir(t, 'taur-wtf-');
-  const dir = join(wtf, 'Account', '12345#1', 'SavedVariables');
+  const wtf = tempDir(t, "taur-wtf-");
+  const dir = join(wtf, "Account", "12345#1", "SavedVariables");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'Tauracle.lua'), source);
-  mkdirSync(join(wtf, 'Account', '12345#1', 'Realm', 'Turok-Realm', 'SavedVariables'), {
+  writeFileSync(join(dir, "Tauracle.lua"), source);
+  mkdirSync(join(wtf, "Account", "12345#1", "Realm", "Turok-Realm", "SavedVariables"), {
     recursive: true,
   });
   return wtf;
 }
 
-test('the account-wide save file holds the dump', async (t) => {
+test("the account-wide save file holds the dump", async (t) => {
   const wtf = wtfWith(t, DUMP);
   const file = accountSavePath(wtf);
-  assert.equal(file, join(wtf, 'Account', '12345#1', 'SavedVariables', 'Tauracle.lua'));
+  assert.equal(file, join(wtf, "Account", "12345#1", "SavedVariables", "Tauracle.lua"));
   const dump = await readDump(file);
-  assert.equal(dump.state, 'done');
-  assert.equal(accountSavePath(tempDir(t, 'taur-empty-')), null);
+  assert.equal(dump.state, "done");
+  assert.equal(accountSavePath(tempDir(t, "taur-empty-")), null);
 });
 
 test("--all writes one file per map with its quests and its NPCs, each NPC with only that map's points", async (t) => {
   const dump = await readDump(accountSavePath(wtfWith(t, DUMP)));
-  const out = tempDir(t, 'taur-quests-');
-  assert.deepEqual(writeQuestData(dump, out), ['1412.json', '1413.json']);
-  assert.deepEqual(readdirSync(out).sort(), ['1412.json', '1413.json']);
-  const map = JSON.parse(readFileSync(join(out, '1412.json'), 'utf8'));
+  const out = tempDir(t, "taur-quests-");
+  assert.deepEqual(writeQuestData(dump, out), ["1412.json", "1413.json"]);
+  assert.deepEqual(readdirSync(out).sort(), ["1412.json", "1413.json"]);
+  const map = JSON.parse(readFileSync(join(out, "1412.json"), "utf8"));
   assert.equal(map.uiMapId, 1412);
   assert.deepEqual(
     map.quests.map((q) => q.id),
     [10],
   );
   assert.deepEqual(map.npcs, [
-    { id: 300, name: 'Boar', maxLevel: 5, rank: 0, points: [{ uiMapId: 1412, x: 0.4, y: 0.4 }] },
+    { id: 300, name: "Boar", maxLevel: 5, rank: 0, points: [{ uiMapId: 1412, x: 0.4, y: 0.4 }] },
   ]);
 });
 
-test('a dump still running is refused, so no half dump becomes route data', async (t) => {
+test("a dump still running is refused, so no half dump becomes route data", async (t) => {
   const dump = await readDump(
     accountSavePath(wtfWith(t, 'TauracleDump = { ["schema"] = 1, ["state"] = "running" }')),
   );
-  const out = tempDir(t, 'taur-quests-');
+  const out = tempDir(t, "taur-quests-");
   assert.throws(() => writeQuestData(dump, out), /not finished/);
 });
 
-test('the acknowledgement replaces the dump in the save file, and the addon clears it at the next login', async (t) => {
+test("the acknowledgement replaces the dump in the save file, and the addon clears it at the next login", async (t) => {
   const file = accountSavePath(wtfWith(t, DUMP));
   acknowledgeDump(file);
   assert.deepEqual(await readDump(file), { schema: 1, ack: true });
 });
 
-test('the acknowledgement keeps the account settings saved beside the dump, as the game writes them', async (t) => {
+test("the acknowledgement keeps the account settings saved beside the dump, as the game writes them", async (t) => {
   const save = [
-    '',
-    'TauracleDump = {',
+    "",
+    "TauracleDump = {",
     '["quests"] = {',
-    '[10] = {',
+    "[10] = {",
     '["id"] = 10,',
-    '},',
-    '},',
-    '}',
-    'TauracleAccountSettings = {',
+    "},",
+    "},",
+    "}",
+    "TauracleAccountSettings = {",
     '["goal"] = "fast",',
-    '}',
-    '',
-  ].join('\r\n');
+    "}",
+    "",
+  ].join("\r\n");
   const file = accountSavePath(wtfWith(t, save));
   acknowledgeDump(file);
-  const saved = await readGlobals(readFileSync(file, 'utf8'), [
-    'TauracleDump',
-    'TauracleAccountSettings',
+  const saved = await readGlobals(readFileSync(file, "utf8"), [
+    "TauracleDump",
+    "TauracleAccountSettings",
   ]);
   assert.deepEqual(saved, {
     TauracleDump: { schema: 1, ack: true },
-    TauracleAccountSettings: { goal: 'fast' },
+    TauracleAccountSettings: { goal: "fast" },
   });
 });
 
-test('--all keeps beside the dump every adapter file the headless loader runs, as the game loaded it, and the QuestieDB version', (t) => {
-  const addons = tempDir(t, 'taur-addons-');
+test("--all keeps beside the dump every adapter file the headless loader runs, as the game loaded it, and the QuestieDB version", (t) => {
+  const addons = tempDir(t, "taur-addons-");
   const adapterFiles = [...TAURACLE_FILES, ...SOURCE_FILES];
   for (const file of adapterFiles) {
-    mkdirSync(join(addons, 'Tauracle', file, '..'), { recursive: true });
-    writeFileSync(join(addons, 'Tauracle', file), `-- ${file} as loaded`);
+    mkdirSync(join(addons, "Tauracle", file, ".."), { recursive: true });
+    writeFileSync(join(addons, "Tauracle", file), `-- ${file} as loaded`);
   }
-  const pinned = tempDir(t, 'taur-ref-');
-  copyDumpInputs(pinned, addons, '1.1.10');
+  const pinned = tempDir(t, "taur-ref-");
+  copyDumpInputs(pinned, addons, "1.1.10");
   for (const file of adapterFiles)
-    assert.equal(readFileSync(join(pinned, 'Tauracle', file), 'utf8'), `-- ${file} as loaded`);
-  assert.equal(readFileSync(join(pinned, 'questiedb.txt'), 'utf8'), '1.1.10\n');
+    assert.equal(readFileSync(join(pinned, "Tauracle", file), "utf8"), `-- ${file} as loaded`);
+  assert.equal(readFileSync(join(pinned, "questiedb.txt"), "utf8"), "1.1.10\n");
 
-  const unversioned = tempDir(t, 'taur-ref-');
+  const unversioned = tempDir(t, "taur-ref-");
   copyDumpInputs(unversioned, addons);
   assert.ok(
-    !readdirSync(unversioned).includes('questiedb.txt'),
-    'no version file when the install version is unknown',
+    !readdirSync(unversioned).includes("questiedb.txt"),
+    "no version file when the install version is unknown",
   );
 });

@@ -19,30 +19,31 @@
 // makes no request and keeps its last record (or, without one, its cached body); an id the list now shows changed,
 // and an id never read (new, or failed before), is fetched. The done line counts skipped-unchanged, checked (known ids
 // re-checked) and new. Takes the shared run lock (lib/runlock.mjs); a blocked run logs that and exits 0.
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { parseArgs } from 'node:util';
-import { addonRoot, repoRoot } from '../config.mjs';
-import { ParseError, areaMap } from '../consensus.mjs';
-import { printLine } from '../print.mjs';
-import { fetchPage, hostLimits, liveOptions, rawBody, writeAtomic } from '../web.mjs';
-import { clientBuild } from './build.mjs';
-import { withRunLock } from './lib/runlock.mjs';
-import { SOURCE, TYPES, toRecord, tooltipUrl, withBackoff } from './lib/tooltip.mjs';
-import { jsonlText, missingOf, readJson, readJsonl } from './lib/wowhead.mjs';
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { parseArgs } from "node:util";
+
+import { addonRoot, repoRoot } from "../config.mjs";
+import { areaMap, ParseError } from "../consensus.mjs";
+import { printLine } from "../print.mjs";
+import { fetchPage, hostLimits, liveOptions, rawBody, writeAtomic } from "../web.mjs";
+import { clientBuild } from "./build.mjs";
+import { withRunLock } from "./lib/runlock.mjs";
+import { SOURCE, TYPES, tooltipUrl, toRecord, withBackoff } from "./lib/tooltip.mjs";
+import { jsonlText, missingOf, readJson, readJsonl } from "./lib/wowhead.mjs";
 
 const STATE_EVERY = 50;
 const STATE_MIN_MS = 10000;
 const FULL_DAYS = 7;
 const PROGRESS_EVERY = 500;
-const HOST = 'nether.wowhead.com';
-const VIA = ['reused', 'cache', 'not-modified', 'plain'];
+const HOST = "nether.wowhead.com";
+const VIA = ["reused", "cache", "not-modified", "plain"];
 const DAY_MS = 86400000;
 
 /** The tools/web.mjs cache folders of this source under data/forever. */
 export const tooltipCache = (forever) => ({
-  cacheRoot: join(forever, 'raw', SOURCE),
-  rawCacheRoot: join(forever, 'raw', SOURCE, '.raw'),
+  cacheRoot: join(forever, "raw", SOURCE),
+  rawCacheRoot: join(forever, "raw", SOURCE, ".raw"),
 });
 
 function parseRange(arg) {
@@ -56,7 +57,7 @@ function parseRange(arg) {
 /** { ids (ascending, unique), hashes: Map id -> record hash } of a JSONL file. */
 function idsOf(path) {
   const hashes = new Map();
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
+  for (const line of readFileSync(path, "utf8").split("\n")) {
     if (!line.trim()) continue;
     const r = JSON.parse(line);
     if (Number.isInteger(r.id) && !hashes.has(r.id)) hashes.set(r.id, r.hash);
@@ -70,11 +71,11 @@ function idsOf(path) {
  */
 export function inputIds({ type, outRoot, idsArg }) {
   const range = idsArg ? parseRange(idsArg) : null;
-  for (const from of ['wowhead-list', 'db2']) {
+  for (const from of ["wowhead-list", "db2"]) {
     const path = join(outRoot, from, `${type}.jsonl`);
     if (existsSync(path)) {
       const { ids, hashes } = idsOf(path);
-      const hashed = from === 'wowhead-list' && [...hashes.values()].some(Boolean);
+      const hashed = from === "wowhead-list" && [...hashes.values()].some(Boolean);
       return {
         ids: range ? ids.filter((id) => id >= range[0] && id <= range[1]) : ids,
         from,
@@ -85,20 +86,20 @@ export function inputIds({ type, outRoot, idsArg }) {
   if (!range) return null;
   return {
     ids: Array.from({ length: range[1] - range[0] + 1 }, (_, i) => range[0] + i),
-    from: 'ids',
+    from: "ids",
   };
 }
 
 const viaLine = (via) =>
   VIA.filter((k) => via[k])
     .map((k) => `${k}:${via[k]}`)
-    .join(',') || 'none';
+    .join(",") || "none";
 const failureCode = (error) =>
-  error.code === 'RECENTLY_FAILED' ? (error.failure?.code ?? 'RECENTLY_FAILED') : error.code;
+  error.code === "RECENTLY_FAILED" ? (error.failure?.code ?? "RECENTLY_FAILED") : error.code;
 
 function checkMode({ prev, build, full = false, now, fullDays = FULL_DAYS }) {
-  if (full || !build || !prev?.fullAt || prev.build !== build) return 'full';
-  return now.getTime() - Date.parse(prev.fullAt) > fullDays * DAY_MS ? 'full' : 'gated';
+  if (full || !build || !prev?.fullAt || prev.build !== build) return "full";
+  return now.getTime() - Date.parse(prev.fullAt) > fullDays * DAY_MS ? "full" : "gated";
 }
 
 /**
@@ -128,7 +129,7 @@ export async function runTooltips({
   fetch = fetchPage,
 }) {
   const outDir = join(outRoot, SOURCE);
-  const manifestPath = join(outDir, 'manifest.json');
+  const manifestPath = join(outDir, "manifest.json");
   const now = web.now ?? (() => new Date(clock()));
   let requests = 0;
   const counted = async (url, init) => {
@@ -140,7 +141,7 @@ export async function runTooltips({
     sleep,
     onBackoff: (b) =>
       log(
-        `backoff status=${b.status} attempt=${b.attempt} ms=${b.ms} retryAfter=${b.retryAfter ?? 'none'} url=${b.url}`,
+        `backoff status=${b.status} attempt=${b.attempt} ms=${b.ms} retryAfter=${b.retryAfter ?? "none"} url=${b.url}`,
       ),
   });
   const opts = { ...web, now, plain, plainOnly: true, retries: 0 };
@@ -149,7 +150,7 @@ export async function runTooltips({
   const manifest = {
     ...readJson(manifestPath, { types: {} }),
     source: SOURCE,
-    build: readJson(join(outRoot, 'db2', 'manifest.json'), {}).build ?? null,
+    build: readJson(join(outRoot, "db2", "manifest.json"), {}).build ?? null,
     ranAt: now().toISOString(),
   };
   let savedAt = clock();
@@ -163,7 +164,7 @@ export async function runTooltips({
     const input =
       inputs?.[type] ??
       (ids?.[type]
-        ? { ids: [...new Set(ids[type])].sort((a, b) => a - b), from: 'ids' }
+        ? { ids: [...new Set(ids[type])].sort((a, b) => a - b), from: "ids" }
         : inputIds({ type, outRoot, idsArg }));
     if (!input) {
       log(`skipped type=${type} reason="no id list: no wowhead-list or db2 jsonl and no --ids"`);
@@ -195,10 +196,10 @@ export async function runTooltips({
     state.types[type] = st;
     const listHashes = input.listHashes ?? new Map();
     const listKey = (id) => listHashes.get(id)?.slice(0, 16) ?? null;
-    const prior = mode === 'gated' || idsArg ? readJsonl(join(outDir, `${type}.jsonl`)) : new Map();
+    const prior = mode === "gated" || idsArg ? readJsonl(join(outDir, `${type}.jsonl`)) : new Map();
     const tally = { skippedUnchanged: 0, checked: 0, new: 0 };
     const touched = [];
-    const recheckAll = mode === 'full' && Boolean(build);
+    const recheckAll = mode === "full" && Boolean(build);
     const list = max
       ? input.ids
           .filter((id) => id <= resumeMark)
@@ -216,7 +217,7 @@ export async function runTooltips({
     const one = async (id) => {
       const url = tooltipUrl(type, id);
       const known = st.hashes[id] !== undefined;
-      const unchanged = known && mode === 'gated' && (st.lists[id] ?? null) === listKey(id);
+      const unchanged = known && mode === "gated" && (st.lists[id] ?? null) === listKey(id);
       if (unchanged) {
         tally.skippedUnchanged += 1;
         const kept = prior.get(id);
@@ -226,10 +227,10 @@ export async function runTooltips({
           return;
         }
       } else {
-        tally[known ? 'checked' : 'new'] += 1;
+        tally[known ? "checked" : "new"] += 1;
         touched.push(id);
       }
-      const recheck = recheckAll || (known && mode === 'gated');
+      const recheck = recheckAll || (known && mode === "gated");
       const age =
         unchanged || id <= resumeMark ? Number.POSITIVE_INFINITY : recheck ? -1 : maxAgeDays;
       let page;
@@ -246,7 +247,7 @@ export async function runTooltips({
       } catch (error) {
         if (!(error instanceof ParseError)) throw error;
         log(`parse failed type=${type} id=${id} reason="${error.message}"`);
-        failed.set(id, 'PARSE');
+        failed.set(id, "PARSE");
         return;
       }
       if (st.hashes[id] !== page.hash) changed += 1;
@@ -274,7 +275,7 @@ export async function runTooltips({
     };
     await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, worker));
     progress.complete = list.length === input.ids.length;
-    if (progress.complete && !idsArg && mode === 'full')
+    if (progress.complete && !idsArg && mode === "full")
       Object.assign(st, { fullAt: now().toISOString(), build });
     saveState();
 
@@ -312,23 +313,23 @@ export async function runTooltips({
     );
   }
   if (!dryRun) writeAtomic(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-  return Object.defineProperty(manifest, 'counts', { value: counts, enumerable: false });
+  return Object.defineProperty(manifest, "counts", { value: counts, enumerable: false });
 }
 
 /** QuestieDB's area id -> uiMapId table from --questie, the vendored copy, or the install; empty when none is found. */
 export function loadAreas(cli, config, log) {
-  const addons = config.wowRoot ? join(config.wowRoot, 'Interface', 'AddOns') : null;
+  const addons = config.wowRoot ? join(config.wowRoot, "Interface", "AddOns") : null;
   const dirs = [
     cli.questie,
-    join(addonRoot, 'Tauracle_QuestieDB'),
-    addons && join(addons, 'QuestieDB'),
+    join(addonRoot, "Tauracle_QuestieDB"),
+    addons && join(addons, "QuestieDB"),
   ].filter(Boolean);
   for (const dir of dirs) {
-    const path = join(dir, 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua');
-    if (existsSync(path)) return areaMap(readFileSync(path, 'utf8'));
+    const path = join(dir, "support", "Forever", "Zones", "areaIdToUiMapId.lua");
+    if (existsSync(path)) return areaMap(readFileSync(path, "utf8"));
   }
   log(
-    `skipped spawns reason="no areaIdToUiMapId.lua in ${dirs.join(', ')}; coordinates stay under extra.coords"`,
+    `skipped spawns reason="no areaIdToUiMapId.lua in ${dirs.join(", ")}; coordinates stay under extra.coords"`,
   );
   return new Map();
 }
@@ -336,29 +337,29 @@ export function loadAreas(cli, config, log) {
 async function main() {
   const { values: cli } = parseArgs({
     options: {
-      type: { type: 'string' },
-      ids: { type: 'string' },
-      'dry-run': { type: 'boolean' },
-      max: { type: 'string' },
-      'max-age': { type: 'string' },
-      full: { type: 'boolean' },
-      config: { type: 'string' },
-      out: { type: 'string' },
-      questie: { type: 'string' },
+      type: { type: "string" },
+      ids: { type: "string" },
+      "dry-run": { type: "boolean" },
+      max: { type: "string" },
+      "max-age": { type: "string" },
+      full: { type: "boolean" },
+      config: { type: "string" },
+      out: { type: "string" },
+      questie: { type: "string" },
     },
   });
-  const config = readJson(cli.config ?? join(repoRoot, 'tauracle.config.json'), {});
-  const outRoot = cli.out ?? join(repoRoot, 'data', 'forever', 'out');
+  const config = readJson(cli.config ?? join(repoRoot, "tauracle.config.json"), {});
+  const outRoot = cli.out ?? join(repoRoot, "data", "forever", "out");
   const forever = dirname(outRoot);
-  const types = cli.type ? cli.type.split(',').map((t) => t.trim()) : TYPES;
+  const types = cli.type ? cli.type.split(",").map((t) => t.trim()) : TYPES;
   const unknown = types.filter((t) => !TYPES.includes(t));
   if (unknown.length)
-    throw new Error(`--type ${unknown.join(',')}: tooltips exist for ${TYPES.join(', ')}`);
+    throw new Error(`--type ${unknown.join(",")}: tooltips exist for ${TYPES.join(", ")}`);
   const max = cli.max === undefined ? undefined : Number(cli.max);
   if (max !== undefined && !(Number.isInteger(max) && max > 0))
     throw new Error(`--max takes a positive integer, got ${cli.max}`);
-  const maxAgeDays = cli['max-age'] === undefined ? 1 : Number(cli['max-age']);
-  if (!(maxAgeDays >= 0)) throw new Error(`--max-age takes days, got ${cli['max-age']}`);
+  const maxAgeDays = cli["max-age"] === undefined ? 1 : Number(cli["max-age"]);
+  if (!(maxAgeDays >= 0)) throw new Error(`--max-age takes days, got ${cli["max-age"]}`);
   const live = liveOptions(config);
   const build = await clientBuild({ config, web: live, log: printLine });
   await runTooltips({
@@ -368,11 +369,11 @@ async function main() {
     idsArg: cli.ids,
     web: { ...live, ...tooltipCache(forever) },
     outRoot,
-    statePath: join(forever, 'state', `${SOURCE}.json`),
+    statePath: join(forever, "state", `${SOURCE}.json`),
     areas: loadAreas(cli, config, printLine),
     maxAgeDays,
     max,
-    dryRun: cli['dry-run'],
+    dryRun: cli["dry-run"],
   });
 }
 

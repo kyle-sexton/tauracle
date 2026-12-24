@@ -1,13 +1,14 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { createEngine, globalAsJson } from '../tools/lua.mjs';
-import { toLua } from '../tools/route-audit.mjs';
-import { loadAddon, loadRoute, PORT_FILES } from './route-lua.mjs';
-import { skipIf } from './skip-if.mjs';
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
 
-const root = join(import.meta.dirname, '..');
+import { createEngine, globalAsJson } from "../tools/lua.mjs";
+import { toLua } from "../tools/route-audit.mjs";
+import { loadAddon, loadRoute, PORT_FILES } from "./route-lua.mjs";
+import { skipIf } from "./skip-if.mjs";
+
+const root = join(import.meta.dirname, "..");
 const routeFile = (faction) => join(root, `addon/Tauracle_Route${faction}/Route.lua`);
 const skip = (faction) =>
   existsSync(routeFile(faction)) ? false : `missing ${routeFile(faction)}`;
@@ -49,24 +50,24 @@ async function walk(c) {
   const lua = await createEngine();
   try {
     await loadAddon(lua, PORT_FILES);
-    await loadRoute(lua, readFileSync(routeFile(c.faction), 'utf8'));
+    await loadRoute(lua, readFileSync(routeFile(c.faction), "utf8"));
     await lua.doString(`__case = ${toLua(c)}`);
     await lua.doString(WALK);
-    return await globalAsJson(lua, '__result');
+    return await globalAsJson(lua, "__result");
   } finally {
     lua.global.close();
   }
 }
 
 const ids = (r) => r.upcoming.map((s) => s.id);
-const TAUREN = { faction: 'Horde', race: 'Tauren', class: 'DRUID' };
-const BARRENS = '12-17 The Barrens';
-const NEEDLES = '26-30 Ashenvale / Thousand Needles';
-const HILLSBRAD = '22-25 Hillsbrad / South Barrens';
+const TAUREN = { faction: "Horde", race: "Tauren", class: "DRUID" };
+const BARRENS = "12-17 The Barrens";
+const NEEDLES = "26-30 Ashenvale / Thousand Needles";
+const HILLSBRAD = "22-25 Hillsbrad / South Barrens";
 
 test(
-  'a textOnly .collect (flags 1) does not hold the step: the Blue nest clicked with 2 feathers left moves on',
-  skipIf(skip('Horde')),
+  "a textOnly .collect (flags 1) does not hold the step: the Blue nest clicked with 2 feathers left moves on",
+  skipIf(skip("Horde")),
   async () => {
     const r = await walk({
       ...TAUREN,
@@ -81,74 +82,74 @@ test(
 );
 
 test(
-  'a .collect ignores its objFlags as an objective: Bear Meat stays open after Boar Intestines are done',
-  skipIf(skip('Alliance')),
+  "a .collect ignores its objFlags as an objective: Bear Meat stays open after Boar Intestines are done",
+  skipIf(skip("Alliance")),
   async () => {
     const r = await walk({
-      faction: 'Alliance',
-      race: 'Dwarf',
-      class: 'WARRIOR',
+      faction: "Alliance",
+      race: "Dwarf",
+      class: "WARRIOR",
       level: 12,
       inLog: [418],
       objectives: { 418: [1] },
-      show: ['12-14 Loch Modan (Dwarf/Gnome)#47'],
+      show: ["12-14 Loch Modan (Dwarf/Gnome)#47"],
     });
-    const step = r.steps['12-14 Loch Modan (Dwarf/Gnome)#47'];
-    assert.ok(step, 'the Bear Meat step is in the chain');
-    assert.ok(step.open.includes('complete:418=open'), `Bear Meat still to collect: ${step.open}`);
+    const step = r.steps["12-14 Loch Modan (Dwarf/Gnome)#47"];
+    assert.ok(step, "the Bear Meat step is in the chain");
+    assert.ok(step.open.includes("complete:418=open"), `Bear Meat still to collect: ${step.open}`);
   },
 );
 
 test(
-  'a vendor .collect tied to a quest is no objective: the Firebolt grimoire stays to buy, and its key is its own',
-  skipIf(skip('Horde')),
+  "a vendor .collect tied to a quest is no objective: the Firebolt grimoire stays to buy, and its key is its own",
+  skipIf(skip("Horde")),
   async () => {
     const r = await walk({
-      faction: 'Horde',
-      race: 'Orc',
-      class: 'WARLOCK',
+      faction: "Horde",
+      race: "Orc",
+      class: "WARLOCK",
       level: 9,
       inLog: [837, 786],
       objectives: { 837: [1, 2], 786: [1] },
-      show: ['6-10 Durotar#194', '6-10 Durotar#18', '6-10 Durotar#37'],
+      show: ["6-10 Durotar#194", "6-10 Durotar#18", "6-10 Durotar#37"],
     });
     assert.ok(
-      r.steps['6-10 Durotar#194'].open.includes('complete:837=open'),
-      `grimoire: ${r.steps['6-10 Durotar#194'].open}`,
+      r.steps["6-10 Durotar#194"].open.includes("complete:837=open"),
+      `grimoire: ${r.steps["6-10 Durotar#194"].open}`,
     );
     const warrior = await walk({
-      faction: 'Horde',
-      race: 'Orc',
-      class: 'WARRIOR',
+      faction: "Horde",
+      race: "Orc",
+      class: "WARRIOR",
       level: 9,
-      show: ['6-10 Durotar#18', '6-10 Durotar#37'],
+      show: ["6-10 Durotar#18", "6-10 Durotar#37"],
     });
     assert.notEqual(
-      warrior.steps['6-10 Durotar#18'].key,
-      warrior.steps['6-10 Durotar#37'].key,
-      'a skip of the axe purchase leaves the attack plan step',
+      warrior.steps["6-10 Durotar#18"].key,
+      warrior.steps["6-10 Durotar#37"].key,
+      "a skip of the axe purchase leaves the attack plan step",
     );
   },
 );
 
 test(
   "a .collect with objFlags 0 is done once its quest is in the log (Fizsprocket's documents)",
-  skipIf(skip('Horde')),
+  skipIf(skip("Horde")),
   async () => {
     const r = await walk({
       ...TAUREN,
       level: 10,
-      mark: '6-12 Mulgore#172',
+      mark: "6-12 Mulgore#172",
       inLog: [98424],
       objectives: { 765: [1] },
     });
-    assert.equal(ids(r)[0], '6-12 Mulgore#173');
+    assert.equal(ids(r)[0], "6-12 Mulgore#173");
   },
 );
 
 test(
   ".complete quest,objective,objMax is done at the guide's partial count",
-  skipIf(skip('Horde')),
+  skipIf(skip("Horde")),
   async () => {
     const r = await walk({
       ...TAUREN,
@@ -157,7 +158,7 @@ test(
       inLog: [549],
       fulfilled: { 549: [7, 7] },
     });
-    assert.ok(ids(r).length > 0 && ids(r)[0] !== `${HILLSBRAD}#45`, ids(r).join(' | '));
+    assert.ok(ids(r).length > 0 && ids(r)[0] !== `${HILLSBRAD}#45`, ids(r).join(" | "));
     const before = await walk({
       ...TAUREN,
       level: 23,
@@ -170,8 +171,8 @@ test(
 );
 
 test(
-  '.disablecheckbox makes the element before it not count: Barrens#169 ends with the hides',
-  skipIf(skip('Horde')),
+  ".disablecheckbox makes the element before it not count: Barrens#169 ends with the hides",
+  skipIf(skip("Horde")),
   async () => {
     const r = await walk({
       ...TAUREN,
@@ -187,8 +188,8 @@ test(
 );
 
 test(
-  'a #sticky step runs after the steps before its #requires partner, keeping its id',
-  skipIf(skip('Horde')),
+  "a #sticky step runs after the steps before its #requires partner, keeping its id",
+  skipIf(skip("Horde")),
   async () => {
     const r = await walk({
       ...TAUREN,
@@ -201,18 +202,18 @@ test(
     const sticky = order.indexOf(`${HILLSBRAD}#119`);
     assert.ok(
       sticky > order.indexOf(`${HILLSBRAD}#120`) && order.indexOf(`${HILLSBRAD}#120`) >= 0,
-      order.join(' | '),
+      order.join(" | "),
     );
     assert.ok(
       sticky < order.indexOf(`${HILLSBRAD}#124`) || order.indexOf(`${HILLSBRAD}#124`) < 0,
-      order.join(' | '),
+      order.join(" | "),
     );
   },
 );
 
 test(
-  'an #optional grind step holds as RestedXP holds it: level 16 before the hard Sludge Fen quests',
-  skipIf(skip('Horde')),
+  "an #optional grind step holds as RestedXP holds it: level 16 before the hard Sludge Fen quests",
+  skipIf(skip("Horde")),
   async () => {
     const r = await walk({ ...TAUREN, level: 15, mark: `${BARRENS}#192`, done: [819] });
     assert.equal(ids(r)[0], `${BARRENS}#193`);
@@ -221,50 +222,50 @@ test(
 
 test(
   "#optional << filter is optional only where its filter applies: Seeking Refuge's turn-in for an Undead",
-  skipIf(skip('Horde')),
+  skipIf(skip("Horde")),
   async () => {
     const r = await walk({
-      faction: 'Horde',
-      race: 'Scourge',
-      class: 'WARRIOR',
+      faction: "Horde",
+      race: "Scourge",
+      class: "WARRIOR",
       level: 9,
-      mark: '6-12 Tirisfal Glades#69',
+      mark: "6-12 Tirisfal Glades#69",
       inLog: [99144],
       complete: [99144],
     });
-    assert.equal(ids(r)[0], '6-12 Tirisfal Glades#69');
+    assert.equal(ids(r)[0], "6-12 Tirisfal Glades#69");
   },
 );
 
 test(
-  'filtered and later instruction lines are kept in the step text',
-  skipIf(skip('Horde')),
+  "filtered and later instruction lines are kept in the step text",
+  skipIf(skip("Horde")),
   async () => {
     const r = await walk({ ...TAUREN, level: 28, show: [`${HILLSBRAD}#17`, `${NEEDLES}#104`] });
-    assert.match(r.steps[`${HILLSBRAD}#17`].text ?? '', /Lydon/);
-    assert.match(r.steps[`${NEEDLES}#104`].text ?? '', /Hagar Lightninghoof/);
+    assert.match(r.steps[`${HILLSBRAD}#17`].text ?? "", /Lydon/);
+    assert.match(r.steps[`${NEEDLES}#104`].text ?? "", /Hagar Lightninghoof/);
   },
 );
 
 test(
-  'a .goto << filter leaves the point to the characters it applies to',
-  skipIf(skip('Horde')),
+  "a .goto << filter leaves the point to the characters it applies to",
+  skipIf(skip("Horde")),
   async () => {
     const r = await walk({
-      faction: 'Horde',
-      race: 'Skyborne',
-      class: 'WARRIOR',
+      faction: "Horde",
+      race: "Skyborne",
+      class: "WARRIOR",
       level: 10,
-      show: ['9-13 Zephras Isle V2#187'],
+      show: ["9-13 Zephras Isle V2#187"],
     });
-    const p = r.steps['9-13 Zephras Isle V2#187'].point;
+    const p = r.steps["9-13 Zephras Isle V2#187"].point;
     assert.deepEqual([p.uiMapId, p.zx, p.zy], [2521, 0.5681, 0.6111]);
   },
 );
 
 test(
-  'Test of Faith: the jump off the platform is a step before the turn-in',
-  skipIf(skip('Horde')),
+  "Test of Faith: the jump off the platform is a step before the turn-in",
+  skipIf(skip("Horde")),
   async () => {
     const r = await walk({ ...TAUREN, level: 26, mark: `${NEEDLES}#112`, inLog: [1149] });
     assert.equal(ids(r)[0], `${NEEDLES}#113`);

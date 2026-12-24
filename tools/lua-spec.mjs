@@ -1,4 +1,4 @@
-import { createEngine, globalAsJson } from './lua.mjs';
+import { createEngine, globalAsJson } from "./lua.mjs";
 
 const HARNESS = String.raw`
 __spec_results = {}
@@ -41,13 +41,13 @@ end
  * Runs one spec's source with the harness and returns [{ name, ok, message? }].
  * `setup` is optional Lua run first (stubs, files under test).
  */
-export async function runSpec(source, setup = '') {
+export async function runSpec(source, setup = "") {
   const lua = await createEngine();
   try {
     await lua.doString(HARNESS);
     if (setup) await lua.doString(setup);
     await lua.doString(source);
-    return await globalAsJson(lua, '__spec_results');
+    return await globalAsJson(lua, "__spec_results");
   } finally {
     lua.global.close();
   }

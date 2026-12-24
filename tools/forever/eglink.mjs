@@ -1,19 +1,20 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { parseArgs } from 'node:util';
-import { printLine } from '../print.mjs';
-import { liveOptions, writeAtomic } from '../web.mjs';
-import { foreverRoot } from './build.mjs';
-import { spotOf, writeSource } from './extract/lib.mjs';
-import { readJson, recordsIn, typed } from './lib/jsonl.mjs';
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
 
-const SOURCE = 'eglink';
+import { printLine } from "../print.mjs";
+import { liveOptions, writeAtomic } from "../web.mjs";
+import { foreverRoot } from "./build.mjs";
+import { spotOf, writeSource } from "./extract/lib.mjs";
+import { readJson, recordsIn, typed } from "./lib/jsonl.mjs";
+
+const SOURCE = "eglink";
 const couldBeEnglish = (name) => /^[\x20-\x7e]+$/.test(name);
-export const BASE = 'https://raw.githubusercontent.com/JIVESCORP/eg-link-output-wowf/main/data';
-const PRODUCT = 'wowf';
+export const BASE = "https://raw.githubusercontent.com/JIVESCORP/eg-link-output-wowf/main/data";
+const PRODUCT = "wowf";
 /** Every build's files are kept, since each holds only what was seen on that build; LATEST files only from the newest build that has one. */
-const DATASETS = Object.freeze(['npcs', 'quests.enUS', 'creatures', 'objectives']);
-const LATEST = Object.freeze(['quest_prerequisites']);
+const DATASETS = Object.freeze(["npcs", "quests.enUS", "creatures", "objectives"]);
+const LATEST = Object.freeze(["quest_prerequisites"]);
 /** Changes to what recordsOf makes of the same files: the records are written again. */
 const VERSION = 2;
 /** Continent and world maps: a client reads its place on one only where it has no zone map, such as in a cave. */
@@ -28,7 +29,7 @@ const MIN_PLAYERS = 2;
 const QUEST_CLASS = '"class":12';
 const MADE = /"craft"|"contained-in-item"/;
 
-const buildOrder = (a, b) => Number(a.split('.').at(-1)) - Number(b.split('.').at(-1));
+const buildOrder = (a, b) => Number(a.split(".").at(-1)) - Number(b.split(".").at(-1));
 const stampOf = (entry) => `${entry.records}/${entry.sources}@${entry.lastCollectedOn}`;
 
 /** [{ build, dataset, stamp }] the index offers and this collector reads, oldest build first. */
@@ -47,7 +48,7 @@ export function wantedFiles(index) {
   return [...every, ...last];
 }
 
-const KINDS = { monster: 'npc', talkTo: 'npc', gameObject: 'object' };
+const KINDS = { monster: "npc", talkTo: "npc", gameObject: "object" };
 const byId = (map) => [...map].sort(([a], [b]) => a - b).map(([id, fields]) => ({ id, fields }));
 const ids = (o) => Object.keys(o ?? {}).map(Number);
 
@@ -63,7 +64,7 @@ export function recordsOf(files) {
   const out = { quest: new Map(), npc: new Map(), object: new Map() };
   const at = (type, id) => out[type].get(id) ?? out[type].set(id, {}).get(id);
   const ends = (field, quest, kind, id) => {
-    const record = at('quest', quest);
+    const record = at("quest", quest);
     record[field] ??= [];
     const list = record[field];
     if (!list.some((e) => e.kind === kind && e.id === id)) list.push({ kind, id });
@@ -98,9 +99,9 @@ export function recordsOf(files) {
     }
   };
   for (const { dataset, data } of files) {
-    if (dataset === 'quests.enUS') {
+    if (dataset === "quests.enUS") {
       for (const [id, q] of Object.entries(data.quests ?? {})) {
-        const f = at('quest', Number(id));
+        const f = at("quest", Number(id));
         Object.assign(f, { name: q.title, level: q.level, minLevel: q.minLevel });
         const wants = (q.objectives ?? []).map((o) => ({
           kind: KINDS[o.type] ?? o.type,
@@ -109,26 +110,26 @@ export function recordsOf(files) {
         }));
         f.extra = { ...f.extra, wants: wants.length ? wants : undefined };
       }
-    } else if (dataset === 'npcs') {
+    } else if (dataset === "npcs") {
       for (const [kind, rows] of [
-        ['npc', data.npcs],
-        ['object', data.objects],
+        ["npc", data.npcs],
+        ["object", data.objects],
       ]) {
         for (const [key, row] of Object.entries(rows ?? {})) {
           const id = Number(key);
           const f = at(kind, id);
-          if (couldBeEnglish(row.name ?? '')) f.name = row.name;
-          if (kind === 'npc') levels(f, row.levels ?? []);
+          if (couldBeEnglish(row.name ?? "")) f.name = row.name;
+          if (kind === "npc") levels(f, row.levels ?? []);
           const spawns = places(f.spawns ?? [], row.positions);
           if (spawns.length) f.spawns = spawns;
-          for (const quest of ids(row.offers)) ends('starts', quest, kind, id);
-          for (const quest of ids(row.takes)) ends('ends', quest, kind, id);
+          for (const quest of ids(row.offers)) ends("starts", quest, kind, id);
+          for (const quest of ids(row.takes)) ends("ends", quest, kind, id);
         }
       }
-    } else if (dataset === 'creatures') {
+    } else if (dataset === "creatures") {
       for (const [id, c] of Object.entries(data.creatures ?? {}))
-        levels(at('npc', Number(id)), Array.isArray(c.levels) ? c.levels : ids(c.levels));
-    } else if (dataset === 'objectives') {
+        levels(at("npc", Number(id)), Array.isArray(c.levels) ? c.levels : ids(c.levels));
+    } else if (dataset === "objectives") {
       for (const [id, rows] of Object.entries(data.quests ?? {})) {
         const of = moves.get(Number(id)) ?? moves.set(Number(id), {}).get(Number(id));
         for (const [n, row] of Object.entries(rows)) {
@@ -141,9 +142,9 @@ export function recordsOf(files) {
           gained(was.at, { ...row, positions: row.positions ?? [] });
         }
       }
-    } else if (dataset === 'quest_prerequisites') {
+    } else if (dataset === "quest_prerequisites") {
       for (const [id, q] of Object.entries(data.quests ?? {})) {
-        const f = at('quest', Number(id));
+        const f = at("quest", Number(id));
         f.extra = { ...f.extra, doneBefore: { quests: q.before ?? [], characters: q.characters } };
       }
     }
@@ -162,7 +163,7 @@ export function recordsOf(files) {
     }
   }
   const order = (a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.id - b.id);
-  for (const f of out.quest.values()) for (const k of ['starts', 'ends']) f[k]?.sort(order);
+  for (const f of out.quest.values()) for (const k of ["starts", "ends"]) f[k]?.sort(order);
   for (const map of Object.values(out))
     for (const [id, f] of map) if (!Object.keys(f).length) map.delete(id);
   return Object.fromEntries(Object.entries(out).map(([type, map]) => [type, byId(map)]));
@@ -176,41 +177,41 @@ export function recordsOf(files) {
  * place is on one map: where an item is bought, put together or unpacked says nothing of where it is found. A place
  * fewer than MIN_PLAYERS players stood at is no evidence yet.
  */
-export function objectivePlaces(outDir = join(foreverRoot, 'out', SOURCE)) {
-  if (!existsSync(join(outDir, 'quest.jsonl'))) return null;
+export function objectivePlaces(outDir = join(foreverRoot, "out", SOURCE)) {
+  if (!existsSync(join(outDir, "quest.jsonl"))) return null;
   const rows = (type) => recordsIn(join(outDir, `${type}.jsonl`));
   const spawns = new Map(
-    ['npc', 'object'].flatMap((type) =>
+    ["npc", "object"].flatMap((type) =>
       rows(type).map((r) => [`${type}:${r.id}`, r.fields.spawns ?? []]),
     ),
   );
   const questItems = new Set(
-    recordsIn(join(outDir, '..', 'wowhead-list', 'item.jsonl'), {
+    recordsIn(join(outDir, "..", "wowhead-list", "item.jsonl"), {
       wanted: (l) => l.includes(QUEST_CLASS),
     })
       .filter((r) => r.fields.class === 12)
       .map((r) => r.id),
   );
   const made = new Set(
-    recordsIn(join(outDir, '..', 'wowhead-page', 'item.jsonl'), { wanted: (l) => MADE.test(l) })
+    recordsIn(join(outDir, "..", "wowhead-page", "item.jsonl"), { wanted: (l) => MADE.test(l) })
       .filter(
         ({ id, fields }) =>
           questItems.has(id) &&
-          (fields.sources?.some((s) => s.kind === 'craft') ||
-            fields.extra?.otherSources?.some((s) => s.view === 'contained-in-item')),
+          (fields.sources?.some((s) => s.kind === "craft") ||
+            fields.extra?.otherSources?.some((s) => s.view === "contained-in-item")),
       )
       .map((r) => r.id),
   );
-  const checkedAt = readJson(join(outDir, 'manifest.json'), {}).ranAt ?? null;
+  const checkedAt = readJson(join(outDir, "manifest.json"), {}).ranAt ?? null;
   const found = new Map();
-  for (const { id, fields } of rows('quest')) {
+  for (const { id, fields } of rows("quest")) {
     const ends = [...(fields.starts ?? []), ...(fields.ends ?? [])].flatMap(
       (e) => spawns.get(`${e.kind}:${e.id}`) ?? [],
     );
     const order = (fields.extra?.wants ?? []).map((w) =>
-      /^areaTrigger/.test(w.kind) ? 'event' : `${w.kind}:${w.id}`,
+      /^areaTrigger/.test(w.kind) ? "event" : `${w.kind}:${w.id}`,
     );
-    const wants = order.filter((k) => k.startsWith('item:')).map((k) => Number(k.slice(5)));
+    const wants = order.filter((k) => k.startsWith("item:")).map((k) => Number(k.slice(5)));
     const places = {};
     for (const want of ends.length ? (fields.extra?.wants ?? []) : []) {
       const at = (want.at ?? []).filter(
@@ -220,7 +221,7 @@ export function objectivePlaces(outDir = join(foreverRoot, 'out', SOURCE)) {
           (!CITIES.has(p.uiMapId) || ends.some((e) => e.uiMapId === p.uiMapId)),
       );
       if (
-        want.kind === 'item' &&
+        want.kind === "item" &&
         (!questItems.has(want.id) ||
           made.has(want.id) ||
           new Set(want.at?.map((p) => p.uiMapId)).size > 1)
@@ -255,19 +256,19 @@ export async function collect({
   now = () => new Date(),
   log = printLine,
 }) {
-  const statePath = join(root, 'state', 'eglink.json');
+  const statePath = join(root, "state", "eglink.json");
   const state = readJson(statePath, { files: {} });
   const answer = await plain(`${BASE}/index.json`);
-  if (answer.status !== 200) throw typed('EGLINK_INDEX', `eglink index: HTTP ${answer.status}`);
+  if (answer.status !== 200) throw typed("EGLINK_INDEX", `eglink index: HTTP ${answer.status}`);
   const files = wantedFiles(JSON.parse(answer.text));
   const changed = [];
   const failed = [];
   for (const { build, dataset, stamp } of files) {
     const key = `${build}/${dataset}`;
-    const path = join(root, 'raw', 'eglink', build, `${dataset}.json`);
+    const path = join(root, "raw", "eglink", build, `${dataset}.json`);
     if (state.files[key] === stamp && existsSync(path)) continue;
     const res = await plain(`${BASE}/${PRODUCT}/${build}/${dataset}.json`).catch((error) => ({
-      status: error.code ?? 'NETWORK',
+      status: error.code ?? "NETWORK",
     }));
     try {
       if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
@@ -285,11 +286,11 @@ export async function collect({
   const build = files.at(-1)
     ? [...new Set(files.map((f) => f.build))].sort(buildOrder).at(-1)
     : null;
-  const manifest = readJson(join(root, 'out', SOURCE, 'manifest.json'), null);
+  const manifest = readJson(join(root, "out", SOURCE, "manifest.json"), null);
   let counts = null;
   if (changed.length || state.version !== VERSION || !manifest) {
     const kept = files
-      .map((f) => ({ ...f, path: join(root, 'raw', 'eglink', f.build, `${f.dataset}.json`) }))
+      .map((f) => ({ ...f, path: join(root, "raw", "eglink", f.build, `${f.dataset}.json`) }))
       .filter((f) => existsSync(f.path));
     counts = writeSource(
       root,
@@ -307,15 +308,15 @@ export async function collect({
       counts
         ? ` ${Object.entries(counts)
             .map(([t, n]) => `${t}=${n}`)
-            .join(' ')}`
-        : ' records=unchanged'
+            .join(" ")}`
+        : " records=unchanged"
     }`,
   );
   return { build, changed, failed, counts };
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { out: { type: 'string' } } });
+  const { values } = parseArgs({ options: { out: { type: "string" } } });
   const { failed } = await collect({
     plain: liveOptions({}).plain,
     ...(values.out ? { root: values.out } : {}),

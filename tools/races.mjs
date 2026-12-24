@@ -1,17 +1,17 @@
-import { CLASS_IDS } from './forever/extract/whatstraining.mjs';
+import { CLASS_IDS } from "./forever/extract/whatstraining.mjs";
 
 /** [requiredRaces bit, the name guide filters use, faction, the client's race token], Forever's Skyborne on both sides. */
 export const RACES = [
-  [1, 'Human', 'Alliance', 'Human'],
-  [2, 'Orc', 'Horde', 'Orc'],
-  [4, 'Dwarf', 'Alliance', 'Dwarf'],
-  [8, 'NightElf', 'Alliance', 'NightElf'],
-  [16, 'Undead', 'Horde', 'Scourge'],
-  [32, 'Tauren', 'Horde', 'Tauren'],
-  [64, 'Gnome', 'Alliance', 'Gnome'],
-  [128, 'Troll', 'Horde', 'Troll'],
-  [2 ** 32, 'Skyborne', 'Alliance', 'Skyborne'],
-  [2 ** 33, 'Skyborne', 'Horde', 'Skyborne'],
+  [1, "Human", "Alliance", "Human"],
+  [2, "Orc", "Horde", "Orc"],
+  [4, "Dwarf", "Alliance", "Dwarf"],
+  [8, "NightElf", "Alliance", "NightElf"],
+  [16, "Undead", "Horde", "Scourge"],
+  [32, "Tauren", "Horde", "Tauren"],
+  [64, "Gnome", "Alliance", "Gnome"],
+  [128, "Troll", "Horde", "Troll"],
+  [2 ** 32, "Skyborne", "Alliance", "Skyborne"],
+  [2 ** 33, "Skyborne", "Horde", "Skyborne"],
 ];
 
 /** Bit test without 32-bit truncation: Forever's Skyborne race bits are 2^32 and 2^33. */

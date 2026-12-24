@@ -1,19 +1,20 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { buildAggregate, foreverWithReputation } from '../tools/route.mjs';
-import { guidesOf } from './aggregate-guides.mjs';
-import { missingWalk, storeDir, walkAggregate } from './route-aggregate-walk.mjs';
-import { skipIf } from './skip-if.mjs';
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { buildAggregate, foreverWithReputation } from "../tools/route.mjs";
+import { guidesOf } from "./aggregate-guides.mjs";
+import { missingWalk, storeDir, walkAggregate } from "./route-aggregate-walk.mjs";
+import { skipIf } from "./skip-if.mjs";
 
 const zones = new Map([
-  ['The Barrens', 1413],
-  ['Desolace', 1443],
-  ['Hillsbrad Foothills', 1424],
-  ['Orgrimmar', 1454],
-  ['Undercity', 1458],
-  ['Stormwind City', 1453],
+  ["The Barrens", 1413],
+  ["Desolace", 1443],
+  ["Hillsbrad Foothills", 1424],
+  ["Orgrimmar", 1454],
+  ["Undercity", 1458],
+  ["Stormwind City", 1453],
 ]);
 const continents = new Map([
   [1413, 1414],
@@ -24,12 +25,12 @@ const continents = new Map([
   [1453, 1415],
 ]);
 const leveling = {
-  asOf: '2026-12-08',
+  asOf: "2026-12-08",
   sources: [],
   factions: {
     Horde: [
-      { from: 30, to: 32, zones: ['Hillsbrad Foothills'] },
-      { from: 33, to: 34, zones: ['Desolace'] },
+      { from: 30, to: 32, zones: ["Hillsbrad Foothills"] },
+      { from: 33, to: 34, zones: ["Desolace"] },
     ],
   },
 };
@@ -44,7 +45,7 @@ const quest = (id, level, starts, ends, objectives = [], extra = {}) => ({
   starts,
   ends,
   objectives: objectives.map((points, i) => ({
-    kind: 'creature',
+    kind: "creature",
     id: id * 10 + i,
     name: `Mob ${id}`,
     elite: false,
@@ -71,12 +72,12 @@ const QUESTS = [
   quest(17, 30, [at(1424)], [at(1424)], [[at(1424)]]),
   quest(14, 30, [at(1453)], [at(1424)], [[at(1424)]]),
   quest(15, 33, [at(1443)], [at(1443)], [], {
-    objectives: [{ kind: 'reputation', id: 93, elite: false, points: [] }],
+    objectives: [{ kind: "reputation", id: 93, elite: false, points: [] }],
   }),
   quest(16, 33, [at(1443)], [at(1443)], [], {
     objectives: [
-      { kind: 'reputation', id: 93, elite: false, points: [] },
-      { kind: 'creature', id: 160, name: 'Mob 16', elite: false, points: [at(1443, 0.6, 0.6)] },
+      { kind: "reputation", id: 93, elite: false, points: [] },
+      { kind: "creature", id: 160, name: "Mob 16", elite: false, points: [at(1443, 0.6, 0.6)] },
     ],
   }),
 ];
@@ -85,14 +86,14 @@ const facts = {
   quests: new Map([
     [2, { seasonal: true }],
     [4, { absent: true }],
-    [5, { faction: 'A' }],
+    [5, { faction: "A" }],
     [6, { sideline: true }],
-    [13, { faction: 'AH' }],
+    [13, { faction: "AH" }],
     [17, { later: true }],
   ]),
   battlegrounds: new Set([3277]),
   continents,
-  factions: new Map([[93, 'Magram Clan Centaur']]),
+  factions: new Map([[93, "Magram Clan Centaur"]]),
   reputation: {
     Horde: new Map([
       [13, { min: [93, 3000] }],
@@ -112,7 +113,7 @@ const placed = (guides) =>
 const where = (guides, kind, questId) =>
   guides.find((g) => g.steps.some(isStep(kind, questId)))?.name;
 
-test('the store leaves out world-event, unwitnessed, sideline, battleground and other-faction quests', () => {
+test("the store leaves out world-event, unwitnessed, sideline, battleground and other-faction quests", () => {
   const { factions, report } = build();
   const ids = placed(factions.Horde);
   for (const q of [2, 3, 4, 5, 6, 17]) assert.ok(!ids.has(q), `quest ${q} left out`);
@@ -137,39 +138,39 @@ test("a quest of the band's levels off the band's zones gets a guide of its own 
   const { factions } = build();
   assert.deepEqual(
     factions.Horde.map((g) => g.name),
-    ['30-32 Hillsbrad Foothills', '30-32 The Barrens', '33-34 Desolace'],
+    ["30-32 Hillsbrad Foothills", "30-32 The Barrens", "33-34 Desolace"],
   );
-  assert.equal(where(factions.Horde, 'accept', 7), '30-32 The Barrens');
+  assert.equal(where(factions.Horde, "accept", 7), "30-32 The Barrens");
 });
 
 test("a quest that starts in a capital joins the zone of its work, or its chain's; an enemy capital start is no start", () => {
   const { factions } = build();
-  assert.equal(where(factions.Horde, 'accept', 8), '33-34 Desolace');
+  assert.equal(where(factions.Horde, "accept", 8), "33-34 Desolace");
   assert.equal(
-    where(factions.Horde, 'accept', 9),
-    '33-34 Desolace',
-    'a talk quest in the city follows the quest it opens',
+    where(factions.Horde, "accept", 9),
+    "33-34 Desolace",
+    "a talk quest in the city follows the quest it opens",
   );
   assert.ok(
     !placed(factions.Horde).has(14),
-    'a quest given only in Stormwind is not for the Horde',
+    "a quest given only in Stormwind is not for the Horde",
   );
 });
 
-test('a start on the continent of the work wins, and a step on another continent moves to a guide there', () => {
+test("a start on the continent of the work wins, and a step on another continent moves to a guide there", () => {
   const { factions, report } = build();
   assert.equal(
-    where(factions.Horde, 'accept', 12),
-    '30-32 The Barrens',
-    'taken in Orgrimmar, not Hillsbrad, for a Barrens turn-in',
+    where(factions.Horde, "accept", 12),
+    "30-32 The Barrens",
+    "taken in Orgrimmar, not Hillsbrad, for a Barrens turn-in",
   );
-  const accept12 = factions.Horde.flatMap((g) => g.steps).find(isStep('accept', 12));
+  const accept12 = factions.Horde.flatMap((g) => g.steps).find(isStep("accept", 12));
   assert.equal(accept12.point.uiMapId, 1454);
-  assert.equal(where(factions.Horde, 'accept', 11), '30-32 Hillsbrad Foothills');
+  assert.equal(where(factions.Horde, "accept", 11), "30-32 Hillsbrad Foothills");
   assert.equal(
-    where(factions.Horde, 'turnin', 11),
-    '30-32 The Barrens',
-    'the Barrens turn-in leaves the Hillsbrad guide',
+    where(factions.Horde, "turnin", 11),
+    "30-32 The Barrens",
+    "the Barrens turn-in leaves the Hillsbrad guide",
   );
   assert.ok(report.Horde.carried >= 1);
   for (const g of factions.Horde) {
@@ -183,30 +184,30 @@ test('a start on the continent of the work wins, and a step on another continent
   }
 });
 
-test('reputation requirements become accept guards; a reputation objective the accept already demands needs no step, one it does not leaves the quest out', () => {
+test("reputation requirements become accept guards; a reputation objective the accept already demands needs no step, one it does not leaves the quest out", () => {
   const { factions, report } = build();
   const steps = factions.Horde.flatMap((g) => g.steps);
-  const accept = (q) => steps.find(isStep('accept', q));
-  assert.deepEqual(accept(13).guards.at(-1), { kind: 'minreputation', factionId: 93, standing: 5 });
-  assert.deepEqual(accept(16).guards.at(-1), { kind: 'minreputation', factionId: 93, standing: 5 });
+  const accept = (q) => steps.find(isStep("accept", q));
+  assert.deepEqual(accept(13).guards.at(-1), { kind: "minreputation", factionId: 93, standing: 5 });
+  assert.deepEqual(accept(16).guards.at(-1), { kind: "minreputation", factionId: 93, standing: 5 });
   assert.deepEqual(
     steps
       .filter((s) => s.elements[0].questId === 16)
-      .map((s) => `${s.elements[0].kind}:${s.elements[0].objective ?? ''}`),
-    ['accept:', 'complete:2', 'turnin:'],
+      .map((s) => `${s.elements[0].kind}:${s.elements[0].objective ?? ""}`),
+    ["accept:", "complete:2", "turnin:"],
   );
   assert.ok(!placed(factions.Horde).has(15));
   assert.deepEqual(
     report.unroutableQuests.find((q) => q.id === 15),
-    { id: 15, name: 'Quest 15', reason: 'objective:reputation' },
+    { id: 15, name: "Quest 15", reason: "objective:reputation" },
   );
 });
 
-test('a city quest whose item drops on both continents tells no zone of its own: it follows its chain, however long the chain', () => {
+test("a city quest whose item drops on both continents tells no zone of its own: it follows its chain, however long the chain", () => {
   const city = [at(1454)];
   const cloth = {
     objectives: [
-      { kind: 'item', id: 1040, name: 'Cloth', elite: false, points: [at(1413), at(1424)] },
+      { kind: "item", id: 1040, name: "Cloth", elite: false, points: [at(1413), at(1424)] },
     ],
   };
   const chain = [
@@ -220,7 +221,7 @@ test('a city quest whose item drops on both continents tells no zone of its own:
   const { factions } = aggregateOf(chain);
   for (const q of [101, 102, 103, 104, 105, 106])
     assert.match(
-      where(factions.Horde, 'accept', q) ?? '',
+      where(factions.Horde, "accept", q) ?? "",
       / Desolace$/,
       `quest ${q} joins the Desolace guide of the quest its chain leads to`,
     );
@@ -231,17 +232,17 @@ test("a reward's step names the container only on the side whose quest data has 
   const trapped = quest(20, 30, spot, spot, [], {
     objectives: [
       {
-        kind: 'item',
+        kind: "item",
         id: 501,
-        name: 'Shellfish',
+        name: "Shellfish",
         elite: false,
         points: spot,
-        objects: [{ id: 9, name: 'Shellfish Trap', points: spot }],
+        objects: [{ id: 9, name: "Shellfish Trap", points: spot }],
       },
     ],
   });
   const stew = quest(21, 30, spot, spot, [], {
-    objectives: [{ kind: 'item', id: 500, name: 'Stew', elite: false, points: spot }],
+    objectives: [{ kind: "item", id: 500, name: "Stew", elite: false, points: spot }],
   });
   const { factions } = buildAggregate({
     maps: {
@@ -257,22 +258,22 @@ test("a reward's step names the container only on the side whose quest data has 
     forever: {
       continents,
       rewards: new Map([
-        [500, { questId: 20, name: 'Quest 20', asks: [{ text: 'Shellfish', count: 10 }] }],
+        [500, { questId: 20, name: "Quest 20", asks: [{ text: "Shellfish", count: 10 }] }],
       ]),
     },
   });
   const text = (faction) =>
-    factions[faction].flatMap((g) => g.steps).find(isStep('complete', 21)).text;
+    factions[faction].flatMap((g) => g.steps).find(isStep("complete", 21)).text;
   assert.deepEqual(
-    [text('Horde'), text('Alliance')],
+    [text("Horde"), text("Alliance")],
     [
-      'Collect Stew: the reward of Quest 20 (bring 10 Shellfish, in Shellfish Trap)',
-      'Collect Stew: the reward of Quest 20 (bring 10 Shellfish)',
+      "Collect Stew: the reward of Quest 20 (bring 10 Shellfish, in Shellfish Trap)",
+      "Collect Stew: the reward of Quest 20 (bring 10 Shellfish)",
     ],
   );
 });
 
-test('an object comes after the items its quest lists before it, however near it stands: the key opens the cage (2994)', () => {
+test("an object comes after the items its quest lists before it, however near it stands: the key opens the cage (2994)", () => {
   const part = (kind, id, x) => ({
     kind,
     id,
@@ -283,17 +284,17 @@ test('an object comes after the items its quest lists before it, however near it
   const order = (...objectives) =>
     aggregateOf([quest(1, 33, [at(1443)], [at(1443)], [], { objectives })])
       .factions.Horde.flatMap((g) => g.steps)
-      .filter((s) => s.elements[0].kind === 'complete')
+      .filter((s) => s.elements[0].kind === "complete")
       .map((s) => s.elements[0].objective);
-  assert.deepEqual(order(part('item', 5, 0.9), part('object', 6, 0.51)), [1, 2]);
+  assert.deepEqual(order(part("item", 5, 0.9), part("object", 6, 0.51)), [1, 2]);
   assert.deepEqual(
-    order(part('object', 6, 0.9), part('item', 5, 0.51)),
+    order(part("object", 6, 0.9), part("item", 5, 0.51)),
     [2, 1],
-    'an object listed first waits for nothing',
+    "an object listed first waits for nothing",
   );
 });
 
-test('the accepts of a class quest chain go once another quest the character can take has taught each lesson the chain leads to', () => {
+test("the accepts of a class quest chain go once another quest the character can take has taught each lesson the chain leads to", () => {
   const HUNTER = 4;
   const ROGUE = 8;
   const ORC = 2;
@@ -309,11 +310,11 @@ test('the accepts of a class quest chain go once another quest the character can
     lesson(406, TAUREN, ROGUE),
   ];
   const teaches = {
-    402: ['spell:1', 'spell:2'],
-    403: ['spell:1', 'spell:2'],
-    404: ['spell:3'],
-    405: ['spell:3'],
-    406: ['spell:4'],
+    402: ["spell:1", "spell:2"],
+    403: ["spell:1", "spell:2"],
+    404: ["spell:3"],
+    405: ["spell:3"],
+    406: ["spell:4"],
   };
   const { factions } = aggregateOf(quests, {
     ...facts,
@@ -325,20 +326,20 @@ test('the accepts of a class quest chain go once another quest the character can
   const taught = (kind, q) =>
     steps
       .find(isStep(kind, q))
-      .guards.filter((g) => g.kind === 'lesson')
+      .guards.filter((g) => g.kind === "lesson")
       .map((g) => g.taught);
   for (const q of [401, 402, 403])
-    assert.deepEqual(taught('accept', q), [[[402, 403]]], `quest ${q}`);
-  assert.deepEqual(taught('turnin', 402), [], 'a chain already taken is finished');
+    assert.deepEqual(taught("accept", q), [[[402, 403]]], `quest ${q}`);
+  assert.deepEqual(taught("turnin", 402), [], "a chain already taken is finished");
   for (const q of [404, 405, 406])
     assert.deepEqual(
-      taught('accept', q),
+      taught("accept", q),
       [],
       `no other quest teaches the same character ${q}'s lesson`,
     );
 });
 
-test('a quest repeatable only so its start item can be had again is routed when the store says it hands that item', () => {
+test("a quest repeatable only so its start item can be had again is routed when the store says it hands that item", () => {
   const tome = [
     quest(201, 30, [at(1424)], [at(1424)], [], { special: 1 }),
     quest(202, 30, [at(1424)], [at(1424)], [], { preQuestSingle: [201] }),
@@ -352,27 +353,27 @@ test('a quest repeatable only so its start item can be had again is routed when 
     placed(run(true).factions.Horde).has(201),
     "the store names it among a start item's sources: routed",
   );
-  assert.equal(run(false).report.excluded.repeatable, 1, 'any other repeatable quest is left out');
+  assert.equal(run(false).report.excluded.repeatable, 1, "any other repeatable quest is left out");
   assert.ok(!placed(run(false).factions.Horde).has(201));
 });
 
-test('a quest started by an item only a quest hands out waits for the item in hand, follows that quest, and a reward quest that waits on it is reported', () => {
+test("a quest started by an item only a quest hands out waits for the item in hand, follows that quest, and a reward quest that waits on it is reported", () => {
   const hill = [at(1424)];
   const tomeQuests = [
     quest(301, 30, hill, hill, [], { special: 1 }),
     quest(302, 30, hill, hill, [], {
       startItem: {
         id: 9001,
-        name: 'Tome',
-        from: [{ kind: 'quest', name: 'Quest 301' }],
+        name: "Tome",
+        from: [{ kind: "quest", name: "Quest 301" }],
         rewardOf: [301],
       },
     }),
     quest(303, 30, hill, hill, [], {
       startItem: {
         id: 9002,
-        name: 'Ring',
-        from: [{ kind: 'quest', name: 'Quest 304' }],
+        name: "Ring",
+        from: [{ kind: "quest", name: "Quest 304" }],
         rewardOf: [304],
       },
     }),
@@ -384,29 +385,29 @@ test('a quest started by an item only a quest hands out waits for the item in ha
   });
   const steps = factions.Horde.flatMap((g) => g.steps);
   const index = (kind, q) => steps.findIndex(isStep(kind, q));
-  const accept = steps[index('accept', 302)];
+  const accept = steps[index("accept", 302)];
   assert.deepEqual(
-    accept.guards.filter((g) => g.kind !== 'minlevel'),
-    [{ kind: 'itemcount', items: [9001], count: 1 }],
-    'the Tome in hand opens it, not a turn-in a repeatable quest may never report',
+    accept.guards.filter((g) => g.kind !== "minlevel"),
+    [{ kind: "itemcount", items: [9001], count: 1 }],
+    "the Tome in hand opens it, not a turn-in a repeatable quest may never report",
   );
-  assert.equal(accept.text, 'Starts from Tome (reward of Quest 301)');
+  assert.equal(accept.text, "Starts from Tome (reward of Quest 301)");
   assert.ok(
-    index('turnin', 301) >= 0 && index('turnin', 301) < index('accept', 302),
-    'the quest that hands the Tome comes first',
+    index("turnin", 301) >= 0 && index("turnin", 301) < index("accept", 302),
+    "the quest that hands the Tome comes first",
   );
   assert.deepEqual(report.Horde.itemCycles, [{ questId: 303, reward: 304 }]);
 });
 
 test("a far zone's trip is weighed without the class quests kept there: they neither pay for it nor lengthen it", () => {
   const farLeveling = {
-    asOf: '2026-12-11',
+    asOf: "2026-12-11",
     sources: [],
-    factions: { Horde: [{ from: 10, to: 12, zones: ['Durotar'] }] },
+    factions: { Horde: [{ from: 10, to: 12, zones: ["Durotar"] }] },
   };
   const farZones = new Map([
-    ['Durotar', 1411],
-    ['Mulgore', 1412],
+    ["Durotar", 1411],
+    ["Mulgore", 1412],
   ]);
   const frames = { toWorld: (_uiMapId, x, y) => ({ inst: 1, x: x * 1000, y: y * 1000 }) };
   const model = {
@@ -430,7 +431,7 @@ test("a far zone's trip is weighed without the class quests kept there: they nei
           npcs: [],
           quests: [
             quest(1, 10, durotar, durotar),
-            quest(2, 10, mulgore, mulgore, [], { classes: keptAs === 'class' ? 1 : 0 }),
+            quest(2, 10, mulgore, mulgore, [], { classes: keptAs === "class" ? 1 : 0 }),
             quest(3, 10, mulgore, mulgore),
           ],
         },
@@ -448,41 +449,41 @@ test("a far zone's trip is weighed without the class quests kept there: they nei
         ]),
         quests: new Map([
           [1, { xp: 1000 }],
-          [2, { xp: 3000, ...(keptAs === 'class' ? { ability: true } : { mount: true }) }],
+          [2, { xp: 3000, ...(keptAs === "class" ? { ability: true } : { mount: true }) }],
           [3, { xp: 500 }],
         ]),
       },
     }).factions.Horde;
-  const asClass = placed(far('class'));
-  assert.ok(asClass.has(2), 'the warrior quest is kept regardless');
+  const asClass = placed(far("class"));
+  assert.ok(asClass.has(2), "the warrior quest is kept regardless");
   assert.ok(
     !asClass.has(3),
-    'quest 3 pays 500 xp for a 620 s trip (600 s to reach Mulgore, 10 s at each of its giver and finisher) at 3600 xp an hour: left out',
+    "quest 3 pays 500 xp for a 620 s trip (600 s to reach Mulgore, 10 s at each of its giver and finisher) at 3600 xp an hour: left out",
   );
   assert.ok(
-    placed(far('mount')).has(3),
-    'a mount quest every class walks there for pays the trip with it (3500 xp): kept',
+    placed(far("mount")).has(3),
+    "a mount quest every class walks there for pays the trip with it (3500 xp): kept",
   );
 });
 
 const accepts = (guides) =>
   guides.flatMap((g) =>
     g.steps
-      .filter((s) => s.elements[0].kind === 'accept')
+      .filter((s) => s.elements[0].kind === "accept")
       .map((s) => ({ guide: g.name, step: s, q: s.elements[0].questId })),
   );
 const realMissing = (faction) =>
-  missingWalk(faction).concat([join(storeDir, 'quest.jsonl')].filter((f) => !existsSync(f)));
+  missingWalk(faction).concat([join(storeDir, "quest.jsonl")].filter((f) => !existsSync(f)));
 const skipReal = (faction) =>
-  realMissing(faction).length ? `missing ${realMissing(faction).join(', ')}` : false;
+  realMissing(faction).length ? `missing ${realMissing(faction).join(", ")}` : false;
 
-for (const faction of ['Horde', 'Alliance']) {
+for (const faction of ["Horde", "Alliance"]) {
   test(
     `real ${faction} aggregate: no accept of a world-event, unwitnessed, later-phase, battleground or other-faction quest`,
     skipIf(skipReal(faction)),
     async () => {
       const forever = await foreverWithReputation(storeDir);
-      const letter = faction === 'Horde' ? 'H' : 'A';
+      const letter = faction === "Horde" ? "H" : "A";
       const guides = await guidesOf(faction);
       assert.ok(guides.length > 0, `the aggregate has ${faction} guides`);
       const taken = accepts(guides);
@@ -492,7 +493,7 @@ for (const faction of ['Horde', 'Alliance']) {
           f.seasonal ||
           f.absent ||
           f.later ||
-          (['A', 'H'].includes(f.faction) && f.faction !== letter)
+          (["A", "H"].includes(f.faction) && f.faction !== letter)
         );
       });
       assert.deepEqual(
@@ -511,39 +512,39 @@ for (const faction of ['Horde', 'Alliance']) {
 }
 
 test(
-  'real Horde aggregate: capital quests are routed and Long-Term Solutions waits for Magram reputation',
-  skipIf(skipReal('Horde')),
+  "real Horde aggregate: capital quests are routed and Long-Term Solutions waits for Magram reputation",
+  skipIf(skipReal("Horde")),
   async () => {
-    const guides = await guidesOf('Horde');
+    const guides = await guidesOf("Horde");
     const steps = guides.flatMap((g) => g.steps);
     const has = (kind, q) => steps.some(isStep(kind, q));
     for (const q of [2981, 4294])
       assert.ok(
-        has('accept', q) && has('turnin', q),
+        has("accept", q) && has("turnin", q),
         `quest ${q} (start or end in a capital) is routed`,
       );
-    const threat = guides.find((g) => g.steps.some(isStep('accept', 2981)));
+    const threat = guides.find((g) => g.steps.some(isStep("accept", 2981)));
     assert.equal(
       threat?.zone,
-      'Feralas',
-      'A Threat in Feralas (2981), given in a capital, joins the guide of the zone its work is in',
+      "Feralas",
+      "A Threat in Feralas (2981), given in a capital, joins the guide of the zone its work is in",
     );
-    const acceptOf = (q) => guides.find((g) => g.steps.some(isStep('accept', q)));
-    const ripple = acceptOf(650)?.steps.find(isStep('accept', 650));
+    const acceptOf = (q) => guides.find((g) => g.steps.some(isStep("accept", q)));
+    const ripple = acceptOf(650)?.steps.find(isStep("accept", 650));
     assert.equal(
       ripple?.point?.uiMapId,
       1454,
-      'Ripple Recovery (650) is accepted in Orgrimmar, where the store puts its giver',
+      "Ripple Recovery (650) is accepted in Orgrimmar, where the store puts its giver",
     );
     assert.equal(
       acceptOf(77)?.zone,
-      'The Hinterlands',
-      'Ripple Recovery opens A Sticky Situation (77, store chain), whose work is in The Hinterlands',
+      "The Hinterlands",
+      "Ripple Recovery opens A Sticky Situation (77, store chain), whose work is in The Hinterlands",
     );
-    const solutions = steps.find(isStep('accept', 93072));
+    const solutions = steps.find(isStep("accept", 93072));
     assert.ok(
       solutions.guards.some(
-        (g) => g.kind === 'minreputation' && g.factionId === 93 && g.standing === 5,
+        (g) => g.kind === "minreputation" && g.factionId === 93 && g.standing === 5,
       ),
       JSON.stringify(solutions.guards),
     );
@@ -551,8 +552,8 @@ test(
 );
 
 const WALKS = [
-  ['Horde', 'Tauren', 'DRUID', 1446, 30],
-  ['Alliance', 'Human', 'WARRIOR', 1453, 33],
+  ["Horde", "Tauren", "DRUID", 1446, 30],
+  ["Alliance", "Human", "WARRIOR", 1453, 33],
 ];
 for (const [faction, race, cls, startMap, start] of WALKS) {
   test(
@@ -561,9 +562,9 @@ for (const [faction, race, cls, startMap, start] of WALKS) {
     async (t) => {
       const w = await walkAggregate({ faction, race, cls, k: 2, start, startMap });
       t.diagnostic(
-        `k=2: ${w.steps} steps, ${w.quests} quests, ${w.crossings} crossings, ${((100 * w.dry) / w.total).toFixed(1)}% of the XP ground at levels ${w.dryLevels.join(',') || 'none'}`,
+        `k=2: ${w.steps} steps, ${w.quests} quests, ${w.crossings} crossings, ${((100 * w.dry) / w.total).toFixed(1)}% of the XP ground at levels ${w.dryLevels.join(",") || "none"}`,
       );
-      assert.equal(w.empty, 0, 'the route always shows a step');
+      assert.equal(w.empty, 0, "the route always shows a step");
       assert.ok(
         w.dry / w.total <= 0.05,
         `${((100 * w.dry) / w.total).toFixed(1)}% of ${start}-60 ground with no quest`,

@@ -1,11 +1,12 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { readGlobals } from '../../lua.mjs';
-import { tocMetadata } from './lib.mjs';
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
-export const SOURCE = 'ellesmere';
+import { readGlobals } from "../../lua.mjs";
+import { tocMetadata } from "./lib.mjs";
 
-const FOLDER = 'EllesmereUIForeverEssentials';
+export const SOURCE = "ellesmere";
+
+const FOLDER = "EllesmereUIForeverEssentials";
 const LEGS = 10000;
 
 /** Flown yards keyed from * 10000 + to, as taxi records: extra.flownYards { <toNodeId>: yards }. */
@@ -54,27 +55,27 @@ const byNumber = (table) =>
 /** { build, byType } for the source addon's flown lengths, docks, zone exits and dungeon doors; a missing addon adds nothing. */
 export async function extract(addonsDir) {
   const root = join(addonsDir, FOLDER);
-  const files = ['FlightTimerData', 'MapTravelData'].map((n) => join(root, `${FOLDER}_${n}.lua`));
+  const files = ["FlightTimerData", "MapTravelData"].map((n) => join(root, `${FOLDER}_${n}.lua`));
   if (!files.every((f) => existsSync(f))) return { build: null, byType: {} };
-  const [lengths, travel] = files.map((f) => readFileSync(f, 'utf8'));
+  const [lengths, travel] = files.map((f) => readFileSync(f, "utf8"));
   const { __lengths, __transports, __exits, __entrances } = await readGlobals(
     [
-      'EllesmereUI, __module = { IS_FOREVER = true }, {}',
+      "EllesmereUI, __module = { IS_FOREVER = true }, {}",
       `do local function chunk(...)\n${lengths}\nend chunk("", __module) end`,
       `do local function chunk(...)\n${travel}\nend chunk("", __module) end`,
       NAMED,
-      'local d = __module.MapTravelData()',
+      "local d = __module.MapTravelData()",
       '__lengths = {} for key, yards in pairs(EllesmereUI._FlightTimerRoutes) do __lengths["r" .. key] = yards end',
       '__transports = named(d.transports, { "x", "y", "kind", "to", "toArea" })',
       '__exits = named(d.exits, { "x", "y", "to" })',
       '__entrances = named(d.instances, { "x", "y", "instance", [5] = "name" })',
-    ].join('\n'),
-    ['__lengths', '__transports', '__exits', '__entrances'],
+    ].join("\n"),
+    ["__lengths", "__transports", "__exits", "__entrances"],
   );
   const toc = join(root, `${FOLDER}_Camelot.toc`);
   return {
     build: existsSync(toc)
-      ? (tocMetadata(readFileSync(toc, 'utf8')).get('Version')?.trim() ?? null)
+      ? (tocMetadata(readFileSync(toc, "utf8")).get("Version")?.trim() ?? null)
       : null,
     byType: {
       taxi: lengthRecords(byNumber(__lengths)),

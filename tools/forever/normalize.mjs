@@ -32,24 +32,29 @@
 // (Wowhead's slot label "Main Hand" against db2's inventory type 21) is a different encoding and is not compared. A
 // field whose values differ in formatting only is no conflict; the manifest counts it under formatOnly. Either way the
 // stored value is the winner's, as its source gave it.
-import { createHash } from 'node:crypto';
+import { createHash } from "node:crypto";
+import { once } from "node:events";
 import {
   createWriteStream,
   existsSync,
   mkdirSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   statSync,
-} from 'node:fs';
-import { join } from 'node:path';
-import { once } from 'node:events';
-import { parseArgs } from 'node:util';
-import { repoRoot } from '../config.mjs';
-import { byCodeUnit } from '../order.mjs';
-import { printLine } from '../print.mjs';
-import { foreverRoot } from './build.mjs';
+} from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+
+import { repoRoot } from "../config.mjs";
+import { byCodeUnit } from "../order.mjs";
+import { printLine } from "../print.mjs";
+import { FACTIONS, questDataDir } from "../route.mjs";
+import { liveOptions, writeAtomic } from "../web.mjs";
+import { foreverRoot } from "./build.mjs";
+import { mergeFlights } from "./flights.mjs";
+import { installedRedrawn, withoutEraCopies } from "./frames.mjs";
 import {
   canonical,
   hashFile,
@@ -59,14 +64,10 @@ import {
   sha256,
   sortKeys,
   typed,
-} from './lib/jsonl.mjs';
-import { compareKeys } from './values.mjs';
-import { mergeFlights } from './flights.mjs';
-import { bySourceRank, decide, loadAuthority, orderOf, ruleFor } from './vet.mjs';
-import { installedRedrawn, withoutEraCopies } from './frames.mjs';
-import { loadUiMapTypes, WIDE_ONLY, zonePositions } from './maps.mjs';
-import { liveOptions, writeAtomic } from '../web.mjs';
-import { FACTIONS, questDataDir } from '../route.mjs';
+} from "./lib/jsonl.mjs";
+import { loadUiMapTypes, WIDE_ONLY, zonePositions } from "./maps.mjs";
+import { compareKeys } from "./values.mjs";
+import { bySourceRank, decide, loadAuthority, orderOf, ruleFor } from "./vet.mjs";
 
 const VERSION = 9;
 const MISSING_CAP = 1000;
@@ -87,18 +88,18 @@ export const precedenceFor = (type, field, authority = AUTHORITY) =>
 function flatFields(fields) {
   const out = {};
   for (const [k, v] of Object.entries(fields ?? {})) {
-    if (k === 'extra' && v && typeof v === 'object' && !Array.isArray(v)) {
+    if (k === "extra" && v && typeof v === "object" && !Array.isArray(v)) {
       for (const [ek, ev] of Object.entries(v)) if (ev !== undefined) out[`extra.${ek}`] = ev;
     } else if (v !== undefined) out[k] = v;
   }
   return out;
 }
 
-const UNSEEN = 'foreverdb-unseen';
+const UNSEEN = "foreverdb-unseen";
 const bySeen = (bySource) =>
   Object.fromEntries(
     Object.entries(bySource).map(([s, f]) => [
-      s === 'foreverdb' && !f?.seenInForever ? UNSEEN : s,
+      s === "foreverdb" && !f?.seenInForever ? UNSEEN : s,
       f,
     ]),
   );
@@ -116,15 +117,15 @@ function zonedValues(values, uiMaps) {
 }
 
 /** The sources whose spawns still hold points on zone maps as Classic Era drew them. */
-const ERA_SOURCES = new Set(['wowhead-page', 'wowhead-tooltip', 'gatherlite']);
-const PLACED_TYPES = new Set(['npc', 'object']);
+const ERA_SOURCES = new Set(["wowhead-page", "wowhead-tooltip", "gatherlite"]);
+const PLACED_TYPES = new Set(["npc", "object"]);
 
 /** The sources' fields with no spawn on a zone's old map (./frames.mjs). */
 function inForeverFrame(flat, redrawn) {
   const lists = Object.entries(flat).filter(([, f]) => Array.isArray(f.spawns));
   if (!redrawn?.size || lists.length === 0) return flat;
   const others = lists.filter(([s]) => !ERA_SOURCES.has(s)).flatMap(([, f]) => f.spawns);
-  const known = [...others, ...Object.values(flat).flatMap((f) => f['extra.seen']?.at ?? [])];
+  const known = [...others, ...Object.values(flat).flatMap((f) => f["extra.seen"]?.at ?? [])];
   const out = { ...flat };
   for (const [s, f] of lists.filter(([s]) => ERA_SOURCES.has(s)))
     out[s] = { ...f, spawns: withoutEraCopies(f.spawns, known, redrawn) };
@@ -156,13 +157,13 @@ export function mergeEntity(type, id, bySource, options = {}) {
   const unresolved = {};
   const lowConfidence = {};
   for (const name of names) {
-    const rule = ruleFor(authority, type, name.startsWith('extra.') ? name.slice(6) : name);
+    const rule = ruleFor(authority, type, name.startsWith("extra.") ? name.slice(6) : name);
     const all = Object.keys(flat).filter((s) => name in flat[s]);
     const zoned = zonedValues(Object.fromEntries(all.map((s) => [s, flat[s][name]])), uiMaps);
     const given = zoned.values;
     const { kinds, keys } =
       all.length === 1
-        ? { kinds: [''], keys: [''] }
+        ? { kinds: [""], keys: [""] }
         : compareKeys(
             name,
             all.map((s) => given[s]),
@@ -177,7 +178,7 @@ export function mergeEntity(type, id, bySource, options = {}) {
       unresolved[name] = Object.fromEntries(d.ranked.map((s) => [s, flat[s][name]]));
     else {
       const value = given[winner];
-      if (name.startsWith('extra.')) extra[name.slice(6)] = value;
+      if (name.startsWith("extra.")) extra[name.slice(6)] = value;
       else fields[name] = value;
       sources[name] = winner;
       if (zoned.wideOnly.has(winner)) lowConfidence[name] = WIDE_ONLY;
@@ -194,15 +195,15 @@ export function mergeEntity(type, id, bySource, options = {}) {
     )
       formatOnly.push(name);
   }
-  const flights = mergeFlights(flat, bySourceRank(ruleFor(authority, type, 'flightSeconds')));
+  const flights = mergeFlights(flat, bySourceRank(ruleFor(authority, type, "flightSeconds")));
   if (flights) {
     extra.flightSeconds = flights.seconds;
-    sources['extra.flightSeconds'] = flights.from.join('+');
-    delete unresolved['extra.flightSeconds'];
-    const given = conflicts.findIndex((c) => c.field === 'extra.flightSeconds');
+    sources["extra.flightSeconds"] = flights.from.join("+");
+    delete unresolved["extra.flightSeconds"];
+    const given = conflicts.findIndex((c) => c.field === "extra.flightSeconds");
     if (given >= 0) conflicts.splice(given, 1);
     if (Object.keys(flights.differ).length)
-      conflicts.push({ field: 'extra.flightSeconds', values: flights.differ });
+      conflicts.push({ field: "extra.flightSeconds", values: flights.differ });
   }
   if (Object.keys(extra).length) fields.extra = extra;
   const unresolvedFields = Object.keys(unresolved);
@@ -216,7 +217,7 @@ export function mergeEntity(type, id, bySource, options = {}) {
     ...(unresolvedFields.length ? { unresolved } : {}),
     ...(lowConfidenceFields.length ? { lowConfidence } : {}),
     ...(flights && Object.keys(flights.only).length
-      ? { singleSource: { 'extra.flightSeconds': flights.only } }
+      ? { singleSource: { "extra.flightSeconds": flights.only } }
       : {}),
   };
   return {
@@ -241,8 +242,8 @@ const storeLine = (r) =>
     ...(r.singleSource ? { singleSource: sortKeys(r.singleSource) } : {}),
   });
 
-const GAME_KINDS = { monster: 'npc' };
-const QUESTIE_KINDS = { creature: 'npc', killcredit: 'npc' };
+const GAME_KINDS = { monster: "npc" };
+const QUESTIE_KINDS = { creature: "npc", killcredit: "npc" };
 const percent = (n) => Number((n * 100).toFixed(2));
 
 function fromObserved(entry) {
@@ -280,7 +281,7 @@ export function fromQuestie(row) {
 /** { records (sorted by id), hash } of the game's quest record, or null when the file is absent. */
 function loadObserved(path) {
   if (!path || !existsSync(path)) return null;
-  const text = readFileSync(path, 'utf8');
+  const text = readFileSync(path, "utf8");
   const records = Object.values(JSON.parse(text))
     .map((e) => ({ id: Number(e.questId), fields: fromObserved(e) }))
     .sort((a, b) => a.id - b.id);
@@ -300,7 +301,7 @@ function questieFiles(dir) {
   const own = FACTIONS.flatMap((faction) =>
     mapNames(questDataDir(dir, faction)).map((f) => ({ faction, name: `${faction}/${f}` })),
   );
-  return own.length ? own : mapNames(dir).map((name) => ({ faction: '', name }));
+  return own.length ? own : mapNames(dir).map((name) => ({ faction: "", name }));
 }
 
 /**
@@ -323,7 +324,7 @@ export function factionFields(byFaction) {
   const nest = (flat) => {
     const out = {};
     for (const [k, v] of Object.entries(flat)) {
-      if (k.startsWith('extra.')) {
+      if (k.startsWith("extra.")) {
         out.extra ??= {};
         out.extra[k.slice(6)] = v;
       } else out[k] = v;
@@ -346,28 +347,28 @@ export function factionFields(byFaction) {
 function loadQuestie(dir) {
   const files = questieFiles(dir);
   if (!files.length) return null;
-  const hash = createHash('sha256');
+  const hash = createHash("sha256");
   const byId = new Map();
   for (const { faction, name } of files) {
-    const text = readFileSync(join(dir, name), 'utf8');
+    const text = readFileSync(join(dir, name), "utf8");
     hash.update(`${name}\n${sha256(text)}\n`);
     for (const row of JSON.parse(text).quests ?? []) {
       const rows = byId.get(row.id) ?? byId.set(row.id, {}).get(row.id);
       rows[faction] ??= fromQuestie(row);
     }
   }
-  const fields = (rows) => ('' in rows ? rows[''] : factionFields(rows));
+  const fields = (rows) => ("" in rows ? rows[""] : factionFields(rows));
   const records = [...byId]
     .map(([id, rows]) => ({ id, fields: fields(rows) }))
     .sort((a, b) => a.id - b.id);
-  return { records, hash: hash.digest('hex') };
+  return { records, hash: hash.digest("hex") };
 }
 
 async function questieHash(dir) {
-  const hash = createHash('sha256');
+  const hash = createHash("sha256");
   for (const { name } of questieFiles(dir))
     hash.update(`${name}\n${await hashFile(join(dir, name))}\n`);
-  return hash.digest('hex');
+  return hash.digest("hex");
 }
 
 function discoverInputs(outDir, authority = AUTHORITY) {
@@ -376,18 +377,18 @@ function discoverInputs(outDir, authority = AUTHORITY) {
   for (const source of readdirSync(outDir, { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .map((d) => d.name)) {
-    for (const file of readdirSync(join(outDir, source)).filter((f) => f.endsWith('.jsonl'))) {
+    for (const file of readdirSync(join(outDir, source)).filter((f) => f.endsWith(".jsonl"))) {
       const type = file.slice(0, -6);
       types[type] ??= [];
       types[type].push(source);
     }
   }
-  for (const list of Object.values(types)) list.sort(bySourceRank(ruleFor(authority, '*', '*')));
+  for (const list of Object.values(types)) list.sort(bySourceRank(ruleFor(authority, "*", "*")));
   return types;
 }
 
 function sourceManifest(outDir, source) {
-  const path = join(outDir, source, 'manifest.json');
+  const path = join(outDir, source, "manifest.json");
   try {
     return readJson(path, null);
   } catch {
@@ -426,12 +427,12 @@ async function* mergeStreams(streams) {
       const nextId = next.value.id;
       if (!Number.isInteger(nextId))
         throw typed(
-          'BAD_RECORD',
+          "BAD_RECORD",
           `${s.source} ${s.type}: record without an integer id after ${id}`,
         );
       if (nextId <= id)
         throw typed(
-          'UNSORTED',
+          "UNSORTED",
           `${s.source} ${s.type}: id ${nextId} after ${id}; inputs must be sorted by id with no repeats`,
         );
       s.head = next.value;
@@ -447,7 +448,7 @@ async function* fromArray(records) {
 async function* checked(records, source, type) {
   for await (const r of records) {
     if (!Number.isInteger(r.id))
-      throw typed('BAD_RECORD', `${source} ${type}: record without an integer id`);
+      throw typed("BAD_RECORD", `${source} ${type}: record without an integer id`);
     yield r;
   }
 }
@@ -494,8 +495,8 @@ async function normalizeType({
       manifest: sha256(canonical(manifests[s]?.types?.[type] ?? null)),
     };
   const fileKey = (s) => (sources.includes(s) ? `${s}:file` : s);
-  if (observed) inputs[fileKey('observed')] = { lines: canSkip ? await observed.hash() : null };
-  if (questie) inputs[fileKey('questie')] = { lines: canSkip ? await questie.hash() : null };
+  if (observed) inputs[fileKey("observed")] = { lines: canSkip ? await observed.hash() : null };
+  if (questie) inputs[fileKey("questie")] = { lines: canSkip ? await questie.hash() : null };
   const hashInputs = () => sha256(canonical({ VERSION, rules, maps, inputs }));
   if (canSkip && previous.inputHash === hashInputs()) {
     log(`skip ${type} inputs unchanged (same content)`);
@@ -504,7 +505,7 @@ async function normalizeType({
 
   const hashes = {};
   const streams = sources.map((s) => {
-    hashes[s] = createHash('sha256');
+    hashes[s] = createHash("sha256");
     return {
       source: s,
       type,
@@ -530,13 +531,13 @@ async function normalizeType({
     notInClient: 0,
   };
   const tmp = join(storeDir, `${type}.jsonl.tmp`);
-  const out = createWriteStream(tmp, { encoding: 'utf8' });
+  const out = createWriteStream(tmp, { encoding: "utf8" });
   try {
     for await (const { id, bySource } of mergeStreams(streams)) {
       const { record, conflictFields, formatOnlyFields, unresolvedFields, lowConfidenceFields } =
         mergeEntity(type, id, bySource, { authority, uiMaps, redrawn });
       for (const f of lowConfidenceFields) bump(stats.lowConfidence, f);
-      if (!out.write(`${storeLine(record)}\n`)) await once(out, 'drain');
+      if (!out.write(`${storeLine(record)}\n`)) await once(out, "drain");
       const from = Object.keys(bySource);
       stats.collected += 1;
       for (const s of from) bump(stats.bySource, s);
@@ -544,7 +545,7 @@ async function normalizeType({
         stats.singleSource += 1;
         bump(stats.singleSourceBy, from[0]);
       }
-      if (!from.includes('db2')) stats.notInClient += 1;
+      if (!from.includes("db2")) stats.notInClient += 1;
       for (const f of conflictFields) bump(stats.conflicts, f);
       if (conflictFields.length) stats.conflictRecords += 1;
       for (const f of formatOnlyFields) bump(stats.formatOnly, f);
@@ -559,15 +560,15 @@ async function normalizeType({
     }
   } catch (error) {
     out.destroy();
-    await once(out, 'close');
+    await once(out, "close");
     rmSync(tmp, { force: true });
     throw error;
   }
   out.end();
-  await once(out, 'finish');
+  await once(out, "finish");
   renameSync(tmp, join(storeDir, `${type}.jsonl`));
 
-  for (const s of sources) inputs[s].lines = hashes[s].digest('hex');
+  for (const s of sources) inputs[s].lines = hashes[s].digest("hex");
   for (const [s, data] of Object.entries(loaded))
     if (data) inputs[fileKey(s)] = { lines: data.hash };
   const expectedBy = Object.fromEntries(
@@ -583,7 +584,7 @@ async function normalizeType({
     expected,
     expectedBy,
     ...stats,
-    notInClient: sources.includes('db2') ? stats.notInClient : null,
+    notInClient: sources.includes("db2") ? stats.notInClient : null,
     hiddenInClient: Number.isFinite(manifests.db2?.types?.[type]?.hiddenInClient)
       ? manifests.db2.types[type].hiddenInClient
       : null,
@@ -591,14 +592,14 @@ async function normalizeType({
     missingCount: Math.max(missingIds.length, expected === null ? 0 : expected - stats.collected),
   };
   log(
-    `done ${type} collected=${entry.collected} expected=${expected ?? '?'} missing=${entry.missingCount} single=${entry.singleSource} conflicts=${entry.conflictRecords} formatOnly=${total(entry.formatOnly)} unresolved=${total(entry.unresolved)} lowConfidence=${total(entry.lowConfidence)}`,
+    `done ${type} collected=${entry.collected} expected=${expected ?? "?"} missing=${entry.missingCount} single=${entry.singleSource} conflicts=${entry.conflictRecords} formatOnly=${total(entry.formatOnly)} unresolved=${total(entry.unresolved)} lowConfidence=${total(entry.lowConfidence)}`,
   );
   return { entry, skipped: false };
 }
 
 const mapsPrint = (type, uiMaps, redrawn) =>
   uiMaps
-    ? [uiMaps.fingerprint, ...(PLACED_TYPES.has(type) ? (redrawn ?? []) : [])].join(';')
+    ? [uiMaps.fingerprint, ...(PLACED_TYPES.has(type) ? (redrawn ?? []) : [])].join(";")
     : null;
 
 /** A fingerprint of files by path, size and modification time; a missing file counts as absent. */
@@ -613,7 +614,7 @@ function statPrint(paths) {
           return `${p}|absent`;
         }
       })
-      .join('\n'),
+      .join("\n"),
   );
 }
 
@@ -621,10 +622,10 @@ function statPrint(paths) {
 function inputFiles({ type, sources, outDir, observedFile, questieDir }) {
   const files = sources.flatMap((s) => [
     join(outDir, s, `${type}.jsonl`),
-    join(outDir, s, 'manifest.json'),
+    join(outDir, s, "manifest.json"),
   ]);
-  if (type === 'quest' && observedFile) files.push(observedFile);
-  if (type === 'quest' && questieDir)
+  if (type === "quest" && observedFile) files.push(observedFile);
+  if (type === "quest" && questieDir)
     files.push(...questieFiles(questieDir).map((f) => join(questieDir, f.name)));
   return files;
 }
@@ -648,17 +649,17 @@ export async function normalize({
   redrawn,
   rawCacheRoot = liveOptions().rawCacheRoot,
 } = {}) {
-  const outDir = join(inRoot, 'out');
-  const storeDir = join(outRoot, 'store');
+  const outDir = join(inRoot, "out");
+  const storeDir = join(outRoot, "store");
   mkdirSync(storeDir, { recursive: true });
-  const manifestPath = join(storeDir, 'manifest.json');
+  const manifestPath = join(storeDir, "manifest.json");
   const rules = authority.source;
   const fresh = () => ({ version: VERSION, authority: sha256(canonical(rules)), types: {} });
   const manifest = readJson(manifestPath, fresh());
   if (manifest.version !== VERSION) Object.assign(manifest, fresh());
   manifest.authority = sha256(canonical(rules));
   const maps =
-    uiMaps === undefined ? loadUiMapTypes({ db2Dir: join(outDir, 'db2'), rawCacheRoot }) : uiMaps;
+    uiMaps === undefined ? loadUiMapTypes({ db2Dir: join(outDir, "db2"), rawCacheRoot }) : uiMaps;
   const old = redrawn === undefined ? installedRedrawn(inRoot, { rawCacheRoot }) : redrawn;
   if (!maps)
     log(
@@ -677,7 +678,7 @@ export async function normalize({
     .filter((t) => !types || types.includes(t))
     .sort(byCodeUnit);
   const result = { types: {} };
-  const statsPath = join(storeDir, 'input-stats.json');
+  const statsPath = join(storeDir, "input-stats.json");
   const stats = readJson(statsPath, {});
   for (const type of chosen) {
     const mapsText = mapsPrint(type, maps, old);
@@ -703,7 +704,7 @@ export async function normalize({
       result.types[type] = { skipped: true, ...previous };
       continue;
     }
-    const quest = type === 'quest';
+    const quest = type === "quest";
     const observed =
       quest && observedFile
         ? { hash: () => hashFile(observedFile), load: () => loadObserved(observedFile) }
@@ -742,8 +743,8 @@ export async function normalize({
 
 const defaultPaths = () => ({
   inRoot: foreverRoot,
-  observedPath: join(repoRoot, 'data', 'observed', 'quests.json'),
-  questsDir: join(repoRoot, 'data', 'quests'),
+  observedPath: join(repoRoot, "data", "observed", "quests.json"),
+  questsDir: join(repoRoot, "data", "quests"),
 });
 
 /** normalize() options from command-line values (--in, --out, --observed, --quests, --type, --force). */
@@ -755,18 +756,18 @@ export function normalizeOptions(values) {
     outRoot: values.out ?? inRoot,
     observedPath: values.observed ?? d.observedPath,
     questsDir: values.quests ?? d.questsDir,
-    types: values.type ? values.type.split(',') : undefined,
+    types: values.type ? values.type.split(",") : undefined,
     force: Boolean(values.force),
   };
 }
 
 export const NORMALIZE_ARGS = {
-  type: { type: 'string' },
-  force: { type: 'boolean' },
-  in: { type: 'string' },
-  out: { type: 'string' },
-  observed: { type: 'string' },
-  quests: { type: 'string' },
+  type: { type: "string" },
+  force: { type: "boolean" },
+  in: { type: "string" },
+  out: { type: "string" },
+  observed: { type: "string" },
+  quests: { type: "string" },
 };
 
 if (import.meta.main) {
@@ -774,7 +775,7 @@ if (import.meta.main) {
     const { values } = parseArgs({ options: NORMALIZE_ARGS });
     await normalize(normalizeOptions(values));
   } catch (error) {
-    console.error(`normalize failed code=${error.code ?? 'ERROR'}`, error);
+    console.error(`normalize failed code=${error.code ?? "ERROR"}`, error);
     process.exitCode = 1;
   }
 }
