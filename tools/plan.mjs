@@ -475,11 +475,10 @@ const anyOf =
     rules.some((rule) => rule(...args));
 
 /**
- * compileQuestOverrides' `reject` from the store: a `location:item:<id>` winner whose every point is a spawn of an NPC
- * the store names a dropper of that item (its `sources` of kind drop) and marks friendly to both factions (`react`
- * [1, 1]), such as Frost Oil (3829) for Coolant Heads Prevail (713), placed on its dropper Cenarion Hold Infantry in
- * Silithus. No player fights such an NPC, so its spawns are no place to loot the item. A boss is left out of the rule: a
- * boss marked friendly to both (Maws) is the data's error, not a guard.
+ * compileQuestOverrides' `reject` from the store: a `location:item:<id>` winner whose every point is a spawn of a
+ * dropper (by the item's `sources` or the NPC's own `loot`; either may leave the drop out) friendly to both factions
+ * (`react` [1, 1]), which no player fights, such as Frost Oil (3829) for quest 713 on Cenarion Hold Infantry. A boss is
+ * left out of the rule: one marked friendly to both (Maws) is the data's error, not a guard.
  */
 export function itemPlacesOnFriendly(store, rows = storeRows(store)) {
   const key = (uiMapId, x, y) => `${uiMapId}:${Math.round(x * 10)}:${Math.round(y * 10)}`;
@@ -491,9 +490,10 @@ export function itemPlacesOnFriendly(store, rows = storeRows(store)) {
       r.fields?.extra?.classification === BOSS
     )
       continue;
+    const loot = new Set((r.fields?.loot ?? []).map((l) => l.itemId));
     for (const p of r.fields?.spawns ?? []) {
       const k = key(p.uiMapId, p.x, p.y);
-      friendlyAt.set(k, [...(friendlyAt.get(k) ?? []), r.id]);
+      friendlyAt.set(k, [...(friendlyAt.get(k) ?? []), { id: r.id, loot }]);
     }
   }
   const droppers = new Map(
@@ -508,9 +508,10 @@ export function itemPlacesOnFriendly(store, rows = storeRows(store)) {
     const drops = droppers.get(Number(item));
     return (
       points.length > 0 &&
-      drops !== undefined &&
       points.every((p) =>
-        (friendlyAt.get(key(p.uiMapId, p.x * 100, p.y * 100)) ?? []).some((id) => drops.has(id)),
+        (friendlyAt.get(key(p.uiMapId, p.x * 100, p.y * 100)) ?? []).some(
+          ({ id, loot }) => drops?.has(id) || loot.has(Number(item)),
+        ),
       )
     );
   };
