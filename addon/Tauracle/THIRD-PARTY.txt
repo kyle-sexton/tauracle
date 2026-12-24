@@ -116,3 +116,5 @@ A record of the site can hold data of other projects, whose licenses and notices
   Classic data (CMaNGOS, GPL-3.0), may differ in Forever: https://github.com/cmangos/classic-db
   Source: QuestieDB (GPL-3.0): https://github.com/Questie/QuestieDB
   Source: AllTheThings (MIT): https://github.com/ATTWoWAddon/AllTheThings
+    Copyright (c) 2026 AllTheThings WoW Addon
+    The permission notice and the disclaimer of the MIT License quoted above for GatherLite apply to it as well.
