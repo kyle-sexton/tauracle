@@ -1,6 +1,8 @@
 -- loads: addon/Tauracle/Core/Boot.lua
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
+-- loads: addon/Tauracle/Features/Route/Walk.lua
+-- loads: addon/Tauracle/Features/Route/StopRules.lua
 
 -- D43: the route walks the guides in order as RestedXP does. Expected values come from the decision's rules (status.md
 -- D43) and RXPGuides' own behavior (a guide drops only by its #maxlevel, a step by its guards; the saved position

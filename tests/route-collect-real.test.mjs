@@ -41,7 +41,14 @@ const FILES = [
   'Features/Quests/Rules.lua',
   'Features/Route/Filter.lua',
   'Features/Route/Port.lua',
+  'Features/Route/Walk.lua',
+  'Features/Route/StopRules.lua',
   'Features/Route/Guide.lua',
+  'Features/Route/State.lua',
+  'Features/Route/Trips.lua',
+  'Features/Route/Aim.lua',
+  'Features/Route/Stops.lua',
+  'Features/Route/View.lua',
   'Features/Route/Service.lua',
 ].map((f) => `addon/Tauracle/${f}`);
 const skip = (faction) => {

@@ -59,7 +59,7 @@ test(
       );
       assert.ok(ratios.length > 500, `zone-levels with a camp (${ratios.length})`);
       const set = Number(
-        readFileSync(join(root, 'addon/Tauracle/Features/Route/Service.lua'), 'utf8').match(
+        readFileSync(join(root, 'addon/Tauracle/Features/Route/Stops.lua'), 'utf8').match(
           /^local QUESTS_FIRST = ([\d.]+)$/m,
         )[1],
       );

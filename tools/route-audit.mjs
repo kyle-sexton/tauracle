@@ -1,7 +1,7 @@
 /**
  * Route accuracy audit: every step of each faction's compiled routes (addon/Tauracle_Route<Faction>/Route.lua, the
  * RestedXP guides of both variants, and Aggregate.lua) that some character can have as its current step, run through
- * the addon's own Route:Aim and Route:Guide (Features/Route/Service.lua) over the quest data the game reads
+ * the addon's own Route:Aim and Route:Guide over the quest data the game reads
  * (Tauracle_Data with Generated/Plan.lua), on the client's map frames (db2 UiMap and UiMapAssignment, as
  * HereBeDragons reads them). It flags an arrow that rests off the guide's point (a giver from the previous step, an
  * objective from the step's own point, each objective alone), a crossing or dock planned to a target in reach, a step
@@ -76,7 +76,14 @@ const ADDON_FILES = [
   'Features/Route/Options.lua',
   'Features/Route/Filter.lua',
   'Features/Route/Port.lua',
+  'Features/Route/Walk.lua',
+  'Features/Route/StopRules.lua',
   'Features/Route/Guide.lua',
+  'Features/Route/State.lua',
+  'Features/Route/Trips.lua',
+  'Features/Route/Aim.lua',
+  'Features/Route/Stops.lua',
+  'Features/Route/View.lua',
   'Features/Route/Service.lua',
   'Features/Travel/Flights.lua',
   'Features/Automation/Options.lua',

@@ -18,17 +18,10 @@
 -- loads: addon/Tauracle/Kernel/Features.lua
 -- loads: addon/Tauracle/Adapters/Settings/Memory.lua
 -- loads: addon/Tauracle/Features/Quests/Options.lua
--- loads: addon/Tauracle/Features/Gear/Options.lua
--- loads: addon/Tauracle/Features/Training/Options.lua
--- loads: addon/Tauracle/Features/Talents/Options.lua
--- loads: addon/Tauracle/Features/Gathering/Options.lua
 -- loads: addon/Tauracle/Features/Route/Options.lua
--- loads: addon/Tauracle/Features/Automation/Options.lua
--- loads: addon/Tauracle/Features/Settings/Options.lua
 -- loads: addon/Tauracle/Features/Survival/Options.lua
 -- loads: addon/Tauracle/Features/Survival/Threat.lua
 -- loads: addon/Tauracle/Features/Survival/Holds.lua
--- loads: addon/Tauracle/Features/CombatSetup/Options.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
 -- loads: addon/Tauracle/Display/MapPins.lua
 -- loads: addon/Tauracle/Display/RouteLine.lua
@@ -39,8 +32,15 @@
 -- loads: addon/Tauracle/Sources/Aggregate/Adapter.lua
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
+-- loads: addon/Tauracle/Features/Route/Walk.lua
+-- loads: addon/Tauracle/Features/Route/StopRules.lua
 -- loads: addon/Tauracle/Features/Route/Fill.lua
 -- loads: addon/Tauracle/Features/Quests/Rules.lua
+-- loads: addon/Tauracle/Features/Route/State.lua
+-- loads: addon/Tauracle/Features/Route/Trips.lua
+-- loads: addon/Tauracle/Features/Route/Aim.lua
+-- loads: addon/Tauracle/Features/Route/Stops.lua
+-- loads: addon/Tauracle/Features/Route/View.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
 -- loads: tests/lua/support/RouteClient.lua
 

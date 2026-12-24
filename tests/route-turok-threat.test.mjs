@@ -141,6 +141,8 @@ test(
           'Features/Survival/Threat.lua',
           'Features/Route/Filter.lua',
           'Features/Route/Port.lua',
+          'Features/Route/Walk.lua',
+          'Features/Route/StopRules.lua',
         ],
         '{ ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end } }',
       );

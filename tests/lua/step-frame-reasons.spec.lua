@@ -12,6 +12,8 @@
 -- loads: addon/Tauracle/Features/Route/Options.lua
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
+-- loads: addon/Tauracle/Features/Route/Walk.lua
+-- loads: addon/Tauracle/Features/Route/StopRules.lua
 -- loads: addon/Tauracle/Display/RouteLine.lua
 
 local ns = __addon_ns

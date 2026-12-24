@@ -239,6 +239,8 @@ test(
           'Features/Survival/Threat.lua',
           'Features/Route/Filter.lua',
           'Features/Route/Port.lua',
+          'Features/Route/Walk.lua',
+          'Features/Route/StopRules.lua',
           'Features/Route/Guide.lua',
           'Features/Route/Fill.lua',
           'Features/Quests/Rules.lua',

@@ -23,6 +23,8 @@
 -- loads: addon/Tauracle/Features/Quests/Service.lua
 -- loads: addon/Tauracle/Features/Quests/Objectives.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
+-- loads: addon/Tauracle/Features/Route/Walk.lua
+-- loads: addon/Tauracle/Features/Route/StopRules.lua
 -- loads: addon/Tauracle/Features/Route/Guide.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 

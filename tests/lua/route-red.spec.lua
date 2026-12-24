@@ -1,6 +1,8 @@
 -- loads: addon/Tauracle/Core/Boot.lua
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
+-- loads: addon/Tauracle/Features/Route/Walk.lua
+-- loads: addon/Tauracle/Features/Route/StopRules.lua
 
 -- D51: the walk passes an accept of a quest more than 3 levels above the player (red), keeps every other accept, and
 -- never passes a quest already in the log. The player is level 27 throughout unless a case says otherwise.
