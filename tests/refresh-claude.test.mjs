@@ -8,6 +8,7 @@ import {
   claudeArgs,
   claudeEnv,
   claudeText,
+  fill,
   fillPrompt,
   protectedFiles,
   repairArgs,
@@ -139,6 +140,9 @@ test("the repair session may not push, use gh or edit the runner, and the runner
     ["Edit(/addon/**)", "Edit(/data/**)", "Edit(/tests/**)", "Edit(/tools/**)", "Edit(/.work/**)"],
   );
   const guarded = [
+    "tools/commit-tree.mjs",
+    "tools/config.mjs",
+    "tools/guide-text.mjs",
     "tools/process.mjs",
     "tools/web.mjs",
     "tools/print.mjs",
@@ -175,6 +179,15 @@ test("the repair session may not push, use gh or edit the runner, and the runner
     ]),
     guarded,
   );
+});
+
+test("the repair prompt names every file inside the repairable folders that a repair may not change", () => {
+  const prompt = fill(readFileSync(join(root, "tools", "refresh-repair-prompt.md"), "utf8"), {});
+  const refused = rules(repairArgs("p.md"), "--disallowedTools").filter((r) =>
+    r.startsWith("Edit"),
+  );
+  assert.ok(refused.includes("Edit(/tools/print.mjs)"));
+  for (const rule of refused) assert.ok(prompt.includes(`- \`${rule.slice(6, -1)}\``), rule);
 });
 
 test("withoutPageText keeps the facts the plan is built from and drops everything a page could write", () => {

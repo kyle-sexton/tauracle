@@ -54,6 +54,9 @@ export function claudeArgs(promptPath, extra = []) {
 const REPAIRABLE = ["addon/", "data/", "tests/", "tools/"];
 
 const PROTECTED = [
+  "tools/commit-tree.mjs",
+  "tools/config.mjs",
+  "tools/guide-text.mjs",
   "tools/refresh*",
   "tests/refresh*",
   "tools/schedule-refresh.ps1",
@@ -210,8 +213,10 @@ export function reviewVerdict(text) {
     : { sound: true, why: lines.at(-1).why };
 }
 
+const PROTECTED_LIST = PROTECTED.map((path) => `- \`${path}\``).join("\n");
+
 export const fill = (template, given) =>
-  template.replace(/\{\{(\w+)\}\}/g, (m, k) => given[k] ?? m);
+  template.replace(/\{\{(\w+)\}\}/g, (m, k) => ({ protected: PROTECTED_LIST, ...given })[k] ?? m);
 
 export function fillPrompt(
   template,

@@ -47,10 +47,10 @@ Files their output names:
    pre-commit hook refuses, fix what it names; the runner commits your whole change again with the hook on.
 
 Leave alone: every other folder on this computer, the main checkout among them; the network; `git push` and branches;
-every file outside `addon/`, `data/`, `tests/` and `tools/`; and `data/research/`, `tools/refresh*`, `tests/refresh*`,
-`tools/schedule-refresh.ps1`, `tools/process.mjs`, `tools/web.mjs`, `tools/forever/lib/runlock.mjs`,
-`tools/acting-apis.json`, `tools/addon-scan.mjs`, `tools/lua51-limits.mjs`, `tools/lua-spec.mjs` and `tools/lua.mjs`. A
-branch that changes one of those files is not landed.
+every file outside `addon/`, `data/`, `tests/` and `tools/`; and the files below. A branch that changes one of them is
+not landed.
+
+{{protected}}
 
 After you stop, `tools/refresh-run.mjs` builds and runs `npm test` itself. When they pass and the review finds the
 change sound, it opens a pull request, which merges only when `.github/workflows/pr-require-checks.yml` passes on it.
