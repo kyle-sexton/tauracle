@@ -22,6 +22,14 @@ jobs:
     with:
       run-zizmor: true
 
+  pr-run-checks-lua:
+    name: PR Run Checks Lua
+    permissions:
+      contents: read
+    uses: melodic-software/ci-workflows/.github/workflows/pr-run-checks-lua.yml@main
+    with:
+      lint-mode: advisory
+
   test-node:
     name: Test Node
     runs-on: ubuntu-24.04
@@ -53,6 +61,7 @@ jobs:
     if: ${{ !cancelled() }}
     needs:
       - run-checks
+      - pr-run-checks-lua
       - test-node
     runs-on: ubuntu-slim
     timeout-minutes: 3
