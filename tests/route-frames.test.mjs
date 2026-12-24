@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { defaultFrames } from '../tools/route-audit.mjs';
-import { checkTypedFrames, compileGuideText, zoneIds } from '../tools/route.mjs';
+import { checkTypedFrames, compileGuideText, installedAddons, zoneIds } from '../tools/route.mjs';
 import { skipIf } from './skip-if.mjs';
 
 const FOREVER = {
@@ -109,10 +109,12 @@ test(
   },
 );
 
-const rxp = 'C:/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/RXPGuides';
+const addons = installedAddons();
+const rxp = addons && join(addons, 'RXPGuides');
+const noRxp = !(rxp && existsSync(rxp)) && 'RXPGuides not installed';
 test(
   'every installed Classic-frame comment on Mulgore, Redridge and Stormwind compiles onto its world point',
-  skipIf(!existsSync(rxp) && 'RXPGuides not installed'),
+  skipIf(noRxp),
   () => {
     const files = [];
     const walk = (d) => {
@@ -186,33 +188,29 @@ test("a guide's point on a neighbor map whose rectangle overlaps the guide's own
   );
 });
 
-test(
-  'no installed Darkshore guide compiles a point onto Felwood',
-  skipIf(!existsSync(rxp) && 'RXPGuides not installed'),
-  () => {
-    const files = [
-      join(rxp, 'Guides/SurvivalGuide/A-Classic-Alliance-11-20.lua'),
-      join(rxp, 'Guides/SurvivalGuide/A-Classic-Alliance-11-16_NightElf.lua'),
-      join(rxp, 'Guides/forever/Alliance-11-20.lua'),
-      join(rxp, 'Guides/forever/Alliance-Mage-12-21.lua'),
-    ];
-    let felwood = 0,
-      guides = 0;
-    for (const f of files) {
-      for (const body of readFileSync(f, 'utf8')
-        .split(/RXPGuides\.RegisterGuide\(/)
-        .slice(1)) {
-        const { guide } = compileGuideText(body, {
-          variant: f.includes('Survival') ? 'survival' : 'standard',
-          zones: darkshoreZones,
-        });
-        if (!/Darkshore/.test(guide.name ?? '')) continue;
-        guides += 1;
-        for (const s of guide.steps)
-          for (const p of [s.point, ...(s.points ?? [])]) if (p?.uiMapId === 1448) felwood += 1;
-      }
+test('no installed Darkshore guide compiles a point onto Felwood', skipIf(noRxp), () => {
+  const files = [
+    join(rxp, 'Guides/SurvivalGuide/A-Classic-Alliance-11-20.lua'),
+    join(rxp, 'Guides/SurvivalGuide/A-Classic-Alliance-11-16_NightElf.lua'),
+    join(rxp, 'Guides/forever/Alliance-11-20.lua'),
+    join(rxp, 'Guides/forever/Alliance-Mage-12-21.lua'),
+  ];
+  let felwood = 0,
+    guides = 0;
+  for (const f of files) {
+    for (const body of readFileSync(f, 'utf8')
+      .split(/RXPGuides\.RegisterGuide\(/)
+      .slice(1)) {
+      const { guide } = compileGuideText(body, {
+        variant: f.includes('Survival') ? 'survival' : 'standard',
+        zones: darkshoreZones,
+      });
+      if (!/Darkshore/.test(guide.name ?? '')) continue;
+      guides += 1;
+      for (const s of guide.steps)
+        for (const p of [s.point, ...(s.points ?? [])]) if (p?.uiMapId === 1448) felwood += 1;
     }
-    assert.ok(guides >= 5, `guides ${guides}`);
-    assert.equal(felwood, 0);
-  },
-);
+  }
+  assert.ok(guides >= 5, `guides ${guides}`);
+  assert.equal(felwood, 0);
+});

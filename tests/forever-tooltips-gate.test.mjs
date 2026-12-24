@@ -86,9 +86,14 @@ test('an id that failed (404) is no known tooltip: it is asked again once its fa
   const s = sandbox(t, [1]);
   await s.run({ inputs: inputs({ 1: 'a', 9: 'z' }), build: 'B1' });
   s.advanceDays(8);
+  const first = s.calls.length;
   await s.run({ inputs: inputs({ 1: 'a', 9: 'z' }), build: 'B1' });
-  s.advanceDays(1);
   const before = s.calls.length;
+  assert.ok(
+    s.calls.slice(first).some((c) => c.url === `${NETHER}/npc/9`),
+    'eight days after the 404 it is asked again',
+  );
+  s.advanceDays(1);
   s.pages[`${NETHER}/npc/9`] = body(9);
   await s.run({ inputs: inputs({ 1: 'a', 9: 'z' }), build: 'B1' });
   assert.deepEqual(

@@ -166,10 +166,9 @@ describe("Aggregate adapter", function()
     local route = { factions = { Horde = {
       guide("28-29 Hillsbrad", 28, 1424), guide("30-32 Arathi", 30, 1417), guide("30-32 Barrens", 30, 1413), guide("33-34 Desolace", 33, 1443),
     } } }
-    continents[1424], continents[1443], continents[1417] = 1415, 1414, 1415
     local steps = withAggregate(route, function()
       return AggregateRoute:StepsFor({ faction = "Horde", uiMapId = 1446, level = 30 })
-    end, { [1446] = 1414 })
+    end, { [1446] = 1414, [1424] = 1415, [1443] = 1414, [1417] = 1415 })
     expect(guideOrder(steps)).to_equal({ "30-32 Barrens", "28-29 Hillsbrad", "30-32 Arathi", "33-34 Desolace" })
   end)
 
@@ -177,10 +176,9 @@ describe("Aggregate adapter", function()
     local route = { factions = { Horde = {
       guide("30-32 Arathi", 30, 1417), guide("30-32 Barrens", 30, 1413), guide("33-34 Hillsbrad", 33, 1424), guide("35-37 Desolace", 35, 1443),
     } } }
-    continents[1424], continents[1443], continents[1417] = 1415, 1414, 1415
     local steps = withAggregate(route, function()
       return AggregateRoute:StepsFor({ faction = "Horde", uiMapId = 1446, level = 30 })
-    end, { [1446] = 1414 })
+    end, { [1446] = 1414, [1424] = 1415, [1443] = 1414, [1417] = 1415 })
     expect(guideOrder(steps)).to_equal({ "30-32 Barrens", "30-32 Arathi", "35-37 Desolace", "33-34 Hillsbrad" })
     expect(guideOrder(steps, "away")).to_equal({ "33-34 Hillsbrad" })
     expect(guideOrder(steps, "near")).to_equal({ "30-32 Barrens", "35-37 Desolace" })
@@ -188,7 +186,6 @@ describe("Aggregate adapter", function()
 
   it("marks only the player's own zone near where his continent is unknown (no map, or a map with no continent), so held work elsewhere never holds the walk back", function()
     local route = { factions = { Horde = { guide("30-32 Barrens", 30, 1413), guide("33-34 Riverglades", 33, 2548), guide("35-37 Desolace", 35, 1443) } } }
-    continents[1443] = 1414
     local function marks(uiMapId)
       local near, away = 0, {}
       for _, step in ipairs(AggregateRoute:StepsFor({ faction = "Horde", uiMapId = uiMapId, level = 30 })) do
@@ -205,16 +202,16 @@ describe("Aggregate adapter", function()
       expect(awayThere).to_equal({ "35-37 Desolace" })
       expect(awayNowhere).to_equal({ "33-34 Riverglades", "35-37 Desolace" })
       expect(awayFromBarrens).to_equal({ "33-34 Riverglades" })
-    end)
+    end, { [1443] = 1414 })
   end)
 
   it("puts the zone the player stands in first inside a band, then zones on the player's continent", function()
     local route = { factions = { Alliance = {
       guide("10-16 Westfall", 10, 1436, 16), guide("10-16 Loch Modan", 10, 1432, 16), guide("10-16 Darkshore", 10, 1439, 16), { name = "17-19 Ashenvale", from = 17, to = 19, uiMapId = 1440, steps = {} },
     } } }
-    continents[1436], continents[1432], continents[1440] = 1415, 1415, 1414
     local function guidesFrom(uiMapId) return guideOrder(AggregateRoute:StepsFor({ faction = "Alliance", uiMapId = uiMapId })) end
-    local fromDurotar, fromLoch = withAggregate(route, function() return guidesFrom(1411), guidesFrom(1432) end)
+    local fromDurotar, fromLoch = withAggregate(route, function() return guidesFrom(1411), guidesFrom(1432) end,
+      { [1436] = 1415, [1432] = 1415, [1440] = 1414 })
     expect(fromDurotar).to_equal({ "10-16 Darkshore", "10-16 Westfall", "10-16 Loch Modan" })
     expect(fromLoch).to_equal({ "10-16 Loch Modan", "10-16 Westfall", "10-16 Darkshore" })
   end)

@@ -810,10 +810,7 @@ describe("The bar layout's slots for each macro", function()
     expect(asked.class).to_equal("DRUID")
     expect(asked.roles).to_equal(ns.GeneratedPlan.barRoles)
     expect(asked.count).to_equal(#MACROS)
-    if setupDialog().shown then
-      expect(ns.CombatSetupConfirm.body.text:find("TAUR_Builder -> empty", 1, true)).to_equal(nil)
-      confirmSetup()
-    end
+    expect(setupDialog().shown).to_equal(false)
     expect(game.slots[97]).to_equal("TAUR_Builder")
     game.slots[97], ns.GeneratedPlan = nil, generated
     rawset(ns.Facade, "BarLayout", nil)
@@ -1441,9 +1438,9 @@ end)
 
 describe("ClientApi writes", function()
   it("refuse in combat, and never call the game", function()
-    local calls = 0
-    local saved = {}
-    for _, name in ipairs({ "CreateMacro", "EditMacro", "DeleteMacro", "PickupMacro", "PickupAction", "PlaceAction", "SetBinding", "SetBindingMacro", "SaveBindings", "InCombatLockdown" }) do
+    local names = { "CreateMacro", "EditMacro", "DeleteMacro", "PickupMacro", "PickupAction", "PlaceAction", "SetBinding", "SetBindingMacro", "SaveBindings", "InCombatLockdown" }
+    local calls, saved, inCombat = 0, {}, api.InCombat
+    for _, name in ipairs(names) do
       saved[name] = _G[name]
       _G[name] = function() calls = calls + 1 return true end
     end
@@ -1461,12 +1458,13 @@ describe("ClientApi writes", function()
     expect(real.SetCVar("autoLootDefault", "1")).to_equal(false)
     expect(real.PlaceSaved({ kind = "spell", id = 1079, name = "Rip" }, 7)).to_equal(false)
     expect(calls).to_equal(0)
-    for name, fn in pairs(saved) do _G[name] = fn end
+    for _, name in ipairs(names) do _G[name] = saved[name] end
+    api.InCombat = inCombat
   end)
 
   it("put a saved spell, item or macro back on an empty slot, and refuse one the game cannot pick up", function()
     local names = { "InCombatLockdown", "HasAction", "GetCursorInfo", "PickupSpell", "PickupItem", "PickupMacro", "PlaceAction", "ClearCursor" }
-    local saved, spell, item = {}, C_Spell, C_Item
+    local saved, spell, item, inCombat, hasAction = {}, C_Spell, C_Item, api.InCombat, api.HasAction
     for _, name in ipairs(names) do saved[name] = _G[name] end
     local slots, cursor, macros = {}, nil, { TAUR_Builder = true }
     _G.InCombatLockdown = function() return false end
@@ -1487,7 +1485,7 @@ describe("ClientApi writes", function()
     expect(real.PlaceSaved({ kind = "macro", name = "TAUR_Builder" }, 9)).to_equal(true)
     expect(real.PlaceSaved({ kind = "flyout", id = 9 }, 10)).to_equal(false)
     for _, name in ipairs(names) do _G[name] = saved[name] end
-    C_Spell, C_Item = spell, item
+    C_Spell, C_Item, api.InCombat, api.HasAction = spell, item, inCombat, hasAction
   end)
 end)
 

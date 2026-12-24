@@ -333,8 +333,9 @@ describe("Route steps the player cannot do yet", function()
   local function withPrerequisites(fn)
     local real = ns.Sources
     ns.Sources = overlaySources(real, function(method, q) return method == "Prerequisites" and before[q] end)
-    fn()
+    local ok, err = pcall(fn)
     ns.Sources = real
+    if not ok then error(err, 0) end
   end
 
   it("moves past an accept whose prerequisite is not done, and says on the step line what opens it", function()

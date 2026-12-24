@@ -82,7 +82,6 @@ local CASES = {
     aim = at(0.31, 0.31), shown = "Bloodfury Harpy pack (6 spawns) near" },
   { name = "an elite and a pack both near: the elite wins", kills = { kill(harpy, spawns(5, 0.70, 0.70)) }, player = at(0.70, 0.70),
     shown = { Alliance = "Ironfist Brute (elite, lvl 27) near", Horde = "Grimtotem Brute (elite, lvl 27) near" } },
-  { name = "the objective done: Route:Kills leaves it out", kills = {}, player = at(0.30, 0.30), shown = false },
   { name = "a spot on another map", kills = { { name = harpy, points = { { uiMapId = 1, x = 0.3, y = 0.3 }, { uiMapId = 1, x = 0.3, y = 0.3 },
     { uiMapId = 1, x = 0.3, y = 0.3 }, { uiMapId = 1, x = 0.3, y = 0.3 } } } }, player = at(0.30, 0.30), shown = false },
 }

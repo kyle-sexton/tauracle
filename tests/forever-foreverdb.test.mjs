@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdtempSync,
@@ -356,7 +357,11 @@ test('every new answer is kept with its attribution: singles, paged lists, gathe
     for (const e of doc(name).entries)
       assert.equal(e.attribution, FIXTURE.attribution, `${name} ${e.request}`);
   }
-  assert.deepEqual(s.manifest().docs.bis, { entries: 25, hash: s.manifest().docs.bis.hash });
+  const bisText = readFileSync(join(s.dir, 'forever', 'out', 'foreverdb', 'bis.json'), 'utf8');
+  assert.deepEqual(s.manifest().docs.bis, {
+    entries: 25,
+    hash: createHash('sha256').update(bisText).digest('hex'),
+  });
   assert.equal(s.manifest().docs.endgame.entries, 1);
 });
 
