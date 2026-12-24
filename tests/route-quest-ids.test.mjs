@@ -1,8 +1,3 @@
-// The route's quest ids (tools/route.mjs routeQuestIds) and the consensus CLI's --quest check. A negative quest id is
-// RXPGuides' skip-if-missing form of the same quest (RXPGuides functions.lua turnin and complete: `if id < 0 then
-// id = math.abs(id); element.skipIfMissing = true`); the installed Forever guides use it for -414, -2218, -92709,
-// -94774, -96408 and -98021.
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

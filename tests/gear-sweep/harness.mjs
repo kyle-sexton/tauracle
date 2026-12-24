@@ -113,14 +113,11 @@ const SKILL_NAME = {
   2941: "Engineering",
 };
 
-/** Whether the store's class mask lets a class wear the item. */
 export const forClass = (row, classId) => {
   const mask = row.fields.classes ?? row.fields.extra?.classes ?? 0;
   return !(mask > 0) || (mask & ALL_CLASSES) === ALL_CLASSES || (mask & (1 << (classId - 1))) !== 0;
 };
 
-/** One store item as the client would answer for it: equip slot, class, the stats GetItemStats was seen to give
- *  (attributes, armor, resistances, attack power, spell power, damage per second) and its tooltip lines. */
 export function clientItem(row) {
   const f = row.fields;
   const e = f.extra ?? {};
@@ -172,7 +169,6 @@ export function clientItem(row) {
   };
 }
 
-/** The store's items that go in an equipment slot, keyed by id. */
 export async function readGearItems() {
   const items = new Map();
   for await (const line of createInterface({ input: createReadStream(ITEMS) })) {
@@ -228,10 +224,6 @@ CanDualWield = function() return __who.dualWields == true end
 C_SkillInfo = { GetSkillLineInfoByID = function(id) local rank = __who.skills and __who.skills[id] if rank then return { rank = rank } end end }
 `;
 
-/**
- * The addon's gear slice for one character at a time. `wear({ class, classId, spec, level, worn, skills, spells, dualWields })` dresses the
- * character (worn: slot -> item id or client item) and `judge(ids)` answers per item id { line, verdict }.
- */
 export async function gearAdvisor(items) {
   const lua = await createEngine();
   const run = async (file, args) => {

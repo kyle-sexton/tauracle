@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import { guideText, textHash } from "../tools/guide-text.mjs";
 
-/** A synthetic guide page as a plain fetch returns it; `ad`, `stamp` and `talent` vary the parts a test changes. */
 const htmlPage = ({
   ad = "Buy Gold Now",
   stamp = "Nov 16, 2026 - 12:00 PM (2d ago)",
@@ -33,7 +32,6 @@ const htmlPage = ({
 <script>track("${stamp}")</script>
 </body></html>`;
 
-/** The same guide as firecrawl returns it, as markdown. */
 const markdownPage = ({
   image = "https://static.example/forever-logo.webp?v=1",
   stamp = "Nov 16, 2026 - 12:00 PM(2d ago)",

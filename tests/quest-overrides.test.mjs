@@ -1,6 +1,3 @@
-// The aggregated quest data (data/overrides/quests.json, tools/consensus.mjs) compiled into Generated/Plan.lua by
-// tools/plan.mjs: winner values only, grouped by field kind, and read by the QuestieDB port in the game.
-
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

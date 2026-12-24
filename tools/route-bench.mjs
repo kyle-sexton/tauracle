@@ -45,7 +45,6 @@ const STARTS = {
   ],
 };
 
-/** Every race and class pair of `faction` the Forever quest data proves playable. */
 export function allStarts(faction, dir = join(repoRoot, "data", "quests")) {
   const starts = raceClasses(
     readQuestData(dir, faction).flatMap((m) => m.quests ?? []),
@@ -72,7 +71,6 @@ export function storeFacts(store = defaultStoreDir) {
   return { xp, counts };
 }
 
-/** { [class token]: { [spell id]: the level the class learns it } } for `ids`, from the store. */
 export function spellLevels(ids, store = defaultStoreDir) {
   const out = {};
   const wanted = new Set(ids);
@@ -98,7 +96,6 @@ const EXTRA_FILES = [
   "Sources/Aggregate/Adapter.lua",
 ];
 
-/** Each rule the walk can follow as the game and the addon do; none on is the yardstick as it was. */
 export const RULES = ["holds", "logLimit", "chains", "pace", "deathSeconds", "ahead"];
 export const AS_PLAYED = { holds: true, logLimit: MODEL.logLimit.value, chains: true, pace: true };
 const rulesOn = (rules = {}) =>
@@ -348,7 +345,6 @@ export function summary(runs) {
   return out;
 }
 
-/** The parameters the rules in use rest on, each with its label, basis and in-game check. */
 export function formatRules(rules, model = {}) {
   const flag = (k) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
   const on = new Set(Object.keys(rulesOn(rules)).map(flag));

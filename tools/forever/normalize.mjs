@@ -1,37 +1,3 @@
-// The Forever store (D41: one source of truth, internal provenance kept, the UI reads only winners): every source's
-// records merged per (type, id) into one record
-//   { id, type, fields: <winner per field>, sources: { <field>: <source> }, conflicts: [{ field, values: { <source>: value } }] }
-// written to <out>/store/<type>.jsonl sorted by id, plus <out>/store/manifest.json (per type: input hashes, expected,
-// collected, per-source counts, single-source ids, missing ids with reasons, hidden-in-client, conflicts by field).
-// Usage:
-//   node tools/forever/normalize.mjs [--type <t>[,<t>]] [--force] [--in <data/forever>] [--out <data/forever>]
-//                                    [--observed <data/observed/quests.json>] [--quests <data/quests>]
-//
-// Inputs: <in>/out/<source>/<type>.jsonl and manifest.json (.work/tauracle/forever-contract.md), each read a line at a
-// time and merged as sorted streams, so memory holds one record per source, never a file. Quests also read the game's
-// record (data/observed/quests.json, source `observed`) and QuestieDB's per-map dumps (data/quests, source `questie`).
-// A type whose input hashes (each source's lines, its manifest entry, this file's VERSION and data/authority.json) equal the
-// store manifest's is skipped; --force merges it anyway. Same inputs give the same bytes. Before hashing, the size and
-// modification time of every input file of the type are compared with those recorded at its last merge
-// (<out>/store/input-stats.json, kept out of the manifest so the manifest stays byte-identical): all equal skips the
-// type without reading a byte of its inputs.
-//
-// Which source wins each field (and extra.<key>, by its key) is data/authority.json's rule, applied by ./vet.mjs; a
-// disagreement no rule settles is listed per field in the manifest's unresolved and on the record. What each source
-// supplies, so the rules decide in practice:
-//   observed (quest): objectives, extra.poi                    - what the game said; outranks everything.
-//   db2 (client tables): names, levels, item quality/slot/class/stats allocations, spells, zones, taxi, factions,
-//     talents, skills, item sets, encounters.
-//   wowhead-page: loot, sells, teaches, contains, item sources, spawns. wowhead-tooltip: names, levels, stats, objectives,
-//     spawns, zoneIds. wowhead-list: names, levels, envChange, zoneIds, faction, classes.
-//   questie (quest): name, level, minLevel, classes/races (0 = no restriction, left absent), objectives.
-//
-// Conflicts: the values of a field from every source the rule admits, kept when two of them of the winner's kind differ
-// beyond formatting (./values.mjs compareKeys: text case, punctuation and articles, "1,400" against 1400, money
-// strings against copper, points at the coarser source's precision, sets in any order). A value of another kind
-// (Wowhead's slot label "Main Hand" against db2's inventory type 21) is a different encoding and is not compared. A
-// field whose values differ in formatting only is no conflict; the manifest counts it under formatOnly. Either way the
-// stored value is the winner's, as its source gave it.
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import {
@@ -80,11 +46,9 @@ const bump = (counts, key) => {
 };
 const total = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
 
-/** The sources one field of one type lists, best first. */
 export const precedenceFor = (type, field, authority = AUTHORITY) =>
   orderOf(ruleFor(authority, type, field));
 
-/** The fields of one source's record, flattened so each extra.<key> is a field of its own. */
 function flatFields(fields) {
   const out = {};
   for (const [k, v] of Object.entries(fields ?? {})) {
@@ -108,7 +72,6 @@ const isPositions = (v) =>
   Array.isArray(v) && v.length > 0 && v.every((p) => Number.isFinite(p?.uiMapId));
 const POSITIONS = { pointsOf: (v) => v, withPoints: (_, points) => points };
 
-/** Each source's value of one field, a list of map points set aside by zonePositions (./maps.mjs) when uiMaps is given. */
 function zonedValues(values, uiMaps) {
   const lists = Object.entries(values).filter(([, v]) => isPositions(v));
   if (!uiMaps || !lists.length) return { values, wideOnly: new Set() };
@@ -116,11 +79,9 @@ function zonedValues(values, uiMaps) {
   return { values: { ...values, ...z.candidates }, wideOnly: z.wideOnly };
 }
 
-/** The sources whose spawns still hold points on zone maps as Classic Era drew them. */
 const ERA_SOURCES = new Set(["wowhead-page", "wowhead-tooltip", "gatherlite"]);
 const PLACED_TYPES = new Set(["npc", "object"]);
 
-/** The sources' fields with no spawn on a zone's old map (./frames.mjs). */
 function inForeverFrame(flat, redrawn) {
   const lists = Object.entries(flat).filter(([, f]) => Array.isArray(f.spawns));
   if (!redrawn?.size || lists.length === 0) return flat;
@@ -132,16 +93,6 @@ function inForeverFrame(flat, redrawn) {
   return out;
 }
 
-/**
- * One store record from each source's fields for (type, id): bySource is { <source>: fields }. Returns { record,
- * conflictFields, formatOnlyFields, unresolvedFields, lowConfidenceFields }: formatOnlyFields differ between sources in
- * formatting only (./values.mjs); unresolvedFields disagree in a way no rule of `authority` settles. An unresolved field
- * has no value in record.fields and no entry in record.sources; record.unresolved[field] holds each admitted source's
- * value. With `uiMaps` (./maps.mjs uiMapTypes) a field of map points drops each source's continent and world map points
- * for another source's zone points; a winner left with wide points only keeps them, and record.lowConfidence[field]
- * says why. `redrawn` (./frames.mjs redrawnMaps) puts spawns on a zone's old map on the new one. Flight times are
- * merged flight by flight (./flights.mjs); record.singleSource names the flights one source alone times.
- */
 export function mergeEntity(type, id, bySource, options = {}) {
   const { authority = AUTHORITY, uiMaps = null, redrawn = null } = options;
   const flat = inForeverFrame(
@@ -229,7 +180,6 @@ export function mergeEntity(type, id, bySource, options = {}) {
   };
 }
 
-/** A store line: id and type first, the rest with sorted keys. */
 const storeLine = (r) =>
   JSON.stringify({
     id: r.id,
@@ -259,7 +209,6 @@ function fromObserved(entry) {
   return { objectives, ...(poi ? { extra: { poi } } : {}) };
 }
 
-/** A data/quests row -> contract fields. Its objective `count` is QuestieDB's icon type, not a count, and is not read. */
 export function fromQuestie(row) {
   const nonZero = (n) => (Number.isFinite(n) && n !== 0 ? n : undefined);
   const fields = {
@@ -278,7 +227,6 @@ export function fromQuestie(row) {
   return JSON.parse(JSON.stringify(fields));
 }
 
-/** { records (sorted by id), hash } of the game's quest record, or null when the file is absent. */
 function loadObserved(path) {
   if (!path || !existsSync(path)) return null;
   const text = readFileSync(path, "utf8");
@@ -295,7 +243,6 @@ const mapNames = (dir) =>
         .sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10))
     : [];
 
-/** The map files of a data/quests folder as [{ faction, name }], name relative to it ('Horde/1411.json'); faction '' in a folder with no faction folders. */
 function questieFiles(dir) {
   if (!dir || !existsSync(dir)) return [];
   const own = FACTIONS.flatMap((faction) =>
@@ -304,12 +251,6 @@ function questieFiles(dir) {
   return own.length ? own : mapNames(dir).map((name) => ({ faction: "", name }));
 }
 
-/**
- * One quest's fromQuestie fields per faction ({ <faction>: fields }) as one record's fields. Fields (and extra.<key>)
- * every faction holds alike stay where they are; when the factions differ, extra.factions holds, for each faction that
- * has the quest, the fields it differs on ({ <field>: value, extra: { <key>: value } }): a faction's fields are the
- * shared ones with its entry laid over them.
- */
 export function factionFields(byFaction) {
   const factions = Object.keys(byFaction);
   const flats = factions.map((f) => flatFields(byFaction[f]));
@@ -340,10 +281,6 @@ export function factionFields(byFaction) {
   return { ...shared, extra: { ...shared.extra, factions: own } };
 }
 
-/**
- * { records, hash } of QuestieDB's quests (a quest in several map files: the lowest map's row), each faction's rows
- * joined by factionFields, or null. One file parsed at a time.
- */
 function loadQuestie(dir) {
   const files = questieFiles(dir);
   if (!files.length) return null;
@@ -396,14 +333,12 @@ function sourceManifest(outDir, source) {
   }
 }
 
-/** Two records of one source for one id as one: `next`'s fields over `prior`'s, their extras joined. */
 function joinFields(prior, next) {
   if (!prior) return next;
   const extra = { ...prior.extra, ...next.extra };
   return { ...prior, ...next, ...(Object.keys(extra).length ? { extra } : {}) };
 }
 
-/** Merges sorted record streams: yields { id, bySource: { <source>: fields } } in id order; streams of one source join per id. */
 async function* mergeStreams(streams) {
   const live = [];
   for (const s of streams) {
@@ -453,7 +388,6 @@ async function* checked(records, source, type) {
   }
 }
 
-/** Every (id -> [reason]) a source manifest names missing or failed for the type. */
 function namedMissing(manifests, type) {
   const out = new Map();
   for (const [source, m] of Object.entries(manifests)) {
@@ -602,7 +536,6 @@ const mapsPrint = (type, uiMaps, redrawn) =>
     ? [uiMaps.fingerprint, ...(PLACED_TYPES.has(type) ? (redrawn ?? []) : [])].join(";")
     : null;
 
-/** A fingerprint of files by path, size and modification time; a missing file counts as absent. */
 function statPrint(paths) {
   return sha256(
     paths
@@ -618,7 +551,6 @@ function statPrint(paths) {
   );
 }
 
-/** Every file a type's merge reads. */
 function inputFiles({ type, sources, outDir, observedFile, questieDir }) {
   const files = sources.flatMap((s) => [
     join(outDir, s, `${type}.jsonl`),
@@ -630,12 +562,6 @@ function inputFiles({ type, sources, outDir, observedFile, questieDir }) {
   return files;
 }
 
-/**
- * Normalizes every type found under <inRoot>/out (or `types`) into <outRoot>/store. Returns { types: { <type>:
- * { skipped, ...manifest entry } } }. The store manifest is rewritten after each type, so a killed run keeps the types
- * it finished. `uiMaps` (./maps.mjs uiMapTypes) and `redrawn` (./frames.mjs redrawnMaps) default to the map tables of
- * <inRoot>/out/db2's last run, read from `rawCacheRoot`; null leaves continent points, or points on an old map, standing.
- */
 export async function normalize({
   inRoot = foreverRoot,
   outRoot = inRoot,
@@ -747,7 +673,6 @@ const defaultPaths = () => ({
   questsDir: join(repoRoot, "data", "quests"),
 });
 
-/** normalize() options from command-line values (--in, --out, --observed, --quests, --type, --force). */
 export function normalizeOptions(values) {
   const d = defaultPaths();
   const inRoot = values.in ?? d.inRoot;

@@ -1,8 +1,3 @@
-/**
- * Where Tauracle_Data puts quest givers, on the real build (addon/Tauracle_Data, Generated/Plan.lua) read through the
- * QuestSource port, against the vetted store (data/forever/store).
- */
-
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";

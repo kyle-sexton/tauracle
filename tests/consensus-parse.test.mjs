@@ -1,7 +1,3 @@
-// Parsers of tools/consensus.mjs over trimmed real pages (tests/fixtures/consensus). Expected values are read off the
-// fixture text by hand or come from .work/tauracle/research-forever-sources.md (quest 30's Endurance half: Strange
-// Lockbox 177844 and 177790; 177844 in Silverpine Forest, uiMapId 1421, at 29.6,29.4).
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

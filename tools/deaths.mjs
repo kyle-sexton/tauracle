@@ -7,7 +7,6 @@ import { printLine } from "./print.mjs";
 
 const KILLER_ENV = { FALLING: "falling", DROWNING: "drowning" };
 
-/** The Journal's `death` entries, oldest first. */
 export function deathEntries(entries) {
   return entries.filter((e) => e.kind === "death");
 }
@@ -47,7 +46,6 @@ function timelineLine(e) {
   }
 }
 
-/** A readable retrospective of one death entry, one line per element. `clock` formats the entry's time() value. */
 export function formatDeath(entry, clock) {
   const d = entry.data ?? {};
   const r = d.record;
@@ -119,7 +117,6 @@ function counted(map) {
     .join(", ");
 }
 
-/** Across deaths: how many, where (zone) and by which cause pattern; deaths without a record count as unrecorded. */
 export function aggregate(entries) {
   const deaths = deathEntries(entries);
   const zones = new Map();

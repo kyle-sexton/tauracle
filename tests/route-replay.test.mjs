@@ -1,9 +1,3 @@
-// The route replay: every compiled route step of each faction (addon/Tauracle_Route<Faction>/Route.lua, written by
-// node tools/route.mjs) through the real step frame, arrow and route stops, in wasmoon with the game faked
-// (tests/route-replay/replay.lua, run by tests/route-replay/run.mjs). The compiled route, the vendored zone table and
-// travel data, and the QuestieDB copy are machine-local (git-ignored): a faction whose files are missing is skipped,
-// saying which. Each invariant is one assertion per faction, with its count and the first steps that break it.
-
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";

@@ -1,22 +1,3 @@
-// ForeverDB collector (https://foreverdb.net/developers): pages every documented data endpoint of
-// https://api.foreverdb.net/api/v1 through tools/web.mjs into the Forever store (.work contract, Phase 31b):
-//
-//   <root>/raw/foreverdb/       web.mjs cache of each answer (URL and body only; the key travels in a header)
-//   <root>/state/foreverdb.json requests used per UTC day, the current pull, changes-seen entries handled
-//   <root>/out/foreverdb/       <type>.jsonl and manifest.json
-// <root> is data/forever unless --out names another. Usage:
-//   node tools/forever/foreverdb.mjs [--type <t>] [--ids a-b] [--dry-run] [--max <n>] [--config <path>] [--out <dir>] [--full]
-// Settings (tauracle.config.json `foreverdb`): apiKey (none: one `skipped` line, exit 0) and the DEFAULTS knobs below.
-// The data is GPL-3.0; on the free tier, wherever it is shown, credit ForeverDB.net with a visible link to https://foreverdb.net.
-//
-// A pull walks every endpoint once per client build: pages fetched since the pull started are read from the cache, so a
-// run stopped by the daily limit resumes where it stopped. Once a pull is complete, later runs read it from the cache and
-// fetch only /meta (build check) and /changes-seen, refreshing the item, quest and vendor records named by entries not
-// handled before; npc and trainer entries have no endpoint and are counted as unrefreshable. --full starts a new pull
-// once the current one is complete. ETags are used when the API sends them (web.mjs sends If-None-Match on refetch).
-//
-// The docs show only the envelope ({data, meta}; meta: build, total, next page), paths and query names. Row field
-// names below are UNVERIFIED and read defensively: a field the answer lacks is left out.
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -35,7 +16,6 @@ import { mergeRecords } from "./foreverdb/merge-records.mjs";
 import { readJson, sha256 } from "./lib/jsonl.mjs";
 
 const SOURCE = "foreverdb";
-/** The API host: calls to foreverdb.net itself pass a bot check that can block scripts. */
 const BASE = "https://api.foreverdb.net/api/v1";
 const LEGACY_HOST = "foreverdb.net";
 const DAY_MS = 86400000;
@@ -50,7 +30,6 @@ export const DEFAULTS = {
   serverRetrySeconds: 5,
   maxRetries: 5,
 };
-/** Server and network failures a later try can pass: retried after serverRetrySeconds, doubling each time. */
 const TRANSIENT = /^(HTTP_50[0234]|NETWORK)$/;
 
 const num = (v) => {
@@ -69,7 +48,6 @@ const pick = (row, ...keys) => {
 const list = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]);
 const round2 = (v) => Math.round(v * 100) / 100;
 
-/** true for "seen in WoW Forever", false for "Classic data", from a boolean field or a source label. */
 function seenInForever(row) {
   const flag = pick(row, "seenInForever", "seen", "knownInForever", "inForever");
   if (typeof flag === "boolean") return flag;
@@ -116,7 +94,6 @@ function lootLines(lines) {
   return out.length ? out : undefined;
 }
 
-/** A contract record; keys of `row` not in `used` go to fields.extra, undefined fields are left out; the hash is of `hashOf`. */
 function record(type, id, fields, { row = {}, used = [], hashOf = row } = {}) {
   const out = {};
   for (const [k, v] of Object.entries(fields)) if (v !== undefined) out[k] = v;
@@ -196,7 +173,6 @@ function mapSpell(row) {
   ];
 }
 
-/** The quest, plus an npc or object record for each start or end that names one (with its spot when known). */
 function mapQuest(row) {
   const id = intId(row?.id);
   if (id === undefined) return [];
@@ -307,7 +283,6 @@ function mapVendor(row) {
   ];
 }
 
-/** Each boss as an encounter (and its npc when the answer names one), the trash loot as the dungeon's loot record. */
 function mapDungeon(dungeon) {
   const dungeonId = intId(dungeon?.id);
   const records = [];
@@ -389,7 +364,6 @@ const slugOf = (row) => {
 };
 
 const BIS_LEVELS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
-/** Each spec's bis answers: pve for both sides at every BIS_LEVELS level, and at 60 with easy=1 (24 a spec). */
 const BIS_QUERIES = ["a", "h"].flatMap((side) => [
   ...BIS_LEVELS.map((level) => ({ mode: "pve", level, side })),
   { mode: "pve", level: 60, easy: 1, side },
@@ -519,7 +493,6 @@ const ENDPOINTS = [
 ];
 const VENDOR_BATCH = 100;
 
-/** changes-seen kinds with a detail endpoint; npc and trainer have none. */
 const REFRESH = {
   item: { path: (id) => `/items/${id}`, map: mapItem, type: "item" },
   quest: { path: (id) => `/quests/${id}`, map: mapQuest, type: "quest" },
@@ -535,7 +508,6 @@ const urlOf = (path, query = {}) => {
   return `${BASE}${path}${q ? `?${q}` : ""}`;
 };
 
-/** A doc entry's request: the path and its query keys sorted, without limit and offset. */
 const requestOf = (path, query = {}) => {
   const q = Object.entries(query)
     .filter(([k]) => k !== "limit" && k !== "offset")
@@ -545,7 +517,6 @@ const requestOf = (path, query = {}) => {
   return q ? `${path}?${q}` : path;
 };
 
-/** Moves a cache an older collector wrote under foreverdb.net to the current host, unless the current one exists. */
 function moveLegacyCache(cacheRoot, log) {
   const host = new URL(BASE).host;
   const moves = [
@@ -573,11 +544,6 @@ function parseIds(spec) {
   return { from: Number(m[1]), to: Number(m[2] ?? m[1]) };
 }
 
-/**
- * Runs the collector. opts: root (the forever store), config ({ foreverdb }), transport ((url, { headers }) ->
- * { status, text, etag, lastModified, retryAfter? }), now, sleep, log, pageSize, type, ids ('a-b'), dryRun, max, full.
- * Resolves { skipped } without a key, else { build, requests, stopped?, changes, types }.
- */
 export async function collect(opts) {
   const configured = checkKnobs("foreverdb", opts.config?.foreverdb, DEFAULTS, {
     apiKey: "string",
@@ -656,7 +622,6 @@ export async function collect(opts) {
     },
   };
 
-  /** The parsed answer of url ({ body, via }), null when it failed; throws Stop at a limit. */
   const get = async (url, maxAgeDays) => {
     try {
       const page = await fetchPage(url, { ...web, maxAgeDays, cacheOnly: true });
@@ -713,10 +678,6 @@ export async function collect(opts) {
     }
   };
   const docs = new Map();
-  /**
-   * Keeps one answer in its doc entry { request, data | rows and total, attribution, sources }: a single answer's data,
-   * or a list's rows appended page by page, with the answer's meta.attribution and sources where it has them.
-   */
   const keep = (doc, path, query, spec, body) => {
     if (!docs.has(doc)) docs.set(doc, new Map());
     const request = requestOf(path, query);
@@ -740,7 +701,6 @@ export async function collect(opts) {
   let build = null;
   const changes = { new: 0, refreshed: 0, unrefreshable: 0 };
 
-  /** Reads one spec (a list paged to its total, or one answer), mapping each page's rows as it goes; onRows ends it early by returning false. */
   const walk = async (label, path, spec, maxAgeDays, onRows, baseQuery = spec.query) => {
     const via = {};
     let done = 0;
@@ -871,7 +831,6 @@ export async function collect(opts) {
           if (opts.type && target.type !== opts.type) continue;
           pending.push({ fp, kind, id, target });
         }
-        /** Fetches one url for these entries and marks them handled, unless it failed. */
         const refresh = async (url, group) => {
           currentTypes = [group[0].target.type];
           if (!(await get(url, 0))) return;
@@ -974,12 +933,6 @@ export async function collect(opts) {
   return { build, requests: run.requests, stopped, changes, types };
 }
 
-/**
- * The collected quests as tools/consensus.mjs reads them, with no request: (questId) -> the quest's list-row answer
- * text ({ data: { id, knownInForever, starts, ends } }, each start or end with its npc or object's first spawn as its
- * location, an item one its name from item.jsonl) or null when ForeverDB lists no such quest. Null when outDir holds
- * no quest.jsonl.
- */
 export function questAnswers(outDir = join(foreverRoot, "out", SOURCE)) {
   const questPath = join(outDir, "quest.jsonl");
   if (!existsSync(questPath)) return null;

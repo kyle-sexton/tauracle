@@ -1,11 +1,3 @@
-// Which class spell a later spell of the same class makes redundant, from the Forever client's own DB2 tables on
-// wago.tools (SkillLineAbility, SpellEffect, SpellLevels, SpellName for the installed build). The client's
-// SkillLineAbility.SupercedesSpell column is 0 on every Forever row, so the rule reads the spells' effects instead:
-// spell A is superseded by spell B when both are abilities of one class skill line (same SkillLine and ClassMask), every
-// effect of A is a dispel (SpellEffect Effect 38), B dispels every type A does (its own dispel effects and those of the
-// spells it triggers), B is no spell another spell triggers (an effect spell such as Abolish Poison Effect is never
-// learned), and B is learned at a higher level (SpellLevels BaseLevel, else SpellLevel).
-//   node tools/spell-supersede.mjs   writes data/spell-supersede.json (tools/vendor.mjs folds it into the rank groups)
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -27,10 +19,6 @@ const supersedePath = join(repoRoot, "data", "spell-supersede.json");
 
 const num = (v) => (v === undefined || v === "" ? 0 : Number(v));
 
-/**
- * [{ spellId, name, supersededBy, byName, source }] sorted by spellId then supersededBy, from the four tables' rows
- * (objects keyed by column name; DifficultyID 0 rows only where the table has one).
- */
 export function supersedeRows({ skillLineAbility, spellEffect, spellLevels, spellName }) {
   const base = (r) => num(r.DifficultyID) === 0;
   const effects = new Map();

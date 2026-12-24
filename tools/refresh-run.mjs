@@ -1,5 +1,3 @@
-// The one command the Windows scheduled task tauracle-refresh runs (tools/schedule-refresh.ps1 registers it): plain
-// Node, no Claude session. Usage: node tools/refresh-run.mjs
 import {
   appendFileSync,
   cpSync,
@@ -66,42 +64,31 @@ const ALERT_LABEL = "nightly-refresh";
 const ALERT_TITLE = "Fix the failing nightly refresh";
 const ALERT_TAIL = 25;
 const KNOWN_DIR = "tests/fixtures/route-audit";
-/** What the run commits itself; a pull request changing only these merges without a person. */
 const DATA_PATHS = [RESEARCH_DIR, ...COMMITTED, KNOWN_DIR];
 const HOLD_LABEL = "threat-hold-review";
 const HOLD_TITLE = "Review the threat holds new data added";
-/** More new or more dropped held accepts than this in one run is taken for a threat model or data fault: a dropped hold
- *  sends the player to a quest the threat check kept him off. */
 export const HOLD_CHANGE_MAX = 25;
 const MINUTE = 60000;
 const HOUR = 60 * MINUTE;
-/** A time limit as a prompt states it, never more than the runner gives. */
 const wholeMinutes = (ms) => Math.floor(ms / MINUTE);
-/** A run ends itself before the scheduled task's 12 hours do (tools/schedule-refresh.ps1). */
 const RUN_MS = 11.5 * HOUR;
 export const LOCK_WAIT_MS = 3 * HOUR;
-/** npm test on the built checkout took 10.6 to 11.8 minutes in every run of 2026-12-15 to 2026-12-22. */
 const TEST_MS = 25 * MINUTE;
 const RESEARCH_MS = HOUR;
-/** Room for the fixes and two of those test runs. */
 const RETRY_MS = 40 * MINUTE;
 const REPAIR_MS = HOUR;
 const REVIEW_MS = 10 * MINUTE;
 const RESEARCH_STARTS = 3;
-/** The most npm test runs one night spends on finding the research files that pass. */
 export const RESEARCH_TESTS_MAX = 12;
 const REPAIRS_MAX = 2;
 const FAILURE_LINES = 200;
-/** How long a folder move or copy of the build waits for a program that holds a file in it. */
 const BUSY_MS = 5000;
-/** What follows data.mjs in a build, as [log step, script, ...arguments]. */
 const BUILD_CHAIN = [
   ["plan", "plan.mjs"],
   ["route", "route.mjs"],
   ["aggregate", "route.mjs", "--aggregate"],
 ];
 
-/** The branch the run commits on, merges into and publishes to: tauracle.config.json's optional `refreshBranch`, main by default. */
 export function workBranchOf({ refreshBranch = "main" } = {}) {
   if (typeof refreshBranch !== "string" || !/^\w[\w./-]*$/.test(refreshBranch)) {
     throw new Error(
@@ -111,7 +98,6 @@ export function workBranchOf({ refreshBranch = "main" } = {}) {
   return refreshBranch;
 }
 
-/** The claude executable: where.exe's first .exe hit, else its first hit, else the native installer's path; null when absent. */
 export async function findClaude({ run = runProcess, exists = existsSync, home = homedir() } = {}) {
   const found = await run("where.exe", ["claude"]);
   const hits = found.code === 0 ? outputLines(found) : [];
@@ -121,11 +107,9 @@ export async function findClaude({ run = runProcess, exists = existsSync, home =
   return exists(native) ? native : null;
 }
 
-/** The log's runs, each from its RUN_MARK line on. */
 const runsIn = (text) =>
   text.split(new RegExp(`(?=^${RUN_MARK})`, "m")).filter((r) => r.startsWith(RUN_MARK));
 
-/** Keeps only the last `keep` runs of the log. */
 export function trimLog(path, keep = KEEP_RUNS) {
   const runs = runsIn(readFileSync(path, "utf8"));
   if (runs.length > keep) writeAtomic(path, runs.slice(-keep).join(""));
@@ -133,8 +117,6 @@ export function trimLog(path, keep = KEEP_RUNS) {
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** Takes the shared run lock (tools/forever/lib/runlock.mjs), which a running Forever scrape also holds, trying again
- *  every 5 minutes for LOCK_WAIT_MS; `waits(holder)` is called once, before the first wait. */
 export async function waitForLock(waits, { take = takeSharedLock, sleep = pause } = {}) {
   for (let left = LOCK_WAIT_MS; ; left -= 5 * MINUTE) {
     const lock = take();
@@ -144,7 +126,6 @@ export async function waitForLock(waits, { take = takeSharedLock, sleep = pause 
   }
 }
 
-/** True once Wow.exe has been closed for a minute (a relog closes it for less), false when it still runs at `until`. */
 export async function gameCloses(
   until,
   { running = isGameRunning, now = Date.now, sleep = pause } = {},
@@ -159,7 +140,6 @@ export async function gameCloses(
 
 const tail = (text, n = TAIL) => text.trim().split(/\r?\n/).filter(Boolean).slice(-n);
 
-/** The pages claude reads: this run's changed pages plus the pending ones, one entry per url. */
 function mergePages(pending, changed) {
   const byUrl = new Map(pending.map((p) => [p.url, p]));
   for (const p of changed)
@@ -172,7 +152,6 @@ function mergePages(pending, changed) {
 
 const setPending = (ctx, pages) => updateLedger(ctx, { pendingResearch: pages });
 
-/** A fresh sibling worktree has no node_modules (the Lua specs need wasmoon): copy the checkout's. */
 function copyModules(worktree, repo) {
   const from = join(repo, "node_modules");
   const to = join(worktree, "node_modules");
@@ -180,8 +159,6 @@ function copyModules(worktree, repo) {
     cpSync(from, to, { recursive: true });
 }
 
-/** What a build and its tests read that git does not carry. No web page is among it, nor Plan.lua, which quotes the guides'
- *  titles: a repair runs code, so it is shown no text a stranger wrote (hideResearch empties the research). */
 const BUILD_INPUTS = [
   "node_modules",
   "addon/Tauracle/Vendor",
@@ -194,7 +171,6 @@ const BUILD_INPUTS = [
   ".work/questie-dump-reference",
 ];
 
-/** Copies the build, its data and, of tauracle.config.json, the game folder alone (no key) into a repair's worktree. */
 export function copyBuildInputs(worktree, repo) {
   const addons = readdirSync(join(repo, "addon"))
     .filter((d) => d.startsWith("Tauracle_"))
@@ -225,11 +201,9 @@ async function hideResearch(worktree, git) {
 const promptFile = (name) => readFileSync(join(import.meta.dirname, name), "utf8");
 const textOf = (path) => (existsSync(path) ? readFileSync(path, "utf8") : null);
 
-/** Removes a folder, waiting a little for a program that holds a file in it. */
 const remove = (path) =>
   rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
-/** Has `write(folder)` fill a folder beside `to`, then puts it there, so a folder at `to` is always a whole one. */
 function copyWhole(to, write) {
   const part = `${to}.part`;
   remove(part);
@@ -239,7 +213,6 @@ function copyWhole(to, write) {
   retryBusy(() => renameSync(part, to), BUSY_MS);
 }
 
-/** The names node --test's spec reporter marks failed, once each. */
 export function failingTestNames(text) {
   const names = new Set();
   for (const m of text.matchAll(/^\s*✖ (.+?)(?: \([\d.]+m?s\))?(?: # .*)?\s*$/gm))
@@ -247,7 +220,6 @@ export function failingTestNames(text) {
   return [...names];
 }
 
-/** What node --test's spec reporter says at its end about the failed tests; the output's last lines when it says nothing. */
 export function failureText(text) {
   const end = text.lastIndexOf("✖ failing tests:");
   return end < 0
@@ -255,8 +227,6 @@ export function failureText(text) {
     : text.slice(end).split(/\r?\n/).slice(0, FAILURE_LINES).join("\n");
 }
 
-/** The repository files a failure's output names, with their lines: all of it that a repair is shown, since a test's message
- *  can quote the research. */
 export const failurePlaces = (text) =>
   [
     ...new Set(
@@ -266,11 +236,8 @@ export const failurePlaces = (text) =>
     ),
   ].slice(0, 40);
 
-/** Tests that may skip on the built checkout: their data comes from a play session (the in-game dump, the journal) or no
- *  longer exists (the vendored copies Tauracle_Data replaced). */
 const MAY_SKIP = /^(pin on real data: |the headless dump matches the in-game dump |bar replay: )/;
 
-/** Each test node --test's spec reporter marks skipped: { name, why }, `why` "<name> (skipped: <reason>)". */
 function skippedTests(text) {
   return [...text.matchAll(/^\s*﹣ (.+?)(?: \([\d.]+m?s\))?(?: # (.*))?\s*$/gm)].map((m) => ({
     name: m[1],
@@ -278,8 +245,6 @@ function skippedTests(text) {
   }));
 }
 
-/** `text` with the checkout's path made repo-relative, any other absolute path replaced by <path> (the game folder's too,
- *  whose default has spaces), and no account or character folder. */
 export function scrubPaths(text, repo) {
   let out = text;
   for (const r of new Set([repo, repo.replaceAll("\\", "/"), repo.replaceAll("/", "\\")]))
@@ -318,10 +283,6 @@ function alertBody({ ok = false, date, steps, tests, held, notes = [], logTail, 
   );
 }
 
-/** When each run in `logText` started that never reached an end (a closed window, a crash, a power cut) and that no
- *  later run reported, oldest first. A waiting run logs no line while the run holding the lock writes, so an end line
- *  without a pid is the holder's, and a waiting run still inside its wait at `now` may yet take the lock. Pids are
- *  reused, so a later header with a waiting run's pid is that run taking the lock only while it could still be waiting. */
 export function cutOffRun(logText, now = Date.now()) {
   const runs = [];
   const latest = new Map();
@@ -359,7 +320,6 @@ export function cutOffRun(logText, now = Date.now()) {
   return runs.filter((r) => !r.ended && !r.reported && !mayWait(r, now)).map((r) => r.start);
 }
 
-/** `gh` on the issue repository; a failure is logged under `step`. */
 const issueGh =
   ({ run, repo, issueRepo, log, step }) =>
   async (args) => {
@@ -372,7 +332,6 @@ const issueGh =
     return r;
   };
 
-/** The open issue labeled `label`: { number }, undefined when there is none, or { failed } when gh does not say. */
 async function openIssue({ gh, log, step, label }) {
   const list = await gh([
     "issue",
@@ -395,7 +354,6 @@ async function openIssue({ gh, log, step, label }) {
   }
 }
 
-/** Comments `body` on issue `number`, or with none opens one labeled `label.name` and `alsoLabeled`. */
 async function postIssue({ gh, log, step, number, label, alsoLabeled = [], title, body }) {
   if (number) {
     const commented = await gh(["issue", "comment", String(number), "--body", body]);
@@ -408,8 +366,6 @@ async function postIssue({ gh, log, step, number, label, alsoLabeled = [], title
   if (!created.code) log(step, `opened ${created.stdout.trim()}`);
 }
 
-/** Opens, or comments on, the one open ALERT_LABEL issue after a run that failed (`ok` false) or has `notes`; comments on
- *  and closes it after a clean one. A gh failure is logged and never fails the run. */
 export async function alert({
   run,
   repo,
@@ -456,8 +412,6 @@ export async function alert({
   });
 }
 
-/** Lists the held accepts a clean run added to the known lists on the one open HOLD_LABEL issue (opened when none is
- *  open); a gh failure is logged and never fails the run. */
 export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date, keys }) {
   const step = "holds";
   const gh = issueGh({ run, repo, issueRepo, log, step });
@@ -485,53 +439,6 @@ export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date
   });
 }
 
-/** One refresh run; every dependency is injectable. Returns { lines, code }. A part that fails or throws is logged and
- *  named on the issue, and the run goes on with the rest. Each line is logged as it happens in data/refresh-run.log
- *  (git-ignored, the last 30 runs). While data/refresh.pause exists (a phase is editing vendor.mjs or route.mjs) a run logs
- *  that and does nothing. The parts, in order:
- *  Recover what a run that was cut off left behind, take origin's new commits, and check what is due (refresh.mjs checkDue).
- *  Sources or route due: vendor.mjs, route.mjs, plan.mjs, route.mjs --aggregate. Research due: refreshResearch re-reads the due pages.
- *  Research, when a page's guide text really changed or an earlier change is pending: headless `claude -p` with
- *  tools/refresh-research-prompt.md edits data/live/research and nothing else. The runner tests those edits in a worktree
- *  on a refresh/<date> branch; when npm test fails it starts claude again with the failing tests, at most twice, then
- *  lands the files that pass and puts the others back, whose pages stay pending. The branch merges into workBranch in
- *  this checkout (only on that branch, clean, game closed; else it waits for a later run), then plan.mjs and npm test,
- *  and it pushes.
- *  The end of a run: consensus and forever write their outputs; with data/forever/store and the game closed, data.mjs
- *  builds into a staging folder swapped in for Tauracle_Data, then plan.mjs, route.mjs and route.mjs --aggregate run,
- *  the build they replace kept in data/forever/last-good; one npm test runs when that built or the outputs changed.
- *  A pass keeps the build and commits the changed outputs on workBranch and pushes (on another branch they wait
- *  uncommitted). A failure puts the last good build back and commits the outputs on a local refresh/<date>-data branch.
- *  A build whose tests fail goes to `repair` below: a second claude, shown no page text, fixes the repository on a branch
- *  of its own, and what the runner's npm test passes and a third claude judges sound goes to a nightly-repair pull request
- *  on origin, squash-merged once the checks pass on it; else it is labeled needs-review and stays open for a
- *  person. This checkout gets a merged repair only from origin, by a sync: at once when a merge could run, after which
- *  the held outputs are put back and settled once more, else at a later sync. The held branches are named on the issue
- *  and the next run recomputes from scratch. A research merge gets no repair: its pages go back to pending, or the branch
- *  waits for the build's repair when the same tests fail without it.
- *  With the game running, whatever needs it closed waits until it is, as long as the run has time left.
- *  Record writes the installed versions only when vendor.mjs, route.mjs, plan.mjs and route.mjs --aggregate ran clean.
- *  workBranch is main unless tauracle.config.json's `refreshBranch` names another. A push here is a publish, never a push
- *  of workBranch itself: only a commit npm test passed on in this checkout (the ledger's `tested`) whose changes are all
- *  plain JSON data files under DATA_PATHS goes to a new refresh/<date>-<HHMM> branch and pull request into workBranch,
- *  squash-merged once the checks pass on that very commit (refresh-main.mjs); older open pull requests of the run
- *  are closed. After a merge workBranch here joins origin's (the ledger's `published`, also found by sync when origin
- *  holds a commit of this checkout's files under another id): at once when the files are the same, else by a reset
- *  --keep when a merge could run, else at a later sync; commits made on it meanwhile are joined from it, and nothing is
- *  published until then. A join that conflicts holds those commits aside as below. A join that waits on files a person
- *  left in the checkout fails the run and names them; one still not done from an earlier run fails it too, also when only
- *  the game kept it waiting.
- *  A checkout on another branch than workBranch fails the run, which names `git switch` on the issue.
- *  A publish held while origin's workBranch got new commits takes them in, tests and publishes again. Any other held
- *  publish leaves pendingPush and its pull request open; the next run publishes once more, and if that is held too it
- *  moves the unpublished commits to a free local refresh/<date>-push[-N] branch, workBranch back to its upstream (only
- *  when a merge could run; else they wait), and closes their pull requests. Only a held publish (`heldPublish`) counts
- *  as that first try, not a night that only waited to join. Local held branches still here are named on the issue.
- *  A refused merge is never taken out, nor a refresh branch left, while the game runs; a later run does it.
- *  When git does not take a refused merge back, the run ends there and later ones do nothing until it is out (`refused`).
- *  Last, alert: a failed or held run opens (or comments on) the one open ALERT_LABEL issue with the failed steps, held
- *  branches, repairs merged or waiting for review, failing tests and log tail; the next clean run comments and closes it; a gh failure is only
- *  logged. */
 export async function runRefresh(deps = {}) {
   const {
     ctx = liveContext(),
@@ -561,7 +468,6 @@ export async function runRefresh(deps = {}) {
   };
   say(`${RUN_MARK}${now().toISOString()} pid=${process.pid}`);
   const log = (step, detail) => say(`${now().toISOString()} ${step} ${detail}`);
-  /** At most `ms`, and no more than what is left of the run's time less `reserve` for what must follow. */
   const within = (ms, reserve = 0) =>
     Math.max(MINUTE, Math.min(ms, deadline - now().getTime() - reserve));
   const tool = async (cwd, step, script, args = [], { timeout = HOUR, show = 5 } = {}) => {
@@ -580,7 +486,6 @@ export async function runRefresh(deps = {}) {
   const upstream = `origin/${workBranch}`;
   const branchesLike = async (glob) =>
     outputLines(await git(["branch", "--list", "--format=%(refname:short)", glob]));
-  /** `base`, or `base`-2, -3, ... for the first name that is not `taken`. */
   const freeName = (base, taken) => {
     let name = base;
     for (let n = 2; taken(name); n += 1) name = `${base}-${n}`;
@@ -592,7 +497,6 @@ export async function runRefresh(deps = {}) {
     const added = await git(["add", "--", ...paths]);
     return added.code ? added : git(["commit", "-m", outputsMessage(paths), "--", ...paths]);
   };
-  /** The tree that carries what `tip` has since `base` onto origin's workBranch, for commitOnto. */
   const mergeOnto = (base, tip) =>
     git(["merge-tree", "--write-tree", `--merge-base=${base}`, upstream, tip]);
   const commitOnto = (merged, ...messages) =>
@@ -624,7 +528,6 @@ export async function runRefresh(deps = {}) {
   const noteOnce = (text) => {
     if (!notes.includes(text)) notes.push(text);
   };
-  /** Why this checkout holds what no build, merge or push may use, or null. */
   let stuck = null;
   const halt = (why) => {
     stuck = why;
@@ -633,7 +536,6 @@ export async function runRefresh(deps = {}) {
     notes.push(why);
   };
   const WHEN_STUCK = ["record", "mend"];
-  /** Runs one part of the run; what it throws is logged and fails that part alone. */
   const part = async (step, body) => {
     if (stuck && !WHEN_STUCK.includes(step)) {
       log(step, "skipped: this checkout is stuck");
@@ -648,8 +550,6 @@ export async function runRefresh(deps = {}) {
       return undefined;
     }
   };
-  /** npm test in `cwd`: { ok, names, text }, `text` what a claude needs to fix a failure. A skipped test fails it when it is
-   *  one of `mustRun` (tests that failed before a repair), or in this checkout, which holds the game data. */
   const npmTest = async (step, cwd, mustRun = []) => {
     const r = await run("npm", ["test"], {
       cwd,
@@ -679,9 +579,7 @@ export async function runRefresh(deps = {}) {
     (await git(["symbolic-ref", "--short", "-q", "HEAD"])).stdout.trim();
   const commitOf = async (rev) => (await git(["rev-parse", "-q", "--verify", rev])).stdout.trim();
   const headCommit = async (cwd = repo) => (await gitIn(cwd, ["rev-parse", "HEAD"])).stdout.trim();
-  /** Notes that npm test passed on this checkout as it is committed. */
   const passed = async () => updateLedger(ctx, { tested: await headCommit(), refused: undefined });
-  /** One claude session: { code, text }. */
   const session = async (step, claude, args, { cwd, timeout }) => {
     log(step, `start ${claude}`);
     const r = await run(claude, args, {
@@ -702,7 +600,6 @@ export async function runRefresh(deps = {}) {
   };
 
   const laneRoot = `${repo.replaceAll("\\", "/")}-refresh-`;
-  /** A new refresh/<date><suffix> branch at `from` in a sibling worktree: { branch, worktree, code }. */
   const openLane = async (suffix, from) => {
     const taken = await branchesLike(`refresh/${day()}*`);
     const name = freeName(
@@ -728,7 +625,6 @@ export async function runRefresh(deps = {}) {
   const kept = join(dirname(ctx.liveDir), "before-claude");
   const keptFile = (f) => join(kept, "research", f);
   const planFile = join(repo, "addon", "Tauracle", "Generated", "Plan.lua");
-  /** Keeps the live research and Plan.lua while claude's edits are neither landed nor refused. */
   const keepResearch = () => {
     mkdirSync(ctx.liveDir, { recursive: true });
     copyWhole(kept, (to) => {
@@ -736,7 +632,6 @@ export async function runRefresh(deps = {}) {
       if (existsSync(planFile)) cpSync(planFile, join(to, "Plan.lua"));
     });
   };
-  /** The live research files that are not as they were before claude. */
   const touchedResearch = () =>
     [
       ...new Set(
@@ -747,7 +642,6 @@ export async function runRefresh(deps = {}) {
     if (existsSync(keptFile(f))) cpSync(keptFile(f), join(ctx.liveDir, f));
     else rmSync(join(ctx.liveDir, f), { force: true });
   };
-  /** Puts the kept live research back; `plan` also the kept Plan.lua, since plan.mjs refuses research older than the plan on disk. */
   const restoreResearch = ({ plan = false } = {}) => {
     if (!existsSync(kept)) return;
     mkdirSync(ctx.liveDir, { recursive: true });
@@ -759,7 +653,6 @@ export async function runRefresh(deps = {}) {
       log("research", "claude's edits are out; the live research before them is back");
   };
 
-  /** Merges `branch` into the checked out branch: how, or null after a conflict, with the merge taken back. */
   const mergeBranch = async (branch) => {
     if (!(await git(["merge", "--ff-only", branch])).code) return "fast-forward";
     await updateLedger(ctx, { merging: await commitOf(branch) });
@@ -782,9 +675,7 @@ export async function runRefresh(deps = {}) {
     await updateLedger(ctx, { merging: undefined });
     return m.code ? null : "merge commit";
   };
-  /** Notes that the merge just made counts as refused until `passed`, so a run cut off while it tests takes it out. */
   const doubt = async (back) => updateLedger(ctx, { refused: { at: await headCommit(), back } });
-  /** `step()`, or null when it throws, so a merge it was testing is still taken back. */
   const attempt = async (name, step) => {
     try {
       return await step();
@@ -793,9 +684,6 @@ export async function runRefresh(deps = {}) {
       return null;
     }
   };
-  /** Takes a merge the run refuses back out: workBranch here at `commit` again. The known lists a check of the build
-   *  rewrote go first, since git keeps a changed file by refusing the reset. When HEAD is not there after all, the run
-   *  stops, and `refused` in the ledger stops the next ones. */
   const backTo = async (commit) => {
     if (gameRunning()) {
       gameWaits = true;
@@ -820,8 +708,6 @@ export async function runRefresh(deps = {}) {
     return `reset --keep ${commit} exit=${back.code}`;
   };
   let offBranch = false;
-  /** Why the checkout on `head`, not workBranch, waits: a failed step and a note the first time, since nothing is
-   *  committed, merged or published until a person switches it back. */
   const offWork = (head) => {
     const on = head || "a detached HEAD";
     if (!offBranch) {
@@ -835,9 +721,7 @@ export async function runRefresh(deps = {}) {
   };
   const DIRTY = "this checkout has uncommitted changes";
   const GAME_WAIT = "Wow.exe is running (the game loads this checkout)";
-  /** Why workBranch here last did not join origin's after a publish. */
   let joinWhy = null;
-  /** A join that waits on something a person has to clear fails the run and says what to do; the game closing clears itself. */
   const joinWaits = (published, why) => {
     joinWhy = why;
     if (why === GAME_WAIT) return;
@@ -846,7 +730,6 @@ export async function runRefresh(deps = {}) {
       `${workBranch} in the main checkout has not caught up with ${upstream} since ${published.slice(0, 7)} was published, so nothing more is published: ${why}${why.startsWith(DIRTY) ? "; commit, remove or ignore them there" : ""}.`,
     );
   };
-  /** Why this checkout can take no merge now, or null. Changed outputs this runner writes itself do not count. */
   const mergeWaits = async () => {
     const head = await headBranch();
     if (head !== workBranch) return offWork(head);
@@ -870,12 +753,6 @@ export async function runRefresh(deps = {}) {
     return null;
   };
 
-  /** Joins workBranch here with origin's after the ledger's `published` (the last commit here whose changes origin
-   *  has, squash-merged under a new id) and whatever was committed on it since: the merge of origin's and HEAD from
-   *  `published`, committed on origin's. Its files the same as HEAD's: a soft reset, which touches none, also while the
-   *  game runs; else a reset --keep only when a merge could run now, after which the push tests again. A conflict holds
-   *  the commits made since aside (holdPush) when a merge could run, and waits otherwise. True when nothing waits to be
-   *  joined. */
   const joinPublished = async () => {
     const { published } = readLedger(ctx.ledgerPath);
     if (!published) return true;
@@ -953,7 +830,6 @@ export async function runRefresh(deps = {}) {
     return true;
   };
 
-  /** Takes origin's newer commits of workBranch into this checkout; true when there were some. */
   const sync = async () => {
     const fetched = await git(["fetch", "origin", workBranch]);
     if (fetched.code) {
@@ -1000,7 +876,6 @@ export async function runRefresh(deps = {}) {
     return true;
   };
 
-  /** Clears what a run that was cut off (a crash, a power cut, the task's time limit) left behind. */
   const recover = async () => {
     const gitLock = join(repo, ".git", "index.lock");
     if (existsSync(gitLock) && now().getTime() - statSync(gitLock).mtimeMs > HOUR) {
@@ -1086,9 +961,6 @@ export async function runRefresh(deps = {}) {
     }
   };
 
-  /** Merges a tested refresh branch into workBranch here: { outcome: 'waiting' (not now, `why`), 'merged' or 'failed'
-   *  (left as it was) }, with `tests`, the failing tests' names, when they fail after the merge. No repair starts from it:
-   *  the research is text from strangers' pages, and a repair runs code. */
   const merge = async ({ branch }) => {
     const why = await mergeWaits();
     if (why) {
@@ -1124,9 +996,6 @@ export async function runRefresh(deps = {}) {
     return { outcome: "failed", tests: tested?.names };
   };
 
-  /** Moves workBranch's unpublished commits to refresh/<date>-push (or -push-N, a free one), workBranch back to its
-   *  upstream, and closes their pull requests: that branch, or null. Only when a merge could run now; else the commits
-   *  wait (pendingPush). */
   const holdPush = async () => {
     const wait = await mergeWaits();
     if (wait) {
@@ -1177,7 +1046,6 @@ export async function runRefresh(deps = {}) {
     const tip = await commitOf(workBranch);
     return tip !== "" && tip === readLedger(ctx.ledgerPath).tested;
   };
-  /** plan.mjs and npm test on this checkout's commits, as a push needs them. */
   const testHead = async () => {
     const tested = (await node("plan", "plan.mjs"))
       ? await npmTest("push", repo)
@@ -1188,7 +1056,6 @@ export async function runRefresh(deps = {}) {
 
   const gh = (args, { timeout = HOUR } = {}) =>
     run("gh", [...args, "--repo", issueRepo], { cwd: repo, timeout: within(timeout) });
-  /** Publishes workBranch's tested tip through a pull request (refresh-main.mjs), then makes workBranch here origin's. */
   const publishTip = async () => {
     const sha = await commitOf(workBranch);
     const time = now().toISOString().slice(11, 16).replace(":", "");
@@ -1220,9 +1087,6 @@ export async function runRefresh(deps = {}) {
   };
 
   let pushes = 0;
-  /** Publishes workBranch once npm test passed on its last commit. Held while origin has newer commits, it takes them
-   *  in, tests and publishes again; else the commits wait for one more try next run, which holds them when that fails
-   *  too. A held pull request stays open; the next one closes it. */
   const push = async () => {
     const { published } = readLedger(ctx.ledgerPath);
     if (published && !(await joinPublished())) {
@@ -1283,7 +1147,6 @@ export async function runRefresh(deps = {}) {
     }
   };
 
-  /** Merges, pushes and cleans up one refresh; returns merge's result. */
   const land = async (entry) => {
     const merged = await merge(entry);
     if (merged.outcome === "waiting") return merged;
@@ -1312,7 +1175,6 @@ export async function runRefresh(deps = {}) {
       ? `chore(consensus): quest overrides ${day()}`
       : `chore(forever): ${paths.map((p) => basename(p)).join(" and ")} ${day()}`;
 
-  /** consensus.mjs (no claude), then the forever daily pipeline; the COMMITTED paths they changed, none when git status fails. */
   const writeOutputs = async () => {
     if (!existsSync(join(repo, "data", "quests")))
       log("consensus", "skipped: no data/quests (node tools/questie.mjs)");
@@ -1344,7 +1206,6 @@ export async function runRefresh(deps = {}) {
     join("Tauracle", "Generated"),
   ];
   const copyFolder = (from, to) => retryBusy(() => cpSync(from, to, { recursive: true }), BUSY_MS);
-  /** Drops the last good build: moved away as a whole first, since a half removed one would be put back as the build. */
   const dropLastGood = () => {
     const gone = `${lastGood}.gone`;
     remove(gone);
@@ -1355,8 +1216,6 @@ export async function runRefresh(deps = {}) {
       log("data", `${basename(gone)} stays: ${error.message}`);
     }
   };
-  /** Puts the last good build back. A file of the new one that cannot be removed is written over or left beside it, where no
-   *  .toc names it; when a copy fails, the last good build stays kept for the next try. */
   const restoreBuild = () => {
     for (const p of built) {
       const live = join(repo, "addon", p);
@@ -1369,7 +1228,6 @@ export async function runRefresh(deps = {}) {
     }
     dropLastGood();
   };
-  /** A last good build still kept means the one that replaced it did not pass its test: it goes back. */
   const mendBuild = () => {
     if (!existsSync(lastGood)) return;
     restoreBuild();
@@ -1381,9 +1239,6 @@ export async function runRefresh(deps = {}) {
     text: tail(`${r.stdout}\n${r.stderr}`, FAILURE_LINES).join("\n"),
   });
 
-  /** data.mjs into a staging folder swapped in for addon/Tauracle_Data, then BUILD_CHAIN, the build they replace kept in
-   *  lastGood: { state: 'skipped' | 'built' }, or { state: 'failed' } with the last good build back and, when a script
-   *  failed, `broke` for a repair. */
   const rebuild = async () => {
     if (!hasStore(repo)) {
       log("data", "skipped: no data/forever/store");
@@ -1434,7 +1289,6 @@ export async function runRefresh(deps = {}) {
     return { state: "built" };
   };
 
-  /** Commits `paths` on workBranch; false when this checkout is on another branch or the commit fails. */
   const commitOutputs = async (paths) => {
     const head = await headBranch();
     if (head !== workBranch) {
@@ -1452,8 +1306,6 @@ export async function runRefresh(deps = {}) {
     return true;
   };
 
-  /** Commits failing outputs on refresh/<date>-data (-data-N when this run held that one already) instead of workBranch,
-   *  which gets its own back: that branch, or null. */
   const holdOutputs = async (paths) => {
     const head = await headBranch();
     if (head !== workBranch) {
@@ -1497,7 +1349,6 @@ export async function runRefresh(deps = {}) {
     return branch;
   };
 
-  /** route-audit.mjs --known-holds on the new build: the known lists' held accepts { added, removed }, or { broke } when it fails. */
   const knownHolds = async () => {
     const r = await run(
       process.execPath,
@@ -1520,10 +1371,6 @@ export async function runRefresh(deps = {}) {
     return { added: keys("added"), removed: keys("removed") };
   };
 
-  /** The whole build with `outputs` in place, the known lists' held accepts set to the new build's, then one npm test:
-   *  { ok, outputs, added, committed }. A pass commits the outputs and keeps the build. Else the last good build is
-   *  back, `step` names what failed and `broke` is
-   *  what a repair needs; more than HOLD_CHANGE_MAX new or dropped holds have none, a person looks at those. */
   const release = async (outputs) => {
     const build = await rebuild();
     if (build.state === "failed")
@@ -1572,12 +1419,6 @@ export async function runRefresh(deps = {}) {
 
   let repairs = 0;
   const triedTests = new Set();
-  /** Has a claude fix what keeps `from` (a branch or commit) from passing, in a worktree of its own with a copy of the
-   *  build and its data but no page text. When the runner's own npm test passes there and a second claude judges the
-   *  change sound, the fix, carried onto origin's workBranch, goes to a pull request (refresh-main.mjs proposeRepair)
-   *  squash-merged once the checks pass: 'merged'. One that does not merge stays open for a person and fails the
-   *  run. Nothing of it lands here but through origin, which keeps the last good build. Else the branch is named on the
-   *  issue. `names` and `text` are the failing tests and their output. */
   const repair = async ({ from, what, names, text }) => {
     const skip = (why) => {
       log("repair", `skipped: ${why}`);
@@ -1634,7 +1475,6 @@ export async function runRefresh(deps = {}) {
       ),
       { cwd: worktree, timeout: repairTime },
     );
-    /** The runner makes the one commit, so the hooks check all of it whatever claude committed and how. */
     const said = (await lane(["log", "--format=%B", `${base}..HEAD`])).stdout.trim().slice(0, 4000);
     const opened = await lane(["reset", "--soft", base]);
     const added = opened.code ? opened : await lane(["add", "--all"]);
@@ -1774,9 +1614,6 @@ export async function runRefresh(deps = {}) {
   };
 
   let rebuiltAfterRepair = false;
-  /** After a merged repair: with a merge possible now, takes it in from origin, puts the night's held outputs back and
-   *  settles once more, so the night's data can still be published; settle's result, or null when that is left to a
-   *  later sync. */
   const settleRepaired = async (held, outputs) => {
     if (rebuiltAfterRepair) return null;
     rebuiltAfterRepair = true;
@@ -1810,9 +1647,6 @@ export async function runRefresh(deps = {}) {
     return settle([]);
   };
 
-  /** The build and its one npm test with `outputs` in place: a pass commits the outputs on workBranch, pushes and lists
-   *  any added hold on a HOLD_LABEL issue; a failure holds them and tries a repair. { tests, fixed }: the tests that
-   *  failed at first, and whether all is well now. */
   const settle = async (outputs) => {
     const r = await release(outputs);
     const tests = r.broke?.names ?? [];
@@ -1875,8 +1709,6 @@ export async function runRefresh(deps = {}) {
     });
   };
 
-  /** vendor.mjs, route.mjs, plan.mjs and route.mjs --aggregate after an installed addon changed, since the aggregate is
-   *  built from the vendored QuestieDB's zones and quest XP; false while they still have to run. */
   const install = async () => {
     if (gameRunning()) {
       waitsForGame("build", "vendor.mjs, route.mjs, plan.mjs and route.mjs --aggregate wait for");
@@ -1894,9 +1726,6 @@ export async function runRefresh(deps = {}) {
     return done;
   };
 
-  /** The files of `named` whose live copy plan.mjs uses and the tracked one lacks, after putting back every edit of
-   *  claude's that is no finished one, added to `refused`. `finished` is the set of files claude reported done, null when
-   *  it ended by itself. */
   const vetResearch = (named, finished, refused) => {
     const live = (f) => pickResearch({ research: `${RESEARCH_DIR}${f}` }, ctx).from === "live";
     for (const f of touchedResearch()) {
@@ -1925,9 +1754,6 @@ export async function runRefresh(deps = {}) {
     );
   };
 
-  /** Has claude compare `pages` with the research, tests its edits in a worktree and lands the files that pass. The pages
-   *  of the others stay pending. Returns { entry, tests } when the merge failed on tests, so settle can tell whose fault
-   *  they are. */
   const readPages = async (claude, pages) => {
     const named = [...new Set(pages.flatMap((p) => p.files.map((f) => basename(f))))].sort(
       byCodeUnit,
@@ -1936,7 +1762,6 @@ export async function runRefresh(deps = {}) {
     let lane = null;
     let runs = 0;
     const tracked = new Map();
-    /** Puts the live copies of `group` in the lane, and the tracked text of every other file. */
     const place = (group) => {
       for (const f of group)
         if (!tracked.has(f)) tracked.set(f, textOf(join(lane.worktree, RESEARCH_DIR, f)));
@@ -1952,7 +1777,6 @@ export async function runRefresh(deps = {}) {
       place(group);
       return npmTest("verify", lane.worktree);
     };
-    /** The tests without claude's edits: what fails there too is not its fault, and the merge's repair gets it. */
     let baseline = null;
     const passes = (r) =>
       r.ok ||
@@ -2138,7 +1962,6 @@ export async function runRefresh(deps = {}) {
 
   const earlier = readLedger(ctx.ledgerPath);
   if (earlier.pendingPush && (await isTested())) await part("push", push);
-  /** The waiting branch of an earlier run; one that waits again is named on the issue. */
   const landWaiting = async () => {
     const entry = readLedger(ctx.ledgerPath).pendingMerge;
     if (!entry) return { outcome: "merged" };

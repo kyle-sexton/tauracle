@@ -1,7 +1,3 @@
-// Parsers of tools/forever/lib/wowhead.mjs over trimmed real Wowhead Forever pages (tests/fixtures/forever). Expected
-// values are read off the fixture text by hand; loot chances are count / outof * 100 worked by hand from the rows'
-// count and outof (4 decimals), spawn points are the g_mapperData coords as printed.
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

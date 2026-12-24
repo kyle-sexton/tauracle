@@ -1,4 +1,3 @@
-/** The --quest value as a quest id; throws unless it is a positive integer. */
 export function questIdArg(value) {
   const id = /^\d+$/.test(value) ? Number(value) : Number.NaN;
   if (!(id > 0))

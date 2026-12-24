@@ -1,5 +1,3 @@
-// The committed overrides and the consensus CLI's --dry-run.
-
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -83,11 +81,6 @@ test("quest 30 has no objectives override, and both pendant halves carry their W
   }
 });
 
-/**
- * Runs the CLI for quest 30 over the fixture QuestieDB in a temp folder; returns { out, outDir }. Every input path is in
- * that folder (an empty page cache, no ForeverDB output unless `extra` names one), so a machine's git-ignored
- * data/web-cache and data/forever never reach it. `seed(dir)` adds files there and returns more arguments.
- */
 function runCli(t, extra, seed = () => []) {
   const dir = tempDir(t, "tauracle-consensus-");
   const fixtures = join(root, "tests", "fixtures", "consensus");

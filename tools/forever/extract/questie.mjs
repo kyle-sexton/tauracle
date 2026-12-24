@@ -73,7 +73,6 @@ const listOrUndefined = (v) => {
 };
 const zoneIdsOf = (id) => (Number.isFinite(id) && id ? [id] : undefined);
 
-/** QuestieDB spawns ({ <areaId>: [[x, y], ...] } in map percent) as contract spawns; an area `areas` lacks is dropped. */
 export function questieSpawns(spawns, areas) {
   const out = [];
   for (const [area, list] of Object.entries(spawns ?? {})) {
@@ -88,7 +87,6 @@ export function questieSpawns(spawns, areas) {
   return out.length ? out : undefined;
 }
 
-/** One QuestieDB entity row ({ <fieldIndex>: value }, scalar and table fields together) as contract fields. */
 export function entityFields(type, row, areas) {
   if (type === "npc") {
     return {
@@ -143,11 +141,6 @@ export function entityFields(type, row, areas) {
 
 const decodeRow = (text) => decodeCbor(Buffer.from(text, "base64"));
 
-/**
- * QuestieDB's baked npc, object and item rows (the X-<Entity>-* metadata of its Forever TOC) as { npc, object, item }
- * record lists. Its static corrections are baked into the rows; the faction, race and class ones its Lua applies at
- * load are not, so the records hold for both factions.
- */
 export function bakedEntities(toc, areas) {
   const meta = tocMetadata(toc);
   const out = {};
@@ -167,7 +160,6 @@ export function bakedEntities(toc, areas) {
   return out;
 }
 
-/** One faction's QuestieDB quests as { <id>: fromQuestie fields }, read through Tauracle's QuestieDB adapter. */
 async function factionQuests(addonsDir, faction) {
   const { lua } = await loadQuestieDB(addonsDir, { faction });
   try {
@@ -181,10 +173,6 @@ async function factionQuests(addonsDir, faction) {
   }
 }
 
-/**
- * Every QuestieDB quest as one quest record (normalize.mjs fromQuestie), QuestieDB loaded headlessly once per faction
- * (tools/questie.mjs) as data/quests holds it, the factions' rows joined by normalize.mjs factionFields.
- */
 export async function questRecords(addonsDir) {
   const byFaction = {};
   for (const faction of FACTIONS) byFaction[faction] = await factionQuests(addonsDir, faction);
@@ -199,11 +187,9 @@ export async function questRecords(addonsDir) {
   }));
 }
 
-/** QuestieDB's area id -> uiMapId table as zone records, its own ids (10000 and up) included. */
 export const zoneRecords = (areas) =>
   [...areas].map(([id, uiMapId]) => ({ id, fields: { extra: { uiMapId } } }));
 
-/** Questie's policy (tools/vendor.mjs questiePolicy) as extra fields of quest, npc and item records. */
 export function policyRecords(policy) {
   const quest = extraRecords();
   for (const [id, v] of Object.entries(policy.blacklist ?? {}))
@@ -223,7 +209,6 @@ export function policyRecords(policy) {
   return { quest: quest.records(), npc: npc.records(), item: item.records() };
 }
 
-/** Records of `extra` laid into `base` by id: a record in both gets the extra keys added to its own extra. */
 export function layExtras(base, extras) {
   const byId = new Map(base.map((r) => [r.id, r]));
   for (const r of extras) {
@@ -234,7 +219,6 @@ export function layExtras(base, extras) {
   return [...byId.values()];
 }
 
-/** { build, byType } for QuestieDB (baked rows, quests loaded headlessly) and Questie (policy) under the AddOns folder; a missing addon adds nothing. */
 export async function extract(addonsDir) {
   const dbDir = join(addonsDir, "QuestieDB");
   const tocPath = join(dbDir, "QuestieDB_Forever.toc");

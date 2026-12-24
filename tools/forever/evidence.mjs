@@ -5,13 +5,11 @@ import { foreverRoot } from "./build.mjs";
 import { recordsIn } from "./lib/jsonl.mjs";
 
 const keyOf = (kind, id) => `${kind}:${id}`;
-/** The sources whose NPC and object places are on the Forever client's maps. */
 const PLACED = ["questie", "foreverdb", "eglink", "saves"];
 const SEEN = new Set(["eglink", "saves"]);
 const placedLine = (line) => line.includes('"uiMapId"');
 const ENDS = { start: "startAt", end: "endAt" };
 
-/** [{ source, kind, id, points }]: where the sources on the new maps place each NPC and object under `outDir`, in map percent. */
 export const placedBySources = (outDir, log) =>
   PLACED.flatMap((source) =>
     ["npc", "object"].flatMap((kind) =>
@@ -26,13 +24,6 @@ export const placedBySources = (outDir, log) =>
     ),
   );
 
-/**
- * Where the collected sources under `outDir` (<source>/<type>.jsonl) place things, in map percent:
- * placesOf(kind, id) every point of an NPC or object a source on the new maps gives, seenAt(kind, id) those players or
- * the player's own game stood at, guideAt(questId, 'start' | 'end') where the guide hands the quest over; and
- * sourcesOf(itemId) what an item's page says it comes from: [{ kind: vendor | drop | object | quest | craft | item, id,
- * chance? }], `item` the one it is found inside. A damaged line is left out and named through `log`.
- */
 export function loadEvidence(
   outDir = join(foreverRoot, "out"),
   log = console.error,

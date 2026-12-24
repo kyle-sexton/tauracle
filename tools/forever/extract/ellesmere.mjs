@@ -9,7 +9,6 @@ export const SOURCE = "ellesmere";
 const FOLDER = "EllesmereUIForeverEssentials";
 const LEGS = 10000;
 
-/** Flown yards keyed from * 10000 + to, as taxi records: extra.flownYards { <toNodeId>: yards }. */
 export function lengthRecords(routes) {
   const byId = new Map();
   for (const [key, yards] of Object.entries(routes)) {
@@ -22,10 +21,6 @@ export function lengthRecords(routes) {
   return [...byId.values()];
 }
 
-/**
- * A zone map's docks, roads out and dungeon doors, in map percent, as travel records by uiMapId: extra.transports
- * { x, y, kind, to (uiMapId), toArea }, extra.exits { x, y, to } and extra.entrances { x, y, instance, name? }.
- */
 export function travelRecords(tables) {
   const byId = new Map();
   for (const [field, byMap] of Object.entries(tables)) {
@@ -52,7 +47,6 @@ end`;
 const byNumber = (table) =>
   Object.fromEntries(Object.entries(table).map(([id, v]) => [id.slice(1), v]));
 
-/** { build, byType } for the source addon's flown lengths, docks, zone exits and dungeon doors; a missing addon adds nothing. */
 export async function extract(addonsDir) {
   const root = join(addonsDir, FOLDER);
   const files = ["FlightTimerData", "MapTravelData"].map((n) => join(root, `${FOLDER}_${n}.lua`));

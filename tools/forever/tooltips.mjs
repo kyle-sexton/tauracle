@@ -1,24 +1,3 @@
-// Wowhead Forever tooltip collector: nether.wowhead.com/forever/tooltip/<type>/<id> for every id of item, npc, object,
-// quest, spell and zone, parsed into contract records (.work/tauracle/forever-contract.md, tools/forever/lib/tooltip.mjs).
-//   node tools/forever/tooltips.mjs [--type <t>[,<t>]] [--ids a-b] [--dry-run] [--max <n>] [--max-age <days>] [--full]
-//                                   [--config <tauracle.config.json>] [--out <data/forever/out>] [--questie <QuestieDB folder>]
-// Ids per type: <out>/wowhead-list/<type>.jsonl, else <out>/db2/<type>.jsonl, else --ids (which narrows a list too).
-// Writes <out>/wowhead-tooltip/<type>.jsonl and manifest.json; the raw bodies live in tools/web.mjs's cache under
-// <forever>/raw/wowhead-tooltip, the progress in <forever>/state/wowhead-tooltip.json (written every 50 ids).
-// Requests: plain only, through web.mjs's per-host limiter (webLimits.hosts, nether 4 at 100 ms) and its ETag store, so a
-// rerun within --max-age days (default 1) reads the cache and a later one sends If-None-Match (304 = cached copy). A
-// 429/503 pauses every request (Retry-After, else exponential). A 404 is not asked again inside web.mjs's failure
-// window; a transient failure (429, 5xx, network, challenge page) is asked again on the next run. A run stopped by
-// --max or a kill resumes: ids up to the state's watermark are read from the cache whatever their age.
-//
-// Build gate (one rule per type): a run is `full` when --full is given, the client build (build.mjs currentBuild)
-// differs from the one of the last full re-check, the last full re-check is older than FULL_DAYS (7) days, or no
-// build is known; a full run re-checks every id conditionally as above, and once it completes records its build and
-// time. Otherwise the run is `gated`: an id whose tooltip is known (its hash in the state) and whose Wowhead list
-// record hash (envChange, name, level, ...: wowhead-list/<type>.jsonl) equals the one recorded at its last check
-// makes no request and keeps its last record (or, without one, its cached body); an id the list now shows changed,
-// and an id never read (new, or failed before), is fetched. The done line counts skipped-unchanged, checked (known ids
-// re-checked) and new. Takes the shared run lock (lib/runlock.mjs); a blocked run logs that and exits 0.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -40,7 +19,6 @@ const HOST = "nether.wowhead.com";
 const VIA = ["reused", "cache", "not-modified", "plain"];
 const DAY_MS = 86400000;
 
-/** The tools/web.mjs cache folders of this source under data/forever. */
 export const tooltipCache = (forever) => ({
   cacheRoot: join(forever, "raw", SOURCE),
   rawCacheRoot: join(forever, "raw", SOURCE, ".raw"),
@@ -54,7 +32,6 @@ function parseRange(arg) {
   return [a, b];
 }
 
-/** { ids (ascending, unique), hashes: Map id -> record hash } of a JSONL file. */
 function idsOf(path) {
   const hashes = new Map();
   for (const line of readFileSync(path, "utf8").split("\n")) {
@@ -65,10 +42,6 @@ function idsOf(path) {
   return { ids: [...hashes.keys()].sort((a, b) => a - b), hashes };
 }
 
-/**
- * { ids (ascending), from: 'wowhead-list'|'db2'|'ids', listHashes? (Map id -> list record hash) } for a type, or null
- * when nothing names its ids.
- */
 export function inputIds({ type, outRoot, idsArg }) {
   const range = idsArg ? parseRange(idsArg) : null;
   for (const from of ["wowhead-list", "db2"]) {
@@ -102,13 +75,6 @@ function checkMode({ prev, build, full = false, now, fullDays = FULL_DAYS }) {
   return now.getTime() - Date.parse(prev.fullAt) > fullDays * DAY_MS ? "full" : "gated";
 }
 
-/**
- * Collects every tooltip of each type. deps: web (tools/web.mjs fetchPage options, `plain` and `limits` required),
- * outRoot, statePath, areas (area id -> uiMapId), inputs ({ <type>: inputIds result }), ids ({ <type>: [ids] }), else
- * inputIds; idsArg, build (the client build, null when unknown), full, maxAgeDays, max, dryRun, clock, sleep, log,
- * fetch (fetchPage). Resolves the manifest written, with `counts` per type: { requests, skippedUnchanged, checked, new,
- * mode, touched (ids not skipped as unchanged), hashes (Map id -> tooltip hash) }.
- */
 export async function runTooltips({
   types = TYPES,
   inputs,
@@ -316,7 +282,6 @@ export async function runTooltips({
   return Object.defineProperty(manifest, "counts", { value: counts, enumerable: false });
 }
 
-/** QuestieDB's area id -> uiMapId table from --questie, the vendored copy, or the install; empty when none is found. */
 export function loadAreas(cli, config, log) {
   const addons = config.wowRoot ? join(config.wowRoot, "Interface", "AddOns") : null;
   const dirs = [

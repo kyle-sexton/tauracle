@@ -7,7 +7,6 @@ import { test } from "node:test";
 const root = join(import.meta.dirname, "..");
 const NOTICE = /^(synthetic|licence: \S+ \S.*)$/;
 
-/** The notice a fixture opens with, or null: the first line's comment, or a JSON file's first key `licence`. */
 function fixtureNotice(path, text) {
   const body = text.replace(/^\uFEFF/, "");
   const ext = extname(path).toLowerCase();

@@ -29,7 +29,6 @@ function kill(pid) {
   }
 }
 
-/** Ends a process and all it started: killing the process alone leaves the others running and holding its output open. */
 function endTree(child) {
   if (process.platform === "win32")
     spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
@@ -41,8 +40,6 @@ function endTree(child) {
   child.stderr.destroy();
 }
 
-/** { code, stdout, stderr, started } of a child process that gets an ended input and no login prompt; never throws. At `timeout` (ms) it ends with all it started, and
- *  what it printed so far comes back with a code other than 0. `started` is false when the program could not run. */
 export function runProcess(
   file,
   args,

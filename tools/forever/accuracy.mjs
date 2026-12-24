@@ -25,7 +25,6 @@ const SHARED_ORIGIN_GROUPS = Object.freeze({
   "client-cache": "client",
   db2: "client",
 });
-/** ForeverDB's places are the quest database's: where that one and a page differ, it repeats the first. */
 const PLACE_GROUPS = Object.freeze({ foreverdb: "questie" });
 const groupOf = (source, field) =>
   (field.endsWith(".place") && PLACE_GROUPS[source]) || SHARED_ORIGIN_GROUPS[source] || source;
@@ -93,7 +92,6 @@ const FIELDS = Object.freeze({
   "object.place": PLACE,
 });
 
-/** Claims: { <field>: Map id -> { <source>: claim } }. `records`: async iterables of { source, type, id, fields }. */
 export async function claimsOf(records) {
   const claims = Object.fromEntries(Object.keys(FIELDS).map((f) => [f, new Map()]));
   const put = (field, id, source, claim) => {
@@ -116,14 +114,12 @@ export async function claimsOf(records) {
 }
 
 const PEOPLE = new Set(["quest.giver", "quest.ender"]);
-/** Whether a source of another group lists the claimed giver beside the seen one: players saw one of several. */
 const bothListed = (field, source, given, claim, seen) =>
   Object.entries(given).some(
     ([s, list]) =>
       groupOf(s, field) !== groupOf(source, field) && anyOf(list, claim) && anyOf(list, seen),
   );
 
-/** { tier, value } the sources other than `source`'s group give for one fact, or null when nothing settles it. */
 function truthFor(field, source, given, same) {
   const others = Object.keys(given).filter((s) => groupOf(s, field) !== groupOf(source, field));
   for (const [tier, names] of Object.entries(EVIDENCE_BEST_FIRST)) {
@@ -144,10 +140,6 @@ function truthFor(field, source, given, same) {
   return null;
 }
 
-/**
- * { <source>: { facts, fields: { <field>: { claims, client|game|agreement: [right, judged], wrong: { <pattern>: { count, ids } } } } } }
- * and duels [{ field, a, b, aRight, bRight }]: facts both sources give, evidence settles and exactly one has right.
- */
 export function measure(claims) {
   const sources = {};
   const duels = new Map();
@@ -199,7 +191,6 @@ export function measure(claims) {
   };
 }
 
-/** [right, judged] of one source over its fields and tiers; `direct` leaves agreement out. */
 export function totals(entry, { direct = false } = {}) {
   const tiers = direct ? ["client", "game"] : ["client", "game", "agreement"];
   return Object.values(entry?.fields ?? {})
@@ -214,10 +205,8 @@ const RANK_FIELD = {
   "npc.place": ["npc", "spawns"],
   "object.place": ["object", "spawns"],
 };
-/** A duel speaks against the ranking once the lower source won this many and this share of them. */
 export const CLEAR = Object.freeze({ wins: 20, share: 0.67 });
 
-/** The duels a lower ranked source clearly wins under the authority table. */
 export function againstRanking(duels, authority = loadAuthority()) {
   return duels.flatMap((d) => {
     const [type, field] = RANK_FIELD[d.field] ?? d.field.split(".");
@@ -233,7 +222,6 @@ export function againstRanking(duels, authority = loadAuthority()) {
   });
 }
 
-/** Every source's records; `unread` ({ <source>: [text] }) gets what of a source could not be read. */
 async function* recordsUnder(outDir, unread) {
   for (const source of existsSync(outDir) ? readdirSync(outDir).sort() : []) {
     for (const type of ["quest", "npc", "object"]) {
@@ -256,7 +244,6 @@ async function* recordsUnder(outDir, unread) {
   }
 }
 
-/** Measures the sources under `root` and writes <root>/state/accuracy.json; `unread` names what of a source was left out. */
 export async function runAccuracy({ root = foreverRoot, now = () => new Date() } = {}) {
   const unread = {};
   const measured = measure(await claimsOf(recordsUnder(join(root, "out"), unread)));
@@ -267,7 +254,6 @@ export async function runAccuracy({ root = foreverRoot, now = () => new Date() }
 
 const rate = ([right, n]) => `${right}/${n} ${((100 * right) / n).toFixed(1)}%`;
 
-/** The fields whose ranking the evidence contradicts, as text lines. */
 export function formatAgainst(duels, authority) {
   const against = againstRanking(duels, authority);
   return [
@@ -281,7 +267,6 @@ export function formatAgainst(duels, authority) {
   ];
 }
 
-/** The measurement as text lines. */
 export function formatAccuracy({ sources, duels, unread = {} }, authority) {
   const lines = Object.entries(unread).map(
     ([source, what]) => `${source} could not be read in full: ${what.join("; ")}`,

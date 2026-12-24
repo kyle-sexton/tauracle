@@ -23,7 +23,6 @@ const write = (file, text) => {
   writeFileSync(file, text);
 };
 
-/** An addon folder with the real Tauracle files, empty quest data, one Horde guide a file and QuestieDB's tables. */
 function addonFolder(t) {
   const dir = tempDir(t, "taur-route-inputs-");
   cpSync(join(addonRoot, "Tauracle"), join(dir, "Tauracle"), { recursive: true });

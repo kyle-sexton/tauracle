@@ -1,7 +1,3 @@
-// tools/forever.mjs: --report reads the store manifest and prints per type expected (the largest source total),
-// collected, per-source counts, missing ids, single-source ids, hidden-in-client and conflicts by field; --run runs the
-// collectors cheapest first, then normalize and the report, logging each step.
-
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -21,11 +17,6 @@ const sandbox = (t) => tempDir(t, "tauracle-forever-report-");
 const report = (root, ...flags) =>
   execFileSync(process.execPath, [TOOL, "--report", ...flags, "--out", root], { encoding: "utf8" });
 
-/**
- * db2 says 7 items exist (2 hidden in the client) and has 1-3; the list says 4 and has 2-4; the tooltip has 3, failed
- * 9 (no source has it) and 2 (db2 and the list have it). By hand: collected 4 (1-4), expected max(7, 4) = 7, missing
- * max(1 named id, 7 - 4) = 3, single-source 1 (db2 only) and 4 (list only), not in the client 1 (id 4).
- */
 function world(root) {
   putSource(
     root,

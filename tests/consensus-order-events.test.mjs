@@ -1,9 +1,3 @@
-// The objective list an override carries: in the order its source lists them (the game's quest log, the Wowhead
-// page), since the addon reads list position as the game's objective index; and with QuestieDB's id-less (event)
-// objectives kept when the winner is a web page that cannot list them. Expected values come from the brief's rules:
-// "override objectives keep the game's/Wowhead page's objective order" and "keep QuestieDB event (and any other
-// id-less) objectives ... unless the game record lists the full objective set".
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

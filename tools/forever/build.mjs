@@ -1,9 +1,3 @@
-// The installed WoW Forever build: the launcher's `.build.info` (in the folder above wowRoot) gives the version and
-// Build Key of product `wowf`; wago.tools `/api/builds` confirms wago serves DB2 tables for that build (its
-// build_config equals the Build Key). Collectors compare it with what they last ran on and skip an unchanged build.
-//   node tools/forever/build.mjs [--config <path>] [--product <name>]
-// prints `build product=.. version=.. key=.. wago=latest|older|missing changed=true|false previous=..` and saves the
-// build to data/forever/state/build.json.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -16,7 +10,6 @@ export const PRODUCT = "wowf";
 const BUILDS_URL = "https://wago.tools/api/builds";
 export const foreverRoot = join(repoRoot, "data", "forever");
 
-/** The rows of a `.build.info` file, each keyed by column name with the `!TYPE:size` suffix removed. */
 export function parseBuildInfo(text) {
   const [head, ...lines] = text
     .replace(/^\uFEFF/, "")
@@ -26,7 +19,6 @@ export function parseBuildInfo(text) {
   return lines.map((line) => Object.fromEntries(line.split("|").map((v, i) => [names[i], v])));
 }
 
-/** { product, version, buildKey } of the product's row (the active one first) in the `.build.info` above wowRoot. */
 export function localBuild({ wowRoot, product = PRODUCT }) {
   const path = join(wowRoot, "..", ".build.info");
   if (!existsSync(path)) throw typed("BUILD_INFO_MISSING", `no .build.info at ${path}`);
@@ -36,17 +28,11 @@ export function localBuild({ wowRoot, product = PRODUCT }) {
   return { product, version: row.Version, buildKey: row["Build Key"] };
 }
 
-/** The TOC interface number of a client version. */
 export function interfaceOf(version) {
   const [major, minor, patch] = version.split(".").map(Number);
   return major * 10000 + minor * 100 + patch;
 }
 
-/**
- * The local build plus `wago`: { version, buildConfig, createdAt, latest } for wago's entry with the same build key,
- * or null when wago does not list it. `web` is tools/web.mjs fetchPage options; the build list is cached for
- * maxAgeDays (default 1), so a same-day call makes no request.
- */
 export async function currentBuild({
   wowRoot,
   product = PRODUCT,
@@ -76,10 +62,6 @@ export async function currentBuild({
   return { ...local, wago, via: page.via };
 }
 
-/**
- * The client build as one string (`<version>:<buildKey>`) for build gates: currentBuild's local build (the wago
- * check is cached a day), else .build.info alone when wago cannot be read; null without a readable install.
- */
 export async function clientBuild({
   config,
   web,
@@ -102,7 +84,6 @@ export async function clientBuild({
   }
 }
 
-/** True unless saved names the same product, version and build key. */
 export const buildChanged = (current, saved) =>
   !saved ||
   saved.product !== current.product ||
@@ -112,7 +93,6 @@ export const buildChanged = (current, saved) =>
 export const writeJsonAtomic = (path, value) =>
   writeAtomic(path, `${JSON.stringify(value, null, 2)}\n`);
 
-/** { current, previous, changed } against statePath, then saves current there. */
 export async function buildStatus({
   statePath = join(foreverRoot, "state", "build.json"),
   ...opts
@@ -130,7 +110,6 @@ export async function buildStatus({
   return { current, previous, changed };
 }
 
-/** Reads --config <path> (default tauracle.config.json) and returns its contents. */
 export function readConfig(argv) {
   const i = argv.indexOf("--config");
   const path = i >= 0 ? argv[i + 1] : join(repoRoot, "tauracle.config.json");

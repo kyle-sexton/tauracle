@@ -1,21 +1,3 @@
-// Value comparison for the Forever store and quest consensus (D53): two sources' values of one field that differ only
-// in formatting compare equal; any other difference stays a disagreement. Comparison only: callers keep each source's
-// original value, so the stored winner is the highest-precedence source's value as that source gave it.
-//
-// Per field type (a field is named by its last segment: `extra.sellPrice` is `sellPrice`, an array element or object
-// property takes its own key or its array's name):
-//   | type   | fields                                   | equal when                                                     |
-//   |--------|------------------------------------------|----------------------------------------------------------------|
-//   | text   | TEXT_FIELDS                              | textKey equal: case, whitespace, punctuation and quote styles  |
-//   |        |                                          | ignored; a NAME_FIELDS value also drops a leading The/A/An     |
-//   | code   | any other string                         | equal after trimming and collapsing whitespace (case kept)     |
-//   | number | numbers, and strings that are a number   | equal as numbers: "1,400" is 1400, "1.50" is 1.5               |
-//   | money  | MONEY_FIELDS                             | equal in copper: "40s 50c" is 4050                             |
-//   | coords | x and y of an object with numeric x, y   | equal after rounding to the decimals of the coarser source     |
-//   | set    | SET_FIELDS (arrays)                      | equal as multisets: order ignored                              |
-// Arrays not in SET_FIELDS keep their order. Values whose normal forms are of different kinds (Wowhead's slot label
-// "Main Hand" against db2's inventory type 21) are different encodings and are not compared at all.
-
 import { canonical } from "./lib/jsonl.mjs";
 
 const TEXT_FIELDS = new Set([
@@ -56,7 +38,6 @@ const SET_FIELDS = new Set([
 const kindOf = (v) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
 const leaf = (field) => field.slice(field.lastIndexOf(".") + 1);
 
-/** Lower case, every run of characters other than a-z and 0-9 one space, trimmed: the name key consensus matches on. */
 export const textKey = (s) =>
   String(s ?? "")
     .toLowerCase()
@@ -67,7 +48,6 @@ const ARTICLE = /^(?:the|a|an) (?=\S)/;
 const NUMBER = /^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/;
 const MONEY = /^(?:(\d+)\s*g(?:old)?)?\s*(?:(\d+)\s*s(?:ilver)?)?\s*(?:(\d+)\s*c(?:opper)?)?$/i;
 
-/** A money string in copper, or undefined when the string is not one. */
 export function copper(s) {
   const t = String(s).trim();
   const m = MONEY.exec(t);
@@ -90,7 +70,6 @@ const decimals = (n) => {
   return dot < 0 ? 0 : s.length - dot - 1;
 };
 
-/** The most decimals any x or y in the value is written with, or undefined when the value holds no point. */
 function precisionOf(value) {
   if (isPoint(value)) return Math.max(decimals(value.x), decimals(value.y));
   if (value && typeof value === "object") {
@@ -138,11 +117,6 @@ function normalForm(field, value, places) {
   return value;
 }
 
-/**
- * Groups the values of one field from several sources: { kinds: [normal kind per value], keys: [comparison key per
- * value] }. Points are rounded to the fewest decimals any value with points is written with, so a source that gives
- * 41.8 agrees with one that gives 41.84 and not with one that gives 41.9.
- */
 export function compareKeys(field, values) {
   const precisions =
     values.length > 1 ? values.map(precisionOf).filter((p) => p !== undefined) : [];
@@ -151,7 +125,6 @@ export function compareKeys(field, values) {
   return { kinds: forms.map(kindOf), keys: forms.map(canonical) };
 }
 
-/** True when two values of `field` differ only in formatting (or not at all). */
 export function sameValue(field, a, b) {
   const { keys } = compareKeys(field, [a, b]);
   return keys[0] === keys[1];

@@ -1,6 +1,3 @@
-// The aggregate route (tools/route.mjs --aggregate) built with the aggregated quest data laid over QuestieDB's rows,
-// so its step text and spots match what the QuestieDB port shows in the game.
-
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";

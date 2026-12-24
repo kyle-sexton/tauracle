@@ -1,7 +1,3 @@
-// tools/forever/tooltips.mjs build gate: with the client build and an entity's Wowhead list hash unchanged since the
-// last full re-check (younger than 7 days), a cached tooltip is not asked for again; a changed list hash or a new id is
-// always fetched; a build change, a 7-day-old full re-check or --full re-checks every id conditionally.
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

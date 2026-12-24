@@ -1,9 +1,3 @@
-// tools/forever/daily.mjs: the daily pipeline over an injected Wowhead, wago.tools and Firecrawl (20 NPCs, 10 listed as
-// new): day 1 reads everything once; day 2, with the same build and list, makes no tooltip request and spends only the
-// list page's credit; a build change re-checks every tooltip conditionally (304) and runs the build-gated steps; a list
-// row that changes costs one tooltip request, plus one page credit when its envChange changed. Expected counts are
-// worked by hand from the fake: 20 tooltips, 1 list page (20 rows, under the 1,000 cap), 10 page candidates.
-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";

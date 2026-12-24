@@ -43,11 +43,6 @@ UnitName = function() return "${name}" end
 
 const KEYS = ["questPins", "sellJunk"];
 
-/**
- * Logs `name` in over `saved` (TauracleAccountSettings as data, or null), runs `body` against the adapter, reads
- * what this character sees for each key (override, else account value; nil is the option's default), logs out,
- * and returns that and the saved table.
- */
 async function asCharacter(name, saved, body) {
   const lua = await createEngine();
   try {

@@ -1,4 +1,3 @@
-// Runs the route replay (replay.lua) for one faction; tests/route-replay.test.mjs asserts on what it leaves.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -60,12 +59,6 @@ const same = (a, b) =>
   a.uiMapId === b.uiMapId && Math.abs(a.x - b.x) < 0.001 && Math.abs(a.y - b.y) < 0.001;
 const OBJECTIVE_POINTS = 6;
 
-/**
- * QuestieDB's quests and NPCs as the QuestSource port gives them, derived from data/quests/<faction> (tools/questie.mjs):
- * the dump holds where a quest starts and ends and the NPCs on each map, not who starts or ends it, so a quest's
- * starters and finishers are the NPCs standing on those points. Only the quests the route names (and those they wait
- * on); null without the dump.
- */
 function questieFrom(dir, wanted) {
   if (!existsSync(dir)) return null;
   const quests = new Map();
@@ -144,7 +137,6 @@ function questieFrom(dir, wanted) {
   return { quests: outQuests, npcs: outNpcs };
 }
 
-/** The quest ids QuestieDB's copy holds: its baked TOC keys each quest's fields as `## X-Quest-<id>-<field>`. */
 export function questieIds(toc) {
   const ids = new Set();
   for (const m of readFileSync(toc, "utf8").matchAll(/^## X-Quest-(\d+)-/gm)) ids.add(Number(m[1]));
@@ -201,8 +193,6 @@ function zoneNames(source) {
   return names;
 }
 
-/** The files a faction's replay needs and lacks (git-ignored, machine-local). */
-/** The machine-local (git-ignored) files one faction's replay reads. */
 export function inputsFor(faction) {
   return [
     routeFile(faction),
@@ -218,7 +208,6 @@ export function missingFor(faction) {
     .filter((f) => !existsSync(f));
 }
 
-/** { result: __replay, wanted (the quest ids the route names), questie, ms } for one faction. */
 export async function replayFaction(faction) {
   const source = readFileSync(routeFile(faction), "utf8");
   const wanted = [...new Set([...source.matchAll(/questId=(\d+)/g)].map((m) => Number(m[1])))];

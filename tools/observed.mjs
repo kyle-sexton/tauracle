@@ -1,7 +1,3 @@
-// Turns what the game said each quest needs (Features/Quests/Observed.lua, kept per account in
-// TauracleAccountSettings.global._observedQuests) into data/observed/quests.json, keyed by quest id in id order.
-// Quests already in the file stay; a quest in both keeps the record seen last. The same input gives the same bytes.
-// Usage: node tools/observed.mjs --character Turok
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -11,7 +7,6 @@ import { requireSavePath, savePath } from "./journal.mjs";
 import { luaValues, readGlobals } from "./lua.mjs";
 import { printLine } from "./print.mjs";
 
-/** <wtf>/Account/<account>/SavedVariables/Tauracle.lua of the account the character is on, or null. */
 export function accountSaveFor(wtfDir, character) {
   const characterSave = savePath(wtfDir, character);
   if (!characterSave) return null;
@@ -20,7 +15,6 @@ export function accountSaveFor(wtfDir, character) {
   return existsSync(file) ? file : null;
 }
 
-/** One record in the file's shape, its keys in a fixed order. */
 function normalize(record) {
   const poi = record.poi;
   return {
@@ -55,7 +49,6 @@ function mergeObserved(existing, records) {
   return out;
 }
 
-/** Reads the character's account save and writes `outFile`; returns { quests in the file, read from the save }. */
 export async function writeObserved({ wtfDir, character, outFile }) {
   const file = requireSavePath(wtfDir, character, accountSaveFor);
   const records = await readObserved(file);

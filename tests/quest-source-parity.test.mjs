@@ -1,9 +1,3 @@
-/**
- * A rewrite pin: the Tauracle_Data QuestSource against the QuestieDB one it replaced, on the owner's installed QuestieDB
- * and compiled zone table (tools/data/quests-parity.mjs). Skipped on a machine without the install or without
- * addon/Tauracle_Data/Zones.lua (node tools/data.mjs). It proves sameness with QuestieDB, not correctness.
- */
-
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

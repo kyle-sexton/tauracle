@@ -13,7 +13,6 @@ const SIDES = { Alliance: 1, Horde: 2 };
 const PET_CATEGORY = -3;
 const BEAST_TRAINING = 261;
 
-/** The record's value at a dotted store field (`extra.uiMapId`), or undefined when the store left it unresolved. */
 export function field(record, path) {
   if (record.unresolved && Object.hasOwn(record.unresolved, path)) return undefined;
   return path.split(".").reduce((v, k) => (v == null ? undefined : v[k]), record.fields);
@@ -38,34 +37,18 @@ const sameList = (a = [], b = []) => {
   return [...a].sort((x, y) => x - y).every((v, i) => v === other[i]);
 };
 
-/** The most common of `values`, the lowest among equals. */
 function mode(values) {
   const counts = new Map();
   for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0];
 }
 
-/** 0 when an NPC with `react` ([alliance, horde]: 1 friendly, 0 neutral, -1 hostile, null unknown) serves both sides, else SIDES. */
 function sideOf(react) {
   if (!Array.isArray(react)) return 0;
   const serves = Object.values(SIDES).filter((_, i) => react[i] === 1 || react[i] === 0);
   return serves.length === 1 ? serves[0] : 0;
 }
 
-/**
- * The training tables from the store (`spells`, `npcs`, `talents`: store records) and WhatsTraining's extracted records
- * (`wtSpells`, `wtClasses`, tools/forever/extract/whatstraining.mjs), for TauracleData.training. A class's trainer spells
- * are those a class trainer in the store teaches for a price (each NPC `teaches` entry with a cost), the class's bit in
- * the spell's classMask, plus every spell WhatsTraining lists for the class; a spell WhatsTraining has a quest teach the
- * class stays a quest spell, and one in pet category -3 or skill line 261 (Beast Training) is a pet ability. For a spell a
- * store trainer teaches, the store's level, cost and side (from the trainers' react) win; races are WhatsTraining's where
- * it lists the spell, as the store's race lists stop at race 8 and Forever adds races 95 and 96. Every difference is a
- * disagreement. WhatsTraining alone gives required spells and talents (a store-only spell needs its previous rank and the
- * class talent of its name), rank groups, quests, pet abilities, trainer reputations, tomes, weapon skills and profession
- * ranks; the store's trainer costs and NPC spawns win for the last two. Returns { rows: [[class, spellId, level, cost,
- * side, races?, requiredIds?, requiredTalentId?]], skipped, tables, disagreements: [{ kind, class?, spellId?, store?,
- * whatstraining? }] }.
- */
 export function compileTraining({
   spells = [],
   npcs = [],
@@ -280,12 +263,6 @@ function weaponOf(id, w, npcById, disagree) {
   return { classes: w.classes, level: w.level, cost: w.cost, masters };
 }
 
-/**
- * The spells, NPCs and talents of `storeDir` and the WhatsTraining records under `<extractRoot>/out/whatstraining`, as
- * compileTraining reads them, extracted afresh first from the WhatsTraining installed under `addonsDir` when given.
- * Throws NO_WHATSTRAINING when those records are missing: without their rank groups and quests the build would ship a
- * training table that calls superseded spells due, so the last good build stays.
- */
 export async function readTraining(
   storeDir,
   { extractRoot = join(storeDir, ".."), addonsDir } = {},

@@ -1,6 +1,3 @@
-// tools/forever/lib/csv.mjs: RFC 4180 CSV as wago.tools serves it (comma, double-quote quoting, "" escapes, quoted
-// newlines), each row keyed by the header and carrying its raw text for the record hash.
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

@@ -1,21 +1,3 @@
-// Full Wowhead Forever entity pages for what list rows and tooltips lack: NPC loot (drops with chance), trainer spells and vendor
-// stock (sells), object contents, item sources (dropped by, sold by, contained in, quest reward, crafted), and
-// spawns (g_mapperData), as contract records of source `wowhead-page` (.work/tauracle/forever-contract.md). Usage:
-//   node tools/forever/pages.mjs [--type npc|object|item] [--ids a-b] [--dry-run] [--max <n>]
-//                                [--config <tauracle.config.json>] [--out <data/forever>]
-//
-// Which pages: every entity data/forever/out/wowhead-list/<type>.jsonl (tools/forever/lists.mjs) lists, PAGE_CONCURRENCY
-// at a time. Each page costs one Firecrawl credit (www.wowhead.com refuses plain requests and sends no ETag), so a page is read once and
-// again only when its list envChange (status and labels) or its tooltip hash
-// (data/forever/out/wowhead-tooltip/<type>.jsonl) differs from the one recorded when it was read. A page the shared
-// tools/web.mjs raw cache already holds (data/web-cache/.raw, bought by tools/consensus.mjs) is read from there.
-// --max caps network fetches (credits) per run. Progress per id lives in data/forever/state/wowhead-page.json
-// (envChange key, tooltip hash and page hash per id), written every 50 ids and at the end; a killed run resumes from
-// it and from the page cache without spending a credit twice. --dry-run reads caches only and writes nothing.
-// A page that needs no read and was parsed by the same parser (a hash of lib/wowhead.mjs, state `parser`) keeps its
-// last record without its cached copy being opened; a parser change parses every cached page again. The forever.mjs
-// pipeline hands in the list rows and tooltip hashes it already holds (`inputs`), so their files are not read again.
-// Takes the shared run lock (lib/runlock.mjs); a blocked run logs that and exits 0.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -43,10 +25,8 @@ const PARSER = createHash("sha256")
   .slice(0, 16);
 export const PAGE_TYPES = ["npc", "object", "item"];
 const PAGE_CONCURRENCY = 8;
-/** Ids between state checkpoints and between progress lines. */
 const CHECKPOINT_EVERY = 50;
 const PROGRESS_EVERY = 500;
-/** Errors that end network reads for the run: a spent --max or credit limit (cached pages are still read). */
 const STOPS = new Set(["BUDGET", "FLOOR", "DAILY_CAP", "RESEARCH_BUDGET", "CREDIT_CHECK"]);
 
 const typed = (code, message) => Object.assign(new Error(message), { code });
@@ -56,7 +36,6 @@ const viaLine = (via) =>
     .map(([k, v]) => `${k}:${v}`)
     .join(",");
 
-/** Whether a page's canonical link names this entity; a page without one is taken as asked. */
 export function isPageOf(type, id, html) {
   const seen = pageIdentity(html);
   return !seen || (seen.type === type && seen.id === id);
@@ -67,10 +46,6 @@ export const pageUrl = (type, id) => `https://www.wowhead.com/forever/${type}=${
 const envKey = (record) =>
   JSON.stringify([record.fields.envChange ?? null, record.fields.extra?.envChangeLabels ?? []]);
 
-/**
- * Why a list record's page must be read now, or null. entry: the state recorded when the page was last read.
- * 'never-fetched' may be served by a cache; 'envChange' and 'tooltip' need a fresh read.
- */
 export function needsFetch(entry, record, tooltipHash) {
   if (!entry) return "never-fetched";
   if (entry.envKey !== envKey(record)) return "envChange";
@@ -78,11 +53,6 @@ export function needsFetch(entry, record, tooltipHash) {
   return null;
 }
 
-/**
- * fetchEntity(url, { fresh }) -> { html, via, hash } over tools/web.mjs fetchPage (raw mode). Without `fresh` a page
- * in this source's raw cache or the shared one is used whatever its age; otherwise, or when neither holds it, it is
- * a network read, at most `max` of them (then BUDGET). dryRun never reads the network (CACHE_MISS).
- */
 export function pageFetcher(
   opts,
   { sharedRawRoot, max = Number.POSITIVE_INFINITY, dryRun = false } = {},
@@ -120,12 +90,6 @@ export function pageFetcher(
   return Object.assign(fetchEntity, { spent });
 }
 
-/**
- * Reads the pages each type needs into <outDir>/out/wowhead-page/<type>.jsonl and manifest.json.
- * ids: { lo, hi } to consider one id range only. inputs: { lists: { <type>: Map id -> list record }, tooltips:
- * { <type>: Map id -> tooltip hash } } in place of their files. parser: see PARSER.
- * -> { stopped: null | <code>, types: { <type>: counts } }.
- */
 export async function runPages({
   types,
   fetchEntity,

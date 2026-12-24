@@ -1,10 +1,3 @@
-// Writes addon/Tauracle/Generated/Plan.lua: per class and spec, the Pawn scale, usable gear, talent order and
-// source priority, macro templates and the finisher point count, each with the research it came from; and the
-// aggregated quest data of data/overrides/quests.json (tools/consensus.mjs), winner values only.
-// Usage: node tools/plan.mjs [--overrides <quests.json>]
-// Specs come from data/specs.json: { "specs": [ { classId, specId, scaleName, research, leveling } ] }
-// Per spec it reads the newer of data/research/<file> and the refresh job's data/live/research/<file> (live wins a
-// tie), and refuses to write when any spec's research would be older than the plan on disk.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -36,8 +29,6 @@ const ARMOR_SUBCLASS = { Cloth: 1, Leather: 2, Mail: 3, Plate: 4, Shields: 6 };
 const MISC_ARMOR = 0;
 const RELIC = { DRUID: 8, PALADIN: 7, SHAMAN: 9 };
 const CLASS_RANGED = { WARRIOR: ["Bows", "Guns", "Crossbows"] };
-/** The melee weapons a class trains, by how it holds them (the classes in the Forever skill lines' masks), for the
- *  classes whose spec guides name only some of them. */
 const CLASS_MELEE = {
   WARRIOR: [
     ["One-Handed Axes", "One-Handed Maces", "One-Handed Swords", "Fist Weapons", "Daggers"],
@@ -69,9 +60,6 @@ const cite = (research, ids) =>
 
 const ITEMS_TOKEN = /\{(\??)(\w+):@(\w+)(?:\.(\w+))?\}/g;
 
-/** A macro body with each item token naming a list of bar-roles.json's `items` by @key (its ids) or @key.list
- *  ({?item:@camp}, {?hpotion:@consumable.healing}) written out with that list's ids, the token the addon resolves; the
- *  kind and `?` carry over. An unknown key or an empty list throws, so a macro never names items the data lacks. */
 export function expandItems(body, items) {
   return body.replace(ITEMS_TOKEN, (_, optional, kind, key, list) => {
     const ids = items?.[key]?.[list ?? "ids"];
@@ -81,8 +69,6 @@ export function expandItems(body, items) {
   });
 }
 
-/** The only commands a macro body may hold. Bodies come from research read off web pages, and other commands run code,
- *  speak or leave the guild. */
 const MACRO_COMMANDS = [
   "#showtooltip",
   "/cast",
@@ -99,7 +85,6 @@ const MACRO_COMMANDS = [
   "/petautocastoff",
 ];
 
-/** The first line of a macro body whose command is none of MACRO_COMMANDS, as its first word; undefined when all are. */
 export const strayCommand = (body) =>
   body
     .split(/[\r\n]/)
@@ -113,8 +98,6 @@ const bodyOf = (name, body, items) => {
   return expandItems(body, items);
 };
 
-/** A macro row's per-mode fields as the addon reads them (Kernel/Plan.lua ForMode): "skip", or body, pages, bar and
- *  learnedAt, the body's item tokens written out. */
 const modeOf = (name, items) => (over) =>
   over === "skip"
     ? over
@@ -146,11 +129,6 @@ const macroOf =
     ...(doneIcon ? { doneIcon } : {}),
   });
 
-/** The plan for one character from its research file (data/research/*.json) and the macros every class shares
- *  (data/research/shared-macros.json): the spec's macros, then the shared ones, then its class's (TAUR_Heal,
- *  TAUR_Buff, the class's buffs, and each class macro whose `specs` names this spec or that has none), each cited
- *  from the file it comes from. `items` is bar-roles.json's items, the lists a macro body names by @key
- *  ({?item:@camp}). */
 export function buildPlan(character, research, shared, items) {
   const own = shared?.classes?.[research.class] ?? {};
   const common = [
@@ -259,7 +237,6 @@ const lua = (v, indent = "") => {
   if (Array.isArray(v)) return `{ ${v.map((x) => lua(x, indent)).join(", ")} }`;
   if (v && typeof v === "object") {
     const inner = `${indent}  `;
-    // Integer keys (class and spec ids) stay numbers in Lua; the game looks them up as numbers.
     const key = (k) =>
       /^\d+$/.test(k)
         ? `[${k}]`
@@ -272,8 +249,6 @@ const lua = (v, indent = "") => {
   return typeof v === "string" ? JSON.stringify(v) : String(v);
 };
 
-/** bestArmor for Generated/Plan.lua from data/research/best-armor.json: class -> armor subclass id -> the level that
- *  armor type becomes the class's best. */
 export function compileBestArmor(data) {
   return Object.fromEntries(
     Object.entries(data.classes).map(([cls, c]) => [
@@ -290,7 +265,6 @@ export function compileBestArmor(data) {
 
 const OVERRIDE_KINDS = ["objectives", "location", "itemSource", "start", "end"];
 
-/** Only the listed fields that hold a value, so no citation field and no null reaches the Lua. */
 const pick = (o, keys) =>
   Object.fromEntries(
     keys.filter((k) => o?.[k] !== undefined && o[k] !== null).map((k) => [k, o[k]]),
@@ -316,14 +290,6 @@ const FIELDS = [
   [/^(start|end)$/, (m) => [m[1], null, endpoint]],
 ];
 
-/**
- * data/overrides/quests.json -> { quests, counts }: quests[questId] = { objectives, location = { "<kind>:<id>" = points },
- * itemSource = { [itemId] = sources }, start, end }, each the winner's value with its citation left in the JSON; counts
- * = overrides per kind. A field no rule settled ({ unresolved: true }) has no winner and is left out, as is a
- * low-confidence one (lowConfidence: its winner's points lie on a continent or world map only), and so is one `reject`
- * (questId, field, override) refuses (itemSourceForOthers, itemPlacesOnFriendly). `amend` (field, value) gives the value to
- * write (withoutRareSpawns). A field of no known kind throws.
- */
 export function compileQuestOverrides(
   overrides,
   { reject = () => false, amend = (_field, value) => value } = {},
@@ -355,7 +321,6 @@ const CONTINENTS = new Set([1414, 1415]);
 const shareRace = (a, b) =>
   typeof a !== "number" || typeof b !== "number" || (BigInt(a) & BigInt(b)) !== 0n;
 
-/** A reader of the store's records by type, [] for a type it lacks; each file is parsed once per reader. */
 function storeRows(store) {
   const read = new Map();
   return (name) => {
@@ -374,13 +339,6 @@ function storeRows(store) {
   };
 }
 
-/**
- * compileQuestOverrides' `reject` from the store (data/forever/store): an itemSource winner that names fewer droppers
- * than QuestieDB does, all of them QuestieDB's, for an item the store ties only to other quests (`relatedQuests`) that
- * no race able to take this quest can take, when those droppers spawn on no continent where the quest is given or
- * handed in and one of QuestieDB's does, such as Fire Tar (5026) for Call of Fire (1525, Horde): Wowhead names only
- * the Tunnel Rat Geomancer of the Dwarf quest 94466, QuestieDB the Razormane droppers in the Barrens too.
- */
 export function itemSourceForOthers(store, rows = storeRows(store)) {
   const quest = new Map(rows("quest").map((r) => [r.id, r.fields ?? {}]));
   const related = new Map(
@@ -443,13 +401,6 @@ const RARES = new Set([2, 4]);
 const RARE_DROP = 10;
 const SURE_OBJECT = 50;
 
-/**
- * compileQuestOverrides' `amend` from the store: an itemSource winner without its mobs, when every one is a rare spawn
- * (classification RARES) that drops the item less than RARE_DROP percent of the time and one of its objects holds it at
- * least SURE_OBJECT percent. Rocket Car Parts (5798, quest 1110) lie in the Shimmering Flats'
- * rubble; Vile Sting (5937), a rare elite of 35, drops one 2.5% of the time, and as a source it held the quest to 37. A
- * mob of any other rank stays, since it may stand guard at the object: Klaven Mortwake at his journal (2359).
- */
 export function withoutRareSpawns(store, rows = storeRows(store)) {
   const rank = new Map(rows("npc").map((r) => [r.id, r.fields?.extra?.classification]));
   const sources = new Map(rows("item").map((r) => [r.id, r.fields?.sources ?? []]));
@@ -472,12 +423,6 @@ const anyOf =
   (...args) =>
     rules.some((rule) => rule(...args));
 
-/**
- * compileQuestOverrides' `reject` from the store: a `location:item:<id>` winner whose every point is a spawn of a
- * dropper (by the item's `sources` or the NPC's own `loot`; either may leave the drop out) friendly to both factions
- * (`react` [1, 1]), which no player fights, such as Frost Oil (3829) for quest 713 on Cenarion Hold Infantry. A boss is
- * left out of the rule: one marked friendly to both (Maws) is the data's error, not a guard.
- */
 export function itemPlacesOnFriendly(store, rows = storeRows(store)) {
   const key = (uiMapId, x, y) => `${uiMapId}:${Math.round(x * 10)}:${Math.round(y * 10)}`;
   const friendlyAt = new Map();
@@ -515,11 +460,6 @@ export function itemPlacesOnFriendly(store, rows = storeRows(store)) {
   };
 }
 
-/** Lua source for Generated/Plan.lua: plans[classId][specId], defaults[classId] = the leveling spec,
- *  specs[classId][specId] = { name, tab, primaryForTab } for the first-login wizard, barRoles (the bar roles of
- *  data/research/bar-roles.json, its zones, items, side-bar item groups, shared, classes, play modes and group contexts), bestArmor (compileBestArmor) and refreshedAt
- *  (when written); and, given `quests` (compileQuestOverrides), ns.GeneratedQuests, the aggregated quest data the
- *  QuestieDB port lays over QuestieDB's. */
 export function renderPlanLua(plans, { refreshedAt, barRoles, bestArmor, quests } = {}) {
   const byClass = {};
   const defaults = {};
@@ -579,7 +519,6 @@ export function renderPlanLua(plans, { refreshedAt, barRoles, bestArmor, quests 
 
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
 
-/** { research, path, from: tracked|live }: the newer asOf of the tracked file and its live overlay (live wins a tie). */
 export function pickResearch(
   spec,
   { repo = repoRoot, liveDir = join(repoRoot, "data", "live", "research") } = {},
@@ -601,7 +540,6 @@ for c, byClass in pairs(ns.GeneratedPlan and ns.GeneratedPlan.plans or {}) do
   for s, p in pairs(byClass) do __plan.rows[#__plan.rows + 1] = { key = c .. ":" .. s, asOf = p.researchAsOf } end
 end`;
 
-/** { refreshedAt, researchAsOf: { "classId:specId": asOf } } of the Plan.lua on disk, or null when there is none. */
 export async function readPlanFile(path) {
   if (!existsSync(path)) return null;
   const source = readFileSync(path, "utf8").replace(/^local _, ns = \.\.\.$/m, "ns = {}");
@@ -622,10 +560,6 @@ function olderThanDisk(disk, plans) {
   return out;
 }
 
-/**
- * Builds every spec's plan and the aggregated quest data (`overridesPath`, none when the file is missing) and writes
- * `dest` (temp file, then rename) unless it would be older: { plans, refused, quests: { count, counts } }.
- */
 export async function writePlan({
   specsPath = join(repoRoot, "data", "specs.json"),
   repo = repoRoot,

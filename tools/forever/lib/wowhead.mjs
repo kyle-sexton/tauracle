@@ -1,12 +1,3 @@
-// Shared Wowhead Forever parsing and store helpers for tools/forever/lists.mjs and pages.mjs
-// (contract: .work/tauracle/forever-contract.md).
-//
-// List pages carry their rows in one of three shapes: a `<script type="application/json"
-// id="data.page.listPage.listviews">` array (objects, zones), a `new Listview({... data: [...]})` call (npcs, quests,
-// factions), or `new Listview({... data: <name>})` with `var <name> = [...]` (items, spells, item sets). Row literals
-// may use unquoted keys (`popularity:4968`), so they are read with looseJsonAt, never evaluated. A page lists at most
-// 1,000 rows; a capped one says so with `_truncated` and a note "15,601 NPCs found (1,000 displayed)" or a
-// `totalCount`. A page under the cap has no note: its total is its row count.
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -15,7 +6,6 @@ import { ParseError, parseListviews, parseMapperData } from "../../consensus.mjs
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 
-/** End index (inclusive) of the bracketed value opening at text[start]; strings may hold brackets. */
 function valueEnd(text, start) {
   let depth = 0;
   let quote = null;
@@ -34,7 +24,6 @@ function valueEnd(text, start) {
   throw new ParseError(`unterminated value at ${start}`);
 }
 
-/** A JavaScript object or array literal as JSON text: unquoted keys quoted, '...' strings as "...". */
 function toJson(literal) {
   let out = "";
   for (let i = 0; i < literal.length; i += 1) {
@@ -63,7 +52,6 @@ function jsonAt(text, start) {
   return JSON.parse(text.slice(start, valueEnd(text, start) + 1));
 }
 
-/** The JavaScript object or array literal opening at text[start], read as data (never evaluated). */
 export function looseJsonAt(text, start) {
   const literal = text.slice(start, valueEnd(text, start) + 1);
   try {
@@ -132,7 +120,6 @@ function listviews(html) {
   return views;
 }
 
-/** The total a view states ("15,601 NPCs found", totalCount), else its row count when it is not capped. */
 function viewTotal(view) {
   if (view.totalCount != null) return view.totalCount;
   const found = view.note && /^([\d,]+)\s.*\bfound\b/.exec(view.note);
@@ -141,11 +128,6 @@ function viewTotal(view) {
   return view.rows.length;
 }
 
-/**
- * A Wowhead Forever list page -> { page, activeFilters: [{id, select, value}], rows, total, truncated }.
- * `viewId` is the list's listview (npcs, items, ...). A list page whose filter matches nothing has no listview: rows
- * [] and total 0. Anything else without the listview (a challenge page, another page) is a ParseError.
- */
 export function parseListPage(html, viewId) {
   const filter = callArgument(html, "Filter.init");
   const view = listviews(html)[viewId];
@@ -173,7 +155,6 @@ const positive = (list) => {
 };
 const nonZero = (n) => (Number.isFinite(n) && n !== 0 ? n : undefined);
 
-/** Contract field name -> how it reads from a list row, per type (row keys consumed so the rest goes to extra). */
 const FIELDS = {
   npc: { level: "maxlevel", minLevel: "minlevel", zoneIds: ["location", positive] },
   object: { zoneIds: ["location", positive] },
@@ -207,7 +188,6 @@ const FIELDS = {
 };
 const NOT_EXTRA = new Set(["id", "name", "popularity", "envChange"]);
 
-/** One list row -> { id, type, source: 'wowhead-list', fields, hash }; hash is over the row without its popularity. */
 export function listRecord(type, row) {
   const { popularity: _popularity, ...data } = row;
   const fields = { name: row.name };
@@ -228,7 +208,6 @@ export function listRecord(type, row) {
   return { id: row.id, type, source: "wowhead-list", fields, hash: sha256(JSON.stringify(data)) };
 }
 
-/** The page's listviews as { <id>: rows }: tools/consensus.mjs parseListviews, or listviews() where its strict JSON fails (unquoted keys). */
 function entityViews(html) {
   try {
     return {
@@ -251,7 +230,6 @@ function entityViews(html) {
 const round2 = (n) => Number(n.toFixed(2));
 const round4 = (n) => Number(n.toFixed(4));
 const outOf = (r) => r.outof ?? r.modes?.["0"]?.outof;
-/** A loot row's chance in percent (4 decimals, so a 3-in-73,321 drop stays above 0), absent when the row has no count. */
 const chance = (r) =>
   r.count > 0 && outOf(r) > 0 ? round4((r.count / outOf(r)) * 100) : undefined;
 const withChance = (base, r) => {
@@ -260,7 +238,6 @@ const withChance = (base, r) => {
 };
 const lootOf = (rows) => rows.map((r) => withChance({ itemId: r.id }, r));
 
-/** g_mapperData -> [{ uiMapId, x, y }] in 0-100 percent (2 decimals), or undefined when the page has none. */
 function spawnsOf(html) {
   if (!/g_mapperData\s*=/.test(html)) return undefined;
   return parseMapperData(html).map((p) => ({
@@ -293,7 +270,6 @@ const NPC_EXTRA_LOOT = ["pickpocketing", "skinning", "mining", "herbalism", "eng
 const OBJECT_EXTRA_LOOT = ["mining", "herbalism", "fishing"];
 const TEACHES = ["teaches-ability", "teaches-recipe"];
 
-/** The entity a Wowhead page is about, from its canonical link: { type, id }, or null when the page has none. */
 export function pageIdentity(html) {
   const m =
     /<link rel="canonical" href="https:\/\/www\.wowhead\.com\/(?:[a-z]+\/)?([a-z-]+)=(\d+)/.exec(
@@ -302,7 +278,6 @@ export function pageIdentity(html) {
   return m ? { type: m[1], id: Number(m[2]) } : null;
 }
 
-/** The fields a page gives for its type (contract names; site-specific lists under extra). Absent views give absent fields. */
 export function parseEntityPage(type, html) {
   const { rows: views, capped } = entityViews(html);
   const fields = {};
@@ -311,7 +286,6 @@ export function parseEntityPage(type, html) {
     if (views.drops) fields.loot = lootOf(views.drops);
     if (views.sells) {
       fields.sells = views.sells.map((r) => r.id);
-      // A sells row's `avail` (item pages say `stock`) is the vendor's stock; -1 is unlimited.
       extra.stock = views.sells.map((r) => {
         const stock = r.avail ?? r.stock;
         return {
@@ -353,7 +327,6 @@ export function parseEntityPage(type, html) {
   return fields;
 }
 
-/** Writes through a temporary file renamed into place (retrying a rename a peer briefly blocks on Windows). */
 export function writeAtomic(path, text) {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
@@ -375,7 +348,6 @@ export function writeAtomic(path, text) {
 export const readJson = (path, fallback) =>
   existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : fallback;
 
-/** A .jsonl file -> Map id -> record (empty when the file is absent). */
 export function readJsonl(path) {
   const map = new Map();
   if (!existsSync(path)) return map;
@@ -387,7 +359,6 @@ export function readJsonl(path) {
   return map;
 }
 
-/** Records sorted by id as JSON lines; returns { text, hash }. */
 export function jsonlText(records) {
   const text = [...records]
     .sort((a, b) => a.id - b.id)
@@ -396,5 +367,4 @@ export function jsonlText(records) {
   return { text, hash: sha256(text) };
 }
 
-/** The manifest's missing ids: at most 1000 listed, plus their count. */
 export const missingOf = (ids) => ({ missing: ids.slice(0, 1000), missingCount: ids.length });

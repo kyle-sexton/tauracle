@@ -1,14 +1,3 @@
-// What the Forever collectors have left behind, for `node tools/forever.mjs --report` (section `stale`): per type and
-// source, the entities never fetched, the failures by class (tools/web.mjs failureClass) with when each is tried again,
-// and when the type was last fully checked; plus consensus.mjs's failed quest pages (data/overrides/checked.json).
-//   tooltip  listed: ids the Wowhead list (else db2) names; never-fetched: listed ids with no tooltip read and no failure;
-//            failed by class: transient ones are tried next run, permanent ones once web.mjs's failureRetryDays pass
-//            after the failure its cache record holds (no record: next run); last-full: the build gate's last full
-//            re-check and its build (tools/forever/tooltips.mjs).
-//   page     candidates: list rows pages.mjs reads (new, updated, unconfirmed, no envChange); never-fetched and failed
-//            as above.
-//   list     last-complete: when the type's slices last read clean; failed-slices.
-//   consensus  failed pages by class: transient next run, permanent after consensus.mjs RETRY_DAYS.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -29,14 +18,12 @@ const readJson = (path, fallback) => {
   }
 };
 
-/** A manifest's failures, each with what the cache record of its url says of it. */
 const recordedFailures = (failed, urlOf, cache) =>
   failed.map(({ id, code }) => {
     const { reason, at, transient } = cacheRecord(urlOf(id), cache)?.failure ?? {};
     return { code, reason, at, transient };
   });
 
-/** { transient: { count }, permanent: { count, from, to, nextRun } } from [{ at, code, reason }] and the retry window in days. */
 function byClass(failures, days) {
   const out = {
     transient: { count: 0 },
@@ -61,10 +48,6 @@ function byClass(failures, days) {
   return out;
 }
 
-/**
- * The stale section. root: data/forever; overridesDir: data/overrides; lists: { <type>: Map id -> list record } the
- * caller already holds (else the list files are read); limits: web.mjs limits (failureRetryDays).
- */
 export function staleOf({ root, overridesDir, lists = {}, limits = LIMITS }) {
   const days = limits.failureRetryDays ?? LIMITS.failureRetryDays;
   const out = join(root, "out");
@@ -142,7 +125,6 @@ const classLine = (f) => {
   return `failed transient=${f.transient.count} (next run) permanent=${p.count}${p.count ? ` (${when})` : ""}`;
 };
 
-/** The stale section as text lines. */
 export function formatStale(stale) {
   const lines = ["stale"];
   for (const [type, e] of Object.entries(stale.types)) {

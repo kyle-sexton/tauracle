@@ -8,7 +8,6 @@ const phaseFile = (questieDir, name) =>
 const LOADER =
   "local modules = {} QuestieLoader = {} function QuestieLoader:CreateModule(n) modules[n] = modules[n] or {} return modules[n] end QuestieLoader.ImportModule = QuestieLoader.CreateModule";
 
-/** Lua that fills Questie's ContentPhases module for the Forever client, for a chunk that already has a QuestieLoader. */
 export const phaseLua = (questieDir) =>
   ["ContentPhases.lua", "Forever.lua"]
     .map(
@@ -17,7 +16,6 @@ export const phaseLua = (questieDir) =>
     )
     .join("\n");
 
-/** The ids of the quests of Forever content phases after the active one, by an installed Questie; none without its phase list. */
 export async function laterPhaseQuests(questieDir) {
   if (!existsSync(phaseFile(questieDir, "Forever.lua"))) return [];
   const { __later } = await readGlobals(

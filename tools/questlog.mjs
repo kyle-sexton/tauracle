@@ -1,6 +1,3 @@
-// Prints a character's quest log as Tauracle last saved it (TauracleCharacter.questLog, Features/Quests/Observed.lua;
-// written by the game on /reload or logout), one quest per line, lowest level first.
-// Usage: node tools/questlog.mjs --character Turok [--json] [--wtf <WTF folder>]
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -10,7 +7,6 @@ import { requireSavePath } from "./journal.mjs";
 import { luaValues, readGlobals } from "./lua.mjs";
 import { printLine } from "./print.mjs";
 
-/** The saved quest log: { at, quests: [{ id, title, level, complete, failed, objectives: [{ text, done, have, need }] }] }. */
 export async function readQuestLog(wtfDir, character) {
   const file = requireSavePath(wtfDir, character);
   const { TauracleCharacter } = await readGlobals(readFileSync(file, "utf8"), [
@@ -35,7 +31,6 @@ function summary(q) {
   return q.objectives.map((o) => `${o.text} ${o.have}/${o.need}`).join(", ");
 }
 
-/** One line per quest: `<id> <title> [<level>] <progress or state>`. */
 export function formatQuestLog(log) {
   return sortByLevel(log.quests).map((q) => `${q.id} ${q.title} [${q.level}] ${summary(q)}`);
 }

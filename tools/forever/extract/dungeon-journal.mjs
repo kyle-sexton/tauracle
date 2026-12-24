@@ -8,11 +8,9 @@ export const SOURCE = "dungeon-journal";
 
 const SIDES = Object.freeze({ Alliance: "A", Horde: "H", Both: "AH" });
 const FILES = Object.freeze(["Dungeons.lua", "QuestMaps.lua"]);
-/** Any constant the data files read is an empty string: only ids, levels and places are kept. */
 const STUB =
   'local blank = setmetatable({}, { __index = function() return "" end })\nForeverDungeonJournal_NS = { Constants = blank }\n';
 
-/** The journal's dungeon quests and quest start places as quest records: name, level, minLevel, faction, extra.startAt. */
 export function questRecords(dungeons, places) {
   const byId = new Map();
   const at = (id) => byId.get(id) ?? byId.set(id, {}).get(id);
@@ -34,7 +32,6 @@ export function questRecords(dungeons, places) {
   return [...byId].map(([id, fields]) => ({ id, fields }));
 }
 
-/** { build, byType } for ForeverDungeonJournal under the AddOns folder; a missing addon adds nothing. */
 export async function extract(addonsDir) {
   const root = join(addonsDir, "ForeverDungeonJournal");
   const files = FILES.map((f) => join(root, "Data", f)).filter((f) => existsSync(f));

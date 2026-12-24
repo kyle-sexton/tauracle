@@ -1,13 +1,5 @@
-// RFC 4180 CSV parsing for wago.tools DB2 exports: comma separated, fields optionally double-quoted, "" inside a
-// quoted field is one quote, quoted fields may hold commas and line breaks, rows end in LF or CRLF.
-
 const typed = (code, message, extra) => Object.assign(new Error(message), { code }, extra);
 
-/**
- * { header, rows: [{ values: { <column>: string }, raw }], errors: [{ line, code: 'FIELD_COUNT', fields }] }.
- * `raw` is the row's source text without its line ending; `line` is the 1-based line the row starts on. A row whose
- * field count differs from the header's goes to errors instead of rows.
- */
 export function parseCsv(input) {
   const text = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
   const records = [];

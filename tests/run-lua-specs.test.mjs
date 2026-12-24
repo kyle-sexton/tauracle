@@ -1,7 +1,3 @@
-// Runs every tests/lua/*.spec.lua. A spec names the addon files it needs on `-- loads:` lines (and data files on
-// `-- json:` lines);
-// each is run the way the game runs it, with (addonName, addonTable) as its varargs.
-
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

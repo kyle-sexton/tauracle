@@ -113,12 +113,6 @@ end
 __walk = out
 `;
 
-/**
- * A model walk of the real aggregate route from `start` to `stop` through the real Sources/Aggregate/Adapter.lua and
- * Features/Route/Port.lua: every quest below `start` done, the player standing where the last step pointed, each
- * quest paying its QuestXP formula on turn-in and `k - 1` times its base XP in kills. Returns what share of the XP
- * came from the route's grind steps (`dry`), how often it showed nothing (`empty`) and how often it crossed continents.
- */
 export async function walkAggregate({
   faction,
   race,

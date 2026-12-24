@@ -26,16 +26,9 @@ const FIXTURE = JSON.parse(
 const KEY = "fdb_SECRET_test";
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
-/**
- * Requests one full pull makes at page size 2 against the fixture: meta 1, items 3 (5 rows), quests 2 (3 rows), spells,
- * zones, vendors and itemsets 1 each, dungeons list + Shadowfang Keep, professions list + alchemy, classes list + warrior,
- * gathering 4 + one skinning zone, poisons, disenchant, merchants-favor, battlegrounds and endgame 1 each, builds 2
- * (3 rows), buffs-nerfs 1, bis list 1 + 24 for its one spec (11 levels and level 60 easy, each side), changes-seen 1.
- */
 const FULL_PULL = 55;
 const LEVELS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
 
-/** A fake ForeverDB serving the fixture in the documented {data, meta} envelope, paging lists by limit and offset. */
 function fakeApi(fixture = FIXTURE) {
   const calls = [];
   const state = {
@@ -100,7 +93,6 @@ function fakeApi(fixture = FIXTURE) {
   return { calls, state, transport };
 }
 
-/** A fake clock and a sleep that advances it, so rate-limit waits take no real time. */
 function fakeTime(start = "2026-12-03T12:00:00Z") {
   let t = Date.parse(start);
   const sleeps = [];
@@ -149,7 +141,6 @@ function sandbox(t, { apiKey = KEY, foreverdb = {}, ...rest } = {}) {
   return { dir, api, time, lines, run, out, records, record, manifest, state };
 }
 
-/** Every file under dir, recursively. */
 function filesUnder(dir) {
   return readdirSync(dir, { recursive: true })
     .map((f) => join(dir, f))

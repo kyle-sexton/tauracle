@@ -1,7 +1,3 @@
-// consensus.mjs --all: every QuestieDB quest plus the route and the game record, progress lines, a run that resumes
-// after a kill without reading a cached page again, failed fetches retried only after 7 days or on changed inputs,
-// and overrides that a page it could not read never deletes or shrinks.
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -13,15 +9,8 @@ const DAY = 86400000;
 const T0 = Date.UTC(2026, 11, 4);
 const at = (day) => new Date(T0 + day * DAY).toISOString();
 
-/** The pages quest 30's run tries and the fixtures lack: each fetch of them fails with 'no fixture'. */
 const MISSING_30 = [`${WH}/item=15883`, `${WH}/item=15885`, `${WH}/object=177790`];
 
-/**
- * runConsensus deps over a cache the test owns, kept as tools/web.mjs fetchPage keeps its disk cache: a read is served
- * from the cache while the entry is younger than maxAgeDays (0 always fetches), else it is fetched (a Wowhead page
- * through Firecrawl, one credit; a tooltip plainly) and cached on `day`, which is also the run's clock. `net` records
- * each fetch as `<url> ok|failed`; `pages` overrides the fixture map.
- */
 function harness({
   cache = new Map(),
   day = 0,
@@ -54,7 +43,6 @@ function harness({
 const ok = (net) => net.filter((n) => n.endsWith(" ok")).map((n) => n.slice(0, -3));
 const failed = (net) => net.filter((n) => n.endsWith(" failed")).map((n) => n.slice(0, -7));
 const isTooltip = (url) => url.includes("/tooltip/");
-/** Fetches of a url the cache already held: what a resumed or repeated run must never spend. */
 const refetchedFrom = (net, cachedBefore) =>
   net.map((n) => n.split(" ")[0]).filter((u) => cachedBefore.has(u));
 const fake = (tag) => ({

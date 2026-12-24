@@ -30,7 +30,6 @@ const T0 = new Date("2026-12-12T10:00:00Z");
 const T1 = new Date("2026-12-13T10:00:00Z");
 const quest = (id, level) => ({ id, fields: { name: `Quest ${id}`, level } });
 let tick = 0;
-/** Writes a source's quests; each write gets its own file time, as a day's run would. */
 function put(root, source, quests, build) {
   writeSource(root, source, { quest: quests }, { build });
   tick += 1;

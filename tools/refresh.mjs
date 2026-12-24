@@ -1,13 +1,3 @@
-// The daily refresh job's deterministic part; tools/refresh-run.mjs drives it, run daily by the Windows scheduled task
-// tauracle-refresh (register: pwsh -NoProfile -File tools/schedule-refresh.ps1 -Register [-At '5:00 AM']).
-// Usage: node tools/refresh.mjs --check      prints due=<sources,route,research | none> stale=<hours since lastRun | never>
-//        node tools/refresh.mjs --record     writes the RefreshRecord to data/refresh.json (after a refresh succeeded)
-//        node tools/refresh.mjs --research [--dry-run]   re-reads the due specs' sources through web.mjs
-//        node tools/refresh.mjs --promote    moves newer data/live/research/ files into data/research/
-// --check, --record and --research take --addons <AddOns dir>, --ledger <refresh.json> and --specs <specs.json>.
-// Due: sources when an installed source's TOC version differs from the recorded one; route when the RXPGuides
-// version or guide hash differs; research when a spec's asOf is over 24 hours old and it was not attempted today.
-// It writes only git-ignored files (data/refresh.json); --promote writes data/research/ for an attended commit.
 import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -31,8 +21,6 @@ import {
 
 const DAY = 86400000;
 
-/** The ledger, {} when there is none; one that does not parse (a power cut) is set aside as <path>.unreadable. One that
- *  cannot be read throws and stays where it is: it holds the pending pages and the credit count. */
 export function readLedger(path) {
   if (!existsSync(path)) return {};
   const text = retryBusy(() => readFileSync(path, "utf8"));
@@ -44,7 +32,6 @@ export function readLedger(path) {
   }
 }
 
-/** Merges `change` (an object, or a function of the ledger returning one) into the ledger; undefined drops a key. */
 export const updateLedger = (ctx, change) =>
   withLock(ctx.ledgerPath, async () => {
     const ledger = readLedger(ctx.ledgerPath);
@@ -57,7 +44,6 @@ const today = (now) => now().toISOString().slice(0, 10);
 const specKey = (s) => `${s.classId}:${s.specId}`;
 const specs = (ctx) => JSON.parse(readFileSync(ctx.specsPath, "utf8")).specs;
 
-/** Each spec's effective research (the newer of tracked and live) and its recorded state. */
 function specStates(ctx, ledger) {
   const recorded = new Map((ledger.specs ?? []).map((s) => [specKey(s), s]));
   return specs(ctx).map((s) => {
@@ -73,7 +59,6 @@ function specStates(ctx, ledger) {
   });
 }
 
-/** { due: [sources, route, research], stale (hours or null), lines } from the installed addons, research and record. */
 export function checkDue(ctx) {
   const ledger = readLedger(ctx.ledgerPath);
   const lines = [];
@@ -105,14 +90,10 @@ export function checkDue(ctx) {
   return { due, stale, lines };
 }
 
-/** Output lines of --check: the due= stale= line first, then one line per reason. */
 export function formatCheck({ due, stale, lines }) {
   return [`due=${due.length ? due.join(",") : "none"} stale=${stale ?? "never"}`, ...lines];
 }
 
-/** Writes lastRun, the installed source versions, the guide hash and each spec's asOf; a spec still over a day
- *  old gets today's lastAttempt, so its research is tried once a day. Keeps the credit ledger (`web`).
- *  `installed: false` keeps the recorded sources and guide hash, so sources and route stay due (the game ran). */
 export async function record(ctx, { installed = true } = {}) {
   return updateLedger(ctx, (ledger) => {
     const states = specStates(ctx, ledger).map((s) => ({
@@ -135,8 +116,6 @@ export async function record(ctx, { installed = true } = {}) {
   });
 }
 
-/** Moves each live research file whose asOf is newer than or equal to the tracked one into data/research/, and drops
- *  one identical to it, so a promoted copy never shadows a later tracked edit; returns the tracked paths written. */
 export function promote(ctx) {
   const out = [];
   for (const s of specs(ctx)) {
@@ -174,7 +153,6 @@ function cacheEntry(ctx, url) {
   };
 }
 
-/** True when the host has cached pages and every one came through firecrawl. */
 function firecrawlHost(ctx, host, memo) {
   if (!memo.has(host)) {
     const dir = join(ctx.cacheRoot, host);
@@ -185,10 +163,6 @@ function firecrawlHost(ctx, host, memo) {
   return memo.get(host);
 }
 
-/** The due specs' source URLs: plain ones (all, re-read daily) and firecrawl-only ones (cached via firecrawl, or
- *  uncached on a host only firecrawl has read), never-fetched and then oldest fetch first,
- *  cut to the credits left today under ctx.limits (the limits fetchPage uses; dailyCap null is no cap);
- *  `deferred` counts the firecrawl pages left for a later day. */
 export function researchTargets(ctx) {
   const ledger = readLedger(ctx.ledgerPath);
   const byUrl = new Map();
@@ -225,12 +199,8 @@ export function researchTargets(ctx) {
   };
 }
 
-/** The fetchPage error codes that say no further credit will be given today. */
 const NO_CREDIT = new Set(["FLOOR", "DAILY_CAP", "RESEARCH_BUDGET", "CREDIT_CHECK"]);
 
-/** Fetches the targets (web.mjs, at most half a day old so every nightly run reads them, daily budget) and reports per page { url, files, via, changed, error };
- *  changed means the page's guide text (guide-text.mjs textHash) differs, not its markup, ads or timestamps.
- *  A page that fails leaves the others to be read; only a refused credit stops the rotation. A dry run lists the targets without fetching. */
 export async function refreshResearch(
   ctx,
   { fetchPage = webFetch, fetchOptions = {}, dryRun = false, targets = researchTargets(ctx) } = {},
@@ -269,7 +239,6 @@ export async function refreshResearch(
   return results;
 }
 
-/** The live context; --addons, --ledger and --specs point --check, --record and --research at fixtures. */
 export function liveContext(flags = {}) {
   return {
     limits: webLimits(localConfig()),

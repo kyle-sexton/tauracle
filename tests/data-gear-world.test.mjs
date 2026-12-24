@@ -284,7 +284,6 @@ test("a mob seen at many places is written once and each place points at it", ()
   });
 });
 
-/** A store and source addons holding NPC 11896's patrol and a node of object 176584 on the old Eastern Plaguelands map, and their clean places. */
 function oldMapInputs(t) {
   const out = tempDir(t, "tauracle-oldmap-");
   const store = join(out, "store");

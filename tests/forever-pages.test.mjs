@@ -1,8 +1,3 @@
-// tools/forever/pages.mjs: which entity pages it reads, and that it never pays twice for a page. Pages go through the
-// real tools/web.mjs fetchPage over temp dirs; plain requests are refused (as www.wowhead.com does) and firecrawl
-// serves the trimmed real pages in tests/fixtures/forever/wowhead-page. Loot values are the fixture's, worked by hand
-// in forever-wowhead-parse.test.mjs.
-
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";

@@ -1,7 +1,3 @@
-// Wowhead Forever tooltip JSON (https://nether.wowhead.com/forever/tooltip/<type>/<id>) -> contract fields
-// (.work/tauracle/forever-contract.md), one parser per type in PARSERS. npc and object tooltips carry one zone (an
-// AreaTable id) and its coordinates in 0-100 percent; they become spawns on the uiMap QuestieDB's areaIdToUiMapId.lua
-// names for that zone, else stay under extra.coords. A field the tooltip does not state is absent.
 import { ParseError, parseTooltip as parseQuestTooltip } from "../../consensus.mjs";
 
 export const SOURCE = "wowhead-tooltip";
@@ -47,7 +43,6 @@ function stripTags(html) {
   return text;
 }
 
-/** The tooltip's visible text, one line per row, cell, block or <br>. */
 const lines = (html) =>
   decode(stripTags(html))
     .split("\n")
@@ -59,7 +54,6 @@ const num = (re, html) => {
   return m ? Number(m[1]) : undefined;
 };
 
-/** The object without its undefined values, empty objects and empty arrays; undefined when nothing is left. */
 function compact(obj) {
   const out = Object.fromEntries(
     Object.entries(obj).filter(
@@ -131,7 +125,6 @@ function item(data) {
   };
 }
 
-/** Name line, optional title lines, `Level <n|a - b|??> <type> (<rank>)`, then any further lines. */
 function npc(data, { areas }) {
   const text = lines(data.tooltip);
   const at = text.findIndex((l) => /^Level /.test(l));
@@ -213,7 +206,6 @@ function zone(data) {
 
 export const PARSERS = { item, npc, object, quest, spell, zone };
 
-/** A tooltip response body -> contract fields; ParseError for a body that is not a tooltip (e.g. {"error": ...}). */
 export function parseTooltipJson(type, json, ctx = {}) {
   const parser = PARSERS[type];
   if (!parser) throw new Error(`no tooltip parser for type ${type}`);
@@ -238,11 +230,6 @@ export const toRecord = (type, id, json, hash, ctx) => ({
   hash,
 });
 
-/**
- * Wraps a tools/web.mjs `plain` request function: a 429 or 503 pauses every request through the wrapper for the
- * response's Retry-After (seconds or an HTTP date, when the function returns `retryAfter`) or else baseMs * 2^attempt,
- * then retries, up to `retries` times; the last response is returned as is.
- */
 export function withBackoff(
   plain,
   {

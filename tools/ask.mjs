@@ -32,7 +32,6 @@ const describeLink = (link) => {
   return m ? `${m[2]} (${m[1]})` : link;
 };
 
-/** Lines describing the snapshot: level, scale, equipped by slot, then bags. */
 export function describeSnapshot(entry) {
   const d = entry.data;
   const lines = [

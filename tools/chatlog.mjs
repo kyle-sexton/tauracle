@@ -1,13 +1,7 @@
 import { closeSync, openSync, readSync, statSync } from "node:fs";
 
-/** Whether a chat log line is worth a session's attention: it names Tauracle or reports an error. */
 export const wanted = (line) => /Tauracle/.test(line) || /\berror\b/i.test(line);
 
-/**
- * A reader of the lines appended to `path` since it was made: read() returns the complete new lines; a partly
- * written last line waits for the read after its line break. A file that shrank (the game started a new log) is
- * read from its start; a missing file reads as no lines.
- */
 export function tail(path) {
   const size = () => {
     try {

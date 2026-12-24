@@ -1,7 +1,3 @@
-// tools/forever/db2.mjs: wago.tools DB2 CSVs for the installed build -> contract records per type, a manifest with
-// expected/collected/missing/hidden-in-client counts, a skip with no request when the build and outputs are
-// unchanged, conditional refetches (304) on --force, and tables wago does not have recorded as absent.
-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -36,11 +32,6 @@ const BUILDS = {
 const LAST_MODIFIED = "Mon, 30 Nov 2026 22:34:49 GMT";
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 
-/**
- * A game folder, an output root and tools/web.mjs options whose `plain` serves the fixtures as wago.tools would: CSV
- * by table with Last-Modified, 304 to If-Modified-Since, 400 "Table not found." for a table in `absent`, `status`
- * per table to force other replies.
- */
 function sandbox(t, { absent = [], status = {} } = {}) {
   const dir = tempDir(t, "tauracle-db2-");
   const wowRoot = join(dir, "game", "_forever_");

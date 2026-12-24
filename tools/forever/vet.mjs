@@ -86,29 +86,6 @@ function checkRule(rule, at, fail) {
   });
 }
 
-/**
- * The checked authority table (data/authority.json) from its parsed JSON: { types: { <type>: { <field>: rule } }, source }.
- * Throws AuthorityError naming the file and the bad entry. Used by tools/forever/normalize.mjs and tools/consensus.mjs.
- *
- * Format: { version: 1, types: { <type or *>: { <field or *>: rule } } }. A field of a type takes
- * types[type][field], else types[type]['*'], else types['*']['*']; every type entry needs its own '*'. A rule:
- *   order      authority tiers, best first: each element a source name or an array of names of equal authority
- *              (listed in preference order). Required, no source twice.
- *   agreement  true: within the best tier present, the value most other sources agree with wins; a tie is unresolved.
- *              false: the tier's first source wins and any disagreement inside the tier is unresolved.
- *   uncounted  sources in the order whose agreement is not counted: their rows repeat another source's, or are measured
- *              wrong in a pattern.
- *   unlisted   "last" (default): a source the order lacks ranks after every listed one, each its own tier, by name.
- *              "ignore": such a source never takes part.
- *   tiebreak   [{ kind: "witness", witness, flag, prefer, over, label }]: when `over` won, `prefer` disagrees with it,
- *              and `witness` (its candidate's `flag` exactly true) agrees with `prefer` and not with `over`, `prefer`
- *              wins. Every named source must be in the order.
- *   baseline   a source in the order whose value is the reference: the decision says whether the winner changes it.
- *   fillPoints true: an entity-reference winner (quest start or end) also takes the spots of losing sources naming the
- *              same entity that lie beyond the field's radius of its own; default false (the winner's spots only).
- * A disagreement is settled when the winner's tier outranks the dissenter, agreement picked it, or a tie-break fired;
- * any other disagreement is unresolved: the winner is still the first in preference, and the caller reports it.
- */
 export function validateAuthority(json, file = "data/authority.json") {
   const fail = (at, problem) => {
     throw new AuthorityError(`${file}: ${at}: ${problem}`);
@@ -136,7 +113,6 @@ export function validateAuthority(json, file = "data/authority.json") {
   return Object.freeze({ types: Object.freeze(types), source: json });
 }
 
-/** The authority table in `path` (default data/authority.json), checked. */
 export function loadAuthority(path = AUTHORITY_PATH) {
   let json;
   try {
@@ -149,16 +125,13 @@ export function loadAuthority(path = AUTHORITY_PATH) {
   return validateAuthority(json, path);
 }
 
-/** The rule for one field of one type. */
 export function ruleFor(authority, type, field) {
   const row = authority.types[type];
   return row?.[field] ?? row?.["*"] ?? authority.types["*"]["*"];
 }
 
-/** Every source a rule lists, best first. */
 export const orderOf = (rule) => rule.tiers.flat();
 
-/** [tier index, place in tier] of a source under a rule; null when the rule ignores it. */
 function placeOf(rule, source) {
   for (let t = 0; t < rule.tiers.length; t += 1) {
     const i = rule.tiers[t].indexOf(source);
@@ -167,7 +140,6 @@ function placeOf(rule, source) {
   return rule.unlisted === "ignore" ? null : [rule.tiers.length, 0];
 }
 
-/** A comparator of source names: listed best first, then unlisted by name. */
 export function bySourceRank(rule) {
   return (a, b) => {
     const pa = placeOf(rule, a) ?? [Number.POSITIVE_INFINITY, 0];
@@ -176,13 +148,6 @@ export function bySourceRank(rule) {
   };
 }
 
-/**
- * Decides one field. `candidates`: { <source>: candidate } holding only sources that have a value (a witness rule
- * reads candidate[flag]). `compare(a, b)` of two source names: true when their values disagree, false when they agree,
- * undefined when they cannot be compared. Returns null when no source the rule admits has a value, else { winner,
- * ranked, disagree, tieBreak, basis, unresolved, changesBaseline }: basis is single, unanimous, authority, agreement,
- * tiebreak or preference (the only one that is unresolved).
- */
 export function decide(rule, candidates, compare) {
   const ranked = Object.keys(candidates)
     .filter((s) => placeOf(rule, s))

@@ -6,7 +6,6 @@ import { byCodeUnit } from "../tools/order.mjs";
 import { harness, missing } from "./route-stops/harness.mjs";
 import { skipIf } from "./skip-if.mjs";
 
-/** Taxi names the data times that no flight path is learned at. */
 const NO_MASTER = {};
 
 const READ = `

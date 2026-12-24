@@ -71,7 +71,6 @@ function lastPosition(entries) {
   return null;
 }
 
-/** The character's route state from his Tauracle.lua and, beside it, RXPGuides.lua. */
 export async function readCharacterState(wtfDir, character) {
   const file = requireSavePath(wtfDir, character);
   const { TauracleCharacter: c, TauracleJournal: j } = await readGlobals(

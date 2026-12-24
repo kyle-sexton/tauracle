@@ -11,11 +11,6 @@ const ROUTE = /^\s*\["([\d.:]+)"\]\s*=\s*(\d+(?:\.\d+)?),\s*--\s*(.+?)\s*$/;
 
 const pathOf = (ids) => ids.join(">");
 
-/**
- * The route a flight takes of those listed for it, best known first, or null when nothing settles it. The first stands
- * unless a listed flight that takes another of them and goes on (`goingOn`: path -> the least seconds of those) is
- * quicker, which makes the first a detour; a first slower than another, with no flight going on along it, is not settled.
- */
 function usualRoute(routes, goingOn) {
   const [first] = routes;
   const onward = (r) => goingOn.get(pathOf(r.ids)) ?? Number.POSITIVE_INFINITY;
@@ -27,11 +22,6 @@ function usualRoute(routes, goingOn) {
   return alike(first.seconds, least) || onward(first) < Number.POSITIVE_INFINITY ? first : null;
 }
 
-/**
- * One side's flight file as rows { from, to, seconds, via }: each route is keyed by its stops' places on the taxi map
- * and names them in its comment, start first. `nodeOf(uiMapId, name)` is a stop's taxi node id. A flight with several
- * routes keeps its usualRoute, or is left out; a route with a stop nodeOf does not know is in `skipped`.
- */
 export function flightRoutes(text, nodeOf) {
   const flights = new Map();
   const goingOn = new Map();
@@ -76,7 +66,6 @@ export function flightRoutes(text, nodeOf) {
   };
 }
 
-/** Both sides' rows ({ <H | A>: rows }) as taxi records: extra.flightSeconds { <side>: { <toNodeId>: seconds } }. */
 export function taxiRecords(bySide) {
   const byId = new Map();
   for (const [side, rows] of Object.entries(bySide)) {
@@ -91,7 +80,6 @@ export function taxiRecords(bySide) {
   return [...byId.values()];
 }
 
-/** { build, byType } for the source addon's flight times under the AddOns folder; `out`: the collected sources, for the client's taxi nodes. */
 export async function extract(addonsDir, { out } = {}) {
   const root = join(addonsDir, "Leatrix_Plus");
   const files = {

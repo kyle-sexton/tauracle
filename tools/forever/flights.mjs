@@ -1,7 +1,6 @@
 import { byCodeUnit } from "../order.mjs";
 
 const MEDIAN_TAXI_YARDS_PER_SECOND = 30.3;
-/** Seconds, or share of the flight, two times of one flight may differ by: takeoff and landing are timed by hand. */
 const SAME_SECONDS = 5;
 const SAME_SHARE = 0.03;
 
@@ -12,16 +11,8 @@ const put = (tree, side, to, seconds) => {
   tree[side][to] = seconds;
 };
 
-/** The share of the flown length past which a direct hop's time is wrong. */
 const WRONG_SHARE = 0.1;
 
-/**
- * One flight master's flight `seconds` by side and node, merged from `flat` (source -> flat fields); null when no source
- * times a flight. `order` sorts sources best first. Where two times differ, the one nearer the flown length at the
- * median taxi speed wins, else the better source's. A source proven wrong on one hop gives no flight alone.
- * `only`: flights a single source times. `differ`: each source's times where they disagree or are left out. `from`: the
- * sources with times.
- */
 export function mergeFlights(flat, order) {
   const from = Object.keys(flat)
     .filter((s) => flat[s]["extra.flightSeconds"])

@@ -1,7 +1,3 @@
-// tools/forever/pages.mjs on a day nothing changed: a page already parsed by the same parser is kept from the last
-// output without opening its cached copy; a parser change parses every cached page again (no network either way);
-// list and tooltip inputs handed in by the pipeline are used instead of their files.
-
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

@@ -8,14 +8,12 @@ import { canonical, sha256, typed } from "../lib/jsonl.mjs";
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
-/** A map spot { uiMapId, x, y } in 0-100 map percent, 2 decimals, from 0-1 units. */
 export const spotOf = (uiMapId, x, y) => ({
   uiMapId,
   x: Math.round(x * 10000) / 100,
   y: Math.round(y * 10000) / 100,
 });
 
-/** Records made on first use: at(id) is a record's fields, { extra: {} } when new; records() lists them in the order made. */
 export function extraRecords() {
   const byId = new Map();
   return {
@@ -24,10 +22,6 @@ export function extraRecords() {
   };
 }
 
-/**
- * One source's records as contract lines (tools/forever/normalize.mjs reads them): { id, type, source, fields, hash }
- * per record, sorted by id, `hash` the sha256 of the record's canonical fields. Throws DUPLICATE_ID on an id given twice.
- */
 export function contractLines(source, type, records) {
   const sorted = [...records].sort((a, b) => a.id - b.id);
   for (let i = 0; i < sorted.length; i += 1) {
@@ -47,11 +41,6 @@ export function contractLines(source, type, records) {
     .join("");
 }
 
-/**
- * Writes <root>/out/<source>/<type>.jsonl for each type of `byType` ({ <type>: records }) and the source's
- * manifest.json ({ source, build, ranAt, types: { <type>: { expected, collected, missing, missingCount, failed, hash } } }).
- * Returns { <type>: record count }.
- */
 export function writeSource(
   root,
   source,
@@ -81,11 +70,6 @@ export function writeSource(
 const CONTINENT_INSTANCE = { 1414: 1, 1415: 0 };
 const SIDE_FLAG = { A: 1, H: 2 };
 
-/**
- * Each side's (continent uiMapId, short name) -> taxi node id or null, from the client's TaxiNodes the db2 step wrote
- * under <out>/out/db2: the nodes of the side's network, "Crossroads" for "Crossroads, The Barrens". Throws NO_TAXI
- * without them.
- */
 export function taxiNodes(out) {
   const path = join(out, "out", "db2", "taxi.jsonl");
   if (!existsSync(path))
@@ -108,10 +92,6 @@ export function taxiNodes(out) {
   );
 }
 
-/**
- * RFC 8949 CBOR bytes -> a JS value: maps become objects keyed by the key's string form, byte strings are read as UTF-8
- * text (QuestieDB stores its Lua strings that way), tags are dropped. Throws BAD_CBOR on malformed input.
- */
 export function decodeCbor(bytes) {
   const buf = Buffer.from(bytes);
   let at = 0;
@@ -189,7 +169,6 @@ export function decodeCbor(bytes) {
   return value;
 }
 
-/** A Lua table read from CBOR (an array, or an object keyed "1".."n") as a JS array; anything else as []. */
 export function luaList(value) {
   if (Array.isArray(value)) return value;
   if (!value || typeof value !== "object") return [];
@@ -199,18 +178,15 @@ export function luaList(value) {
     .map((k) => value[k]);
 }
 
-/** Every `## <key>: <value>` line of a TOC, as a Map. */
 export function tocMetadata(toc) {
   const map = new Map();
   for (const m of toc.matchAll(/^## ([^:\r\n]+):[ \t]*([^\r\n]*)$/gm)) map.set(m[1], m[2]);
   return map;
 }
 
-/** The first word of a TOC file's `## Version:` line, or null without the file or the line. */
 export const tocVersion = (path) =>
   existsSync(path) ? (/^## Version:\s*(\S+)/m.exec(readFileSync(path, "utf8"))?.[1] ?? null) : null;
 
-/** A TOC metadata value, its `~N~` chunk header resolved to the joined `<key>-1`..`<key>-N` parts, or undefined. */
 export function storedValue(meta, key) {
   const value = meta.get(key);
   const parts = /^~(\d+)~$/.exec(value ?? "");
@@ -223,7 +199,6 @@ export function storedValue(meta, key) {
   }).join("");
 }
 
-/** A compressed base64 CBOR value (QuestieDB's id header) decoded; the compression is tried as zlib, then raw deflate. */
 export function decodeCompressed(base64) {
   const bytes = Buffer.from(base64, "base64");
   let raw;

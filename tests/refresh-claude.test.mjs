@@ -20,7 +20,6 @@ import { RESEARCH_COMMANDS, researchCommand } from "../tools/refresh-guard.mjs";
 
 const root = join(import.meta.dirname, "..");
 const value = (args, flag) => args[args.indexOf(flag) + 1];
-/** The rules after `flag` up to the next flag. */
 const rules = (args, flag) => {
   const rest = args.slice(args.indexOf(flag) + 1);
   const end = rest.findIndex((a) => a.startsWith("--"));

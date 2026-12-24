@@ -12,7 +12,6 @@ export { missing };
 const root = join(import.meta.dirname, "..", "..");
 export const TUROK = join(root, "tests/fixtures/route/turok-28-state.json");
 
-/** The quests the state records turned in: the game's own list where the save holds it, else RestedXP's tracking and the Journal. */
 export const recordedDone = (state) =>
   [
     ...new Set(
@@ -23,15 +22,8 @@ export const recordedDone = (state) =>
     ),
   ].sort((a, b) => a - b);
 
-/** The highest level RestedXP's tracking records a turn-in at. */
 export const lastTracked = (state) => Math.max(0, ...Object.keys(state.turnedIn.rxp).map(Number));
 
-/**
- * Walks from `state` to level `to`: { steps, inferred }. `steps` holds each shown step (walk.lua's row); `inferred` the
- * quests counted done only because RestedXP's chain turns them in before the saved mark (`doneBeforeMark`), from the guides
- * whose levels fall in the gap between RestedXP's last tracked level and the Journal's first (`lastTracked`). `after`, Lua run once
- * the walk ends, returns `after` from its global `__after`.
- */
 export async function walk(
   state,
   {

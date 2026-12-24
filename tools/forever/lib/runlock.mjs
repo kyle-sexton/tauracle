@@ -1,15 +1,3 @@
-// The one run lock every long Forever runner shares (refresh-run.mjs, forever.mjs --run/--daily, consensus.mjs --all,
-// forever/pages.mjs, forever/lists.mjs, forever/tooltips.mjs), so a daily refresh never runs over a manual or
-// scheduled scrape. The lock file (default data/forever/state/run.lock) holds { pid, startedAt, argv }; it is stale,
-// and taken over, once that pid is gone or is another process (holderAlive).
-//
-// A runner that takes the lock exports TAURACLE_RUN_LOCK=<its pid>, so the runners it starts (forever.mjs --daily's
-// steps, refresh-run's pipeline step) inherit it instead of refusing. A runner that takes the lock fresh also scans
-// the machine for node processes whose command line runs tools/forever/, tools/forever.mjs or tools/consensus.mjs
-// (RUNNER): scrapes started before this lock existed do not take it, so such a process holds the lock as well. A scan
-// that fails is logged and the lock is taken.
-//
-// A blocked runner logs `skipped: another run holds the lock (pid N, since T)` and exits 0 (blockedLine).
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -19,7 +7,6 @@ import { printLine } from "../../print.mjs";
 
 export const LOCK_ENV = "TAURACLE_RUN_LOCK";
 const LOCK_PATH = join(repoRoot, "data", "forever", "state", "run.lock");
-/** A command line that runs one of the long Forever runners. */
 export const RUNNER = /tools[\\/](?:forever[\\/]|forever\.mjs\b|consensus\.mjs\b)/i;
 
 export function pidAlive(pid) {
@@ -57,8 +44,6 @@ function listNodeProcesses() {
     .map((m) => ({ pid: Number(m[1]), since: null, cmd: m[2] }));
 }
 
-/** True while the process that wrote the lock lives: its pid runs, as a node process no younger than the lock. Windows
- *  reuses a dead process's number, so after a crash the pid alone can be some other program. */
 export function holderAlive(pid, holder, list = listNodeProcesses) {
   if (!pidAlive(pid)) return false;
   let found;
@@ -75,7 +60,6 @@ export function holderAlive(pid, holder, list = listNodeProcesses) {
   );
 }
 
-/** The running runner processes other than `pid`, from list(). */
 export const scanRunners = ({ pid = process.pid, list = listNodeProcesses } = {}) =>
   list().filter((p) => p.pid !== pid && RUNNER.test(p.cmd ?? ""));
 
@@ -89,10 +73,6 @@ const readHolder = (path) => {
   }
 };
 
-/**
- * Takes the run lock -> { ok: true, inherited, release() } or { ok: false, holder: { pid, since, cmd? } }. deps:
- * path, pid, now, alive(pid, holder), scan() -> runner processes, env (TAURACLE_RUN_LOCK is set on success), argv, log.
- */
 export function takeSharedLock(options = {}) {
   const {
     path = LOCK_PATH,
@@ -154,13 +134,9 @@ export function takeSharedLock(options = {}) {
   return { ok: false, holder: { pid: holder?.pid ?? null, since: holder?.startedAt ?? null } };
 }
 
-/** The line a blocked runner logs. */
 export const blockedLine = (holder) =>
   `skipped: another run holds the lock (pid ${holder.pid ?? "unknown"}, since ${holder.since ?? "unknown"})`;
 
-/**
- * Runs body() under the lock, or logs blockedLine and resolves 0 without running it. Resolves body's result.
- */
 export async function withRunLock(body, { log = printLine, ...opts } = {}) {
   const lock = takeSharedLock({ log, ...opts });
   if (!lock.ok) {

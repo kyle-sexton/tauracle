@@ -1,8 +1,3 @@
-// RestedXP's .acceptmultiple and .reputation as tools/route.mjs compiles them, with the meaning RXPGuides functions.lua
-// gives them: acceptmultiple = daily, one accept done once any listed quest is taken; reputation without its skip
-// argument is a goal, with it a guard that hides the step once the standing is reached (or, with `<`, until it is).
-// Standings follow RXPGuides DB/shared.lua repStandingID (friendly 5, honored 6, revered 7).
-
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

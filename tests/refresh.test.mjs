@@ -22,7 +22,6 @@ import { feral, liveFeral, refreshCheckout, SPEC, write } from "./refresh-sandbo
 const root = join(import.meta.dirname, "..");
 const writeLive = (ctx, asOf, more) => write(liveFeral(ctx), { ...feral, asOf, ...more });
 
-/** A checkout in a temp folder: installed source addons, one spec's research, an empty ledger. */
 function sandbox(t, { asOf = "2026-11-19", now = "2026-11-19T12:00:00Z" } = {}) {
   const clock = { at: new Date(now) };
   const { dir, ctx } = refreshCheckout(t, "tauracle-refresh-", { asOf, now: () => clock.at });
@@ -162,7 +161,6 @@ const cached = (ctx, url, via, fetchedAt, body = "old") => {
   );
 };
 
-/** Research with one plain source and three firecrawl-only sources of different ages. */
 function researchSandbox(t, ledgerWeb) {
   const s = sandbox(t, { asOf: "2026-11-17" });
   const sources = [

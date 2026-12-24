@@ -22,7 +22,6 @@ import { squashIntoMain } from "./refresh-squash-into-main.mjs";
 import { skipIf } from "./skip-if.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
-/** A git hook that runs npm test names its own repository in these, and every git here would work on that one. */
 for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
 
 const root = join(import.meta.dirname, "..");
@@ -72,9 +71,6 @@ const once = (does, hook, act) => {
   };
 };
 
-/** main pushed to a bare origin, with a hook that refuses a staged line "HOOK REFUSES" and a build of "old" files.
- *  `does` holds what the stubs do: npm(main), repair(folder), review(), audit(main), compiled(staging folder) and
- *  research(live folder). `night(day)` runs one night. */
 async function checkout(t, does) {
   const base = tempDir(t, "tauracle-git-").replaceAll("\\", "/");
   const [repo, origin] = [`${base}/main`, `${base}/origin.git`];
@@ -136,10 +132,8 @@ async function checkout(t, does) {
     now: () => at,
   };
   const pull = {};
-  /** The run's pull requests on GitHub, by number from 1. */
   const pulls = [];
   const byUrl = (url) => pulls.find((p) => p.url === url);
-  /** GitHub's side of the run's pull requests on the bare origin; does.checks(sha) is the conclusion of their tests, 'success' when not set. */
   const github = async (args) => {
     const [what, verb] = args;
     const after = (flag) => args[args.indexOf(flag) + 1];
@@ -325,7 +319,6 @@ const onlyBranches = async (c) =>
     .split("\n")
     .sort();
 
-/** A person's commit on origin's main that writes `files`. */
 async function person(c, files) {
   const dir = `${c.base}/person`;
   const settings = [

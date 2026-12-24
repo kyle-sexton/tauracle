@@ -1,12 +1,3 @@
-/**
- * Build-time extractors (D74): each reads one third-party addon's shipped data from the install, read-only, and writes
- * its records into <out>/out/<source>/<type>.jsonl with a manifest.json (.work/tauracle/forever-contract.md), so
- * tools/forever/normalize.mjs merges them as ranked sources (data/authority.json). Usage:
- *   node tools/forever/extract.mjs [--source <s>[,<s>]: EXTRACTORS, default all] [--out <data/forever>]
- *                                  [--addons <Interface/AddOns folder>] [--config <tauracle.config.json>]
- * Prints `done source=<s> build=<b> <type>=<n> ...` per source written, `skipped source=<s> reason=...` for a source
- * not installed, and `failed source=<s> code=<c>` (exit code 1) for one that could not be read.
- */
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -44,11 +35,6 @@ export const EXTRACTORS = Object.freeze({
   ellesmere,
 });
 
-/**
- * Runs the named extractors (default all) against `addonsDir`, writing under `out`; one that throws leaves the others
- * running. Resolves { result: { <source>: counts | null }, null for a source with nothing installed, failed: { <source>:
- * reason } }.
- */
 export async function extractAll({
   addonsDir,
   out = foreverRoot,

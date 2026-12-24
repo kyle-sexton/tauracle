@@ -1,9 +1,3 @@
-/**
- * The quests domain of Tauracle_Data (tools/data/quests.mjs) end to end: QuestieDB rows for two factions and store
- * records, compiled and rendered, then loaded with Sources/Quests/Port.lua and Sources/TauracleData/Quests.lua and
- * asked through the QuestSource port. Expected values are worked by hand from the fixture below.
- */
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

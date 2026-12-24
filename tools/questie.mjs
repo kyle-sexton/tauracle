@@ -1,16 +1,3 @@
-/**
- * Loads the installed QuestieDB in wasmoon the way the game loads it (its Forever TOC's files in order, its corrections
- * applied for one faction) and runs Tauracle's own quest dump over it (Sources/Quests/Port.lua, Sources/QuestieDB/Adapter.lua,
- * Features/Quests/Dump.lua), writing data/quests/<faction>/<uiMapId>.json without the game, once per faction: QuestieDB
- * applies its faction fixes at load, so the factions' rows differ. Usage:
- *   node tools/questie.mjs [--faction Horde|Alliance] [--out data/quests] [--addons <AddOns>]
- *                          [--data-addon <Tauracle_Data folder>] [--plan <Generated/Plan.lua>]
- *   node tools/questie.mjs --compare <in-game dump folder> [--out <headless folder>]
- * Without --faction every faction is written. The rows are QuestieDB's own; --plan lays the aggregated quest data over
- * them as the addon does in game (route.mjs and consensus.mjs apply data/overrides themselves). A file whose rows are
- * unchanged is not rewritten; map files left directly in --out by the single-folder layout are removed.
- * --compare prints, per field, how the headless rows differ from an in-game dump (tools/snapshot.mjs --all).
- */
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";
@@ -26,13 +13,6 @@ import { questRows, writeQuestData } from "./snapshot.mjs";
 
 const TOC = "QuestieDB_Forever.toc";
 
-/**
- * The WoW API QuestieDB reads while it loads, as headless stand-ins. GetBuildInfo answers as the client of the
- * addon's TOC; UnitFactionGroup and UnitClassBase as the chosen character (QuestieDB's correction files pick a
- * faction's fixes with them); GetLocale enUS; C_AddOns.GetAddOnMetadata reads the TOC; C_EncodingUtil is Base64,
- * CBOR (RFC 8949) and deflate. `bit`, `unpack` and `loadstring` are the Lua 5.1 names the game has and Lua 5.4 lacks.
- * Every other undefined global read lands in __missing.
- */
 const STUBS = `
 unpack = table.unpack
 loadstring = load
@@ -158,7 +138,6 @@ const luaString = (s) => {
   return `[${eq}[${s}]${eq}]`;
 };
 
-/** The Lua files a TOC loads, in order, as paths relative to its folder. */
 export const tocFiles = (toc) =>
   toc
     .split(/\r?\n/)
@@ -172,7 +151,6 @@ export async function run(lua, file, name, ...args) {
   );
 }
 
-/** A wasmoon engine with the WoW API stand-ins of STUBS installed; `metadata` answers C_AddOns.GetAddOnMetadata. */
 export async function stubEngine({
   metadata = () => undefined,
   faction = FACTIONS[0],
@@ -197,12 +175,6 @@ export async function stubEngine({
   return lua;
 }
 
-/**
- * A wasmoon engine holding QuestieDB loaded from `addonsDir`/QuestieDB as `faction` (and `className`) in the Forever
- * client: LibQuestieDB (also TauracleQuestieDB) with every QuestieDB correction applied. Resolves { lua, build, missing },
- * `missing` the undefined globals QuestieDB read while loading ({ <name>: reads }). Close the engine when done.
- */
-/** The installed QuestieDB's toc Version, or null. */
 export const questieVersion = (addonsDir) =>
   tocMetadata(readFileSync(join(addonsDir, "QuestieDB", TOC), "utf8")).get("Version") ?? null;
 
@@ -257,7 +229,6 @@ ns.Sources = { Ask = function(_, portName, method, ...)
 end }
 `;
 
-/** Boots Tauracle's core with the host stubs, then the `plan`, the data addon's `dataFiles` and Tauracle's `sourceFiles`. */
 async function loadTauracle(lua, { plan, dataAddon, dataFiles, sourceFiles, tauracleDir }) {
   const runTauracle = async (files) => {
     for (const file of files)
@@ -273,12 +244,6 @@ async function loadTauracle(lua, { plan, dataAddon, dataFiles, sourceFiles, taur
   await runTauracle(sourceFiles);
 }
 
-/**
- * Loads Tauracle's QuestieDB adapter and quest dump into an engine from loadQuestieDB, as the game loads them:
- * `plan` the Generated/Plan.lua whose aggregated quest data the adapter lays over QuestieDB's (null for none),
- * `dataAddon` the Tauracle_Data folder whose zone table maps QuestieDB areas to maps (null: no quest gets a point).
- * Sets the global __tauracle_quests to the adapter's QuestSource port.
- */
 export async function loadAdapter(
   lua,
   { plan = null, dataAddon = null, tauracleDir = join(addonRoot, "Tauracle") } = {},
@@ -304,10 +269,6 @@ while frames[i] do
 end
 `;
 
-/**
- * TauracleDump as the game writes it after /taur dump quests all, from QuestieDB loaded headlessly:
- * { dump, build, missing, errors } (loadQuestieDB, loadAdapter for `plan` and `dataAddon`).
- */
 export async function headlessDump({
   addonsDir,
   dataAddon = join(addonRoot, "Tauracle_Data"),
@@ -462,7 +423,6 @@ const unordered = (v) =>
       ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unordered(x)]))
       : v;
 
-/** How two values of one field differ: null (equal), 'float', 'order' (CAUSES) or 'value'. */
 export function difference(a, b) {
   if (isDeepStrictEqual(a, b)) return null;
   const ra = rounded(a);
@@ -476,11 +436,6 @@ const mapFiles = (dir) =>
     .filter((f) => /^\d+\.json$/.test(f))
     .sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10));
 
-/**
- * Two data/quests folders compared per map, row (quest or NPC, by id) and field: { maps, rows, fields, unexplained }.
- * `fields` counts { '<quests|npcs>.<field>': { float, order } }; `unexplained` lists every other difference
- * ({ map, kind, id?, field?, actual?, expected? }): a map, a row or a field only one side has, or a value that differs.
- */
 export function compareQuestDirs(actualDir, expectedDir) {
   const result = { maps: 0, rows: 0, fields: {}, unexplained: [] };
   const actualMaps = mapFiles(actualDir);

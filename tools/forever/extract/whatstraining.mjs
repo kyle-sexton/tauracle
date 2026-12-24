@@ -27,12 +27,6 @@ const tokens = (set) =>
     .map(([token]) => token)
     .sort();
 
-/**
- * WhatsTraining's tables (vendor.mjs readWhatsTraining) as spell records: level (the lowest listed), extra.trainerClasses,
- * extra.trainer ({ <CLASS>: { level, cost?, requiredIds?, requiredTalentId?, faction?, races? } }, its class trainer
- * row), extra.profession (a profession rank), extra.petAbility, extra.questTaught ({ <CLASS>: [{ races, level, areas,
- * quests }] }) and extra.weaponSkill ({ classes, level?, cost?, trainers: { <faction>: [{ npc, name, area, uiMapId, x, y }] } }).
- */
 export function spellRecords(byClass, data = {}) {
   const { at, records } = extraRecords();
   const lowest = (f, level) => {
@@ -110,11 +104,6 @@ export function spellRecords(byClass, data = {}) {
   return records();
 }
 
-/**
- * WhatsTraining's per-class tables as class records keyed by class id: name (the class token), extra.rankGroups (each a
- * list of spell ids a later one of which replaces the earlier), extra.trainerFactions ({ <faction>: [{ id, city }] }, the
- * reputations that discount its trainers) and, for the warlock, extra.tomes ([{ itemId, level, cost, family, taughtSpell? }]).
- */
 export function classRecords(data = {}) {
   const out = [];
   const roles = data.factions?.roles ?? {};
@@ -157,7 +146,6 @@ export function classRecords(data = {}) {
   return out;
 }
 
-/** { build, byType } for WhatsTraining under the AddOns folder; a missing addon adds nothing. */
 export async function extract(addonsDir) {
   const root = join(addonsDir, "WhatsTraining");
   if (!existsSync(join(root, "Classes", "Camelot"))) return { build: null, byType: {} };

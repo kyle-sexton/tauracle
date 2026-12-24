@@ -1,29 +1,3 @@
-// Every id Wowhead Forever lists, per type, with each row's listed fields and envChange (contract:
-// .work/tauracle/forever-contract.md, source `wowhead-list`). Usage:
-//   node tools/forever/lists.mjs [--type <t>] [--ids a-b] [--dry-run] [--max <n>] [--max-age <days>]
-//                                [--config <tauracle.config.json>] [--out <data/forever>]
-//
-// A list page (www.wowhead.com/forever/<list>, Firecrawl raw HTML through tools/web.mjs, one credit each) shows at
-// most 1,000 rows. Each type is read as a slice tree: the unfiltered page gives the shown total ("15,601 NPCs found
-// (1,000 displayed)") and a sample of ids; a slice at or over the cap is split by id range at quantiles of the ids it
-// listed, and each child is fetched, until every slice lists fewer than 1,000 rows. Completeness: the slices' totals
-// must add up to the unfiltered page's total; a difference is recorded as missingCount (the ids themselves are
-// unknown) in the manifest. A slice whose page shows other filters than asked, or rows outside its range, stops the
-// type (FILTER_MISMATCH): the filter syntax no longer holds.
-//
-// Filter syntax (the list page's Filter.init activeFilters echoes it back):
-//   ?filter=<cr>:<cr>;2:5;<lo>:<hi>   id >= lo and id < hi       (operators: 1 >, 2 >=, 3 =, 4 <=, 5 <)
-//   ?filter=<cr>;2;<lo>               id >= lo
-//   ?filter=<cr>;5;<hi>               id < hi (the first slice: the site drops a sent `id >= 0` from activeFilters)
-// where <cr> is the list's "ID" criterion from its Filter.init: items 151, npcs 37, objects 15, quests 30, spells 14,
-// item sets 2. Zones and factions have no ID criterion and list every row unfiltered (150 and 75 rows).
-//
-// Pages are cached for --max-age days (default 7). The slices of the last complete run are kept in
-// data/forever/state/wowhead-list.json, so a refresh refetches the root and those slices only. --max caps network
-// fetches (credits) per run; a run stopped by it, by a credit limit or by a kill resumes from the cache without
-// spending a credit twice. --dry-run reads the cache only and writes nothing.
-// tools/forever.mjs --daily reads every list page once a day (--max-age 0.5) to see what is new or changed. Takes the
-// shared run lock (lib/runlock.mjs); a blocked run logs that and exits 0.
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -49,7 +23,6 @@ export const TYPES = {
   faction: { path: "factions", idCriterion: null },
   itemset: { path: "item-sets", idCriterion: 2 },
 };
-/** Errors that end the whole run: a spent budget or credit limit, not a fault of one slice. */
 const STOPS = new Set([
   "BUDGET",
   "FLOOR",
@@ -59,10 +32,8 @@ const STOPS = new Set([
   "CACHE_MISS",
 ]);
 
-/** Whether an error ends the whole run rather than one slice. */
 const endsRun = (error) => STOPS.has(error.code) || error.code === "FILTER_MISMATCH";
 
-/** The id range of the unfiltered list. */
 const ROOT = Object.freeze({ lo: 0, hi: null });
 
 function sliceFilters(criterion, r) {
@@ -106,7 +77,6 @@ const sameFilters = (a, b) =>
   a.length === b.length &&
   a.every((f, i) => f.id === b[i].id && f.select === b[i].select && f.value === b[i].value);
 
-/** Fetches and checks one slice -> { lo, hi, total, truncated, rows, via }. */
 async function readSlice(type, r, fetchList) {
   const { path, idCriterion } = TYPES[type];
   const url = sliceUrl(type, r);
@@ -122,10 +92,6 @@ async function readSlice(type, r, fetchList) {
 
 const capped = (s) => s.truncated || s.total >= CAP;
 
-/**
- * Reads one type's slice tree. stored: the [lo, hi] leaves of the last complete run (reused when they tile the id
- * space). ids: { lo, hi } to read one id range only. -> { expected, leaves: [{lo, hi, total, listed}], rows: Map id -> row, gap, failed, via }.
- */
 export async function collectType(type, { fetchList, stored = null, ids = null, log = printLine }) {
   const { idCriterion } = TYPES[type];
   const via = {};
@@ -193,10 +159,6 @@ export async function collectType(type, { fetchList, stored = null, ids = null, 
   };
 }
 
-/**
- * fetchList(url) -> { html, via } over tools/web.mjs fetchPage (raw mode). A page past maxAgeDays or not cached is a
- * network fetch; at most `max` of those run (then BUDGET). dryRun reads the cache only (CACHE_MISS).
- */
 export function listFetcher(opts, { max = Number.POSITIVE_INFINITY, dryRun = false } = {}) {
   if (!(max >= 0)) throw new Error("--max takes the number of network fetches allowed");
   const spent = { network: 0, firecrawl: 0 };
@@ -215,10 +177,6 @@ export function listFetcher(opts, { max = Number.POSITIVE_INFINITY, dryRun = fal
   return Object.assign(fetchList, { spent });
 }
 
-/**
- * Collects each type into <outDir>/out/wowhead-list/<type>.jsonl and manifest.json, keeping each type's slices in
- * <outDir>/state/wowhead-list.json. -> { stopped: null | <code>, types: { <type>: collectType result, plus its `records` } }.
- */
 export async function runLists({
   types,
   fetchList,

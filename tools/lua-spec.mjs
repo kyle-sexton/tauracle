@@ -37,10 +37,6 @@ function expect(actual)
 end
 `;
 
-/**
- * Runs one spec's source with the harness and returns [{ name, ok, message? }].
- * `setup` is optional Lua run first (stubs, files under test).
- */
 export async function runSpec(source, setup = "") {
   const lua = await createEngine();
   try {

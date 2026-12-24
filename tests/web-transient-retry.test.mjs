@@ -1,8 +1,3 @@
-// tools/web.mjs failure classes: a transient failure (HTTP 5xx, 429, network error, challenge page, a firecrawl
-// CLI failure whose text shows one of those, a failed credit-usage check) is retried twice within the run after
-// 1 s and 4 s (or the server's Retry-After) and again on the next run; a permanent one (404, 410, any other
-// firecrawl error) waits out failureRetryDays. A retry of a request that never reached firecrawl spends no credit.
-
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -23,7 +18,6 @@ const BAD_GATEWAY =
 const CREDIT_502 =
   "Command failed: pwsh -NoProfile -File firecrawl.ps1 credit-usage Error: HTTP 502: Bad Gateway";
 
-/** A sandbox whose plain server and firecrawl CLI answer from scripts: each entry is a reply or an Error to throw. */
 function sandbox(t, { plain = [], firecrawl = [], credits = [], limits = {} } = {}) {
   let time = Date.parse("2026-12-04T12:00:00Z");
   const calls = { plain: 0, firecrawl: 0, credits: 0 };
@@ -335,7 +329,6 @@ test("a credit limit met during a retry still stops the fetch with its own code"
   assert.equal(s.calls.firecrawl, 1);
 });
 
-/** Writes a failure record as an older run left it: url and failure alone. */
 function oldFailure(s, url, failure) {
   const { host, name } = slug(url);
   const path = join(s.opts.cacheRoot, ".index", host, `${name}.json`);
