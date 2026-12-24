@@ -8,7 +8,7 @@ extend-ignore-re = [
   "\\[Vv\\]alue",
   "\\|\\[TAK\\]\\.-\\|\\[tak\\]",
   "SkillLineAbility\\.SupercedesSpell",
-  "'Dependancies'",
+  "['\"]Dependancies['\"]",
   "<!--ue-->",
   "Amongst the Ruins",
   "['\"`|#{] ?licence\\b['\"`:]",
