@@ -36,7 +36,7 @@ ns.Sources = {
 
 local entries = ns.JournalRows
 
-describe("quest-xp: what a turn-in paid", function()
+describe("quest-xp: pay beside the prediction, to settle the UNVERIFIED dungeon multiplier", function()
   it("journals the quest, its level, the player's level, Tauracle's figure and the reward the game reports", function()
     ns.Events:Dispatch("QUEST_TURNED_IN", 6921, 6550, 0)
     level = 26

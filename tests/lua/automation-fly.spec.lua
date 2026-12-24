@@ -164,7 +164,7 @@ local function start(withFly, state)
   ns.Journal:Init()
 end
 
-describe("Flight automation: only the guide's own .fly", function()
+describe("Flight automation: only the guide's own .fly, never an inserted stop or a planned leg", function()
   for _, case in ipairs(CASES) do
     it(string.format("%s step, .fly %s, node %s", case[1], case[2] and "present" or "absent", case[3]), function()
       start(case[2], { nodes = NODES[case[3]] })

@@ -353,7 +353,7 @@ function DangerPins:Check()
   end
 end
 
-DangerPins.COMBAT_GRACE = 2
+DangerPins.SECONDS_DEATH_MAY_TRAIL_COMBAT_END = 2
 
 function DangerPins:Death()
   local uiMapId, x, y = api.PlayerMapPosition()
@@ -361,7 +361,8 @@ function DangerPins:Death()
   local current = route and route.current
   local step = current and current.value
   local now = api.Now()
-  local fighting = self.combatFrom and (not self.combatTo or now - self.combatTo <= DangerPins.COMBAT_GRACE)
+  local fighting = self.combatFrom
+    and (not self.combatTo or now - self.combatTo <= DangerPins.SECONDS_DEATH_MAY_TRAIL_COMBAT_END)
   local level = api.PlayerLevel()
   local width, height
   if uiMapId and api.MapSize then

@@ -33,7 +33,7 @@ local function said(lines)
   return out
 end
 
-describe("Map pin tooltips name no data source", function()
+describe("Map pin tooltips name no data source (owner decision D41)", function()
   for _, layer in ipairs(LAYERS) do
     for trust, provenance in pairs(PROVENANCE) do
       it(

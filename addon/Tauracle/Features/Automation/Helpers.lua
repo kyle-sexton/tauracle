@@ -240,15 +240,16 @@ local function objectivesLeft(questId)
   return out
 end
 
+local BUTTON_NAME = "TauracleQuestItemButton"
+local function buttonName(i)
+  local worksWithOldClickMacros = i == 1
+  return worksWithOldClickMacros and BUTTON_NAME or (BUTTON_NAME .. i)
+end
+
 local function button(i)
   local f = bar()
   if Helpers.buttons[i] then return Helpers.buttons[i] end
-  local b = api.CreateFrame(
-    "Button",
-    i == 1 and "TauracleQuestItemButton" or ("TauracleQuestItemButton" .. i),
-    f,
-    "SecureActionButtonTemplate"
-  )
+  local b = api.CreateFrame("Button", buttonName(i), f, "SecureActionButtonTemplate")
   b:SetSize(SIZE, SIZE)
   b:SetMovable(true)
   b:SetUserPlaced(false)

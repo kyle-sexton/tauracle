@@ -173,7 +173,8 @@ describe("Towns and services on the map", function()
       }) do
         ns.Settings:Set(key, true)
       end
-      skills[182] = 1
+      local HERBALISM = 182
+      skills[HERBALISM] = 1
       ns.Townsfolk:Refresh()
       local has = kindSet()
       expect({

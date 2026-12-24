@@ -74,7 +74,7 @@ local function flightPins()
   return out
 end
 
-describe("Moonglade's flight master pins", function()
+describe("Moonglade's flight master pins (QuestieDB marks the druids' two friendly to both factions)", function()
   local ROWS = {
     { "Horde", "DRUID", { "Bunthen Plainswind", "Faustron" } },
     { "Horde", "WARRIOR", { "Faustron" } },

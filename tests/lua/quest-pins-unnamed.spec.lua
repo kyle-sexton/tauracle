@@ -28,7 +28,7 @@ ns.TestQuestPins.Use(
 )
 local said = ns.TestQuestPins.Said
 
-describe("Pins of a quest no source names", function()
+describe("Pins of a quest only the aggregated data has, so no source names it", function()
   for _, case in ipairs({
     { "a quest start", function() return ns.QuestPins:PinsFor(1438)[1] end, { "[?] quest 77" } },
     { "a turn-in", function() return ns.QuestPins:TurnInPinsFor(1438)[1] end, { "[?] quest 78", "Ready to turn in" } },

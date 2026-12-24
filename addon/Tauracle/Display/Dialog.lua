@@ -94,12 +94,16 @@ local function layout(self)
   self.scrolling = size.scroll
 end
 
-function Dialog:Layout()
-  layout(self)
+local function layoutOnceTheGameHasDrawnTheText(self)
   self.frame:SetScript("OnUpdate", function(f)
     f:SetScript("OnUpdate", nil)
     layout(self)
   end)
+end
+
+function Dialog:Layout()
+  layout(self)
+  layoutOnceTheGameHasDrawnTheText(self)
 end
 
 function Dialog:Text(text)

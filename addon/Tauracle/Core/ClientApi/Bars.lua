@@ -3,7 +3,7 @@ local ClientApi = ns.ClientApi
 local plain = ClientApi.plain
 
 function ClientApi.SpellbookTop()
-  local book, out, at = C_SpellBook, {}, {}
+  local book, out, indexOfLowerRank = C_SpellBook, {}, {}
   if not (book and book.GetNumSpellBookSkillLines and book.GetSpellBookItemInfo) then return out end
   local bank = Enum.SpellBookSpellBank.Player
   local spellKind = Enum.SpellBookItemType and Enum.SpellBookItemType.Spell or 1
@@ -21,11 +21,11 @@ function ClientApi.SpellbookTop()
           local info = book.GetSpellBookItemInfo(slot, bank)
           local name, id = info and plain(info.name), info and plain(info.spellID)
           if name and id then
-            if at[name] then
-              out[at[name]].id = id
+            if indexOfLowerRank[name] then
+              out[indexOfLowerRank[name]].id = id
             else
               out[#out + 1] = { name = name, id = id }
-              at[name] = #out
+              indexOfLowerRank[name] = #out
             end
           end
         end

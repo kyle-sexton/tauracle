@@ -120,7 +120,7 @@ describe("Fast route: the walk leaves gray quests and abandoned accepts", functi
   )
 end)
 
-describe("Fast route: Realign", function()
+describe("Fast route: Realign (level 26: gray below 19, full experience from 21)", function()
   local CASES = {
     {
       "a full-experience quest in the log wins over an earlier new quest",

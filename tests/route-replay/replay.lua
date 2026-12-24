@@ -484,7 +484,7 @@ local function stateKey(ctx)
     count(ctx.excluded or {}),
   }, "|")
 end
-local function copy(items, n)
+local function copyAtLeastOne(items, n)
   local out = {}
   for i = 1, math.min(math.max(n, 1), #items) do
     local item = items[i]
@@ -499,7 +499,7 @@ local function memoized(steps, ctx, state, n)
   end
   local all = memo[steps] or upcoming(steps, ctx, state, math.huge)
   memo[steps] = all
-  return copy(all, n)
+  return copyAtLeastOne(all, n)
 end
 
 local function finish(step, ctx)

@@ -805,10 +805,10 @@ ns.Events:On("QUEST_TURNED_IN", function(questId)
   if questId then turnedIn[questId] = true end
   schedule()
 end)
-Route.ABANDON_WAIT = 1
+Route.SECONDS_TURN_IN_MAY_TRAIL_REMOVAL = 1
 function Route:Removed(questId)
   if type(questId) ~= "number" then return end
-  api.After(Route.ABANDON_WAIT, function()
+  api.After(Route.SECONDS_TURN_IN_MAY_TRAIL_REMOVAL, function()
     if turnedIn[questId] or api.IsQuestCompleted(questId) or api.IsQuestInLog(questId) then return end
     if failed[questId] then
       failed[questId], redPassed()[questId] = nil, "failed"

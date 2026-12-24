@@ -73,7 +73,7 @@ TauracleData = { zones = { [141] = { 1438 } } }
 
 local source = ns.SourceAdapters.QuestieDB.provides.QuestSource
 
-describe("QuestieDB objective amounts", function()
+describe("QuestieDB stores no objective amount: the number after the text is a map icon or an item", function()
   for _, c in ipairs(cases) do
     it(string.format("%s objective, icon %s: no count, shown as %q", c.kind, tostring(c.icon), c.shown), function()
       local o = source:Quest(c.id).objectives

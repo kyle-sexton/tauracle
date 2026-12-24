@@ -136,12 +136,14 @@ local function ask(method, ...)
   return answer and answer.value, answer and answer.provenance
 end
 
+local FOOD_AND_DRINK_USEFUL_FOR_LEVELS = 20
+
 function Townsfolk.SupplyVendors(list, level)
   local out = {}
   for _, itemId in ipairs(list or {}) do
     local item = ask("ItemVendors", itemId)
     local required = item and item.requiredLevel
-    if item and (not required or (required <= level and required >= level - 20)) then
+    if item and (not required or (required <= level and required >= level - FOOD_AND_DRINK_USEFUL_FOR_LEVELS)) then
       for _, npcId in ipairs(item.vendors) do
         out[npcId] = true
       end
