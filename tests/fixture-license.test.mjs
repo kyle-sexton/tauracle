@@ -6,6 +6,9 @@ import { test } from "node:test";
 
 const root = join(import.meta.dirname, "..");
 const NOTICE = /^(synthetic|licence: \S+ \S.*)$/;
+const LUA_COMMENT = /^--\s+(.*?)\s*$/;
+const MARKUP_COMMENT = /^<!--\s+(.*?)\s+-->$/;
+const COMMENTS = { ".toc": /^#\s+(.*?)\s*$/, ".xml": MARKUP_COMMENT, ".md": MARKUP_COMMENT };
 
 function fixtureNotice(path, text) {
   const body = text.replace(/^\uFEFF/, "");
@@ -15,13 +18,7 @@ function fixtureNotice(path, text) {
     return key === "licence" ? (value === "synthetic" ? value : `licence: ${value}`) : null;
   }
   const first = body.split(/\r?\n/, 1)[0];
-  const comment =
-    ext === ".toc"
-      ? /^#\s+(.*?)\s*$/.exec(first)
-      : ext === ".xml" || ext === ".md"
-        ? /^<!--\s+(.*?)\s+-->$/.exec(first)
-        : /^--\s+(.*?)\s*$/.exec(first);
-  return comment ? comment[1] : null;
+  return (COMMENTS[ext] ?? LUA_COMMENT).exec(first)?.[1] ?? null;
 }
 
 test("the notice is read from each format's comment and from a JSON file's first key", () => {

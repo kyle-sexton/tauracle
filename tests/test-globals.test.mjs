@@ -3,6 +3,8 @@ import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { unknownNames } from "./unknown-names.mjs";
+
 const root = join(import.meta.dirname, "..");
 const globalsFile = "selene-std.yaml";
 const declared = [
@@ -12,20 +14,15 @@ const declared = [
 const isWithin = (path, parent) => path === parent || path.startsWith(`${parent}.`);
 const isDeclared = (path) => declared.some((d) => isWithin(d, path) || isWithin(path, d));
 
-function undeclaredStubs(file, source) {
-  return source
-    .split("\n")
-    .flatMap((line, i) =>
-      [...line.matchAll(/\bTestGlobals(?:\.|\[["'])([A-Za-z_][\w.]*)/g)]
-        .filter(([, path]) => !isDeclared(path))
-        .map(
-          ([, path]) =>
-            `${file}:${i + 1}: TestGlobals.${path} is not declared in ${globalsFile}. ` +
-            `Correct the spelling, or, if the game has this name, declare it there with its real args or fields. ` +
-            `Building the name from a variable, or declaring it as "any: true", is not a fix.`,
-        ),
-    );
-}
+const undeclaredStubs = (file, source) =>
+  unknownNames(file, source, {
+    pattern: /\bTestGlobals(?:\.|\[["'])([A-Za-z_][\w.]*)/g,
+    isKnown: isDeclared,
+    problem: (path) =>
+      `TestGlobals.${path} is not declared in ${globalsFile}. ` +
+      `Correct the spelling, or, if the game has this name, declare it there with its real args or fields. ` +
+      `Building the name from a variable, or declaring it as "any: true", is not a fix.`,
+  });
 
 test("a stub under an unknown global or field name is reported with its place", () => {
   const found = undeclaredStubs(

@@ -20,18 +20,16 @@ async function commitWith(t, signs) {
   const signer = join(dir, "signer.sh");
   writeFileSync(signer, SIGNER);
   chmodSync(signer, 0o755);
-  const git = (args) => runProcess("git", ["-C", dir, ...args]);
+  const settings = [
+    "user.name=Nightly",
+    "user.email=nightly@users.noreply.github.com",
+    "gpg.format=openpgp",
+    `gpg.program=${signer.replaceAll("\\", "/")}`,
+    `commit.gpgsign=${signs}`,
+  ].flatMap((setting) => ["-c", setting]);
+  const git = (args) => runProcess("git", ["-C", dir, ...settings, ...args]);
   await git(["init", "-q", "-b", "main"]);
-  for (const [key, value] of [
-    ["user.name", "Nightly"],
-    ["user.email", "nightly@users.noreply.github.com"],
-    ["gpg.format", "openpgp"],
-    ["gpg.program", signer.replaceAll("\\", "/")],
-    ["commit.gpgsign", "false"],
-  ])
-    await git(["config", key, value]);
   await git(["commit", "-q", "--allow-empty", "-m", "first"]);
-  await git(["config", "commit.gpgsign", signs]);
   const tree = (await git(["rev-parse", "HEAD^{tree}"])).stdout.trim();
   const made = await commitTree(git, tree, "main", ["chore: nightly work", "Second part"]);
   assert.equal(made.code, 0, made.stderr);
