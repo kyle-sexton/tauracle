@@ -651,7 +651,7 @@ export async function readGatherNodes(src) {
   return __nodes ?? {};
 }
 
-async function vendorGatherLite(addonsDir, outRoot) {
+export async function vendorGatherLite(addonsDir, outRoot) {
   const src = join(addonsDir, "GatherLite");
   const dest = join(outRoot, "Tauracle", "Vendor", "GatherLite");
   rmSync(dest, { recursive: true, force: true });
