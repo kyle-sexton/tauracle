@@ -155,7 +155,7 @@ test(
           if (want.optional.length) {
             const unfiltered = want.optional.some((f) => !f);
             const ok = unfiltered
-              ? step.optional
+              ? typeof step.optional === 'boolean' && step.optional
               : !step.optional &&
                 JSON.stringify(step.optionalIf) ===
                   JSON.stringify(want.optional.map((filter) => ({ filter })));

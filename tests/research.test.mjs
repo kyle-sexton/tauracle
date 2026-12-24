@@ -30,10 +30,15 @@ test('specs.json lists every Pawn Forever class and spec once (28 over 9 classes
 test('each class has exactly one leveling spec, and each talent tab exactly one primary spec', () => {
   for (const [classId, c] of Object.entries(classes)) {
     const mine = specs.filter((s) => String(s.classId) === classId);
-    assert.equal(mine.filter((s) => s.leveling).length, 1, `${c.file} leveling spec`);
+    assert.equal(
+      mine.filter((s) => typeof s.leveling === 'boolean' && s.leveling).length,
+      1,
+      `${c.file} leveling spec`,
+    );
     for (let tab = 1; tab <= c.tabs.length; tab += 1) {
       assert.equal(
-        mine.filter((s) => s.tab === tab && s.primaryForTab).length,
+        mine.filter((s) => s.tab === tab && typeof s.primaryForTab === 'boolean' && s.primaryForTab)
+          .length,
         1,
         `${c.file} tab ${tab} primary`,
       );

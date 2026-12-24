@@ -161,7 +161,7 @@ test(
       assert.deepEqual(off.applies, [false], "groups off: Lord Banehollow's accept is hidden");
       assert.deepEqual(on.applies, [true], 'groups on: it shows');
       assert.ok(
-        final.applies.length > 0 && final.applies.every(Boolean),
+        final.applies.length > 0 && final.applies.every((v) => typeof v === 'boolean' && v),
         "groups on, Imp Delivery and Arcanite turned in: Dreadsteed of Xoroth's accept shows",
       );
       const warlockGroup = (q) =>

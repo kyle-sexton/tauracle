@@ -189,7 +189,9 @@ test(
       Horde: (await guidesOf('Horde')).flatMap((g) => g.steps),
     };
     const sole = (q, side = 'Alliance') =>
-      bySide[side].filter((s) => s.elements[0].questId === q).map((s) => s.sole);
+      bySide[side]
+        .filter((s) => s.elements[0].questId === q)
+        .map((s) => typeof s.sole === 'boolean' && s.sole);
     for (const [side, quests] of [
       ['Horde', [94978, 94979, 94013, 94050, 94006, 94638]],
       ['Alliance', [94006, 94638]],

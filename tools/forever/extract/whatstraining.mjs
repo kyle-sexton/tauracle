@@ -125,7 +125,10 @@ export function classRecords(data = {}) {
       extra.trainerFactions = Object.fromEntries(
         Object.entries(roles[token]).map(([side, list]) => [
           side,
-          ids(list).map((id) => ({ id, city: factions[id]?.city ?? false })),
+          ids(list).map((id) => {
+            const city = factions[id]?.city;
+            return { id, city: typeof city === 'boolean' && city };
+          }),
         ]),
       );
     }

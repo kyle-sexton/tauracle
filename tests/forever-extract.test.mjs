@@ -227,8 +227,8 @@ test("WhatsTraining's per-class tables become class records keyed by class id", 
   const classes = wtClasses({
     overridden: { DRUID: [[5487, 9634]] },
     factions: {
-      factions: { 81: { side: 2, city: true }, 609: { side: 0 } },
-      roles: { DRUID: { Horde: [81, 609] } },
+      factions: { 81: { side: 2, city: true }, 609: { side: 0 }, 530: { side: 2, city: 1 } },
+      roles: { DRUID: { Horde: [81, 609, 530] } },
     },
     tomes: {
       byLevel: { 8: [{ itemId: 16302, cost: 100, family: 'Imp' }] },
@@ -255,6 +255,7 @@ test("WhatsTraining's per-class tables become class records keyed by class id", 
             Horde: [
               { id: 81, city: true },
               { id: 609, city: false },
+              { id: 530, city: false },
             ],
           },
         },

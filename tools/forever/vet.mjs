@@ -100,7 +100,7 @@ function checkRule(rule, at, fail) {
  *   unlisted   "last" (default): a source the order lacks ranks after every listed one, each its own tier, by name.
  *              "ignore": such a source never takes part.
  *   tiebreak   [{ kind: "witness", witness, flag, prefer, over, label }]: when `over` won, `prefer` disagrees with it,
- *              and `witness` (its candidate's `flag` true) agrees with `prefer` and not with `over`, `prefer`
+ *              and `witness` (its candidate's `flag` exactly true) agrees with `prefer` and not with `over`, `prefer`
  *              wins. Every named source must be in the order.
  *   baseline   a source in the order whose value is the reference: the decision says whether the winner changes it.
  *   fillPoints true: an entity-reference winner (quest start or end) also takes the spots of losing sources naming the
@@ -210,8 +210,9 @@ export function decide(rule, candidates, compare) {
   }
   let tieBreak = null;
   for (const t of rule.tiebreak) {
-    if (winner !== t.over || !(t.prefer in candidates) || !candidates[t.witness]?.[t.flag])
-      continue;
+    const flag = candidates[t.witness]?.[t.flag];
+    const flagged = typeof flag === 'boolean' && flag;
+    if (winner !== t.over || !(t.prefer in candidates) || !flagged) continue;
     if (differ(t.over, t.prefer) && agree(t.witness, t.prefer) && differ(t.witness, t.over)) {
       winner = t.prefer;
       tieBreak = t.label;

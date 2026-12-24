@@ -786,7 +786,7 @@ export function renderQuestsLua(_rows, { base, factions, first, npcFlags, drops 
     `digits = ${luaString(DIGITS)},`,
     `offset = ${OFFSET},`,
     `fields = ${luaValue(FIELDS)},`,
-    `first = ${luaValue(Object.fromEntries(entries(first).map(([k, ids]) => [k, Object.fromEntries(entries(ids).filter(([, on]) => on))])))},`,
+    `first = ${luaValue(Object.fromEntries(entries(first).map(([k, ids]) => [k, Object.fromEntries(entries(ids).filter(([, on]) => typeof on === 'boolean' && on))])))},`,
     `npcFlags = ${luaValue(npcFlags)},`,
     'drops = {',
     ...[...drops]

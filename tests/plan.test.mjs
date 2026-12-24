@@ -244,6 +244,11 @@ test("the rendered Lua lists each class's specs with name and talent tab, for th
   });
 });
 
+test('a spec flag that is text does not mark the plan', () => {
+  const plan = buildPlan({ ...character, leveling: 'false', primaryForTab: 'false' }, research);
+  assert.deepEqual([plan.leveling, plan.primaryForTab], [false, false]);
+});
+
 test('shields count as usable armor when the research lists them', () => {
   const plan = buildPlan(
     { ...character, classId: 1, specId: 3 },

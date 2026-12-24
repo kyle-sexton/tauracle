@@ -177,9 +177,9 @@ export function buildPlan(character, research, shared, items) {
   ];
   if (RELIC[research.class] !== undefined) armor.push(RELIC[research.class]);
   const plan = {
-    leveling: character.leveling ?? false,
+    leveling: typeof character.leveling === 'boolean' && character.leveling,
     tab: character.tab,
-    primaryForTab: character.primaryForTab ?? false,
+    primaryForTab: typeof character.primaryForTab === 'boolean' && character.primaryForTab,
     scale: { class: character.classId, spec: character.specId, name: character.scaleName },
     usable: { armor: armor.sort((a, b) => a - b), weapons },
     talentBuild: research.talents.map(({ level, talent, tree, rank }) => ({
