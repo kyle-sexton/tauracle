@@ -42,6 +42,7 @@ const FILES = [
   'Features/CombatSetup/Confirm.lua',
   'Features/CombatSetup/Setup.lua',
   'Features/BarLayout/Service.lua',
+  'Features/BarLayout/PreviewText.lua',
   'Features/BarLayout/Preview.lua',
   'Features/Context/Service.lua',
   'Features/Context/Options.lua',

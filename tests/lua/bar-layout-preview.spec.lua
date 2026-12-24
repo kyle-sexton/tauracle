@@ -12,6 +12,7 @@
 -- loads: addon/Tauracle/Kernel/Plan.lua
 -- loads: addon/Tauracle/Features/CombatSetup/Service.lua
 -- loads: addon/Tauracle/Features/BarLayout/Service.lua
+-- loads: addon/Tauracle/Features/BarLayout/PreviewText.lua
 -- loads: addon/Tauracle/Features/BarLayout/Preview.lua
 -- json: data/research/bar-roles.json __roles
 -- json: data/research/druid-feral.json __feral
