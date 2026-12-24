@@ -27,6 +27,7 @@
 -- loads: addon/Tauracle/Features/Route/StopRules.lua
 -- loads: addon/Tauracle/Features/Route/Guide.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
+-- loads: tests/lua/support/Journal.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -197,13 +198,7 @@ describe("Quest log triage", function()
 
   local function sorted(t, id) return table.concat({ bucketOf(t, id) }, ": ") end
 
-  local function entries(kind)
-    local out = {}
-    for _, e in ipairs(TauracleJournal.entries) do
-      if e.kind == kind then out[#out + 1] = e end
-    end
-    return out
-  end
+  local entries = ns.TestJournal.Entries
 
   local function truncateLog(n)
     for i = #log, n + 1, -1 do

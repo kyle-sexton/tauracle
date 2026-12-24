@@ -1,4 +1,5 @@
 import { ParseError, parseTooltip as parseQuestTooltip } from "../../consensus.mjs";
+import { stripHtmlComments } from "../../guide-text.mjs";
 
 export const SOURCE = "wowhead-tooltip";
 export const TYPES = ["item", "npc", "object", "quest", "spell", "zone"];
@@ -15,26 +16,11 @@ const ENTITIES = {
 };
 const decode = (s) => s.replace(/&(?:nbsp|quot|#0?39|lt|gt|amp);/g, (m) => ENTITIES[m]);
 
-function stripComments(html) {
-  let out = html;
-  let start = out.indexOf("<!--");
-  while (start !== -1) {
-    const close = out.indexOf("-->", start + 4);
-    const bangClose = out.indexOf("--!>", start + 4);
-    const hasBang = bangClose !== -1 && (close === -1 || bangClose < close);
-    const end = hasBang ? bangClose : close;
-    if (end === -1) {
-      out = out.slice(0, start);
-      break;
-    }
-    out = `${out.slice(0, start)}${out.slice(end + (hasBang ? 4 : 3))}`;
-    start = out.indexOf("<!--");
-  }
-  return out;
-}
-
 function stripTags(html) {
-  let text = stripComments(html).replace(/<br\s*\/?>|<\/?(?:td|th|tr|table|div)\b[^>]*>/gi, "\n");
+  let text = stripHtmlComments(html).replace(
+    /<br\s*\/?>|<\/?(?:td|th|tr|table|div)\b[^>]*>/gi,
+    "\n",
+  );
   let prev;
   do {
     prev = text;

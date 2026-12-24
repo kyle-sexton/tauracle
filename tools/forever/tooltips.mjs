@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { addonRoot, repoRoot } from "../config.mjs";
+import { addonRoot, localConfig, repoRoot } from "../config.mjs";
 import { areaMap, ParseError } from "../consensus.mjs";
 import { printLine } from "../print.mjs";
 import { fetchPage, hostLimits, liveOptions, rawBody, writeAtomic } from "../web.mjs";
@@ -313,7 +313,7 @@ async function main() {
       questie: { type: "string" },
     },
   });
-  const config = readJson(cli.config ?? join(repoRoot, "tauracle.config.json"), {});
+  const config = localConfig(cli.config);
   const outRoot = cli.out ?? join(repoRoot, "data", "forever", "out");
   const forever = dirname(outRoot);
   const types = cli.type ? cli.type.split(",").map((t) => t.trim()) : TYPES;

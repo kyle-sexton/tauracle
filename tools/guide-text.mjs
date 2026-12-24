@@ -66,7 +66,7 @@ function decode(text) {
   });
 }
 
-function stripHtmlComments(html) {
+export function stripHtmlComments(html) {
   let out = html;
   let start = out.indexOf("<!--");
   while (start !== -1) {

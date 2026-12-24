@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { repoRoot } from "../config.mjs";
+import { localConfig, repoRoot } from "../config.mjs";
 import { printLine } from "../print.mjs";
 import { fetchPage, liveOptions, rawBody, writeAtomic } from "../web.mjs";
 import { withRunLock } from "./lib/runlock.mjs";
@@ -248,7 +248,7 @@ if (import.meta.main) {
         out: { type: "string" },
       },
     });
-    const config = readJson(values.config ?? join(repoRoot, "tauracle.config.json"), {});
+    const config = localConfig(values.config);
     const outDir = values.out ?? join(repoRoot, "data", "forever");
     const types = values.type ? [values.type] : PAGE_TYPES;
     for (const t of types)

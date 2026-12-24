@@ -18,6 +18,7 @@
 -- loads: addon/Tauracle/Display/Alert.lua
 -- loads: addon/Tauracle/Sources/RestedXP/Survival.lua
 -- loads: addon/Tauracle/Features/Survival/Service.lua
+-- loads: tests/lua/support/Journal.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -79,13 +80,7 @@ ns.Sources = registry
 
 local S = Tauracle.Survival
 
-local function entries(kind)
-  local out = {}
-  for _, e in ipairs(TauracleJournal.entries) do
-    if e.kind == kind then out[#out + 1] = e end
-  end
-  return out
-end
+local entries = ns.TestJournal.Entries
 
 local function setHealth(current)
   health = { current, 100, false }

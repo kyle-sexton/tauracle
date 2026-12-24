@@ -18,6 +18,7 @@
 -- loads: addon/Tauracle/Features/Route/Guide.lua
 -- loads: addon/Tauracle/Features/Travel/Flights.lua
 -- loads: addon/Tauracle/Display/FlightTimer.lua
+-- loads: tests/lua/support/Journal.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -29,13 +30,7 @@ TauracleJournal = nil
 ns.Journal:Init()
 local F, Guide = ns.Flights, ns.RouteGuide
 
-local function last(kind)
-  for i = #TauracleJournal.entries, 1, -1 do
-    local e = TauracleJournal.entries[i]
-    if e.kind == kind then return e end
-  end
-  return nil
-end
+local last = ns.TestJournal.Last
 
 local times = {
   ["Alpha, Zone One"] = { ["Bravo, Zone Two"] = 95 },

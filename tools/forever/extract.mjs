@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { repoRoot } from "../config.mjs";
+import { configPath, localConfig } from "../config.mjs";
 import { printLine } from "../print.mjs";
 import { foreverRoot } from "./build.mjs";
 import * as clientCache from "./extract/client-cache.mjs";
@@ -18,7 +18,7 @@ import * as rxp from "./extract/rxp.mjs";
 import * as saves from "./extract/saves.mjs";
 import * as spoken from "./extract/spoken.mjs";
 import * as whatstraining from "./extract/whatstraining.mjs";
-import { readJson, typed } from "./lib/jsonl.mjs";
+import { typed } from "./lib/jsonl.mjs";
 
 export const EXTRACTORS = Object.freeze({
   "client-cache": clientCache,
@@ -81,13 +81,13 @@ if (import.meta.main) {
       config: { type: "string" },
     },
   });
-  const configPath = resolve(values.config ?? join(repoRoot, "tauracle.config.json"));
-  const config = readJson(configPath, {});
+  const path = resolve(values.config ?? configPath);
+  const config = localConfig(path);
   const addonsDir =
     values.addons ?? (config.wowRoot ? join(config.wowRoot, "Interface", "AddOns") : null);
   if (!addonsDir || !existsSync(addonsDir)) {
     console.error(
-      `failed code=NO_ADDONS no AddOns folder: pass --addons or set wowRoot in ${configPath}`,
+      `failed code=NO_ADDONS no AddOns folder: pass --addons or set wowRoot in ${path}`,
     );
     process.exitCode = 1;
   } else {
