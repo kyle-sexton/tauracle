@@ -24,8 +24,6 @@
 -- loads: addon/Tauracle/Features/Gear/Service.lua
 -- json: data/research/best-armor.json __bestArmor
 
--- Which armor type each class counts as its best at a level (Gear's wrongArmor), for all nine classes on both sides
--- of level 40. Every plan allows every armor type, so only the best-armor rule can rule a chest out.
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New())
 local api = ns.ClientApi

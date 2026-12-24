@@ -11,7 +11,6 @@ for _, range in ipairs({ { 61, 72 }, { 49, 60 }, { 25, 36 }, { 37, 48 }, { 1, 12
 end
 
 CombatSetup.PAGE_NAMES = { [1] = "Main bar", [3] = "Bar 4", [4] = "Bar 5", [5] = "Bar 3", [6] = "Bar 2" }
---- A class's pages ({ key, page, spells, label }) from the plan's bar roles; none for a class they do not list.
 function CombatSetup.ClassPages(roles, class)
   local c = roles and roles.classes and roles.classes[class]
   return c and c.pages or {}
@@ -34,8 +33,6 @@ function CombatSetup.MacroPages(roles, class, known, pages, dropped)
   return out
 end
 
---- "Main bar 2", "Bar 2 button 3", a page of `pages` (the class's, ClassPages) "Cat Form bar 1", and a page the class
---- does not list "Bar page 7 button 1".
 function CombatSetup.SlotLabel(slot, pages)
   local page, index = math.floor((slot - 1) / 12) + 1, (slot - 1) % 12 + 1
   if page == 1 then return CombatSetup.PAGE_NAMES[1] .. " " .. index end
@@ -51,8 +48,6 @@ CombatSetup.KEY_NAMES =
   { BUTTON3 = "Middle mouse button", BUTTON4 = "Side mouse button 4", BUTTON5 = "Side mouse button 5" }
 function CombatSetup.KeyLabel(key) return CombatSetup.KEY_NAMES[key] or key end
 
---- A macro's mouse button: its "macroKey" .. name setting (Options.lua, "none" for none), the plan's key while it has
---- no setting. `settings` is the Settings port.
 function CombatSetup.KeyOf(m, settings)
   local setting = "macroKey" .. m.name
   if not settings:Option(setting) then return m.key end
@@ -68,8 +63,6 @@ local MAX_BODY = 255
 
 local function number(text) return text and tonumber((string.gsub(text, ",", ""))) end
 
---- What an item's tooltip text says it does: { health, mana } restored (nil when it names none), and whether it is
---- eaten or drunk ("seated while eating", "while drinking").
 function CombatSetup.Restores(text)
   text = text or ""
   return {
@@ -90,10 +83,6 @@ local function fits(kind, item, ids, said)
   return ids[item.id] == true
 end
 
---- The food or drink to use, and how much it restores (nil when its tooltip does not say): of the bags' items
---- ({ id, name, minLevel, spell, text }) that are food (or drink) and that the character can use at `level`. With the
---- health (mana) missing known, the one restoring the least that still covers it, else the one restoring the most; with
---- it unknown (the game hides it), the lowest-level one, the least restoring among equals; ties go to the lower level.
 function CombatSetup.Choose(kind, ids, items, level, missing)
   local best
   local function better(c)
@@ -119,8 +108,6 @@ function CombatSetup.Choose(kind, ids, items, level, missing)
   return best.item, best.restore
 end
 
---- What a potion's tooltip text says it restores: { health, mana }, the top of a range ("Restores 140 to 180 health"),
---- each nil when it names none; {} for food and drink (eaten or drunk over time).
 function CombatSetup.PotionRestores(text)
   text = text or ""
   if string.find(text, "eating", 1, true) or string.find(text, "drinking", 1, true) then return {} end
@@ -135,10 +122,6 @@ end
 local POTIONS = { hpotion = "health", mpotion = "mana" }
 local MEALS = { Food = true, Drink = true, Refreshment = true, ["Food & Drink"] = true }
 
---- The strongest healing (kind "hpotion") or mana ("mpotion") potion of the bags' items ({ id, name, minLevel, spell,
---- text }) the character can use at `level`, and what it restores: any item whose tooltip says it restores health
---- (mana), food and drink aside, or one of `listed` ("a|b", strongest first). Most restored wins, the higher level on a
---- tie; the listed order where a tooltip is not read yet.
 function CombatSetup.Strongest(kind, listed, items, level)
   local order, n = {}, 0
   for id in string.gmatch(listed or "", "%d+") do
@@ -168,11 +151,6 @@ end
 
 local LETTER = { Horde = "H", Alliance = "A" }
 
---- The Now tab's line while the bags hold no potion: the strongest of `listed` (healing potions, strongest first) the
---- character can use at env.level that a vendor friendly to env.faction sells, and the nearest such vendor on the
---- player's map (env.here = { uiMapId, x, y }); else the strongest it can use, sold by none. env.vendors(id) ->
---- { name, requiredLevel, vendors = { npcId } } and env.npc(id) -> { name, friendly, points } read the vendor data;
---- without env.vendors (QuestieDB not loaded) no potion or vendor is named.
 function CombatSetup.BuyLine(listed, env)
   local head = "No healing potion in your bags: buy "
   if not env.vendors then return head .. "one; QuestieDB is not loaded, so no vendor is named." end
@@ -221,8 +199,6 @@ local function idSet(listed, extra)
 end
 CombatSetup.IdSet = idSet
 
---- The spell ids a template requires, by {spellId} or {form:spellId} (a choice {a|b}, an item or an optional {?...}
---- token is checked when the body resolves).
 function CombatSetup.Tokens(template)
   local ids = {}
   for id in string.gmatch(template, "{(%d+)}") do
@@ -239,12 +215,6 @@ CombatSetup.NO_POTION = "# Tauracle: no potion in the bags"
 CombatSetup.NOTHING_TO_BUFF = "# Tauracle: every buff is up"
 CombatSetup.BUFFS_HIDDEN = "# Tauracle: the game hides the buffs now"
 
---- The next buff to cast: "[@unit] Spell" for the first unit (env.units(), in order: you, your party in range, your
---- friendly target) lacking the first of `buffs` it lacks, and that rank's spell id. Each buff ({ spells = ranks
---- lowest first, names = the spells whose names count as having it, the group version included, self = true for one
---- cast on yourself only }) is cast by the name of its highest known rank. nil and "buffed" when nobody lacks one,
---- "hidden" when that holds only because some auras cannot be read, "none" when no buff is known.
---- env: known(id), spellName(id), units(), hasAura(unit, names) -> true | false | nil.
 function CombatSetup.NextBuff(buffs, env)
   local list = {}
   for _, b in ipairs(buffs or {}) do
@@ -341,11 +311,6 @@ local function token(inner, env, optional)
   return loadedName(env.spellName(id), id)
 end
 
---- The body with each token resolved (`token` above); a token written {?...} that resolves to nothing drops its clause
---- of a multi-clause line (clauses split at `;`), else its line (an optional racial, potion or food). nil and the token when a required one is not known yet; nil and
---- "nothing" when no line but #showtooltip is left, except NOTHING_TO_EAT when a food or drink line dropped because
---- health or mana is high (env.sated), and NO_POTION when a potion line dropped for want of one, so the macro stays
---- and does nothing. env: spellName(id), formIndex(id), known(id), itemCount(id)?, itemName(id)?, sated?.
 local WHOLE = { buffed = CombatSetup.NOTHING_TO_BUFF, hidden = CombatSetup.BUFFS_HIDDEN }
 
 function CombatSetup.Resolve(template, env)
@@ -481,8 +446,6 @@ local function iconOf(m, body, chosen, env)
   return m.icon
 end
 
---- The macros the character can use now, resolved: { name, role, body, icon }, and the rest with a reason.
---- env: level, known(id), spellName(id), formIndex(id), itemIcon(id)?.
 function CombatSetup.Wanted(macros, env)
   local wanted, skipped = {}, {}
   for _, m in ipairs(macros or {}) do
@@ -577,16 +540,6 @@ local function always(slot) return slot >= 25 and slot <= 72 end
 local function pageOf(slot) return math.floor((slot - 1) / 12) + 1 end
 local function actionKey(a) return a.kind .. ":" .. tostring(a.kind ~= "spell" and a.id or a.name) end
 
---- Where the macros go. One with a `bar` button takes that button on each page env.pagesOf(m) gives (the main bar
---- alone without it, or for a macro with no page list); bar = "free" takes the first empty main-bar slot while the macro is on no bar; bar = false
---- (a mouse-button macro) takes none; any other takes the first empty SLOTS slot while it is on no bar. A slot a
---- macro takes that holds a Tauracle macro is replaced; anything else, a spell the macro casts too (the player
---- keeps a button for each), moves to the first empty SPARE slot, and with none keeps its slot. A bar macro leaves
---- every other slot it holds. An action never moves twice: a second copy, or one with a copy the player still sees
---- on a slot the layout keeps (a side bar, or the same page), is dropped (`kept` names that slot). A slot the bar
---- layout gives the macro (env.allowed, BarLayout.MacroSlots) is not cleared either.
---- env: actionAt(slot) -> { name, kind } | nil, slotsOf(name) -> { slot }, pagesOf(m) -> { page }?, allowed (name -> { slot })?.
---- { places = { { name, slot, was, move, drop, kept } }, clears = { { name, slot } }, unplaced = { { name, slot, was } } }.
 function CombatSetup.Layout(macros, env)
   local out, taken = { places = {}, clears = {}, unplaced = {} }, {}
   local function first(list)
@@ -704,10 +657,6 @@ function CombatSetup.Restore(before, after, actionAt)
   return out
 end
 
---- Undoing the last setup's key bindings, from each key's command before and after it (key -> command, "" for none)
---- and bindingOf(key) now: each key the setup changed and nobody changed since goes back, unbound when it was free
---- before; a key bound to something else since is left (`changed`). { sets = { { key, command } }, clears = { key },
---- changed = { key } }, keys in order.
 function CombatSetup.RestoreBindings(before, after, bindingOf)
   local out, keys = { sets = {}, clears = {}, changed = {} }, {}
   for key in pairs(after) do
@@ -729,12 +678,6 @@ function CombatSetup.RestoreBindings(before, after, bindingOf)
   return out
 end
 
---- The keys to bind for the wanted macros (only those in `names`, a set) and, with `interact`, the Interact key:
---- { key, command, label, was, macro } for each key whose binding differs, and { key, unbind = true, ... } for the key
---- Tauracle bound a macro to before (opts.bound: name -> key) that still holds it while its key is now another or
---- none. A macro's key is opts.keyOf(m) (its setting; the plan's `key` without opts). A macro the player bound to some
---- other key (opts.keysOf(command) -> { key }) is left there; two macros on one key: the first keeps it; a macro on
---- the Interact key keeps Interact off it.
 function CombatSetup.Bindings(wanted, names, interact, bindingOf, opts)
   opts = opts or {}
   local bound, keysOf = opts.bound or {}, opts.keysOf or function() return {} end
@@ -779,9 +722,6 @@ function CombatSetup.LootChanges(cvarOf)
   return list
 end
 
---- Undoing the last setup's loot settings, from each CVar's value before and after it (name -> value, only the CVars
---- it changed) and cvarOf(name) now: each one still holding the setup's value goes back; one changed since is left
---- (`changed`). { sets = { { name, value } }, changed = { name } }, in LOOT order.
 function CombatSetup.RestoreLoot(before, after, cvarOf)
   local out = { sets = {}, changed = {} }
   for _, s in ipairs(CombatSetup.LOOT) do

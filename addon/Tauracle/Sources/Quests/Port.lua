@@ -462,12 +462,6 @@ function QuestSource:QuestsOn(uiMapId)
   return self.byMap[uiMapId]
 end
 
---- One quest with `ends` (MapPoint[]): where its finishers (finishedBy = { npcIds, objectIds }) stand; `starters` and
---- `finishers`, the NPC ids that start and end it (startedBy[1], finishedBy[1]); `startItems`, the items that start it
---- (startedBy[3]); its
---- objectives with their spawns; and its type and flag fields (questFlags, specialFlags, zoneOrSort,
---- requiredSkill, exclusiveTo). Objectives, item sources, objective spots, start and end come from the aggregated
---- quest data where it has them (APPLY).
 function QuestSource:Quest(id)
   local lib = self.lib()
   if not lib then return nil end
@@ -602,8 +596,6 @@ function QuestSource:NpcsWithFlags(masks)
   return out
 end
 
---- The objects whose name is one of `names` ({ [name] = true }), in one pass over every object:
---- { [name] = { { id, name, points (every spawn) } } } (a mailbox is the object named "Mailbox").
 function QuestSource:ObjectsNamed(names)
   local lib = self.lib()
   if not lib then return nil end
@@ -620,7 +612,6 @@ function QuestSource:ObjectsNamed(names)
   return out
 end
 
---- One item's name, vendors and required level: { name, vendors = { npcId }, requiredLevel }.
 function QuestSource:ItemVendors(itemId)
   local lib = self.lib()
   if not lib then return nil end
@@ -676,9 +667,6 @@ function QuestSource:NpcIds()
   return lib and lib.Npc.GetAllIds() or nil
 end
 
---- The items a quest hands the player or asks for: { { itemId, role } }, role "source" for the quest's sourceItemId and
---- requiredSourceItems (what the quest gives you to use or carry), "objective" for an item objective, "spell" for the
---- item a spell objective casts with (objectives[6] = { spellId, text, itemId }, src/meta/normalize.lua). Each once.
 function QuestSource:QuestItems(id)
   local lib = self.lib()
   if not lib then return nil end
@@ -703,14 +691,12 @@ function QuestSource:QuestItems(id)
   return out
 end
 
---- The quest an item starts (QuestieDB item startQuest), or nil.
 function QuestSource:ItemStartsQuest(itemId)
   local lib = self.lib()
   local questId = lib and lib.Item.Get(itemId, "startQuest")
   return type(questId) == "number" and questId > 0 and questId or nil
 end
 
---- A quest's name, or nil.
 function QuestSource:QuestName(id)
   local lib = self.lib()
   return lib and lib.Quest.Get(id, "name") or nil

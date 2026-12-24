@@ -18,7 +18,6 @@
 -- json: data/research/druid-feral.json __feral
 -- json: data/research/shared-macros.json __shared
 
--- The Feral (Damage) plan macros as tools/plan.mjs builds them: the shared ones, then the druid's that name the spec.
 __feral.macros = {}
 for _, list in ipairs({ __shared.macros, __shared.classes.DRUID.macros }) do
   for _, m in ipairs(list) do

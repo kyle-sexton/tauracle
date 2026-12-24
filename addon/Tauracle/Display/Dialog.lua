@@ -94,18 +94,18 @@ local function layout(self)
   self.scrolling = size.scroll
 end
 
---- Stacks the shown rows and sizes the frame to them, now and again on the next frame: text set in the same frame as
---- it is measured, or while the dialog is hidden, can measure short until the game draws it, and a short row lets its
---- text run over the row below.
-function Dialog:Layout()
-  layout(self)
+local function layoutOnceTheGameHasDrawnTheText(self)
   self.frame:SetScript("OnUpdate", function(f)
     f:SetScript("OnUpdate", nil)
     layout(self)
   end)
 end
 
---- Text, wrapped in full over as many lines as it needs; returns the font string so its text can change.
+function Dialog:Layout()
+  layout(self)
+  layoutOnceTheGameHasDrawnTheText(self)
+end
+
 function Dialog:Text(text)
   local line = self.content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   line:SetWidth(self.width)

@@ -3,8 +3,6 @@
 -- loads: addon/Tauracle/Kernel/Journal.lua
 -- loads: tests/lua/support/Journal.lua
 
--- Audit finding 11: the quest log changes, automations, skipped steps and turn-in XP outlive the shared cap with the
--- route kinds, so a level's progression can be replayed from the Journal.
 local ns = __addon_ns
 ns.ClientApi.Now = function() return 1 end
 

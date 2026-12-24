@@ -6,8 +6,6 @@
 -- json: data/research/warrior-arms.json __warrior
 -- json: data/research/hunter-survival.json __hunter
 
--- The Forever bar research's macros, as tools/plan.mjs writes them (an item token's @key list replaced by its ids) and
--- as combat setup resolves them for a character's spells and bags.
 local CS = __addon_ns.Facade.CombatSetup
 
 local function expand(body)

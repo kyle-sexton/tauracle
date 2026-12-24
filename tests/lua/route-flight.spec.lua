@@ -34,10 +34,6 @@
 -- loads: addon/Tauracle/Features/Route/View.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
 
--- Whether a far step is flown or walked, on real places: zone map rects as the classic WorldMapArea table gives them
--- (left, right, top, bottom in world yards; approximate, the game's C_Map supplies them at run time), flight masters at
--- their QuestieDB spawns, and the zone crossings of Sources/NextStep/Data.lua (area ids turned into uiMapIds as
--- Tauracle_Data's zone table does).
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
@@ -152,7 +148,7 @@ local function inWestfall()
   player, mapId = at(1436, 56.0, 49.0), 1436
 end
 
-describe("A far step, flown or walked by the zones between", function()
+describe("A far step, flown or walked by the zones between (approximate WorldMapArea rects)", function()
   it(
     "walks from the Crossroads to Ziz Fizziks in Stonetalon, never flying to Thunder Bluff past a border with no road",
     function()

@@ -4,7 +4,7 @@
   "checks": {
     "runChecks": {
       "psscriptanalyzer": true,
-      "maxFileLinesMode": "enforcing",
+      "commentLintMaxFindings": 0,
       "workflowPolicies": "enforcing"
     }
   }

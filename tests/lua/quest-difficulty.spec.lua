@@ -4,9 +4,6 @@
 -- loads: addon/Tauracle/Features/Quests/Rules.lua
 -- loads: tests/lua/support/Globals.lua
 
--- D45: gray is the game's own per-quest difficulty (C_PlayerInfo.GetContentDifficultyQuestForPlayer, read only when
--- HaveQuestData, as installed Questie's QuestieCompat.GetQuestDifficulty reads it), else the level rule (quest level
--- below player level minus the green range).
 local ns = __addon_ns
 local api = ns.ClientApi
 local Rules = ns.QuestRules

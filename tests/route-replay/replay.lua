@@ -1,7 +1,3 @@
--- The route replay (tests/route-replay.test.mjs): every compiled route step of one faction through the step frame, the
--- arrow and the route's own stops, in the real addon code with the game faked. Set before it runs: __route (the
--- faction's GeneratedRoute), __faction, __zones ({ [uiMapId] = name }), __quests and __npcs (QuestieDB quests and NPCs
--- derived from data/quests, or nil). Leaves __replay = { checks = { [name] = { count, examples } }, stats }.
 local ns = __addon_ns
 local api = ns.ClientApi
 local Port, Guide, Filter = ns.RoutePort, ns.RouteGuide, ns.RouteFilter
@@ -488,9 +484,9 @@ local function stateKey(ctx)
     count(ctx.excluded or {}),
   }, "|")
 end
-local function copy(items, n)
+local function copyAtLeastOne(items, n)
   local out = {}
-  for i = 1, math.min(math.max(n, 1), #items) do -- as Upcoming: one item even for n < 1
+  for i = 1, math.min(math.max(n, 1), #items) do
     local item = items[i]
     out[i] = { step = item.step, position = item.position, passed = item.passed, start = item.start }
   end
@@ -503,7 +499,7 @@ local function memoized(steps, ctx, state, n)
   end
   local all = memo[steps] or upcoming(steps, ctx, state, math.huge)
   memo[steps] = all
-  return copy(all, n)
+  return copyAtLeastOne(all, n)
 end
 
 local function finish(step, ctx)

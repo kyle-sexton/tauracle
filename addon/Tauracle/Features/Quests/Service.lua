@@ -383,7 +383,6 @@ function Quests:AbandonAction(triage)
   return { label = "Abandon all not worth finishing (" .. n .. ")", run = function() Quests:OfferAbandon() end }
 end
 
---- Keeps quest `id` out of the quests offered for abandoning (`on` true), or lets the triage judge it again.
 function Quests:Keep(id, on)
   kept()[id] = on and true or nil
   ns.Journal:Append("quest-keep", "quest:" .. id, { kept = on and true or false })

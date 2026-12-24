@@ -6,12 +6,6 @@
 -- loads: addon/Tauracle/Features/Route/Guide.lua
 -- loads: tests/lua/support/RouteSteps.lua
 
--- The route levels the fastest (owner, 2026-12-03: "I want to level the fastest"): the walk leaves gray quests and
--- accepts of quests the player abandoned; Realign goes to a full-experience quest already in the log first and never
--- into a guide that is mostly gray ahead; a flight path stop is only on the way when it serves the player's map or the
--- next step's and its zone is not one the route reaches only levels later. Levels: player 26, green range 7, so gray
--- below 19 (QuestieLib: gray when questLevel < level - range); full experience from 21 (Rules.Xp: the server's penalty
--- starts more than 5 levels below the player). Every expected value is worked by hand from those rules.
 local ns = __addon_ns
 local Port = ns.RoutePort
 
@@ -126,7 +120,7 @@ describe("Fast route: the walk leaves gray quests and abandoned accepts", functi
   )
 end)
 
-describe("Fast route: Realign", function()
+describe("Fast route: Realign (level 26: gray below 19, full experience from 21)", function()
   local CASES = {
     {
       "a full-experience quest in the log wins over an earlier new quest",

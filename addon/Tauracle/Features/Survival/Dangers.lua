@@ -1,10 +1,3 @@
--- Dangerous mobs on the world map: RestedXP's elites, rares and patrols with its notes ("Charge / Stun") on the map of
--- the zone the player is in, as RestedXP loads them per zone, keeping only the mobs that threaten the player's level. One pin per
--- place: a patrol shows at the start of its path, and pins within the merge radius draw as one (Display/MapPins.lua).
--- World map only, as RestedXP draws them. The data is unverified on Forever, so each pin carries the mark.
--- Near the player or the step's aim, the nearest marked one (an elite, rare, boss, or a patrol anywhere on its path) is named on the step
--- frame (Display/RouteLine.lua), with an optional sound; with none, the nearest pack of the mobs the step asks the
--- player to kill (many of their spawns in one spot), with an alert on screen.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -137,9 +130,6 @@ end
 
 DangerPins.PACK_SPAWNS = 4
 
---- The packs among `kills` (Route:Kills, { { name, points } }) on uiMapId: the spots their spawns group into, as the
---- objective dots group them (QuestObjectives.Cluster), holding at least PACK_SPAWNS spawns. Each is { uiMapId, x, y,
---- n (spawns), name (the mob with the most spawns there, the first of a tie), kinds (how many mobs) }.
 function DangerPins.Packs(kills, uiMapId)
   local objectives, points, out = ns.QuestObjectives, {}, {}
   if not objectives then return out end
@@ -169,7 +159,6 @@ function DangerPins.Packs(kills, uiMapId)
   return out
 end
 
---- The step frame's words for a pack: "Bloodfury Harpy pack (6 spawns) near", "... (12 spawns, 3 kinds) near".
 function DangerPins.PackWarning(pack)
   return string.format(
     "%s pack (%d spawns%s) near",
@@ -179,8 +168,6 @@ function DangerPins.PackWarning(pack)
   )
 end
 
---- The nearest pack of `kills` within NEAR_YARDS of any of `places` (MapPoints), `yards(a, b)` measuring; returns the
---- pack (Packs) and its yards, or nil.
 function DangerPins.NearestPack(kills, places, yards)
   local best, bestYards, maps = nil, nil, {}
   for _, at in ipairs(places) do
@@ -292,10 +279,6 @@ local function changed(self, field, key)
   return key ~= nil
 end
 
---- Names on the step frame the nearest marked mob (dangerWarning), else the nearest pack of the step's kill mobs
---- (dangerPackWarning); `self.shown` keeps the words. A marked mob plays the alert sound at most once per mob per
---- SOUND_EVERY seconds (dangerWarningSound); a pack named shows the on-screen alert at most once per spot per
---- SOUND_EVERY. Journalled as `danger-near` when the mob named changes, `danger-pack` when the pack does.
 function DangerPins:Check()
   local line = ns.RouteLine
   local warn, packs = ns.Features:IsOn("dangerWarning"), ns.Features:IsOn("dangerPackWarning")
@@ -370,19 +353,16 @@ function DangerPins:Check()
   end
 end
 
---- Seconds after leaving combat in which a death still counts as in that fight: the game can end combat before PLAYER_DEAD arrives.
-DangerPins.COMBAT_GRACE = 2
+DangerPins.SECONDS_DEATH_MAY_TRAIL_COMBAT_END = 2
 
---- One `death` entry: where (uiMapId, x, y), the level, the route step on the step frame (its id, its guide index and
---- its place in the route), the danger line then shown ("none" without one), and the seconds since the fight began
---- when the player died in or just after combat (omitted otherwise).
 function DangerPins:Death()
   local uiMapId, x, y = api.PlayerMapPosition()
   local route = ns.Facade.Route
   local current = route and route.current
   local step = current and current.value
   local now = api.Now()
-  local fighting = self.combatFrom and (not self.combatTo or now - self.combatTo <= DangerPins.COMBAT_GRACE)
+  local fighting = self.combatFrom
+    and (not self.combatTo or now - self.combatTo <= DangerPins.SECONDS_DEATH_MAY_TRAIL_COMBAT_END)
   local level = api.PlayerLevel()
   local width, height
   if uiMapId and api.MapSize then

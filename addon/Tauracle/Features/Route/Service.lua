@@ -104,7 +104,6 @@ function Route:Current(ctx, st)
   return guided and leads(guided)
 end
 
---- The saved mark of a route variant ({ id, from?, undo? }), or nil before the route has saved one.
 function Route:Mark(variant)
   local m = marks()[variant or "standard"]
   return type(m) == "table" and m or nil
@@ -165,9 +164,6 @@ local function remember(current)
   end
 end
 
---- The steps the automations and helpers act on now (RoutePort.Window), with the context and state used and the
---- route's current step (Route:Current, an inserted stop included); nil when there is no route step (route off,
---- complete mode, no source, route ended). Each item is { step, part }.
 function Route:Window(ctx, st)
   ctx, st = ctx or self:Context(), st or state
   local current = self:Current(ctx, st)
@@ -175,8 +171,6 @@ function Route:Window(ctx, st)
   return ns.RoutePort.Window(current.steps, ctx, st), ctx, st, current
 end
 
---- Shows `text` as the current step's travel leg (the flight automation took a flight, or none, and says why) until the
---- flight master's map closes, or with `landing` (a flight taken) until the player has control again; nil clears it.
 function Route:FlightNote(text, landing)
   self.flightNote = text and { id = self.current and self.current.value.id, text = text, landing = landing == true }
     or nil
@@ -190,8 +184,6 @@ ns.Events:On("PLAYER_CONTROL_GAINED", function()
   if Route.flightNote and Route.flightNote.landing then Route:FlightNote(nil) end
 end)
 
---- The reward the guide picks when it hands in `questId` (`.turnin id,N`), from the first route that names one
---- for this character; nil when none does. Shown beside Tauracle's own pick, never clicked.
 function Route:GuideReward(questId, ctx)
   ctx = ctx or self:Context()
   if not ns.Sources then return nil end
@@ -347,8 +339,6 @@ local function questIds(step)
   return ids
 end
 
---- { [questId] = true } for the quests the route will act on from the current step on (RoutePort.Ahead: a quest in the
---- log only through an open objective or turn-in), with the route's current step; nil when there is no route step.
 function Route:Uses(ctx, st)
   ctx, st = ctx or self:Context(), st or state
   local current = self:Current(ctx, st)
@@ -511,7 +501,6 @@ function Route:Realign(trigger)
   return plan
 end
 
---- Puts back the mark the last Realign replaced. Returns whether there was one.
 function Route:Unrealign(variant)
   variant = variant or self:Context().variant
   local saved = marks()
@@ -529,8 +518,6 @@ function Route:Unrealign(variant)
   return true
 end
 
---- Moves the saved mark back to the first step of the route that `keys` (Port.Key or step id = true: skips just taken
---- back) names before it, so those steps come back in order. Returns whether the mark moved.
 function Route:Unskipped(keys)
   local ctx = self:Context()
   local saved = self:Mark(ctx.variant)
@@ -557,8 +544,6 @@ function Route:Unskipped(keys)
   return false
 end
 
---- The steps behind the route's current step that hold an open objective or turn-in of a quest in the log the steps
---- ahead never name (RoutePort.Behind): the route never walks back to them, and keeps their quests (Route:Uses).
 function Route:Behind(ctx, st)
   ctx, st = ctx or self:Context(), st or state
   local current = self:Current(ctx, st)
@@ -628,11 +613,6 @@ function Route:Follow()
   end
 end
 
---- The flight master near the player whose path the character lacks (Flights:Nearby, under `routeFlightPaths`), on the
---- route or off it, unless the step shown gets it (a path learned before the guide's own step skips no open step,
---- RoutePort.Upcoming): kept as `nearby`, its line given to the step frame, and journaled
---- ("fp-nearby": the nearest one weighed, its yards and why it shows or not) each time that verdict changes. Returns
---- whether the flight master shown changed.
 function Route:NearbyFlight(current)
   local near, why, weighed, yards = nil, "off", nil, nil
   if current and ns.Flights and ns.Features:IsOn("routeFlightPaths") and not (api.OnTaxi and api.OnTaxi()) then
@@ -653,8 +633,6 @@ function Route:NearbyFlight(current)
   return moved
 end
 
---- Points the arrow at the flight master the nearby line names (the step frame's button), or back at the step when it
---- already points there. Returns whether the arrow points at the flight master now.
 function Route:AimNearby()
   local near = self.nearby
   self.nearbyAimed = near and self.nearbyAimed ~= near.id and near.id or nil
@@ -670,9 +648,6 @@ if ns.Arrow then ns.Arrow.follow = function() Route:Follow() end end
 
 function Route:OnStep(fn) stepListeners[#stepListeners + 1] = fn end
 
---- Recomputes the step; on a change it journals the step, moves the pin highlight and tells the OnStep listeners.
---- The line and the arrow are redrawn on a step change and whenever the arrow's target or travel leg moves (a new
---- zone, walking into the cave), with no new step.
 local function heldAs(self, step)
   local current = self:Current()
   if not current then return nil end
@@ -830,12 +805,10 @@ ns.Events:On("QUEST_TURNED_IN", function(questId)
   if questId then turnedIn[questId] = true end
   schedule()
 end)
--- A quest that leaves the log and is not turned in within ABANDON_WAIT seconds (QUEST_TURNED_IN may come after
--- QUEST_REMOVED) was abandoned: kept for the character and journalled as `route-abandon`.
-Route.ABANDON_WAIT = 1
+Route.SECONDS_TURN_IN_MAY_TRAIL_REMOVAL = 1
 function Route:Removed(questId)
   if type(questId) ~= "number" then return end
-  api.After(Route.ABANDON_WAIT, function()
+  api.After(Route.SECONDS_TURN_IN_MAY_TRAIL_REMOVAL, function()
     if turnedIn[questId] or api.IsQuestCompleted(questId) or api.IsQuestInLog(questId) then return end
     if failed[questId] then
       failed[questId], redPassed()[questId] = nil, "failed"

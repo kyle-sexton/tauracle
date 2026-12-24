@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 
 import { byCodeUnit } from "../order.mjs";
 import { printLine } from "../print.mjs";
@@ -588,36 +589,42 @@ export async function runDb2({
   return { ok: failedTables.length === 0, skipped: false, manifest };
 }
 
-function parseArgs(argv) {
-  const flag = (name) => {
-    const i = argv.indexOf(name);
-    return i >= 0 ? argv[i + 1] : undefined;
-  };
-  const type = flag("--type");
-  const idRange = flag("--ids");
-  const types = type ? type.split(",") : TYPES;
+function readOptions() {
+  const { values } = parseArgs({
+    options: {
+      config: { type: "string" },
+      type: { type: "string" },
+      ids: { type: "string" },
+      max: { type: "string" },
+      out: { type: "string" },
+      product: { type: "string" },
+      "dry-run": { type: "boolean" },
+      force: { type: "boolean" },
+    },
+  });
+  const types = values.type ? values.type.split(",") : TYPES;
   const unknown = types.filter((t) => !TYPES.includes(t));
   if (unknown.length)
     throw typed("USAGE", `unknown --type ${unknown.join(",")}; db2 has ${TYPES.join(",")}`);
-  const ids = idRange ? idRange.split("-").map(Number) : undefined;
+  const ids = values.ids ? values.ids.split("-").map(Number) : undefined;
   if (ids && (ids.length !== 2 || ids.some((n) => !Number.isInteger(n))))
     throw typed("USAGE", "--ids takes a-b");
   return {
     types,
     ids,
-    max: flag("--max") ? Number(flag("--max")) : undefined,
-    out: flag("--out"),
-    product: flag("--product"),
-    dryRun: argv.includes("--dry-run"),
-    force: argv.includes("--force"),
+    max: values.max ? Number(values.max) : undefined,
+    config: values.config,
+    out: values.out,
+    product: values.product,
+    dryRun: values["dry-run"],
+    force: values.force,
   };
 }
 
 if (import.meta.main) {
-  const argv = process.argv.slice(2);
   try {
-    const config = readConfig(argv);
-    const args = parseArgs(argv);
+    const { config: configPath, ...args } = readOptions();
+    const config = readConfig(configPath);
     const result = await runDb2({
       ...args,
       product: args.product ?? config.foreverProduct ?? PRODUCT,

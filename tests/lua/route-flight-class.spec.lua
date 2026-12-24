@@ -33,9 +33,6 @@
 -- loads: addon/Tauracle/Features/Route/View.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
 
--- The travel leg from Nighthaven, Moonglade, home to Thunder Bluff (Horde) or Rut'theran Village (Alliance), on
--- QuestieDB's flight masters: the reported case is a Horde druid in Nighthaven sent to Vhulgra, Splintertree Post, 5575
--- yards off, past Bunthen Plainswind, who flies druids to Thunder Bluff with no path to learn.
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi

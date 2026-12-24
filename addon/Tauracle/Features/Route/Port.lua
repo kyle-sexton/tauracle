@@ -1,22 +1,3 @@
--- Route slice port (RouteSource, implemented by Sources/*) and the route rules every route source shares.
---   RouteSource: StepsFor(ctx) -> RouteStep[], the steps of the guides chained for the character, in order
---   ctx = { class, race, faction, level, game, gender, locale, variant = "standard" | "survival", state? }
---   RouteStep = { id, guide, index, first, top, variant, elements, guards, warnings, text?, point?, filter?,
---     optional?, completewith?, away?, near? }; away, near (aggregate steps): a band not reached on another continent, a step on the player's;
---     warnings = { text | { text, filter } } (a filtered one is for the characters its filter applies to)
---   RouteElement = { kind = "accept" | "complete" | "turnin" | "xp" | "fp" | "text", questId?, objective?, item?, count?, reward?, level?,
---     xp?, location?, text?, filter? } or a hint for the automations and helpers: "fly" (location), "home" (areaId?), "hs",
---     "gossip" (options = gossip option ids), "skipgossip" (choices?), "use" (itemId), "target" (name), "deathskip",
---     "acceptany" (questIds: RestedXP's accept of whichever one of these quests the character is offered)
---   RouteStep also carries points? (the waypoints after `point`), lines? = { { uiMapId, instance?, space?, points =
---     { { x, y } } } } and pins? = { { uiMapId, x, y, label? } } for the map (Features/Route/Pins.lua).
--- A route state (ctx.state, which the Aggregate source reads chains from) answers Done(q), InLog(q), Complete(q) (ready to turn in), Objective(q, i), Level(), Xp() (into level,
--- needed), and optionally Bound(areaId) (whether the hearth is bound there; nil when unknown) and KnowsFlight(location)
--- (whether the character has that flight path; nil until Tauracle has read the flight master's map once), and
--- Waits(q) (why a quest not yet taken cannot be taken now: { needs = questId } or { took = questId }; nil when it can or
--- the state cannot tell), and Objectives(q) (how many objectives the live quest log lists; nil when unknown).
--- Progress counts quest, xp and fp (get the flight path) elements; text and travel steps are hints; completewith steps,
--- and optional ones with a condition the route cannot check, never block, and neither does a quest the player cannot take yet.
 local _, ns = ...
 
 local function applies(filter, ctx) return ns.RouteFilter.Applies(filter, ctx) end
@@ -90,9 +71,6 @@ local function resolve(step, ctx)
   end
 end
 
---- The steps of the character's guides, chained from the lowest-level guide made for them along `next`. A guide whose
---- own `#maxlevel` is below ctx.level adds no steps but still leads on along its `next` (RXPGuides IsGuideActive's
---- LevelCheck); Tauracle never drops a guide by the level range in its name.
 function Port.Chain(guides, ctx)
   local byName, start = {}, nil
   for _, guide in ipairs(guides) do
@@ -172,12 +150,6 @@ local function tooHigh(q, state)
   return (level ~= nil and level > now + Port.REALIGN_RED) or (required or 0) > now
 end
 
---- "done", "open", "unavailable" (an accept the player cannot take yet, state:Waits), or nil when the element does not
---- count (a hint, filtered out, or a turn-in of a quest never taken). A quest element the route leaves for speed is nil
---- with why as the second return: "grey" (state:Gray, the game's gray rule: an accept, or the objectives and turn-in of
---- a quest in the log not finished yet; a finished one is still handed in), "red" (D51: an accept of a quest too high for
---- the player, tooHigh; a quest in the log is never red) or "abandoned" (an accept of a quest the player abandoned and has
---- not taken again, state:Abandoned).
 function Port.Element(element, ctx, state)
   if element.noCount or not applies(element.filter, ctx) then return nil end
   local kind, q = element.kind, element.questId
@@ -369,9 +341,6 @@ function Port.Before(name, other, how)
   return "its earlier part"
 end
 
---- The key a note or skip on a step is kept under, which a route regeneration leaves alone: its first quest element as
---- "<questId>:a" (accept), "<questId>:o<n>" (objective n; "o" alone for the whole quest) or "<questId>:t" (turn-in);
---- the step's id ("guide#index") for a step without a quest.
 function Port.Key(step)
   for _, e in ipairs(step.elements or {}) do
     local suffix = KEY_SUFFIX[e.kind]
@@ -406,8 +375,6 @@ end
 
 local LEFT_RANK = { grey = 1, red = 2, abandoned = 3, threat = 4 }
 
---- Why a step that applies has no open element though a quest element on it is not done: "grey", "red" or
---- "abandoned" (Port.Element's second return; in that order when several), nil when it has none such.
 function Port.Left(step, ctx, state)
   local found
   for _, element in ipairs(step.elements) do
@@ -447,8 +414,6 @@ function Port.MapPoint(point, convert)
   return nil
 end
 
---- The lowest guide level (step.first) of the steps whose point is on each map: { [uiMapId] = level }, the level a route
---- first sends the player to a zone.
 function Port.MapLevels(steps)
   local out = {}
   for _, step in ipairs(steps) do
@@ -458,9 +423,6 @@ function Port.MapLevels(steps)
   return out
 end
 
---- The steps of any of `guides` for this character (variant, faction and filters, as Port.Chain picks guides) with a
---- point and a complete element of quest `questId`, in data order: where a guide outside the chain finishes an objective
---- (a dungeon guide's "Speak with someone in Ratchet" at Sputtervalve).
 function Port.Elsewhere(guides, ctx, questId)
   local out = {}
   for _, guide in ipairs(guides or {}) do

@@ -3,11 +3,11 @@ import { parseArgs } from "node:util";
 
 import { repoRoot } from "../config.mjs";
 import { printLine } from "../print.mjs";
-import { fetchPage, liveOptions, rawBody } from "../web.mjs";
+import { fetchPage, liveOptions, rawBody, writeAtomic } from "../web.mjs";
 import { foreverRoot } from "./build.mjs";
 import { typed } from "./lib/jsonl.mjs";
 import { withRunLock } from "./lib/runlock.mjs";
-import { jsonlText, listRecord, parseListPage, readJson, writeAtomic } from "./lib/wowhead.mjs";
+import { jsonlText, listRecord, parseListPage, readJson } from "./lib/wowhead.mjs";
 
 const SOURCE = "wowhead-list";
 export const CAP = 1000;

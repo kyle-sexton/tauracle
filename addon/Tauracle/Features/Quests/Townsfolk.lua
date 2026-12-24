@@ -1,11 +1,3 @@
--- Towns and services on the zone map and the minimap, as Questie's QuestieMenu/Townsfolk.lua finds them: mailboxes
--- (QuestieDB objects named Mailbox), and NPCs by their flags (innkeepers, flight masters, repairers, general goods and
--- reagent vendors, this character's class trainers, the trainers of its professions and of First Aid, Cooking and
--- Fishing, bankers, auctioneers, a hunter's stable masters, spirit healers, battlemasters), plus the vendors of food
--- and drink for the player's level (Questie's food and drink lists, an item counting while its required level is
--- within 20 below the player's). An NPC shows only when friendly to the player's faction or to both. Each kind has its
--- switch in the "Map: towns and services" group (Options.lua), and two more say whether they show on the world map
--- and on the minimap (nearby only: MapPins' minimap rule).
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -144,13 +136,14 @@ local function ask(method, ...)
   return answer and answer.value, answer and answer.provenance
 end
 
---- The NPC ids selling an item of `list` the player can use at `level`: required level within 20 below it.
+local FOOD_AND_DRINK_USEFUL_FOR_LEVELS = 20
+
 function Townsfolk.SupplyVendors(list, level)
   local out = {}
   for _, itemId in ipairs(list or {}) do
     local item = ask("ItemVendors", itemId)
     local required = item and item.requiredLevel
-    if item and (not required or (required <= level and required >= level - 20)) then
+    if item and (not required or (required <= level and required >= level - FOOD_AND_DRINK_USEFUL_FOR_LEVELS)) then
       for _, npcId in ipairs(item.vendors) do
         out[npcId] = true
       end
@@ -177,7 +170,6 @@ local function things()
   return objects
 end
 
---- The pins of every kind switched on for zone map `uiMapId`, and how many of each kind ({ [kind id] = n }).
 function Townsfolk:PinsFor(uiMapId)
   local pins, counts, faction = {}, {}, api.PlayerFaction()
   local _, provenance = ask("NpcFlags")
@@ -247,8 +239,6 @@ function Townsfolk:Refresh()
   end)
 end
 
---- Once per account and character: where the old "townsfolkPins" switch was off, the kinds it covered (flight
---- masters, innkeepers, food) start off too, unless already set.
 function Townsfolk.Migrate()
   local settings = ns.Settings
   local store = settings.adapter

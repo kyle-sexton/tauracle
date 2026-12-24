@@ -1,14 +1,9 @@
--- The bar layout preview's reads (Features/BarLayout): the spellbook at each spell's highest rank, the talent spec
--- groups and the mount journal. Read only.
 local _, ns = ...
 local ClientApi = ns.ClientApi
 local plain = ClientApi.plain
 
---- Each spell of the player's spellbook once, at its highest rank: { name, id }, sorted by name. Passive spells,
---- lower ranks and off-spec lines are left out, as installed EllesmereUIForeverEssentials_Uprank.lua reads the book
---- (:49-60); the General line is read too (racials, Attack, professions).
 function ClientApi.SpellbookTop()
-  local book, out, at = C_SpellBook, {}, {}
+  local book, out, indexOfLowerRank = C_SpellBook, {}, {}
   if not (book and book.GetNumSpellBookSkillLines and book.GetSpellBookItemInfo) then return out end
   local bank = Enum.SpellBookSpellBank.Player
   local spellKind = Enum.SpellBookItemType and Enum.SpellBookItemType.Spell or 1
@@ -26,12 +21,11 @@ function ClientApi.SpellbookTop()
           local info = book.GetSpellBookItemInfo(slot, bank)
           local name, id = info and plain(info.name), info and plain(info.spellID)
           if name and id then
-            -- The book lists ranks lowest first: a later one of the same name is the higher rank.
-            if at[name] then
-              out[at[name]].id = id
+            if indexOfLowerRank[name] then
+              out[indexOfLowerRank[name]].id = id
             else
               out[#out + 1] = { name = name, id = id }
-              at[name] = #out
+              indexOfLowerRank[name] = #out
             end
           end
         end
@@ -42,8 +36,6 @@ function ClientApi.SpellbookTop()
   return out
 end
 
---- The talent spec group in use (1 or 2) and how many the character has (2 with dual spec), as installed
---- EllesmereUIAuraBuffReminders reads them (EUI_AuraBuffReminders_Loadouts.lua:175-181); 1 and 1 without the calls.
 function ClientApi.SpecGroups()
   local count, active
   if GetNumSpecGroups then

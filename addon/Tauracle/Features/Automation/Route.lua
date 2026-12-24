@@ -1,9 +1,3 @@
--- Route automations (Q7, T18): what RestedXP does for the step in front of the player (RXPGuides functions.lua fly,
--- home, gossipoption, skipgossipid, skipgossip). At a flight master it flies where the guide's own `.fly` names (switch
--- routeFlight), never for a stop Tauracle inserted; at an innkeeper on a step that sets the hearth it picks the bind option and confirms it (routeHearth);
--- in a gossip it picks the option the step names (routeGossip). The steps are the route window's current part
--- (Features/Route RoutePort.Window). Each acts once per step element in a session, Ctrl skips it, and each action is
--- journalled as `auto`.
 local _, ns = ...
 
 local api = ns.ClientApi

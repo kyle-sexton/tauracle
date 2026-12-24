@@ -25,8 +25,6 @@ local Objectives = {}
 
 function Objectives.Color(questId) return PALETTE[(questId or 0) % #PALETTE + 1] end
 
---- What an objective asks, as the pin and tooltip say it: its own text, else verb and name. No amount: QuestieDB has
---- none, and the game's own progress ("2/6") is added by the tooltips from the quest log.
 function Objectives.Text(o)
   if o.text and o.text ~= "" then return o.text end
   return o.name and string.format("%s %s", VERB[o.kind] or "Do", o.name) or "Quest objective"
@@ -83,8 +81,6 @@ local function repeats(name, o)
   return said ~= nil and (said == (o.name and string.lower(o.name)) or said == (o.text and string.lower(o.text)))
 end
 
---- Where an item objective's item comes from: { text, brief? } (brief, the step frame's short form, is left out when
---- it would only repeat the objective's name), or nil when the objective is no item or its source is unknown.
 function Objectives.Where(o, uiMapId, x, y)
   local src = itemSource(o)
   if not src then return nil end
@@ -156,9 +152,6 @@ local function words(text)
   return (string.gsub(text, "^%s*(.-)%s*$", "%1"))
 end
 
---- The game's index of each of `objectives` in the quest log `lines` (api.QuestObjectives): the line that names it
---- (its text or its name), else, in list order, the first index no objective named. The data's order need not be the
---- game's, so its position alone could tie an objective to another's progress.
 function Objectives.GameIndexes(objectives, lines)
   local claimed, out = {}, {}
   for i, o in ipairs(objectives) do
@@ -200,7 +193,6 @@ function Objectives.At(questId, objectives, index)
   end
 end
 
---- Every objective still open in the log: { { quest, provenance, index, objective } }, index being the game's.
 function Objectives:Open()
   local out = {}
   for _, sourced in ipairs(ns.Facade.Quests:InLog()) do
@@ -348,9 +340,6 @@ end
 
 Objectives.CLUSTER_RADIUS = 0.05
 
---- `points` (MapPoints on one map) grouped into spots: each point joins the first spot whose first point lies within
---- `radius`, else starts one. Returns { { uiMapId, x, y (the center of its points), n (how many), points (them) } } in
---- input order.
 function Objectives.Cluster(points, radius)
   local spots = {}
   for _, p in ipairs(points) do
@@ -386,12 +375,6 @@ local function spotTip(tip, n)
   return lines
 end
 
---- The pins of the open objectives on `uiMapId`; with `only` ({ [questId] = true }, the route's), only those quests',
---- unless `scope` is "all": then every quest's, those not in `only` dimmed and marked offRoute, after the route's so a
---- merged pin holding a route quest's spot is a route one (MapPins draws the first in front). An objective with a
---- learned spot shows that one spot (nothing here when the spot is on another map), else its QuestieDB spawns on the
---- map grouped into spots (Cluster). Each is a dot in its quest's color whose repeats collapse in a merged tooltip
---- (Refresh journals the sources).
 function Objectives:PinsFor(uiMapId, only, scope)
   local route, other = {}, {}
   for _, open in ipairs(self:Open()) do
@@ -468,8 +451,6 @@ function Objectives:Refresh()
   end)
 end
 
---- One objective-pins entry: the pins drawn on the player's map, how many dimmed, and how many show on the world map
---- (shown, 0 while it is closed; CheckShown counts again when it opens on that map).
 function Objectives:Journal()
   ns.Journal:Append("objective-pins", "map:" .. self.mapId, {
     uiMapId = self.mapId,
@@ -481,8 +462,6 @@ function Objectives:Journal()
   })
 end
 
---- The world map shows `uiMapId` (nil: it closed): on the map the pins were drawn for, journals how many of them show
---- when that differs from the last count.
 function Objectives:CheckShown(uiMapId)
   if not uiMapId or uiMapId ~= self.mapId then return end
   local shown = ns.MapPins:Shown("objectives")
@@ -491,7 +470,6 @@ function Objectives:CheckShown(uiMapId)
   self:Journal()
 end
 
---- The NPC index, built once per quest log change.
 function Objectives:Needing(npcId)
   self.byNpc = self.byNpc or self:ByNpc()
   return self.byNpc[npcId]

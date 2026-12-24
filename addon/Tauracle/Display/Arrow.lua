@@ -1,11 +1,3 @@
--- The route arrow: a small arrow pointing at the route step, labeled with the step and the distance ("Step 107 · 88 yd"),
--- as RestedXP's (RXPGuides map.lua DrawArrow). It sits under the step frame (Display/RouteLine.lua) and moves with it;
--- within ARRIVED yards of the step it shows a check mark and "here" instead of pointing, and "in area" in place of the
--- distance while the player is inside an objective area (a target with `area`). A target on a travel leg (`leg`: a
--- zone crossing, dock, flight master or cave entrance, a ghost's corpse or spirit healer) names the leg and keeps
--- pointing: only the step is ever "here". It redraws ten times a second while shown
--- and fades out where the game gives no direction (another continent, an instance) and while the player is on a taxi. The art is RestedXP's, copied by
--- tools/vendor.mjs.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -23,10 +15,6 @@ local LEGS = {
   healer = "Spirit healer",
 }
 
---- The label under the arrow: "<step> · <n> yd", "<step> · here" within ARRIVED yards, "<step> · in area" when `area`;
---- no step part when `step` is nil. `mark` is a patrol's: "sight" says "in sight", "trail" keeps the distance (the
---- arrow leads along a walk, so a path point is never "here"). `leg` ({ kind, name? }, a kind other than "step") is
---- the travel leg the arrow points at: "<leg> · <n> yd" at any distance, and "Cross into <zone>" at a crossing.
 function Arrow.Label(step, yards, area, mark, leg)
   local d = string.format("%d yd", math.floor(yards))
   if leg and leg.kind ~= "step" then
@@ -115,9 +103,6 @@ local function build()
   return frame
 end
 
---- Points the arrow at { uiMapId, x, y } (0..1 on that map) or at a world point { instance, x, y } (yards), either with
---- `area` (the player is inside the objective area), `trail` (a point along a patrol) or `sight` (the patrolling NPC is
---- in sight), and `leg` (Arrow.Label's) when it points at a travel leg; nil hides it.
 function Arrow:SetTarget(point)
   self.target = point
   if not point then

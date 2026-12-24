@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { repoRoot } from "../tools/config.mjs";
 import { runDb2, TABLE_MAP, TYPES } from "../tools/forever/db2.mjs";
 import { byCodeUnit } from "../tools/order.mjs";
 import { fixtureText, readLines } from "./jsonl-files.mjs";
@@ -546,4 +548,16 @@ test("records are deterministic: a second build of the same CSVs writes identica
     readdirSync(join(s.root, "out", "db2")).sort(),
     [...TYPES.map((ty) => `${ty}.jsonl`), "manifest.json"].sort(byCodeUnit),
   );
+});
+
+test("refuses --config without a path instead of reading the default one, and an option it does not have", () => {
+  const script = join(repoRoot, "tools", "forever", "db2.mjs");
+  const db2 = (...args) =>
+    spawnSync(process.execPath, [script, "--dry-run", ...args], { encoding: "utf8" });
+  const noPath = db2("--config");
+  assert.equal(noPath.status, 1);
+  assert.match(noPath.stderr, /^db2 failed code=ERR_PARSE_ARGS_INVALID_OPTION_VALUE /);
+  const unknown = db2("--types", "item");
+  assert.equal(unknown.status, 1);
+  assert.match(unknown.stderr, /^db2 failed code=ERR_PARSE_ARGS_UNKNOWN_OPTION /);
 });

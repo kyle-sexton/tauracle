@@ -4,8 +4,6 @@
 -- loads: addon/Tauracle/Core/ClientApi/Frames.lua
 -- loads: addon/Tauracle/Display/MapPins.lua
 
--- Owner decision D41: the map shows the aggregated data's winning values only, so no pin tooltip names the source
--- addon or database behind it, whatever its layer, its source's trust, or whether it brings its own lines.
 local ns = __addon_ns
 
 local LAYERS = { "route", "turnins", "quests", "objectives", "dangers", "townsfolk", "gathering" }
@@ -35,7 +33,7 @@ local function said(lines)
   return out
 end
 
-describe("Map pin tooltips name no data source", function()
+describe("Map pin tooltips name no data source (owner decision D41)", function()
   for _, layer in ipairs(LAYERS) do
     for trust, provenance in pairs(PROVENANCE) do
       it(

@@ -17,10 +17,6 @@
 -- loads: addon/Tauracle/Display/MapPins.lua
 -- loads: addon/Tauracle/Features/Quests/Objectives.lua
 
--- The data's objective list need not be in the game's order (an override written before it kept the page's order,
--- or a source that lists them otherwise), so an open objective is tied to the game's quest log entry that names it,
--- and only an objective the log names nowhere falls back to the log's order. Finishing one objective then hides that
--- objective's pins and no other's.
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New())
 local api = ns.ClientApi

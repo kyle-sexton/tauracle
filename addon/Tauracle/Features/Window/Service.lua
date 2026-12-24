@@ -169,13 +169,11 @@ function Window:Run(action, input)
   ns.Commands.Run(table.concat(words, " "))
 end
 
---- The Training tab's search text: the spell list keeps the spells whose name holds it.
 function Window:SetTrainingFilter(text)
   self.trainingFilter = text
   self:Refresh()
 end
 
---- The Log tab's kind filter ("all" for every kind).
 function Window:ShowKind(kind)
   self.logKind = kind
   self:Refresh()

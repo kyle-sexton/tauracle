@@ -36,8 +36,6 @@
 -- loads: addon/Tauracle/Features/Route/Choices.lua
 -- loads: addon/Tauracle/Features/Route/Pins.lua
 
--- An Orc Warrior on the Durotar route clicks a trainer spell in the Training tab: the route, and its arrow, lead to
--- the nearest Warrior Trainer QuestieDB knows until a class trainer's window opens.
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi

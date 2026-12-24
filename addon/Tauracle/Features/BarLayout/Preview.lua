@@ -1,8 +1,3 @@
--- Bar layout slice, the game side: reads the bars, the spellbook, the macros and their keys, and shows the
--- layout Service.lua proposes (Tools "Preview bar layout", /taur combat preview) with a `bar-layout-preview` journal
--- entry. The preview's "Apply this layout" writes exactly the changes it shows and Tools "Undo bar layout" puts them
--- back, each only when the player clicks it (`bar-layout` journal entries). When a new spell or rank arrives it says
--- so in a notice and offers the preview; it never applies on its own.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -119,7 +114,6 @@ local function dropped(plan)
   return cs.DroppedForms(plan, { known = api.KnowsSpell, spellName = api.SpellName, formIndex = api.FormIndex })
 end
 
---- The proposal's input from the game, and the spec's label; nil without the plan's bar roles.
 function Layout:Read()
   local barRoles = roles()
   if not barRoles then return nil end
@@ -213,7 +207,6 @@ Layout.ShowText = show
 
 local shownKey
 
---- Shows the proposed layout and journals it; the spellbook it read becomes the one "new" is counted from.
 function Layout:Preview()
   local input, label = self:Read()
   if not input then return report({ "No bar roles in the plan: run node tools/plan.mjs, then /reload." }) end
@@ -324,10 +317,6 @@ local function undoRecord(old, changes)
   return record
 end
 
---- The preview's "Apply this layout" (/taur combat layout apply): out of combat, Ctrl not held, with barLayoutApply on,
---- writes exactly the changes the preview showed (Service.lua Steps), nothing else. The bars read again must give the
---- same changes, else it writes nothing and shows the new preview. Each listed slot's action before is saved for Undo
---- (the character's saved variables) before the first write; each is read again after.
 function Layout:Apply()
   local why = refused()
   if why then return report({ why }) end
@@ -387,8 +376,6 @@ function Layout:Apply()
   report(lines)
 end
 
---- The Tools "Undo bar layout" (/taur combat layout undo): out of combat, Ctrl not held, puts back each slot the last
---- apply wrote that nobody changed since (Service.lua UndoChanges), says which it left, and forgets that apply.
 function Layout:Undo()
   local why = refused()
   if why then return report({ why }) end
@@ -460,7 +447,6 @@ function Layout.OfferPreview(text, open)
   end)
 end
 
---- After the spellbook changes: the first time, remembers it; after, a notice names the new spells and ranks once.
 function Layout:CheckNew()
   if not roles() then return end
   local s, known = state(), api.SpellbookTop()

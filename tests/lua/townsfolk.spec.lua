@@ -13,8 +13,6 @@
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
 -- loads: addon/Tauracle/Features/Quests/Townsfolk.lua
 
--- Towns and services on the map: each kind from QuestieDB (NPC flags, the mailbox objects), the player's faction and
--- neutral only, each kind behind its own switch, on the world map and the minimap.
 local ns = __addon_ns
 local api = ns.ClientApi
 local memory = ns.SettingsAdapters.Memory.New()
@@ -175,7 +173,8 @@ describe("Towns and services on the map", function()
       }) do
         ns.Settings:Set(key, true)
       end
-      skills[182] = 1 -- Herbalism
+      local HERBALISM = 182
+      skills[HERBALISM] = 1
       ns.Townsfolk:Refresh()
       local has = kindSet()
       expect({

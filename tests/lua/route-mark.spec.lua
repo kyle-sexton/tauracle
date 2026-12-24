@@ -43,9 +43,6 @@
 -- loads: addon/Tauracle/Features/Route/Service.lua
 -- loads: addon/Tauracle/Features/Route/Choices.lua
 
--- D43 in the route service: the saved mark, its journal line, Realign with Undo, a skip taken back, and quests in the
--- log behind the mark. Step ids come from tests/fixtures/route/Route.lua's "1-6 Mulgore" guide, read by hand: #2 accepts
--- 747, #3 accepts 752, #7 turns in 752 and accepts 753, #9 completes 747, #10 turns in 747, #12 turns in 753 and accepts 755.
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi

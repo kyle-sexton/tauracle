@@ -7,9 +7,6 @@
 -- loads: addon/Tauracle/Kernel/Plan.lua
 -- loads: addon/Tauracle/Features/Travel/Flights.lua
 
--- The flight master the step frame names when the player stands near one whose path the character lacks: faction,
--- class-only masters, known paths, the reach, the step shown getting it. On and off the route:
--- flight-nearby-route.spec.lua.
 local ns = __addon_ns
 local api = ns.ClientApi
 local F = ns.Flights

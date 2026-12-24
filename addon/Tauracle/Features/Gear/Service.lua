@@ -110,8 +110,6 @@ local function ask(method, ...)
   return answer.value
 end
 
---- The level from which the class counts the armor's type among its best, nil for a type it never wears
---- (Generated/Plan.lua bestArmor, from data/research/best-armor.json: class -> subclass id -> level).
 local function bestArmorFrom(info)
   if info.classId ~= ARMOR or info.subclassId < 1 or info.subclassId > 4 then return 1 end
   local best = ns.GeneratedPlan and ns.GeneratedPlan.bestArmor

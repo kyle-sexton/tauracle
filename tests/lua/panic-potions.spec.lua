@@ -3,8 +3,6 @@
 -- loads: addon/Tauracle/Features/CombatSetup/Service.lua
 -- json: data/research/bar-roles.json __roles
 
--- TAUR_Panic's own lists (bar-roles.json consumable.healing, which tools/plan.mjs writes into its body), for an
--- Alliance Warrior: Forever's vendor-sold copies of the Classic potions count.
 local CS = __addon_ns.Facade.CombatSetup
 local healing = table.concat(__roles.items.consumable.healing, "|")
 

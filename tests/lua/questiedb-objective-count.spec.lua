@@ -26,10 +26,6 @@
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 -- loads: tests/lua/support/QuestieDBEntity.lua
 
--- QuestieDB stores no required amount for any objective: the number after an objective's text is a map-icon enum
--- (src/corrections/enum/icons.lua: 3 EVENT, 5 TALK, 17 INTERACT; normalize.lua pads a missing one with 0), or for a
--- spell objective the item it needs. Every kind with every such value must give no count and no " xN" text.
-
 local ns = __addon_ns
 
 local KINDS = {
@@ -77,7 +73,7 @@ TauracleData = { zones = { [141] = { 1438 } } }
 
 local source = ns.SourceAdapters.QuestieDB.provides.QuestSource
 
-describe("QuestieDB objective amounts", function()
+describe("QuestieDB stores no objective amount: the number after the text is a map icon or an item", function()
   for _, c in ipairs(cases) do
     it(string.format("%s objective, icon %s: no count, shown as %q", c.kind, tostring(c.icon), c.shown), function()
       local o = source:Quest(c.id).objectives

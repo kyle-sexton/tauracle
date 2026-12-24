@@ -36,13 +36,11 @@ function Choices:Skip(step)
   return true
 end
 
---- Takes one step's skip back.
 function Choices:Forget(step)
   local k = key(step)
   if k then mine().skipped[k] = nil end
 end
 
---- Takes every skip back. Returns how many there were.
 function Choices:Unskip()
   local count, keys = 0, mine().skipped
   for _ in pairs(keys) do
@@ -128,10 +126,6 @@ local function questsOf(step)
   return out
 end
 
---- The Now tab's sections for the current step (`step`, nil when there is none): its hints and note with a box to
---- change the note, the skip and exclude buttons, and what is set aside with the buttons that undo it. `hints(q)`
---- gives the shipped hints for a quest; `zoneName(uiMapId)` a map's name. `realign` (optional) = { line?, apply?,
---- undo? } adds the Realign section: where Realign would move the route, with its button and the one that undoes it.
 function Choices:Sections(step, hints, zoneName, realign)
   local sections = {}
   if step then

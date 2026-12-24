@@ -41,10 +41,6 @@
 -- loads: addon/Tauracle/Features/Route/Choices.lua
 -- loads: tests/lua/support/RouteClient.lua
 
--- D47 in the route service: the giver of 1-6 Mulgore #2 (accept 747, Grull Hawkwind at Mulgore 44.92, 77.12) made an
--- escort quest by its flags, the player standing 30 yd from his place. The sighting timer, the Meanwhile stop (the walk's
--- next step, #3 Talk to Chief Hawkwind), the kept mark, the conversation check, the return when he is seen, the journal
--- lines and the friendly nameplates hint.
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi

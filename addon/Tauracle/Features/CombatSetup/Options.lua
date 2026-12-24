@@ -36,7 +36,6 @@ local KEYS = {
   { value = "BUTTON5", label = "Side mouse button 5" },
 }
 
---- Defines the key setting ("macroKey" .. name) of each macro not defined yet, in name order.
 function ns.CombatSetupKeys(macros)
   local keyOf, names = {}, {}
   for _, m in ipairs(macros or {}) do
