@@ -22,34 +22,14 @@
 -- loads: addon/Tauracle/Sources/RestedXP/Weights.lua
 -- loads: addon/Tauracle/Features/Gear/ItemReader.lua
 -- loads: addon/Tauracle/Features/Gear/Service.lua
+-- loads: tests/lua/support/Gear.lua
 -- json: data/research/best-armor.json __bestArmor
 
 local ns = __addon_ns
-ns.Settings:Use(ns.SettingsAdapters.Memory.New())
+local G, TestGear = Tauracle.Gear, ns.TestGear
+local player, link, wear, as, judge = TestGear.player, TestGear.link, TestGear.wear, TestGear.as, TestGear.judge
 local api = ns.ClientApi
-api.Now = function() return 1 end
-api.PlayerName = function() return "Turok" end
-api.InCombat = function() return false end
 
-local IGNORE = -1000000
-ns.PawnScales = {
-  [11] = { [2] = { Strength = 2, Agility = 1, Stamina = 0.5, MeleeDps = 4, IsWand = IGNORE }, [3] = { Stamina = 1 } },
-  [3] = { [2] = { Agility = 1, MeleeDps = 2, RangedDps = 6 } },
-  [1] = { [2] = { Strength = 2, MeleeDps = 4, MeleeMinDamage = 1, MeleeMaxDamage = 1 } },
-  [7] = { [1] = { Strength = 1, MeleeDps = 3, IsOffHand = IGNORE } },
-  [8] = { [3] = { Intellect = 1 } },
-  [4] = { [2] = { Agility = 1, MeleeDps = 6, IsOffHand = IGNORE }, [0] = { Agility = 1, MeleeDps = 1, MeleeSpeed = -20, SpeedBaseline = 2, IsShield = IGNORE } },
-}
-local ANY_ARMOR, ANY_WEAPON = { 0, 1, 2, 3, 4, 6 }, { 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 15, 16, 18, 19 }
-local function plan(class, spec, name, armor)
-  return { scale = { class = class, spec = spec, name = name }, usable = { armor = armor or ANY_ARMOR, weapons = ANY_WEAPON },
-    sourcePriority = { ItemValue = { Score = { "Pawn" } } } }
-end
-ns.GeneratedPlan = { defaults = { [11] = 2, [3] = 2, [1] = 2, [7] = 1, [8] = 3, [4] = 2 }, plans = {
-  [11] = { [2] = plan(11, 2, "Feral (Damage)", { 0, 1, 2, 8 }), [3] = plan(11, 3, "Feral (Tank)", { 0, 1, 2 }) },
-  [3] = { [2] = plan(3, 2, "Marksmanship") }, [1] = { [2] = plan(1, 2, "Fury") }, [7] = { [1] = plan(7, 1, "Enhancement", { 0, 2, 3, 6 }) },
-  [8] = { [3] = plan(8, 3, "Frost", { 0, 1 }) }, [4] = { [2] = plan(4, 2, "Combat", { 0, 1, 2 }) },
-} }
 ns.GeneratedPlan.bestArmor = {}
 for class, c in pairs(__bestArmor.classes) do
   ns.GeneratedPlan.bestArmor[class] = {}
@@ -57,125 +37,6 @@ for class, c in pairs(__bestArmor.classes) do
     ns.GeneratedPlan.bestArmor[class][({ Cloth = 1, Leather = 2, Mail = 3, Plate = 4 })[name]] = from
   end
 end
-local CLASS = { [11] = "DRUID", [3] = "HUNTER", [1] = "WARRIOR", [7] = "SHAMAN", [8] = "MAGE", [4] = "ROGUE" }
-local classId, level = 11, 30
-api.PlayerClassId = function() return classId end
-api.PlayerClass = function() return CLASS[classId] end
-api.PlayerClassName = function() return (CLASS[classId]:lower():gsub("^%l", string.upper)) end
-api.PlayerLevel = function() return level end
-local dualWields, skills = true, {}
-api.CanDualWield = function() return dualWields end
-api.SkillRank = function(line) return skills[line] end
-local knows = {}
-api.KnowsSpell = function(id) return knows[id] == true end
-
-local A, W = 4, 2
-local items = {
-  [1] = { name = "Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = { ITEM_MOD_AGILITY_SHORT = 4 } },
-  [2] = { name = "Better Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = { ITEM_MOD_STRENGTH_SHORT = 5, ITEM_MOD_STAMINA_SHORT = 3 } },
-  [3] = { name = "Mail Chest", loc = "INVTYPE_CHEST", class = A, sub = 3, stats = { ITEM_MOD_STRENGTH_SHORT = 50 } },
-  [4] = { name = "Staff", loc = "INVTYPE_2HWEAPON", class = W, sub = 10, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10.5 } },
-  [5] = { name = "Potion", loc = "", class = 0, sub = 1, stats = {} },
-  [6] = { name = "Later Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = { ITEM_MOD_AGILITY_SHORT = 6 }, min = 35 },
-  [10] = { name = "Neck", loc = "INVTYPE_NECK", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 100 } },
-  [11] = { name = "Neck +0.4%", loc = "INVTYPE_NECK", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 100.4 } },
-  [12] = { name = "Neck +0.6%", loc = "INVTYPE_NECK", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 100.6 } },
-  [20] = { name = "Ring A", loc = "INVTYPE_FINGER", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 20 } },
-  [21] = { name = "Ring B", loc = "INVTYPE_FINGER", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 10 } },
-  [22] = { name = "Ring C", loc = "INVTYPE_FINGER", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 15 } },
-  [23] = { name = "Ring D", loc = "INVTYPE_FINGER", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 9 } },
-  [30] = { name = "Trinket", loc = "INVTYPE_TRINKET", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 50 } },
-  [40] = { name = "Unloaded Boots", loc = "INVTYPE_FEET", class = A, sub = 2, stats = { ITEM_MOD_AGILITY_SHORT = 5 }, unloaded = true },
-  [41] = { name = "Unloaded Cloak", loc = "INVTYPE_CLOAK", class = A, sub = 1, stats = { ITEM_MOD_AGILITY_SHORT = 1 }, unloaded = true },
-  [42] = { name = "Cloak", loc = "INVTYPE_CLOAK", class = A, sub = 1, stats = { ITEM_MOD_AGILITY_SHORT = 5 } },
-  [43] = { name = "Cloth Robe", loc = "INVTYPE_ROBE", class = A, sub = 1, stats = { ITEM_MOD_STRENGTH_SHORT = 5 } },
-  [45] = { name = "Wand", loc = "INVTYPE_RANGEDRIGHT", class = W, sub = 19, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 20 } },
-  [50] = { name = "Gun", loc = "INVTYPE_RANGEDRIGHT", class = W, sub = 3, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 7.5 } },
-  [51] = { name = "Bow", loc = "INVTYPE_RANGED", class = W, sub = 2, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5 } },
-  [52] = { name = "Throwing Axe", loc = "INVTYPE_THROWN", class = W, sub = 16, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 4 } },
-  [53] = { name = "Crossbow", loc = "INVTYPE_RANGEDRIGHT", class = W, sub = 18, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 6 } },
-  [55] = { name = "Hunter Mail", loc = "INVTYPE_CHEST", class = A, sub = 3, stats = { ITEM_MOD_AGILITY_SHORT = 9 } },
-  [60] = { name = "Greatsword", loc = "INVTYPE_2HWEAPON", class = W, sub = 8, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10 } },
-  [61] = { name = "Sword", loc = "INVTYPE_WEAPON", class = W, sub = 7, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 20 } },
-  [62] = { name = "Mace", loc = "INVTYPE_WEAPON", class = W, sub = 4, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5 } },
-  [63] = { name = "Poleaxe", loc = "INVTYPE_2HWEAPON", class = W, sub = 1, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 30 } },
-  [64] = { name = "Ranged Sword", loc = "INVTYPE_WEAPON", class = W, sub = 7, stats = {},
-    lines = { { left = "Ranged Sword" }, { left = "10 - 20 Damage", right = "Speed 2.00" } } },
-  [65] = { name = "Off-hand Blade", loc = "INVTYPE_WEAPONOFFHAND", class = W, sub = 7, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 20 } },
-  [66] = { name = "Shield", loc = "INVTYPE_SHIELD", class = A, sub = 6, stats = { ITEM_MOD_STRENGTH_SHORT = 1 } },
-  [67] = { name = "Slow Sword", loc = "INVTYPE_WEAPON", class = W, sub = 7, stats = {}, lines = { { left = "27 - 33 Damage", right = "Speed 3.00" } } },
-  [68] = { name = "Fast Dagger", loc = "INVTYPE_WEAPON", class = W, sub = 15, stats = {}, lines = { { left = "10 - 14 Damage", right = "Speed 1.50" } } },
-  [69] = { name = "Left Blade", loc = "INVTYPE_WEAPONOFFHAND", class = W, sub = 7, stats = {}, lines = { { left = "8 - 10 Damage", right = "Speed 1.50" } } },
-  [80] = { name = "Hunter Cape", loc = "INVTYPE_CLOAK", class = A, sub = 1, stats = { ITEM_MOD_AGILITY_SHORT = 9 }, lines = { { left = "Classes: Hunter, Rogue" } } },
-  [81] = { name = "Green Goggles", loc = "INVTYPE_HEAD", class = A, sub = 1, stats = { ITEM_MOD_AGILITY_SHORT = 9 }, lines = { { left = "Requires Engineering (150)" } } },
-  [82] = { name = "Outrider's Ring", loc = "INVTYPE_FINGER", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 9 },
-    lines = { { left = "Requires Warsong Outriders - Honored" } } },
-  [83] = { name = "Gnomish Charm", loc = "INVTYPE_TRINKET", class = A, sub = 0, stats = {}, lines = { { left = "Requires Engineering (150)" } } },
-  [84] = { name = "Wrench", loc = "INVTYPE_WEAPON", class = W, sub = 4, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 50 },
-    lines = { { left = "Requires Engineering (150)" } } },
-  [85] = { name = "Sprocket", loc = "INVTYPE_HOLDABLE", class = A, sub = 0, stats = {},
-    lines = { { left = "Requires Engineering (150)" }, { left = "Use: Throws a spark." } } },
-  [87] = { name = "Maul", loc = "INVTYPE_2HWEAPON", class = W, sub = 5, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 30 } },
-  [88] = { name = "Left Blade +0.04", loc = "INVTYPE_WEAPONOFFHAND", class = W, sub = 7, stats = { ITEM_MOD_AGILITY_SHORT = 0.04 },
-    lines = { { left = "27 - 33 Damage", right = "Speed 3.00" } } },
-  [89] = { name = "Left Blade +0.06", loc = "INVTYPE_WEAPONOFFHAND", class = W, sub = 7, stats = { ITEM_MOD_AGILITY_SHORT = 0.06 },
-    lines = { { left = "27 - 33 Damage", right = "Speed 3.00" } } },
-  [86] = { name = "Libram", loc = "INVTYPE_RELIC", class = A, sub = 7, stats = {}, lines = { { left = "Classes: Paladin" } } },
-  [70] = { name = "Proc Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = { ITEM_MOD_AGILITY_SHORT = 1 },
-    lines = { { left = "Equip: When struck in combat has a 5% chance to heal you." } } },
-  [71] = { name = "Suffix Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = {}, lines = { { left = "<Random additional stats>" } } },
-  [72] = { name = "Unique Ring", loc = "INVTYPE_FINGER", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 8 }, lines = { { left = "Unique" } } },
-  [73] = { name = "Idol", loc = "INVTYPE_RELIC", class = A, sub = 8, stats = {}, lines = { { left = "Equip: Reduces the mana cost of your shapeshifts by 40" } } },
-  [74] = { name = "Weak Wand", loc = "INVTYPE_RANGEDRIGHT", class = W, sub = 19, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 15.2, ITEM_MOD_INTELLECT_SHORT = 5 } },
-  [75] = { name = "Strong Wand", loc = "INVTYPE_RANGEDRIGHT", class = W, sub = 19, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 31 } },
-  [76] = { name = "Orb", loc = "INVTYPE_HOLDABLE", class = A, sub = 0, stats = {}, lines = { { left = "Use: Increase your run speed by 60% for 10 sec." } } },
-  [77] = { name = "Proc Mace", loc = "INVTYPE_WEAPON", class = W, sub = 4, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5 },
-    lines = { { left = "Chance on hit: Wounds the target for 30 damage." } } },
-  [78] = { name = "Suffix Blade", loc = "INVTYPE_WEAPONMAINHAND", class = W, sub = 7, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5 },
-    lines = { { left = "<Random additional stats>" } } },
-  [79] = { name = "Proc Maul", loc = "INVTYPE_2HWEAPON", class = W, sub = 5, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5 },
-    lines = { { left = "Chance on hit: Wounds the target for 30 damage." } } },
-}
-local function link(id, enchant, suffix) return "item:" .. id .. ":" .. (enchant or "") .. "::::" .. ":" .. (suffix or "") end
-local function rec(l) return items[tonumber(l:match("item:(%d+)"))] end
-api.ItemInfo = function(l)
-  local r = rec(l)
-  return r and { itemId = tonumber(l:match("item:(%d+)")), equipLoc = r.loc, classId = r.class, subclassId = r.sub }
-end
-api.ItemLoaded = function(l) return not rec(l).unloaded end
-api.ItemStats = function(l)
-  local out = {}
-  for k, v in pairs(rec(l).stats) do out[k] = v end
-  if l:match("^item:%d+:55:") then out.ITEM_MOD_STAMINA_SHORT = (out.ITEM_MOD_STAMINA_SHORT or 0) + 10 end
-  return out
-end
-api.ItemTooltipLines = function(l) return rec(l).lines or {} end
-api.ItemTextFormats = function() return {} end
-api.ItemName = function(l) return rec(l).name end
-api.ItemMinLevel = function(l) return not rec(l).unloaded and (rec(l).min or 0) or nil end
-local sellPrice = {}
-api.ItemSellPrice = function(l) return sellPrice[tonumber(l:match("item:(%d+)"))] end
-local equipped = {}
-api.EquippedLink = function(slot) return equipped[slot] end
-local function wear(set)
-  equipped = {}
-  for slot, id in pairs(set) do equipped[slot] = type(id) == "string" and id or link(id) end
-  ns.ItemReader.Reset()
-end
-
-TauracleJournal, TauracleCharacter = nil, nil
-ns.Journal:Init()
-ns.RXPStatWeights = { { class = "DRUID", kind = "Speedrun", min = 1, max = 60, title = "Druid Speedrun 1-60",
-  weights = { ITEM_MOD_STRENGTH_SHORT = 10 } },
-  { class = "ROGUE", kind = "Speedrun", min = 1, max = 60, title = "Rogue Speedrun 1-60", weights = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 1 } } }
-local registry = ns.SourceRegistry.New()
-registry:Register(ns.SourceAdapters.Pawn)
-registry:Register(ns.SourceAdapters.RestedXPWeights)
-registry:Load()
-ns.Sources = registry
-local G = Tauracle.Gear
-local function as(class, lvl) classId, level = class, lvl or 30 ns.ItemReader.Reset() end
-local function judge(id) return G:EvaluateItem(link(id)) end
 
 describe("Gear service", function()
   it("scores an item on the plan's Pawn scale and gives the gain over the equipped item as a percent", function()
@@ -370,10 +231,10 @@ describe("Gear service, armor and handedness", function()
   end)
 
   it("puts a second weapon in the off hand only for a character who can dual wield", function()
-    dualWields = false
+    player.dualWields = false
     as(1) wear({ [16] = 62 })
     local second, blade = judge(61), judge(65)
-    dualWields = true
+    player.dualWields = true
     expect(second.emptySlot).to_be_nil()
     expect({ second.isUpgrade, second.versus }).to_equal({ true, "Mace" })
     expect({ blade.isUpgrade, blade.train }).to_equal({ false, "Dual Wield" })
@@ -381,7 +242,7 @@ describe("Gear service, armor and handedness", function()
   end)
 
   it("leaves an off-hand weapon open until Dual Wield is trained, for a rogue as well, and never for a class that cannot train it", function()
-    dualWields = false
+    player.dualWields = false
     as(1, 12) wear({ [16] = 62 })
     local warrior = judge(65)
     wear({ [16] = 63 })
@@ -390,7 +251,7 @@ describe("Gear service, armor and handedness", function()
     local rogue = judge(65)
     as(7, 12) wear({ [16] = 62 })
     local shaman = judge(65)
-    dualWields = true
+    player.dualWields = true
     expect({ warrior.notYet, warrior.unsettled }).to_equal({ true, true })
     expect({ twoHanded.wrongHand, twoHanded.train, twoHanded.unsettled }).to_equal({ true, "Dual Wield", nil })
     expect({ rogue.usable, rogue.train, rogue.notYet, rogue.unsettled }).to_equal({ true, "Dual Wield", true, true })
@@ -399,9 +260,9 @@ describe("Gear service, armor and handedness", function()
 
   it("names the weapon skill a character has yet to train, and none while the client lists no weapon skill at all", function()
     as(11) wear({ [16] = 4 })
-    skills = { [136] = 130 }
+    player.skills = { [136] = 130 }
     local trained, untrained = judge(4), judge(62)
-    skills = {}
+    player.skills = {}
     expect(trained.train).to_be_nil()
     expect(untrained.train).to_equal("Maces")
     expect(judge(62).train).to_be_nil()
@@ -433,11 +294,11 @@ describe("Gear service, who may wear it", function()
     as(11) wear({})
     local without = judge(81)
     expect({ without.isUpgrade, without.needs }).to_equal({ false, "it requires Engineering (150)" })
-    skills = { [202] = 149 }
+    player.skills = { [202] = 149 }
     expect(judge(81).isUpgrade).to_equal(false)
-    skills = { [202] = 150 }
+    player.skills = { [202] = 150 }
     expect(judge(81).isUpgrade).to_equal(true)
-    skills = {}
+    player.skills = {}
   end)
 
   it("names a missing profession rank on a trinket and on a weapon of the other handedness as well", function()
@@ -449,19 +310,19 @@ describe("Gear service, who may wear it", function()
     end
     local needs = "it requires Engineering (150)"
     expect(seen).to_equal({ { needs, false, false, false }, { needs, false, false, false }, { needs, false, false, false } })
-    skills = { [202] = 150 }
+    player.skills = { [202] = 150 }
     expect({ judge(83).trinket, judge(84).wrongHand, judge(85).needs })
       .to_equal({ true, true, nil })
-    skills = {}
+    player.skills = {}
   end)
 
   it("leaves an item open while its profession is known at a lower rank, which can still rise", function()
     as(11) wear({})
-    skills = { [202] = 149 }
+    player.skills = { [202] = 149 }
     local known = judge(81)
-    skills = { [171] = 300 }
+    player.skills = { [171] = 300 }
     local other = judge(81)
-    skills = {}
+    player.skills = {}
     expect({ known.needs, known.unsettled }).to_equal({ "it requires Engineering (150)", true })
     expect({ other.needs, other.unsettled }).to_equal({ "it requires Engineering (150)", nil })
   end)
@@ -473,9 +334,9 @@ describe("Gear service, who may wear it", function()
 
   it("marks no trinket or relic the class cannot use among the rewards", function()
     as(11) wear({ [5] = 2 })
-    sellPrice = { [1] = 120 }
+    player.sellPrice = { [1] = 120 }
     local advice = G:AdviseRewards(94, { link(1), link(86) })
-    sellPrice = {}
+    player.sellPrice = {}
     expect({ #advice.trinkets, advice.vendor }).to_equal({ 0, 1 })
   end)
 
@@ -500,9 +361,9 @@ describe("Gear service, off hand and abilities", function()
     wear({ [16] = 67 })
     v = judge(69)
     expect({ v.usable, v.isUpgrade, v.emptySlot }).to_equal({ true, true, true })
-    dualWields = false
+    player.dualWields = false
     v = judge(68)
-    dualWields = true
+    player.dualWields = true
     expect(v.isUpgrade).to_equal(false)
   end)
 
@@ -515,15 +376,15 @@ describe("Gear service, off hand and abilities", function()
 
   it("offers no weapon that a known ability cannot be used with: Auto Shot with a thrown weapon, Mutilate without daggers", function()
     as(3) wear({ [18] = 52 })
-    knows = { [75] = true }
+    player.knows = { [75] = true }
     expect(judge(52).equipped).to_equal(true)
     wear({})
     expect({ judge(52).isUpgrade, judge(52).needs, judge(51).isUpgrade })
       .to_equal({ false, "Auto Shot needs a bow, gun or crossbow", true })
     as(4) wear({ [16] = 68 })
-    knows = { [1329] = true }
+    player.knows = { [1329] = true }
     local sword = judge(67)
-    knows = {}
+    player.knows = {}
     expect({ sword.isUpgrade, sword.needs }).to_equal({ false, "Mutilate needs daggers" })
     expect(judge(67).isUpgrade).to_equal(true)
   end)
@@ -614,92 +475,5 @@ describe("Gear service, random suffixes", function()
     expect(v.equipped).to_be_nil()
     expect(v.equippedScore).to_equal(4)
     expect(G:EvaluateItem(link(1, nil, "7")).equipped).to_equal(true)
-  end)
-end)
-
-describe("Quest reward advice", function()
-  it("lists every upgrade among the choices, picks the biggest, and records the advice", function()
-    as(11) wear({ [5] = 1, [2] = 10 })
-    local advice = G:AdviseRewards(77, { link(3), link(2), link(5), link(12) })
-    expect(#advice.upgrades).to_equal(2)
-    expect(advice.upgrades[1].index).to_equal(2)
-    expect(advice.upgrades[2].index).to_equal(4)
-    expect(advice.best).to_equal(2)
-    expect(advice.vendor).to_be_nil()
-    local last = TauracleJournal.entries[#TauracleJournal.entries]
-    expect(last.kind).to_equal("reward-pick")
-    expect(last.data.best).to_equal(2)
-    expect(last.data.upgrades).to_equal(2)
-  end)
-
-  it("picks by the points a reward adds, not the percent over a weak item or the empty slot it fills", function()
-    as(11) wear({ [5] = 1, [2] = 10, [11] = 23, [12] = 23 })
-    expect(G:AdviseRewards(92, { link(20), link(2), link(42) }).best).to_equal(1)
-    expect(G:AdviseRewards(93, { link(42), link(2) }).best).to_equal(2)
-  end)
-
-  it("points at the choice that sells for most when none is an upgrade", function()
-    as(11) wear({ [5] = 2, [2] = 10 })
-    sellPrice = { [1] = 120, [11] = 300 }
-    local advice = G:AdviseRewards(78, { link(1), link(11), link(3) })
-    expect(#advice.upgrades).to_equal(0)
-    expect(advice.best).to_be_nil()
-    expect(advice.vendor).to_equal(2)
-  end)
-
-  it("picks a reward that becomes an upgrade at a later level over selling one, but after an upgrade that fits now", function()
-    as(11, 34) wear({ [5] = 1, [2] = 10 })
-    sellPrice = { [11] = 300 }
-    local advice = G:AdviseRewards(80, { link(11), link(6) })
-    expect({ advice.best, advice.bestFrom }).to_equal({ 2, 35 })
-    expect(advice.upgrades[1].fromLevel).to_equal(35)
-    expect(advice.vendor).to_be_nil()
-    for _, order in ipairs({ { link(6), link(12) }, { link(12), link(6) } }) do
-      advice = G:AdviseRewards(81, order)
-      expect(order[advice.best]).to_equal(link(12))
-      expect(advice.bestFrom).to_be_nil()
-      for _, u in ipairs(advice.upgrades) do expect(u.fromLevel).to_equal(order[u.index] == link(6) and 35 or nil) end
-    end
-    sellPrice = {}
-  end)
-
-  it("flags the choices its score does not settle: not compared, or with an effect or wand damage it does not count", function()
-    as(1) wear({ [16] = 60, [5] = 2 })
-    sellPrice = { [1] = 120 }
-    local advice = G:AdviseRewards(90, { link(1), link(61), link(70) })
-    sellPrice = {}
-    expect(advice.vendor).to_equal(1)
-    expect(advice.unsettled).to_equal({ 2, 3 })
-    expect(G:AdviseRewards(91, { link(1) }).unsettled).to_equal({})
-  end)
-
-  it("flags a smaller upgrade whose effect or random stats its score leaves out, but not the pick for its own", function()
-    as(11) wear({ [2] = 10 })
-    local advice = G:AdviseRewards(95, { link(2), link(70), link(12) })
-    expect({ advice.best, #advice.upgrades, advice.unsettled }).to_equal({ 1, 3, { 2 } })
-    expect(G:AdviseRewards(96, { link(70) }).unsettled).to_equal({})
-  end)
-
-  it("says which weapon skill the pick still needs", function()
-    as(11) wear({ [16] = 4 })
-    skills = { [136] = 130 }
-    local untrained = G:AdviseRewards(97, { link(87), link(70) })
-    local last = TauracleJournal.entries[#TauracleJournal.entries].data
-    local noted = { last.train, last.unsettled }
-    skills = { [136] = 130, [160] = 1 }
-    local trained = G:AdviseRewards(97, { link(87), link(1) })
-    skills = {}
-    expect(noted).to_equal({ "Two-Handed Maces", { 2 } })
-    expect({ untrained.best, untrained.bestTrain }).to_equal({ 1, "Two-Handed Maces" })
-    expect({ trained.best, trained.bestTrain }).to_equal({ 1, nil })
-  end)
-
-  it("marks trinkets and points at no sale when a choice is a trinket", function()
-    as(11) wear({ [5] = 2, [2] = 10 })
-    sellPrice = { [1] = 120, [30] = 50 }
-    local advice = G:AdviseRewards(79, { link(1), link(30) })
-    expect(advice.trinkets).to_equal({ 2 })
-    expect(advice.vendor).to_be_nil()
-    sellPrice = {}
   end)
 end)
