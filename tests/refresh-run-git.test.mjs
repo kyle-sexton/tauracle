@@ -18,8 +18,8 @@ import { runProcess } from '../tools/process.mjs';
 import { readLedger } from '../tools/refresh.mjs';
 import { runRefresh } from '../tools/refresh-run.mjs';
 import { write } from './refresh-sandbox.mjs';
+import { squashIntoMain } from './refresh-squash-into-main.mjs';
 import { skipIf } from './skip-if.mjs';
-import { squashIntoMain } from './squash-into-main.mjs';
 import { tempDir } from './temp-dir.mjs';
 
 /** A git hook that runs npm test names its own repository in these, and every git here would work on that one. */

@@ -31,7 +31,7 @@ import {
   waitForLock,
   workBranchOf,
 } from '../tools/refresh-run.mjs';
-import { hasExactUrl } from './has-exact-url.mjs';
+import { hasExactUrl } from './refresh-exact-url.mjs';
 import {
   baseDeps,
   feral,
