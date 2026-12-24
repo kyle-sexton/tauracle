@@ -1,17 +1,11 @@
 import { existsSync, readFileSync, renameSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
-import { checkKnobs, repoRoot } from "../config.mjs";
+import { checkKnobs } from "../config.mjs";
 import { printLine } from "../print.mjs";
-import {
-  createLimiter,
-  fetchPage,
-  liveOptions,
-  rawBody,
-  retryAfterMs,
-  writeAtomic,
-} from "../web.mjs";
+import { createLimiter, fetchPage, rawBody, retryAfterMs, writeAtomic } from "../web.mjs";
 import { foreverRoot } from "./build.mjs";
+import { readOptions } from "./foreverdb/cli-options.mjs";
 import { mergeRecords } from "./foreverdb/merge-records.mjs";
 import { readJson, sha256 } from "./lib/jsonl.mjs";
 
@@ -973,26 +967,8 @@ export function questAnswers(outDir = join(foreverRoot, "out", SOURCE)) {
 }
 
 if (import.meta.main) {
-  const args = process.argv.slice(2);
-  const flag = (name) => {
-    const i = args.indexOf(name);
-    return i >= 0 ? args[i + 1] : undefined;
-  };
-  const configPath = resolve(flag("--config") ?? join(repoRoot, "tauracle.config.json"));
-  const config = readJson(configPath, {});
-  const max = flag("--max");
-  const out = flag("--out");
   try {
-    await collect({
-      config,
-      transport: liveOptions(config).plain,
-      root: out ? resolve(out) : undefined,
-      type: flag("--type"),
-      ids: flag("--ids"),
-      dryRun: args.includes("--dry-run"),
-      full: args.includes("--full"),
-      max: max === undefined ? undefined : Number(max),
-    });
+    await collect(readOptions(process.argv.slice(2)));
   } catch (error) {
     console.error(
       `failed source=${SOURCE} code=${error.code ?? "UNKNOWN"} reason="${error.message}"`,

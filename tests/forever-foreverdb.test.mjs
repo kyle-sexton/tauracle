@@ -196,6 +196,26 @@ test("without an API key the CLI prints one skipped line, writes a manifest sayi
   assert.equal(existsSync(join(dir, "forever", "raw")), false, "no request was made");
 });
 
+test("refuses an option it does not have, one without its value, and a --max that is no whole number", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "tauracle-foreverdb-args-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "config.json"), JSON.stringify({ foreverdb: { apiKey: "" } }));
+  const refusal = (...args) => {
+    const cli = join(root, "tools", "forever", "foreverdb.mjs");
+    const base = ["--dry-run", "--out", dir, "--config", join(dir, "config.json")];
+    const res = spawnSync(process.execPath, [cli, ...base, ...args], {
+      encoding: "utf8",
+      timeout: 30000,
+    });
+    return `${res.status} ${res.stderr}`;
+  };
+  assert.match(refusal("--types", "item"), /^1 failed .*code=ERR_PARSE_ARGS_UNKNOWN_OPTION /);
+  assert.match(refusal("--config"), /^1 failed .*code=ERR_PARSE_ARGS_INVALID_OPTION_VALUE /);
+  for (const max of ["ten", "1.5", ""])
+    assert.ok(refusal("--max", max).includes(`reason="--max '${max}' is not a whole number`), max);
+  assert.equal(refusal("--max", "0"), "0 ");
+});
+
 test("a config with no foreverdb section is the same skip as an empty key", async (t) => {
   const s = sandbox(t);
   const result = await s.run({ config: {} });
