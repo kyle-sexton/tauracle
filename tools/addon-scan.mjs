@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
+import { stripHtmlComments } from "./guide-text.mjs";
+
 const actingList = JSON.parse(readFileSync(join(import.meta.dirname, "acting-apis.json"), "utf8"));
 export const ACTING_APIS = actingList.apis;
 export const AUTOMATION = actingList.automation;
@@ -76,24 +78,6 @@ const LUA52 = [
   { name: "attribute", re: /<\s*(const|close)\s*>/g },
 ].map((p) => ({ ...p, match: p.name }));
 
-function stripXmlComments(xml) {
-  let out = xml;
-  let start = out.indexOf("<!--");
-  while (start !== -1) {
-    const close = out.indexOf("-->", start + 4);
-    const bangClose = out.indexOf("--!>", start + 4);
-    const hasBang = bangClose !== -1 && (close === -1 || bangClose < close);
-    const end = hasBang ? bangClose : close;
-    if (end === -1) {
-      out = out.slice(0, start);
-      break;
-    }
-    out = `${out.slice(0, start)}${out.slice(end + (hasBang ? 4 : 3))}`;
-    start = out.indexOf("<!--");
-  }
-  return out;
-}
-
 export function loadedFiles(addonDir) {
   const seen = new Set();
   const out = [];
@@ -103,7 +87,7 @@ export function loadedFiles(addonDir) {
     seen.add(full);
     out.push(full);
     if (full.toLowerCase().endsWith(".xml")) {
-      const xml = stripXmlComments(readFileSync(full, "utf8"));
+      const xml = stripHtmlComments(readFileSync(full, "utf8"));
       for (const m of xml.matchAll(/<(?:Script|Include)\s+file\s*=\s*"([^"]+)"/gi)) {
         add(join(dirname(full), m[1].replaceAll("\\", "/")));
       }

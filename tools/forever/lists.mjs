@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { repoRoot } from "../config.mjs";
+import { localConfig } from "../config.mjs";
 import { printLine } from "../print.mjs";
 import { fetchPage, liveOptions, rawBody, writeAtomic } from "../web.mjs";
 import { foreverRoot } from "./build.mjs";
@@ -257,8 +257,7 @@ if (import.meta.main) {
         out: { type: "string" },
       },
     });
-    const configPath = values.config ?? join(repoRoot, "tauracle.config.json");
-    const config = readJson(configPath, {});
+    const config = localConfig(values.config);
     const outDir = values.out ?? foreverRoot;
     const types = values.type ? [values.type] : Object.keys(TYPES);
     for (const t of types)

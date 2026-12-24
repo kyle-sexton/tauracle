@@ -31,27 +31,12 @@
 -- loads: addon/Tauracle/Features/Route/Stops.lua
 -- loads: addon/Tauracle/Features/Route/View.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
+-- loads: tests/lua/support/RouteFrames.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
 
-local function fake()
-  local object = { shown = false }
-  object.SetText = function(self, text) self.text = text end
-  object.Show = function(self) self.shown = true end
-  object.Hide = function(self) self.shown = false end
-  object.IsShown = function(self) return self.shown end
-  object.CreateFontString = function() return fake() end
-  object.CreateTexture = function() return fake() end
-  return setmetatable(object, {
-    __index = function()
-      return function() end
-    end,
-  })
-end
-api.CreateFrame = function() return fake() end
-api.Global = function() return fake() end
 ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
 
 local W, H = 5000, 3333

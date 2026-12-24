@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { addonRoot, repoRoot } from "./config.mjs";
+import { addonRoot, configPath, localConfig, repoRoot } from "./config.mjs";
 import { maxPagesArg, questIdArg } from "./consensus-args.mjs";
 import { foreverRoot } from "./forever/build.mjs";
 import { objectivePlaces } from "./forever/eglink.mjs";
@@ -1443,15 +1443,15 @@ async function main() {
 }
 
 async function consensusMain(cli) {
-  const configPath = cli.config ?? join(repoRoot, "tauracle.config.json");
-  const config = readJson(configPath, {});
+  const path = cli.config ?? configPath;
+  const config = localConfig(path);
   const addons = config.wowRoot ? join(config.wowRoot, "Interface", "AddOns") : null;
   const vendored = join(addonRoot, "Tauracle_QuestieDB");
   const questieDir =
     cli.questie ?? (existsSync(vendored) ? vendored : addons && join(addons, "QuestieDB"));
   if (!questieDir || !existsSync(questieDir))
     throw new Error(
-      `no QuestieDB: neither ${vendored} nor the install named by wowRoot in ${configPath}`,
+      `no QuestieDB: neither ${vendored} nor the install named by wowRoot in ${path}`,
     );
   const toc = ["Tauracle_QuestieDB.toc", "QuestieDB_Forever.toc", "QuestieDB.toc"]
     .map((f) => join(questieDir, f))
@@ -1478,7 +1478,7 @@ async function consensusMain(cli) {
   if (cli.quest === undefined) {
     if (!addons)
       throw new Error(
-        `wowRoot missing in ${configPath}: the route's quest ids come from the installed RXPGuides`,
+        `wowRoot missing in ${path}: the route's quest ids come from the installed RXPGuides`,
       );
     const tally = {};
     const route = routeIds(addons, maps, tally);

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { readGlobals } from "../tools/lua.mjs";
 import { runSpec } from "../tools/lua-spec.mjs";
 import { compileQuestOverrides, renderPlanLua, writePlan } from "../tools/plan.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const fixture = JSON.parse(
   readFileSync(
@@ -246,32 +246,28 @@ test("quest 30 end to end: compiled Lua, then the port, then the objective list 
   for (const r of results) assert.ok(r.ok, `${r.name}: ${r.message}`);
 });
 
-test("writePlan puts the overrides file's quests into Plan.lua and counts them; a missing file gives none", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "p28c-plan-"));
-  try {
-    const overridesPath = join(dir, "quests.json");
-    writeFileSync(overridesPath, JSON.stringify(fixture));
-    const dest = join(dir, "Plan.lua");
-    const written = await writePlan({ dest, overridesPath });
-    assert.deepEqual(written.quests, {
-      count: 1,
-      counts: { objectives: 1, location: 2, itemSource: 2, start: 0, end: 0 },
-    });
-    const source = readFileSync(dest, "utf8").replace(/^local _, ns = \.\.\.$/m, "ns = {}");
-    const { ids } = await readGlobals(
-      `${source}\nids = {}\nfor i, o in ipairs(ns.GeneratedQuests[30].objectives) do ids[i] = o.id end`,
-      ["ids"],
-    );
-    assert.deepEqual(ids, [15882, 15883, 15885]);
-    const none = await writePlan({
-      dest: join(dir, "Bare.lua"),
-      overridesPath: join(dir, "missing.json"),
-    });
-    assert.deepEqual(none.quests, {
-      count: 0,
-      counts: { objectives: 0, location: 0, itemSource: 0, start: 0, end: 0 },
-    });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+test("writePlan puts the overrides file's quests into Plan.lua and counts them; a missing file gives none", async (t) => {
+  const dir = tempDir(t, "p28c-plan-");
+  const overridesPath = join(dir, "quests.json");
+  writeFileSync(overridesPath, JSON.stringify(fixture));
+  const dest = join(dir, "Plan.lua");
+  const written = await writePlan({ dest, overridesPath });
+  assert.deepEqual(written.quests, {
+    count: 1,
+    counts: { objectives: 1, location: 2, itemSource: 2, start: 0, end: 0 },
+  });
+  const source = readFileSync(dest, "utf8").replace(/^local _, ns = \.\.\.$/m, "ns = {}");
+  const { ids } = await readGlobals(
+    `${source}\nids = {}\nfor i, o in ipairs(ns.GeneratedQuests[30].objectives) do ids[i] = o.id end`,
+    ["ids"],
+  );
+  assert.deepEqual(ids, [15882, 15883, 15885]);
+  const none = await writePlan({
+    dest: join(dir, "Bare.lua"),
+    overridesPath: join(dir, "missing.json"),
+  });
+  assert.deepEqual(none.quests, {
+    count: 0,
+    counts: { objectives: 0, location: 0, itemSource: 0, start: 0, end: 0 },
+  });
 });

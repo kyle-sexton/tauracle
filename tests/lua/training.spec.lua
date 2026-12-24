@@ -34,6 +34,7 @@
 -- loads: addon/Tauracle/Features/Training/Overlay.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 -- loads: tests/lua/support/Globals.lua
+-- loads: tests/lua/support/Journal.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
@@ -139,12 +140,7 @@ local function ids(list)
   return out
 end
 
-local function lastEntry(kind)
-  for i = #TauracleJournal.entries, 1, -1 do
-    local e = TauracleJournal.entries[i]
-    if e.kind == kind then return e end
-  end
-end
+local lastEntry = ns.TestJournal.Last
 
 local function questRow(atLevel, questId)
   return { { races = { 6 }, level = atLevel, area = 1638, quests = { questId } } }

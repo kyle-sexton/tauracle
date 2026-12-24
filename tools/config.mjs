@@ -5,10 +5,10 @@ import { join } from "node:path";
 export const repoRoot = join(import.meta.dirname, "..");
 export const addonRoot = join(repoRoot, "addon");
 export const defaultStoreDir = join(repoRoot, "data", "forever", "store");
-const configPath = join(repoRoot, "tauracle.config.json");
+export const configPath = join(repoRoot, "tauracle.config.json");
 
-export const localConfig = () =>
-  existsSync(configPath) ? JSON.parse(readFileSync(configPath, "utf8")) : {};
+export const localConfig = (path = configPath) =>
+  existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
 
 export function loadConfig() {
   if (!existsSync(configPath)) {

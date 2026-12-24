@@ -35,26 +35,12 @@
 -- loads: addon/Tauracle/Features/Route/Service.lua
 -- loads: addon/Tauracle/Features/Route/Choices.lua
 -- loads: addon/Tauracle/Features/Route/Pins.lua
+-- loads: tests/lua/support/RouteFrames.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
 
-local function fake(kind)
-  local object = { kind = kind, shown = false }
-  object.SetText = function(self, text) self.text = text end
-  object.Show = function(self) self.shown = true end
-  object.Hide = function(self) self.shown = false end
-  object.CreateFontString = function() return fake("FontString") end
-  object.CreateTexture = function() return fake("Texture") end
-  return setmetatable(object, {
-    __index = function()
-      return function() end
-    end,
-  })
-end
-api.CreateFrame = function() return fake("Frame") end
-api.Global = function() return fake("UIParent") end
 api.InCombat = function() return false end
 api.Now = function() return 1 end
 api.After = function(_, fn) fn() end

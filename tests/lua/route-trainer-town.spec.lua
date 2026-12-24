@@ -36,24 +36,11 @@
 -- loads: addon/Tauracle/Features/Route/Choices.lua
 -- loads: addon/Tauracle/Features/Route/Pins.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
+-- loads: tests/lua/support/RouteFrames.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
-
-local function fake(kind)
-  local object = { kind = kind, shown = false }
-  object.SetText = function(self, text) self.text = text end
-  object.Show = function(self) self.shown = true end
-  object.Hide = function(self) self.shown = false end
-  object.CreateFontString = function() return fake("FontString") end
-  object.CreateTexture = function() return fake("Texture") end
-  return setmetatable(object, {
-    __index = function()
-      return function() end
-    end,
-  })
-end
 
 local maps = {
   [1411] = { "Durotar", 1, 20000, 0, 10000, 10000 },
@@ -87,8 +74,7 @@ api.WorldToMap = function(inst, x, y, id)
   if m and m[2] == inst then return (x - m[3]) / m[5], (y - m[4]) / m[6] end
 end
 api.AreaName = function() return nil end
-api.CreateFrame = function() return fake("Frame") end
-api.Global = function(name) return name == "TauracleData" and TauracleData or fake("UIParent") end
+api.Global = function(name) return name == "TauracleData" and TauracleData or ns.RouteFrames.fake("UIParent") end
 api.InCombat = function() return false end
 api.Now = function() return 1 end
 api.After = function(_, fn) fn() end

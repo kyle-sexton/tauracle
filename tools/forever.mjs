@@ -12,7 +12,7 @@ import {
 import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { repoRoot } from "./config.mjs";
+import { localConfig, repoRoot } from "./config.mjs";
 import { dailySteps, meter, runDaily } from "./forever/daily.mjs";
 import { withRunLock } from "./forever/lib/runlock.mjs";
 import { NORMALIZE_ARGS, normalize, normalizeOptions } from "./forever/normalize.mjs";
@@ -182,8 +182,6 @@ function fullReport({
   return `${head}${[...formatStale(stale), ...sourceReport(outRoot)].join("\n")}\n`;
 }
 
-const readConfigFile = (path) => (existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {});
-
 if (import.meta.main) {
   const { values } = parseArgs({
     options: {
@@ -205,7 +203,7 @@ if (import.meta.main) {
     const log = openRunLog(logPath);
     process.exitCode = await withRunLock(
       async () => {
-        const config = readConfigFile(values.config ?? join(repoRoot, "tauracle.config.json"));
+        const config = localConfig(values.config);
         const { web, counts } = meter(liveOptions(config));
         const steps = dailySteps({
           config,

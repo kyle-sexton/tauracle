@@ -15,6 +15,7 @@
 -- loads: addon/Tauracle/Features/CombatSetup/Confirm.lua
 -- loads: addon/Tauracle/Features/CombatSetup/Setup.lua
 -- loads: tests/lua/support/CombatSetup.lua
+-- loads: tests/lua/support/Journal.lua
 -- json: data/research/bar-roles.json __roles
 
 local ns = __addon_ns
@@ -178,19 +179,12 @@ describe("TAUR_EatDrink follows health and mana", function()
     "journals a vitals probe at most once a minute while the body eats or drinks, with the last minute's events",
     function()
       game.healthHidden = true
-      local function probes()
-        local list = {}
-        for _, e in ipairs(TauracleJournal.entries) do
-          if e.kind == "vitals-probe" then list[#list + 1] = e end
-        end
-        return list
-      end
       tick(61)
       ns.Events:Dispatch("UNIT_HEALTH", "player")
       tick(1)
       ns.Events:Dispatch("UNIT_HEALTH", "player")
       tick(1)
-      local list = probes()
+      local list = ns.TestJournal.Entries("vitals-probe")
       local p = list[#list]
       expect(p.subject).to_equal("minute")
       expect(p.data.healthHidden).to_equal(true)
@@ -206,7 +200,7 @@ describe("TAUR_EatDrink follows health and mana", function()
         ns.Events:Dispatch("UNIT_HEALTH", "player")
         tick(1)
       end
-      expect(#probes()).to_equal(count)
+      expect(#ns.TestJournal.Entries("vitals-probe")).to_equal(count)
       tick(70)
       game.healthHidden = nil
     end
