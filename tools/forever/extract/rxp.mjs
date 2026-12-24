@@ -157,7 +157,7 @@ export async function npcIdsByName(addonsDir, names) {
   }
 }
 
-const SAME_PLACE = 1;
+const SAME_PLACE_PERCENT = 1;
 const ELSEWHERE = /^(Click|Go to|Use|Loot|Open)\b/;
 const ENDS = { accept: ["starts", "startAt", "startNames"], turnin: ["ends", "endAt", "endNames"] };
 
@@ -188,7 +188,8 @@ export function guideQuestRecords(guides, idsByName = new Map()) {
         if (
           !places.some(
             (p) =>
-              p.uiMapId === place.uiMapId && Math.hypot(p.x - place.x, p.y - place.y) < SAME_PLACE,
+              p.uiMapId === place.uiMapId &&
+              Math.hypot(p.x - place.x, p.y - place.y) < SAME_PLACE_PERCENT,
           )
         )
           places.push(place);

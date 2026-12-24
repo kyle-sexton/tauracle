@@ -23,7 +23,7 @@ export const TYPES = {
   faction: { path: "factions", idCriterion: null },
   itemset: { path: "item-sets", idCriterion: 2 },
 };
-const STOPS = new Set([
+const RUN_ENDING_CODES = new Set([
   "BUDGET",
   "FLOOR",
   "DAILY_CAP",
@@ -32,7 +32,7 @@ const STOPS = new Set([
   "CACHE_MISS",
 ]);
 
-const endsRun = (error) => STOPS.has(error.code) || error.code === "FILTER_MISMATCH";
+const endsRun = (error) => RUN_ENDING_CODES.has(error.code) || error.code === "FILTER_MISMATCH";
 
 const ROOT = Object.freeze({ lo: 0, hi: null });
 

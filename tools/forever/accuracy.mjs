@@ -25,9 +25,11 @@ const SHARED_ORIGIN_GROUPS = Object.freeze({
   "client-cache": "client",
   db2: "client",
 });
-const PLACE_GROUPS = Object.freeze({ foreverdb: "questie" });
+const PLACES_COPIED_FROM = Object.freeze({ foreverdb: "questie" });
 const groupOf = (source, field) =>
-  (field.endsWith(".place") && PLACE_GROUPS[source]) || SHARED_ORIGIN_GROUPS[source] || source;
+  (field.endsWith(".place") && PLACES_COPIED_FROM[source]) ||
+  SHARED_ORIGIN_GROUPS[source] ||
+  source;
 const EXAMPLES = 5;
 
 const key = (e) => `${e.kind}:${e.id}`;

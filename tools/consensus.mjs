@@ -859,7 +859,7 @@ const NO_EVIDENCE = {
   sourcesOf: () => [],
 };
 
-const PART_CHANCE = 5;
+const PART_CHANCE_PERCENT = 5;
 const PLACED_BY = { vendor: "npc", drop: "npc", object: "object" };
 
 export function madeAt(itemId, q, evidence) {
@@ -875,7 +875,7 @@ export function madeAt(itemId, q, evidence) {
         .filter(
           (s) =>
             PLACED_BY[s.kind] &&
-            (s.chance === undefined ? s.kind === "vendor" : s.chance >= PART_CHANCE),
+            (s.chance === undefined ? s.kind === "vendor" : s.chance >= PART_CHANCE_PERCENT),
         )
         .flatMap((s) => evidence.placesOf(PLACED_BY[s.kind], s.id)),
     );

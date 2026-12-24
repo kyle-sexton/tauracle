@@ -341,6 +341,8 @@ const RXP_HEADER = /^local\s+\w+\s*,\s*addon\s*=\s*\.\.\.\s*$/m;
 const entries = (t) =>
   Array.isArray(t) ? t.map((v, i) => [String(i + 1), v]) : Object.entries(t ?? {});
 
+const withStoredAxesSwapped = ({ wx, wy, name }) => ({ x: wy, y: wx, name });
+
 export async function rxpTravel(dir) {
   const chunk = (file) => {
     const body = readLua(dir, file);
@@ -391,7 +393,7 @@ export async function rxpTravel(dir) {
     }
   }
   for (const [instance, list] of Object.entries(__healers ?? {})) {
-    healers[instance] = entries(list).map(([, h]) => ({ x: h.wy, y: h.wx, name: h.name }));
+    healers[instance] = entries(list).map(([, h]) => withStoredAxesSwapped(h));
   }
   return { flights, zones, healers, masters };
 }

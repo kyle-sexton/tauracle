@@ -146,7 +146,7 @@ function taxiPlaces(masters, taxi) {
   );
 }
 
-const ROAD_YARDS = 600;
+const SAME_ROAD_YARDS = 600;
 const COPIED_YARDS = 1;
 
 function roads(records, frames) {
@@ -160,17 +160,17 @@ function roads(records, frames) {
     const to = back && frames?.toWorld(b, back.x / 100, back.y / 100);
     if (!from || !to || from.inst !== to.inst) return [];
     const apart = Math.hypot(from.x - to.x, from.y - to.y);
-    return apart <= ROAD_YARDS && apart > COPIED_YARDS
+    return apart <= SAME_ROAD_YARDS && apart > COPIED_YARDS
       ? [{ a, b, uiMapId: a, x: e.x, y: e.y }]
       : [];
   });
 }
 
-const BOATS = [[1446, 2548]];
+const BOATS_BY_QUEST_THAT_TAKES_THEM = { 95296: [1446, 2548] };
 
 function boats(records, areaNames) {
   const byMap = new Map(records.map((r) => [r.id, r.fields.extra.transports ?? []]));
-  return BOATS.flatMap((pair) => {
+  return Object.values(BOATS_BY_QUEST_THAT_TAKES_THEM).flatMap((pair) => {
     const [out, back] = [pair, pair.toReversed()].map(([from, to]) =>
       byMap.get(from)?.find((t) => t.to === to),
     );

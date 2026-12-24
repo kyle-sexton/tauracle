@@ -8,6 +8,8 @@ import { parseCsv } from "./forever/lib/csv.mjs";
 import { printLine } from "./print.mjs";
 import { fetchPage, liveOptions, rawBody } from "./web.mjs";
 
+const SUPERSEDE_RULE =
+  "a spell whose every effect is a dispel is superseded by a higher-level spell of the same skill line and class mask that dispels each of its types, itself or through a spell it triggers, and that no other spell triggers; the client's own SkillLineAbility.SupercedesSpell is 0 on every Forever row";
 const DISPEL = 38;
 const TABLES = {
   skillLineAbility: "SkillLineAbility",
@@ -99,7 +101,7 @@ if (import.meta.main) {
   const rows = supersedeRows(tables);
   writeFileSync(
     supersedePath,
-    `${JSON.stringify({ build: build.version, rule: "tools/spell-supersede.mjs header", rows }, null, 2)}\n`,
+    `${JSON.stringify({ build: build.version, rule: SUPERSEDE_RULE, rows }, null, 2)}\n`,
   );
   printLine(`wrote data/spell-supersede.json rows=${rows.length}`);
 }

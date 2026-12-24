@@ -1,6 +1,6 @@
 {
   "build": "1.60.1.71542",
-  "rule": "tools/spell-supersede.mjs header",
+  "rule": "a spell whose every effect is a dispel is superseded by a higher-level spell of the same skill line and class mask that dispels each of its types, itself or through a spell it triggers, and that no other spell triggers; the client's own SkillLineAbility.SupercedesSpell is 0 on every Forever row",
   "rows": [
     {
       "spellId": 370,

@@ -27,7 +27,13 @@ export const PAGE_TYPES = ["npc", "object", "item"];
 const PAGE_CONCURRENCY = 8;
 const CHECKPOINT_EVERY = 50;
 const PROGRESS_EVERY = 500;
-const STOPS = new Set(["BUDGET", "FLOOR", "DAILY_CAP", "RESEARCH_BUDGET", "CREDIT_CHECK"]);
+const NETWORK_ENDING_CODES = new Set([
+  "BUDGET",
+  "FLOOR",
+  "DAILY_CAP",
+  "RESEARCH_BUDGET",
+  "CREDIT_CHECK",
+]);
 
 const typed = (code, message) => Object.assign(new Error(message), { code });
 const CACHED = new Set(["cache", "shared-cache"]);
@@ -180,7 +186,7 @@ export async function runPages({
           };
         else if (tooltipHash && !entry.tooltipHash) entry.tooltipHash = tooltipHash;
       } catch (error) {
-        const stop = STOPS.has(error.code);
+        const stop = NETWORK_ENDING_CODES.has(error.code);
         if (stop && !stopped) {
           stopped = error.code;
           log(

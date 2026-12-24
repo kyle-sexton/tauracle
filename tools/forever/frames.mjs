@@ -8,13 +8,13 @@ import { placedBySources } from "./evidence.mjs";
 import { loadUiMapFrames } from "./maps.mjs";
 
 const ERA = JSON.parse(readFileSync(join(repoRoot, "data", "era-maps.json"), "utf8")).maps;
-const SAME = 0.05;
+const UNMOVED_CORNER_PERCENT = 0.05;
 const FRAME_RADIUS = 0.6;
-const SHIFTED_RADIUS = 1.5;
+const SHIFTED_RADIUS_PERCENT = 1.5;
 const FEW_SPAWNS = 8;
-const STRAY_RADIUS = 10;
-const ROUNDED = 0.15;
-const MOSTLY = 3;
+const ANOTHER_CAMP_PERCENT = 10;
+const ONE_DECIMAL_ROUNDING_PERCENT = 0.15;
+const MAJORITY_FACTOR = 3;
 
 export function redrawnMaps(frames, places = []) {
   const out = new Map();
@@ -24,7 +24,9 @@ export function redrawnMaps(frames, places = []) {
     const to = frames?.toMap(id, { x: east, y: south, inst });
     if (!from || !to) continue;
     const shift = [to.x - from.x, from.x * 100, to.y - from.y, from.y * 100];
-    if ([from.x, from.y, to.x - 1, to.y - 1].some((d) => Math.abs(d) * 100 > SAME))
+    if (
+      [from.x, from.y, to.x - 1, to.y - 1].some((d) => Math.abs(d) * 100 > UNMOVED_CORNER_PERCENT)
+    )
       out.set(id, [...shift, []]);
   }
   for (const p of places) out.get(p.uiMapId)?.[4].push(p.x, p.y);
@@ -66,8 +68,8 @@ const nearest = (points, clean) =>
 const meets = ([, , , , spots = []], p) => {
   for (let i = 0; i < spots.length; i += 2)
     if (
-      Math.abs(spots[i] - p.x) <= ROUNDED &&
-      Math.hypot(spots[i] - p.x, spots[i + 1] - p.y) <= ROUNDED
+      Math.abs(spots[i] - p.x) <= ONE_DECIMAL_ROUNDING_PERCENT &&
+      Math.hypot(spots[i] - p.x, spots[i + 1] - p.y) <= ONE_DECIMAL_ROUNDING_PERCENT
     )
       return true;
   return false;
@@ -77,20 +79,24 @@ function frameOf(p, shifted, map, clean) {
   const here = distance(p, clean);
   const there = distance(shifted, clean);
   if (here <= FRAME_RADIUS) return "new";
-  if (clean.length && Math.min(here, there) > STRAY_RADIUS) return null;
+  if (clean.length && Math.min(here, there) > ANOTHER_CAMP_PERCENT) return null;
   const met = meets(map, p);
   const spot = met === meets(map, shifted) ? null : met ? "new" : "old";
   const nearer =
-    here <= STRAY_RADIUS && here * 2 < there
+    here <= ANOTHER_CAMP_PERCENT && here * 2 < there
       ? "new"
-      : there <= STRAY_RADIUS && there * 2 < here
+      : there <= ANOTHER_CAMP_PERCENT && there * 2 < here
         ? "old"
         : null;
   return spot && nearer && spot !== nearer ? null : (spot ?? nearer);
 }
 
 const mostly = (old, fresh) =>
-  old >= MOSTLY * Math.max(1, fresh) ? "old" : fresh >= MOSTLY * Math.max(1, old) ? "new" : null;
+  old >= MAJORITY_FACTOR * Math.max(1, fresh)
+    ? "old"
+    : fresh >= MAJORITY_FACTOR * Math.max(1, old)
+      ? "new"
+      : null;
 
 export function withoutEraCopies(points, others, maps) {
   return [...Map.groupBy(points, (p) => p.uiMapId)].flatMap(([uiMapId, own]) => {
@@ -104,7 +110,7 @@ export function withoutEraCopies(points, others, maps) {
     const count = (frame) => read.filter((r) => r.frame === frame).length;
     const whole = mostly(count("old"), count("new"));
     const stands = ({ p, frame }) =>
-      frame === "new" || (!frame && whole === "new" && distance(p, clean) <= STRAY_RADIUS);
+      frame === "new" || (!frame && whole === "new" && distance(p, clean) <= ANOTHER_CAMP_PERCENT);
     if (clean.length)
       return [
         ...new Set(
@@ -146,7 +152,7 @@ export function dangersToForever(dangers, spawnsOf, maps) {
           return distance({ uiMapId, x: x * 100, y: y * 100 }, spawns);
         });
       const shifted = away(shift);
-      if (Math.min(...shifted) <= SHIFTED_RADIUS && mean(shifted) < mean(away((p) => p)))
+      if (Math.min(...shifted) <= SHIFTED_RADIUS_PERCENT && mean(shifted) < mean(away((p) => p)))
         old.add(name);
     }
     return rows.map((r) => {

@@ -106,7 +106,9 @@ function locate(url, { cacheRoot, rawCacheRoot, raw = false }) {
   };
 }
 
-const BUSY = new Set(["EPERM", "EACCES", "EBUSY", "EPIPE", "EIO"]);
+const HELD_FILE_CODES = ["EPERM", "EACCES", "EBUSY"];
+const WINDOWS_CP_SYNC_HELD_FILE_CODES = ["EPIPE", "EIO"];
+const BUSY = new Set([...HELD_FILE_CODES, ...WINDOWS_CP_SYNC_HELD_FILE_CODES]);
 
 export function retryBusy(action, ms = 200) {
   for (const end = Date.now() + ms; ; ) {

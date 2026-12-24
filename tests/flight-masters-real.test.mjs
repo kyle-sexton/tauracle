@@ -6,7 +6,7 @@ import { byCodeUnit } from "../tools/order.mjs";
 import { harness, missing } from "./route-stops/harness.mjs";
 import { skipIf } from "./skip-if.mjs";
 
-const NO_MASTER = {};
+const TAXI_NAMES_WITHOUT_MASTER = {};
 
 const READ = `
 local ns = __addon_ns
@@ -52,7 +52,7 @@ test(
       const served = new Set(masters.map((m) => m.names[0]));
       assert.deepEqual(
         named.filter((n) => !served.has(n)).sort(),
-        Object.keys(NO_MASTER).sort(byCodeUnit),
+        Object.keys(TAXI_NAMES_WITHOUT_MASTER).sort(byCodeUnit),
       );
       const offered = Object.fromEntries(unlearned.map((m) => [m.id, [m.town, m.location]]));
       assert.deepEqual(

@@ -109,20 +109,23 @@ const PLACEHOLDER_LEVEL = 100;
 
 const questiePoints = (r) => (r.conflicts ?? []).find((c) => c.field === "spawns")?.values?.questie;
 
-const SPAWN_SIGHTINGS = 5;
+const ROAMING_SIGHTINGS_PER_SPAWN = 5;
 
 function oversighted(r, sightings) {
   const spawned = field(r, "extra.classification") > 0 && questiePoints(r)?.length;
-  return Boolean(spawned) && sightings.length > (spawned === 1 ? 1 : spawned * SPAWN_SIGHTINGS);
+  return (
+    Boolean(spawned) &&
+    sightings.length > (spawned === 1 ? 1 : spawned * ROAMING_SIGHTINGS_PER_SPAWN)
+  );
 }
 
-const BORNE_OUT = 150;
-const SAME_CREATURE = 30;
+const UNVERIFIED_BORNE_OUT_YARDS = 150;
+const SAME_CREATURE_YARDS = 30;
 
-const ZONE_SIZE = { width: 4400, height: 2933 };
+const UNSIZED_ZONE_YARDS = { width: 4400, height: 2933 };
 
 const yardsApart = (sizeOf) => (a, b) => {
-  const { width, height } = sizeOf(a.uiMapId) ?? ZONE_SIZE;
+  const { width, height } = sizeOf(a.uiMapId) ?? UNSIZED_ZONE_YARDS;
   return Math.hypot(((a.x - b.x) / 100) * width, ((a.y - b.y) / 100) * height);
 };
 
@@ -136,11 +139,11 @@ function witnessedSpawns(r, sightings, paths, yards) {
     const nearest = seen
       .filter((s) => s.uiMapId === p.uiMapId)
       .reduce((a, b) => (a && away(a) <= away(b) ? a : b), undefined);
-    return nearest && away(nearest) > BORNE_OUT ? nearest : p;
+    return nearest && away(nearest) > UNVERIFIED_BORNE_OUT_YARDS ? nearest : p;
   });
 }
 
-const CLASSIC_END = 12000;
+const FIRST_PATCH_AFTER_CLASSIC = 12000;
 
 function standingPoints(r, sightings, { grouped, alone, yards }) {
   if (grouped.has(r.id)) return sightings;
@@ -151,7 +154,7 @@ function standingPoints(r, sightings, { grouped, alone, yards }) {
     );
   if (alone.has(r.id))
     return sightings.length ? [sightings.reduce((a, b) => (total(b) < total(a) ? b : a))] : [];
-  const classic = field(r, "extra.firstseenpatch") < CLASSIC_END;
+  const classic = field(r, "extra.firstseenpatch") < FIRST_PATCH_AFTER_CLASSIC;
   const spawns = questiePoints(r) ?? [];
   if (classic && spawns.length === 1 && sightings.some((s) => s.uiMapId === spawns[0].uiMapId))
     return witnessedSpawns(r, sightings, [], yards);
@@ -159,14 +162,14 @@ function standingPoints(r, sightings, { grouped, alone, yards }) {
     const spawned = spawns.filter((p) => p.uiMapId === seen[0].uiMapId);
     const near = (p, list, reach) => list.some((s) => yards(s, p) <= reach);
     if (!classic)
-      return spawned.length === 1 && seen.every((s) => near(s, spawned, BORNE_OUT))
+      return spawned.length === 1 && seen.every((s) => near(s, spawned, UNVERIFIED_BORNE_OUT_YARDS))
         ? spawned
         : seen;
     const unexplained = [];
     for (const s of seen)
-      if (!near(s, spawned, SAME_CREATURE) && !near(s, unexplained, SAME_CREATURE))
+      if (!near(s, spawned, SAME_CREATURE_YARDS) && !near(s, unexplained, SAME_CREATURE_YARDS))
         unexplained.push(s);
-    return [...spawned.filter((p) => near(p, seen, BORNE_OUT)), ...unexplained];
+    return [...spawned.filter((p) => near(p, seen, UNVERIFIED_BORNE_OUT_YARDS)), ...unexplained];
   });
 }
 

@@ -26,7 +26,30 @@ const FIXTURE = JSON.parse(
 const KEY = "fdb_SECRET_test";
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
-const FULL_PULL = 55;
+const BIS_QUERIES_OF_ONE_SPEC = 24;
+const REQUESTS_AT_PAGE_SIZE_2 = {
+  meta: 1,
+  items: 3,
+  quests: 2,
+  spells: 1,
+  zones: 1,
+  vendors: 1,
+  itemsets: 1,
+  dungeons: 2,
+  professions: 2,
+  classes: 2,
+  gathering: 5,
+  poisons: 1,
+  disenchant: 1,
+  merchantsFavor: 1,
+  battlegrounds: 1,
+  endgame: 1,
+  builds: 2,
+  buffsNerfs: 1,
+  bis: 1 + BIS_QUERIES_OF_ONE_SPEC,
+  changesSeen: 1,
+};
+const FULL_PULL = Object.values(REQUESTS_AT_PAGE_SIZE_2).reduce((sum, n) => sum + n);
 const LEVELS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
 
 function fakeApi(fixture = FIXTURE) {

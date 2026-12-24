@@ -232,7 +232,7 @@ const storeSpawns = (record) => {
   return Object.keys(out).length ? out : undefined;
 };
 
-const HOME_RADIUS = 3;
+const HOME_RADIUS_PERCENT = 3;
 const HOME_SOURCES = ["foreverdb", "eglink"];
 
 export function homeSpawn(record, row, byMap) {
@@ -250,7 +250,7 @@ export function homeSpawn(record, row, byMap) {
   const [x, y] = points[0];
   const borneOut = HOME_SOURCES.some((s) =>
     (values[s] ?? []).some(
-      (p) => p.uiMapId === Number(uiMapId) && Math.hypot(p.x - x, p.y - y) <= HOME_RADIUS,
+      (p) => p.uiMapId === Number(uiMapId) && Math.hypot(p.x - x, p.y - y) <= HOME_RADIUS_PERCENT,
     ),
   );
   return borneOut ? byMap : undefined;
@@ -440,9 +440,25 @@ function factionRows(
   return out;
 }
 
+const ALLIANCE_HOMES = {
+  elwynnForest: 1429,
+  dunMorogh: 1426,
+  teldrassil: 1438,
+  stormwind: 1453,
+  ironforge: 1455,
+  darnassus: 1457,
+};
+const HORDE_HOMES = {
+  durotar: 1411,
+  mulgore: 1412,
+  tirisfalGlades: 1420,
+  orgrimmar: 1454,
+  thunderBluff: 1456,
+  undercity: 1458,
+};
 export const HOME_MAPS = {
-  A: new Set([1429, 1426, 1438, 1453, 1455, 1457]),
-  H: new Set([1411, 1412, 1420, 1454, 1456, 1458]),
+  A: new Set(Object.values(ALLIANCE_HOMES)),
+  H: new Set(Object.values(HORDE_HOMES)),
 };
 export const SIDE_FACTION = { A: "Alliance", H: "Horde" };
 

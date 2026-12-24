@@ -12,13 +12,13 @@ const SOURCE = "eglink";
 const couldBeEnglish = (name) => /^[\x20-\x7e]+$/.test(name);
 export const BASE = "https://raw.githubusercontent.com/JIVESCORP/eg-link-output-wowf/main/data";
 const PRODUCT = "wowf";
-const DATASETS = Object.freeze(["npcs", "quests.enUS", "creatures", "objectives"]);
-const LATEST = Object.freeze(["quest_prerequisites"]);
-const VERSION = 2;
-const WIDE = new Set([947, 1414, 1415]);
+const EVERY_BUILD_DATASETS = Object.freeze(["npcs", "quests.enUS", "creatures", "objectives"]);
+const NEWEST_BUILD_DATASETS = Object.freeze(["quest_prerequisites"]);
+const RECORDS_VERSION = 2;
+const WIDE_MAPS = new Set([947, 1414, 1415]);
 const CITIES = new Set([1453, 1454, 1455, 1456, 1457, 1458]);
 const BESIDE = 3;
-const SAME_PLACE = 1;
+const SAME_PLACE_PERCENT = 1;
 const beside = (a, b, radius) =>
   a.uiMapId === b.uiMapId && Math.hypot(a.x - b.x, a.y - b.y) <= radius;
 const MIN_PLAYERS = 2;
@@ -34,9 +34,9 @@ export function wantedFiles(index) {
   );
   const file = (build, dataset, entry) => ({ build, dataset, stamp: stampOf(entry) });
   const every = builds.flatMap(([build, sets]) =>
-    DATASETS.filter((d) => sets[d]).map((d) => file(build, d, sets[d])),
+    EVERY_BUILD_DATASETS.filter((d) => sets[d]).map((d) => file(build, d, sets[d])),
   );
-  const last = LATEST.flatMap((d) => {
+  const last = NEWEST_BUILD_DATASETS.flatMap((d) => {
     const at = builds.filter(([, sets]) => sets[d]).at(-1);
     return at ? [file(at[0], d, at[1][d])] : [];
   });
@@ -68,18 +68,18 @@ export function recordsOf(files) {
   const moves = new Map();
   const places = (list, positions) => {
     for (const p of positions ?? []) {
-      if (!(p.uiMap > 0) || WIDE.has(p.uiMap) || !Number.isFinite(p.mapX)) continue;
+      if (!(p.uiMap > 0) || WIDE_MAPS.has(p.uiMap) || !Number.isFinite(p.mapX)) continue;
       const spot = spotOf(p.uiMap, p.mapX, p.mapY);
-      if (!list.some((s) => beside(s, spot, SAME_PLACE))) list.push(spot);
+      if (!list.some((s) => beside(s, spot, SAME_PLACE_PERCENT))) list.push(spot);
     }
     return list;
   };
   const gained = (list, { positions, sources = 0 }) => {
     const spots = places([], positions);
-    const alone = spots.length === 1 && positions.every((p) => !WIDE.has(p.uiMap));
+    const alone = spots.length === 1 && positions.every((p) => !WIDE_MAPS.has(p.uiMap));
     for (const spot of spots) {
       const players = alone ? sources : Math.min(1, sources);
-      const was = list.find((s) => beside(s, spot, SAME_PLACE));
+      const was = list.find((s) => beside(s, spot, SAME_PLACE_PERCENT));
       if (was) was.players += players;
       else list.push({ ...spot, players });
     }
@@ -261,7 +261,7 @@ export async function collect({
     : null;
   const manifest = readJson(join(root, "out", SOURCE, "manifest.json"), null);
   let counts = null;
-  if (changed.length || state.version !== VERSION || !manifest) {
+  if (changed.length || state.version !== RECORDS_VERSION || !manifest) {
     const kept = files
       .map((f) => ({ ...f, path: join(root, "raw", "eglink", f.build, `${f.dataset}.json`) }))
       .filter((f) => existsSync(f.path));
@@ -274,7 +274,7 @@ export async function collect({
   }
   writeAtomic(
     statePath,
-    `${JSON.stringify({ ...state, version: VERSION, checkedAt: now().toISOString() }, null, 2)}\n`,
+    `${JSON.stringify({ ...state, version: RECORDS_VERSION, checkedAt: now().toISOString() }, null, 2)}\n`,
   );
   log(
     `done source=${SOURCE} build=${build} files=${files.length} changed=${changed.length} failed=${failed.length}${

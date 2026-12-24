@@ -71,7 +71,7 @@ export const HOLD_CHANGE_MAX = 25;
 const MINUTE = 60000;
 const HOUR = 60 * MINUTE;
 const wholeMinutes = (ms) => Math.floor(ms / MINUTE);
-const RUN_MS = 11.5 * HOUR;
+const RUN_MS_INSIDE_12_HOUR_TASK = 11.5 * HOUR;
 export const LOCK_WAIT_MS = 3 * HOUR;
 const TEST_MS = 25 * MINUTE;
 const RESEARCH_MS = HOUR;
@@ -453,7 +453,7 @@ export async function runRefresh(deps = {}) {
     pausePath = join(repo, "data", "refresh.pause"),
     claudeExtra = localConfig().refreshClaudeArgs ?? [],
     workBranch = workBranchOf(localConfig()),
-    deadline = ctx.now().getTime() + RUN_MS,
+    deadline = ctx.now().getTime() + RUN_MS_INSIDE_12_HOUR_TASK,
     prepareWorktree = copyModules,
     prepareRepair = copyBuildInputs,
     issueRepo = ALERT_REPO,
@@ -2042,7 +2042,7 @@ if (import.meta.main) {
     appendFileSync(logPath, `${line}\n`);
   };
   const log = (step, detail) => emit(`${new Date().toISOString()} ${step} ${detail}`);
-  const deadline = Date.now() + RUN_MS;
+  const deadline = Date.now() + RUN_MS_INSIDE_12_HOUR_TASK;
   const alarm = (step) =>
     alert({
       run: runProcess,

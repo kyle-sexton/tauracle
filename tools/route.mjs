@@ -1489,7 +1489,7 @@ const emptyFacts = () => ({
   rewards: new Map(),
 });
 const QUEST_ITEM_CLASS = 12;
-const SOURCE_QUEST = 5;
+const SOURCEMORE_QUEST = 5;
 const STANDING_FLOOR = [
   [8, 42000],
   [7, 21000],
@@ -1717,7 +1717,7 @@ function startItemText({ name, from }) {
 const CREDIT_ORDER =
   /^(?:Kill Credit:\s*)?(?=(?:Discover|Find|Light|Place|Relieve|Rescue|Speak)\s)/;
 
-const ASK_LETTERS = 240;
+const STEP_FRAME_ASK_LETTERS = 240;
 const sameText = (a, b) =>
   typeof a === "string" &&
   typeof b === "string" &&
@@ -1729,7 +1729,7 @@ function askText(ask = "") {
     .replace(/\s+/g, " ")
     .trim()
     .match(/[^.!?]+(?:[.!?]+|$)/g) ?? []) {
-    if (text.length + sentence.length > ASK_LETTERS) break;
+    if (text.length + sentence.length > STEP_FRAME_ASK_LETTERS) break;
     text += sentence;
   }
   return text.trim();
@@ -1904,12 +1904,12 @@ function caravanStop(quest, npcs) {
     : null;
 }
 
-const LEVELS_ABOVE = 3;
+const REALIGN_RED_LEVELS_ABOVE = 3;
 const spot = (p) => `${p.uiMapId}:${p.x.toFixed(4)}:${p.y.toFixed(4)}`;
 
 function withinReach(points, droppers, level) {
   if (!(level > 0)) return points;
-  const above = (n) => n.friendly === undefined && n.minLevel > level + LEVELS_ABOVE;
+  const above = (n) => n.friendly === undefined && n.minLevel > level + REALIGN_RED_LEVELS_ABOVE;
   const held = new Set(
     droppers
       .filter((n) => !above(n))
@@ -2339,7 +2339,7 @@ export async function readForeverFacts(storeDir) {
       (r.fields.extra?.effects ?? []).some((e) => e.startsWith("Use:"))
     ) {
       for (const s of r.fields.extra.sourcemore ?? []) {
-        const fact = s.t === SOURCE_QUEST ? facts.quests.get(s.ti) : undefined;
+        const fact = s.t === SOURCEMORE_QUEST ? facts.quests.get(s.ti) : undefined;
         if (fact) fact.uses = [...(fact.uses ?? []), r.fields.name];
       }
     }
