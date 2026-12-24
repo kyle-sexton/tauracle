@@ -606,6 +606,7 @@ function parseArgs(argv) {
     types,
     ids,
     max: flag("--max") ? Number(flag("--max")) : undefined,
+    config: flag("--config"),
     out: flag("--out"),
     product: flag("--product"),
     dryRun: argv.includes("--dry-run"),
@@ -616,8 +617,8 @@ function parseArgs(argv) {
 if (import.meta.main) {
   const argv = process.argv.slice(2);
   try {
-    const config = readConfig(argv);
-    const args = parseArgs(argv);
+    const { config: configPath, ...args } = parseArgs(argv);
+    const config = readConfig(configPath);
     const result = await runDb2({
       ...args,
       product: args.product ?? config.foreverProduct ?? PRODUCT,

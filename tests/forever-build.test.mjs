@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -147,4 +148,14 @@ test("buildStatus compares with the saved state, then saves the current build fo
   const second = await buildStatus({ wowRoot, web, statePath });
   assert.equal(second.changed, false);
   assert.equal(second.previous.version, "1.60.1.71139");
+});
+
+test("refuses an option it does not have instead of ignoring it", () => {
+  const script = join(repoRoot, "tools", "forever", "build.mjs");
+  const run = spawnSync(process.execPath, [script, "--out", "elsewhere"], { encoding: "utf8" });
+  assert.equal(run.status, 1);
+  assert.match(
+    run.stderr,
+    /^build failed code=ERR_PARSE_ARGS_UNKNOWN_OPTION reason="Unknown option '--out'/,
+  );
 });

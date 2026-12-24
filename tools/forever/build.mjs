@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 
 import { repoRoot } from "../config.mjs";
 import { printLine } from "../print.mjs";
@@ -110,9 +111,7 @@ export async function buildStatus({
   return { current, previous, changed };
 }
 
-export function readConfig(argv) {
-  const i = argv.indexOf("--config");
-  const path = i >= 0 ? argv[i + 1] : join(repoRoot, "tauracle.config.json");
+export function readConfig(path = join(repoRoot, "tauracle.config.json")) {
   if (!existsSync(path))
     throw typed(
       "CONFIG_MISSING",
@@ -122,14 +121,14 @@ export function readConfig(argv) {
 }
 
 if (import.meta.main) {
-  const argv = process.argv.slice(2);
   try {
-    const config = readConfig(argv);
-    const p = argv.indexOf("--product");
-    const product = p >= 0 ? argv[p + 1] : (config.foreverProduct ?? PRODUCT);
+    const { values } = parseArgs({
+      options: { config: { type: "string" }, product: { type: "string" } },
+    });
+    const config = readConfig(values.config);
     const { current, previous, changed } = await buildStatus({
       wowRoot: config.wowRoot,
-      product,
+      product: values.product ?? config.foreverProduct ?? PRODUCT,
       web: liveOptions(config),
     });
     const wago = current.wago ? (current.wago.latest ? "latest" : "older") : "missing";
