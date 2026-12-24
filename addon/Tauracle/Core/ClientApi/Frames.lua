@@ -76,6 +76,7 @@ local GLOBALS = {
   GameTooltip = function() return GameTooltip end,
   WorldMapFrame = function() return WorldMapFrame end,
   Minimap = function() return Minimap end,
+  ClassTrainerFrame = function() return ClassTrainerFrame end,
   TauracleQuestieDB = function() return TauracleQuestieDB end,
   TauracleData = function() return TauracleData end,
 }
