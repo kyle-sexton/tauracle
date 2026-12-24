@@ -180,17 +180,30 @@ ns.NextStepSeed = {
     ["98512:o1"] = { inst = 2991, sub = "Shen'dar Highlands", x = 1160.6, y = 2703.4, zone = 16593 },
   },
   entrances = {
-    ["Growless Cave"] = { { inst = 0, x = -365.2, y = 93.1 } },
+    ["Growless Cave"] = {
+      { inst = 0, x = -365.2, y = 93.1 },
+    },
     ["Jangolode Mine"] = {
       { inst = 0, x = 1344.2, y = -10033.3 },
       { inst = 0, x = 1599.7, y = -9750.2 },
       { inst = 0, x = 1476.3, y = -9733.7 },
     },
-    ["Nightclaw Cavern"] = { { inst = 2991, x = 690.3, y = 3597 } },
-    ["Shriekling Den"] = { { inst = 2991, x = 1372, y = 2400.3 } },
-    ["Stormrage Barrow Dens"] = { { inst = 1, x = -2866.7, y = 7455.4 } },
-    ["Thendal Cave"] = { { inst = 2991, x = 2098.6, y = 3930 } },
-    ["Wailing Caverns"] = { { inst = 1, x = -2039.5, y = -760.1 }, { inst = 1, x = -2038.2, y = -841 } },
+    ["Nightclaw Cavern"] = {
+      { inst = 2991, x = 690.3, y = 3597 },
+    },
+    ["Shriekling Den"] = {
+      { inst = 2991, x = 1372, y = 2400.3 },
+    },
+    ["Stormrage Barrow Dens"] = {
+      { inst = 1, x = -2866.7, y = 7455.4 },
+    },
+    ["Thendal Cave"] = {
+      { inst = 2991, x = 2098.6, y = 3930 },
+    },
+    ["Wailing Caverns"] = {
+      { inst = 1, x = -2039.5, y = -760.1 },
+      { inst = 1, x = -2038.2, y = -841 },
+    },
   },
   notes = {
     ["846:o1"] = "Quest is up top at Bael Modan not in the quarry",
@@ -226,8 +239,24 @@ ns.NextStepSeed = {
       y = 29.6,
       zone = 33,
     },
-    { kind = "boat", name = "Ratchet", npc = { 9558 }, to = { "Booty Bay" }, x = 63.5, y = 38.6, zone = 17 },
-    { kind = "boat", name = "Booty Bay", npc = { 9559 }, to = { "Ratchet" }, x = 26.1, y = 73.4, zone = 33 },
+    {
+      kind = "boat",
+      name = "Ratchet",
+      npc = { 9558 },
+      to = { "Booty Bay" },
+      x = 63.5,
+      y = 38.6,
+      zone = 17,
+    },
+    {
+      kind = "boat",
+      name = "Booty Bay",
+      npc = { 9559 },
+      to = { "Ratchet" },
+      x = 26.1,
+      y = 73.4,
+      zone = 33,
+    },
     {
       faction = "Alliance",
       kind = "boat",

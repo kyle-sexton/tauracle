@@ -75,3 +75,12 @@ test("the committed seed parses and holds the shipped release", async () => {
   assert.ok(Object.keys(__seed.spots).length > 100, "spots");
   assert.ok(__seed.ports.length > 0 && __seed.crossings.length > 0, "travel tables");
 });
+
+test("the committed seed is in the layout that the tool writes, which the Lua check holds to StyLua", async () => {
+  const text = readFileSync(OUT, "utf8");
+  assert.equal(
+    text,
+    seedLua(await readSeed(text)),
+    `${OUT} and the layout in tools/nextstep.mjs differ. Fix: change seedLua until its output passes stylua --check, then write the file with the tool. Not a fix: formatting the file by hand, or marking it linguist-generated.`,
+  );
+});
