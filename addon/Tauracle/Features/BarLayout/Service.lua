@@ -827,7 +827,5 @@ function Layout.UndoChanges(record, actionAt)
   return changes, changed, kept
 end
 
---- The proposal's changes as one string, slot by slot, so an apply can tell they are the ones the preview showed.
-
 ns.Facade:Register("BarLayout", Layout)
 ns.Boot:Step("Features\\BarLayout\\Service.lua")

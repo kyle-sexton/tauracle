@@ -19,14 +19,6 @@ function Route:Context()
   }
 end
 
---- Sourced<RouteStep>?: the step to do now, with `waiting`: the accepts passed on the way because the player cannot take
---- them yet (RoutePort.Upcoming `passed`); nil when the route is off, no source answers, or the route ends. For the
---- player, a training stop or class quest may come first (Route:Prioritize): then `inserted` is true, `guided` holds the
---- guide's step and `position` stays the guide's.
---- Sources are asked in plan order (RestedXP, then Aggregate); the first with a guide for the level and a step
---- left wins, so the aggregate fills every level RestedXP has no guide for. `ctx` and `st` default to the player. The
---- walk starts from ctx.mark, else the character's saved mark (Route:Mark; Route:Refresh saves where it stands).
-
 local function stepZone(step) return step.point and zoneOf(step.point.uiMapId) or nil end
 
 local function finishes(step, ctx, st)
@@ -177,10 +169,6 @@ function Route:Point(step)
   return point or (camp and camp.point) or nil
 end
 
---- The stop at the trainer the player chose in the Training tab (Route:Train), kept in the character's saved state
---- (TauracleCharacter.chosenStop) so it lasts through a /reload and a relog; nil when none.
-
---- place. The arrow aims at Route:Aim's point when there is one, else the guide's.
 function Route:Guide(step)
   local aim = self:Aim(step)
   local point = (aim and world(aim.point) and aim.point) or self:Point(step) or (aim and aim.point)
