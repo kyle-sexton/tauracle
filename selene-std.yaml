@@ -269,7 +269,7 @@ globals:
   PickupMacro: { args: [{ type: any }] }
   PickupSpell: { args: [{ type: any }] }
   PlaceAction: { args: [{ type: number }] }
-  PlaySound: { args: [{ type: number }, { type: string, required: false }, { type: bool, required: false }, { type: bool, required: false }] }
+  PlaySound: { args: [{ type: number }, { type: string, required: false }, { type: bool, required: false }, { type: bool, required: false }, { type: number, required: false }] }
   PlayerSpellsFrame.SpellBookFrame: { property: read-only }
   PlayerTalentFrame: { property: read-only }
   QuestFrame: { property: read-only }
@@ -337,8 +337,8 @@ globals:
   UnitLevel: { args: [{ type: string }] }
   UnitName: { args: [{ type: string }] }
   UnitOnTaxi: { args: [{ type: string }] }
-  UnitPower: { args: [{ type: string }, { type: number, required: false }] }
-  UnitPowerMax: { args: [{ type: string }, { type: number, required: false }] }
+  UnitPower: { args: [{ type: string }, { type: number, required: false }, { type: bool, required: false }] }
+  UnitPowerMax: { args: [{ type: string }, { type: number, required: false }, { type: bool, required: false }] }
   UnitRace: { args: [{ type: string }] }
   UnitSex: { args: [{ type: string }] }
   UnitXP: { args: [{ type: string }] }
@@ -401,7 +401,7 @@ globals:
   __walk: { property: full-write }
   __warrior.macros: { property: read-only }
   __zones: { property: read-only }
-  bit: { property: full-write }
+  bit.band: { args: [{ type: number }, { type: number }, { type: "...", required: false }] }
   date: { args: [{ type: string, required: false }, { type: number, required: false }] }
   debugprofilestop: { args: [] }
   debugstack: { args: [{ type: number, required: false }, { type: number, required: false }, { type: number, required: false }] }

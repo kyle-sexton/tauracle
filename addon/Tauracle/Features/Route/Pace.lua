@@ -45,7 +45,7 @@ Pace.CHAIN, Pace.RECENT, Pace.LEAST, Pace.LOOK = 180, 50, 10, 300
 Pace.BASIS = {
   forms = "data: Forever client spells, percent over a run kept up outdoors: Travel Form 783, Ghost Wolf 2645, Aspect of the Cheetah 5118",
   swiftness = "data: Feral Swiftness (17002) speeds Cat Form by 15 percent at its first rank (ForeverDB) and 30 at its second (Forever client spell)",
-  mounts = "data: Forever client mount capabilities, mount type = percent over a run, riding skill, race riding spell (swift: the riding skill it goes 100 percent at); type 241 is left out: it is ridden in Ahn'Qiraj only",
+  mounts = "data: Forever client mount capabilities, mount type = percent over a run, riding skill, race riding spell (Pace.SWIFT_RIDING: the riding skill at which a type goes 100 percent); type 241 is left out: it is ridden in Ahn'Qiraj only",
   builds = "data: Plainsrunning (1259918), client effect rows: 2 percent for every 5 seconds of movement, up to 60; Blizzard's notes of 2026-10-26: not while mounted. Of two speed boosts only the higher counts (players' reports, https://www.wowhead.com/forever/news=383597; UNVERIFIED in the game: /run print(GetUnitSpeed('player')) after three minutes of running, on foot and in a form)",
   hop = "judgment: a hop under 100 yards is not worth a form or a 3 second mount cast",
   inside = "judgment: about 300 yards lead out of a building or cave before the character can ride",

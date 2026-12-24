@@ -8,7 +8,6 @@ local OPT, KNOWN = __options or {}, __known or {}
 local Pace, Threat = ns.RoutePace, ns.Threat
 local WALK, FLY_FROM = ns.Facade.Route.WALK_SPEED, ns.Facade.Route.FLY_FROM
 Flights.ready = true
-bit = bit or { band = E.band }
 
 local function yards(a, b) return E.yards(a, b) end
 

@@ -159,6 +159,7 @@ for _, list in pairs(T.TANKS) do for _, id in ipairs(list) do __spells[#__spells
       await lua.doString(
         `__known = ${toLua(spellLevels(await globalAsJson(lua, "__spells")))}; __options = ${toLua(rulesOn(rules))}`,
       );
+      await lua.doString("bit = bit or { band = __env.band }");
       await load(join(repoRoot, "tools", "route-bench.lua"), "tools/route-bench.lua");
       const results = await globalAsJson(lua, "__bench");
       runs.forEach((r, i) => {

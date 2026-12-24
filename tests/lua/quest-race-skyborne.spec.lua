@@ -3,12 +3,13 @@
 -- loads: addon/Tauracle/Core/ClientApi/Base.lua
 -- loads: addon/Tauracle/Features/Quests/Rules.lua
 -- loads: addon/Tauracle/Features/Quests/Service.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
 local race = 96
 
-bit = {
+ns.TestGlobals.bit = {
   band = function(a, b)
     a, b = a % 4294967296, b % 4294967296
     local out, place = 0, 1
