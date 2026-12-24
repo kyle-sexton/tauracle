@@ -31,7 +31,7 @@
  * never read; counts come from the game or Wowhead only.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -49,7 +49,7 @@ import { sameValue, textKey } from "./forever/values.mjs";
 import { loadAuthority, ruleFor, decide as vet } from "./forever/vet.mjs";
 import { printLine } from "./print.mjs";
 import { compileInstalled, readQuestData, routeQuestIds } from "./route.mjs";
-import { failureClass, fetchPage, liveOptions, rawBody, slug } from "./web.mjs";
+import { failureClass, fetchPage, liveOptions, rawBody, slug, writeAtomic } from "./web.mjs";
 
 /** Consensus source name -> its name in data/authority.json; a ForeverDB answer not seen in Forever is foreverdb-unseen. */
 export const SOURCES = Object.freeze({
@@ -1565,12 +1565,6 @@ export const allQuestIds = ({ questie, route, observed }) =>
   [...new Set([...questie.keys(), ...route, ...Object.keys(observed).map(Number)])].sort(
     (a, b) => a - b,
   );
-
-function writeAtomic(path, text) {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(`${path}.tmp`, text);
-  renameSync(`${path}.tmp`, path);
-}
 
 async function main() {
   const { values: cli } = parseArgs({
