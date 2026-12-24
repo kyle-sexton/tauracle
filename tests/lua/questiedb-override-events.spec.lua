@@ -6,7 +6,7 @@
 -- loads: addon/Tauracle/Sources/Quests/Port.lua
 -- loads: addon/Tauracle/Sources/QuestieDB/Adapter.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
--- loads: tests/lua/support/QuestieDBEntity.lua
+-- loads: tests/lua/support/QuestieDb.lua
 
 local ns = __addon_ns
 
@@ -30,8 +30,7 @@ local npcs = {
 }
 local objects = { [200] = { name = "Chest", spawns = { [130] = { { 29, 29 } } } } }
 local items = { [400] = { name = "Claw", npcDrops = { 300 }, objectDrops = {} } }
-local entity = ns.QuestieDBEntity
-TauracleQuestieDB = { Quest = entity(quests), Npc = entity(npcs), Object = entity(objects), Item = entity(items) }
+TauracleQuestieDB = ns.TestQuestieDb(quests, npcs, objects, items)
 TauracleData = { zones = { [141] = { 1438 }, [130] = { 1421 } } }
 
 local source = ns.SourceAdapters.QuestieDB.provides.QuestSource

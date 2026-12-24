@@ -42,6 +42,7 @@
 -- loads: addon/Tauracle/Features/Route/View.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
 -- loads: addon/Tauracle/Features/Route/Choices.lua
+-- loads: tests/lua/support/RouteClient.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
@@ -54,30 +55,21 @@ local function reset(level)
 end
 reset()
 api.Now = function() return 1 end
-api.InCombat = function() return false end
-api.After = function(_, fn) fn() end
 api.PlayerClass = function() return "DRUID" end
 api.PlayerRaceFile = function() return "Tauren" end
 api.PlayerFaction = function() return "Horde" end
-api.PlayerGender = function() return "MALE" end
-api.Locale = function() return "enUS" end
 api.PlayerLevel = function() return game.level end
 api.PlayerXP = function() return game.xp, 1000 end
 api.IsQuestCompleted = function(q) return game.done[q] == true end
 api.IsQuestInLog = function(q) return game.log[q] == true end
-api.IsQuestComplete = function() return false end
 api.QuestObjectiveDone = function(q, i) return game.objectives[q .. ":" .. i] == true end
 api.QuestObjectiveCount = function(q)
   if not game.log[q] then return nil end
   return (game.counts or {})[q] or 0
 end
-api.MapPosFromWorld = function() return nil end
 api.HearthReady = function() return false end
 api.MapName = function(uiMapId) return uiMapId == 1412 and "Mulgore" or nil end
 api.PlayerMapPosition = function() return 1412, 0.5, 0.5 end
-ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
-ns.RouteLine.Show = function() end
-ns.Arrow.SetTarget = function() end
 
 TauracleCharacter = { mode = "fast" }
 TauracleJournal = nil

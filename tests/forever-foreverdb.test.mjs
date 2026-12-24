@@ -3,21 +3,20 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { parseForeverDb } from "../tools/consensus.mjs";
 import { collect, questAnswers } from "../tools/forever/foreverdb.mjs";
 import { byCodeUnit } from "../tools/order.mjs";
+import { readLines, writeLines } from "./jsonl-files.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const root = join(import.meta.dirname, "..");
 const FIXTURE = JSON.parse(
@@ -134,8 +133,7 @@ function fakeTime(start = "2026-12-03T12:00:00Z") {
 }
 
 function sandbox(t, { apiKey = KEY, foreverdb = {}, ...rest } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "tauracle-foreverdb-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, "tauracle-foreverdb-");
   const api = fakeApi();
   const time = fakeTime(rest.start);
   const lines = [];
@@ -150,18 +148,32 @@ function sandbox(t, { apiKey = KEY, foreverdb = {}, ...rest } = {}) {
       pageSize: 2,
       ...extra,
     });
-  const out = (type) => join(dir, "forever", "out", "foreverdb", `${type}.jsonl`);
-  const records = (type) =>
-    readFileSync(out(type), "utf8")
-      .trim()
-      .split("\n")
-      .map((l) => JSON.parse(l));
+  const asked = () => api.calls.map((c) => new URL(c.url));
+  const outDir = join(dir, "forever", "out", "foreverdb");
+  const out = (type) => join(outDir, `${type}.jsonl`);
+  const records = (type) => readLines(out(type));
   const record = (type, id) => records(type).find((r) => r.id === id);
-  const manifest = () =>
-    JSON.parse(readFileSync(join(dir, "forever", "out", "foreverdb", "manifest.json"), "utf8"));
+  const docText = (name) => readFileSync(join(outDir, `${name}.json`), "utf8");
+  const doc = (name) => JSON.parse(docText(name));
+  const manifest = () => doc("manifest");
   const state = () =>
     JSON.parse(readFileSync(join(dir, "forever", "state", "foreverdb.json"), "utf8"));
-  return { dir, api, time, lines, run, out, records, record, manifest, state };
+  return {
+    dir,
+    api,
+    asked,
+    time,
+    lines,
+    run,
+    outDir,
+    out,
+    records,
+    record,
+    docText,
+    doc,
+    manifest,
+    state,
+  };
 }
 
 function filesUnder(dir) {
@@ -171,8 +183,7 @@ function filesUnder(dir) {
 }
 
 test("without an API key the CLI prints one skipped line, writes a manifest saying so and exits 0", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "tauracle-foreverdb-cli-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, "tauracle-foreverdb-cli-");
   writeFileSync(join(dir, "config.json"), JSON.stringify({ foreverdb: { apiKey: "" } }));
   const res = spawnSync(
     process.execPath,
@@ -197,8 +208,7 @@ test("without an API key the CLI prints one skipped line, writes a manifest sayi
 });
 
 test("refuses an option it does not have, one without its value, and a --max that is no whole number", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "tauracle-foreverdb-args-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, "tauracle-foreverdb-args-");
   writeFileSync(join(dir, "config.json"), JSON.stringify({ foreverdb: { apiKey: "" } }));
   const refusal = (...args) => {
     const cli = join(root, "tools", "forever", "foreverdb.mjs");
@@ -227,8 +237,8 @@ test("a config with no foreverdb section is the same skip as an empty key", asyn
 test("list endpoints are paged by limit and offset until the total, 100 rows a page by default", async (t) => {
   const s = sandbox(t);
   await s.run();
-  const items = s.api.calls
-    .map((c) => new URL(c.url))
+  const items = s
+    .asked()
     .filter((u) => u.pathname === "/api/v1/items")
     .map((u) => u.search);
   assert.deepEqual(items, ["?limit=2&offset=0", "?limit=2&offset=2", "?limit=2&offset=4"]);
@@ -242,7 +252,7 @@ test("list endpoints are paged by limit and offset until the total, 100 rows a p
 
   const d = sandbox(t);
   await d.run({ pageSize: undefined });
-  const first = d.api.calls.map((c) => new URL(c.url)).find((u) => u.pathname === "/api/v1/items");
+  const first = d.asked().find((u) => u.pathname === "/api/v1/items");
   assert.equal(first.search, "?limit=100&offset=0");
 });
 
@@ -329,8 +339,8 @@ test("live-shaped rows: a quest start or end is one object with a nested locatio
 test("bis reads every spec in pve mode, both sides, every 5 levels from 10 to 60 and level 60 easy", async (t) => {
   const s = sandbox(t);
   await s.run();
-  const asked = s.api.calls
-    .map((c) => new URL(c.url))
+  const asked = s
+    .asked()
     .filter((u) => u.pathname === "/api/v1/bis/warrior-arms")
     .map((u) =>
       [...u.searchParams]
@@ -347,9 +357,7 @@ test("bis reads every spec in pve mode, both sides, every 5 levels from 10 to 60
     ])
     .sort();
   assert.deepEqual(asked, wanted);
-  const bis = JSON.parse(
-    readFileSync(join(s.dir, "forever", "out", "foreverdb", "bis.json"), "utf8"),
-  );
+  const bis = s.doc("bis");
   assert.equal(bis.entries.length, 25, "the spec list and 24 answers");
   const easy = bis.entries.find(
     (e) => e.request === "/bis/warrior-arms?easy=1&level=60&mode=pve&side=h",
@@ -364,10 +372,8 @@ test("bis reads every spec in pve mode, both sides, every 5 levels from 10 to 60
 test("every new answer is kept with its attribution: singles, paged lists, gathering and skinning zones", async (t) => {
   const s = sandbox(t);
   await s.run();
-  const doc = (name) =>
-    JSON.parse(readFileSync(join(s.dir, "forever", "out", "foreverdb", `${name}.json`), "utf8"));
   for (const name of ["poisons", "disenchant", "merchants-favor", "battlegrounds", "endgame"]) {
-    const d = doc(name);
+    const d = s.doc(name);
     assert.deepEqual(
       d.entries.map((e) => [e.request, e.data.name]),
       [[`/${name}`, name]],
@@ -375,12 +381,12 @@ test("every new answer is kept with its attribution: singles, paged lists, gathe
     );
   }
   assert.deepEqual(
-    doc("builds").entries[0].rows.map((r) => r.id),
+    s.doc("builds").entries[0].rows.map((r) => r.id),
     [1, 2, 3],
   );
-  assert.equal(doc("builds").entries[0].total, 3);
-  assert.equal(doc("buffs-nerfs").entries[0].rows[0].changes[0].after, "80%");
-  const gathering = doc("gathering").entries.map((e) => e.request);
+  assert.equal(s.doc("builds").entries[0].total, 3);
+  assert.equal(s.doc("buffs-nerfs").entries[0].rows[0].changes[0].after, "80%");
+  const gathering = s.doc("gathering").entries.map((e) => e.request);
   assert.deepEqual(gathering, [
     "/gathering/fishing",
     "/gathering/herbalism",
@@ -388,15 +394,14 @@ test("every new answer is kept with its attribution: singles, paged lists, gathe
     "/gathering/skinning",
     "/gathering/skinning?zone=1411",
   ]);
-  assert.equal(doc("gathering").entries.at(-1).data.beasts[0].npcId, 3098);
+  assert.equal(s.doc("gathering").entries.at(-1).data.beasts[0].npcId, 3098);
   for (const name of ["poisons", "builds", "buffs-nerfs", "gathering", "bis"]) {
-    for (const e of doc(name).entries)
+    for (const e of s.doc(name).entries)
       assert.equal(e.attribution, FIXTURE.attribution, `${name} ${e.request}`);
   }
-  const bisText = readFileSync(join(s.dir, "forever", "out", "foreverdb", "bis.json"), "utf8");
   assert.deepEqual(s.manifest().docs.bis, {
     entries: 25,
-    hash: createHash("sha256").update(bisText).digest("hex"),
+    hash: createHash("sha256").update(s.docText("bis")).digest("hex"),
   });
   assert.equal(s.manifest().docs.endgame.entries, 1);
 });
@@ -405,7 +410,7 @@ test("questAnswers serves consensus each collected quest with its start and end 
   const s = sandbox(t);
   await s.run();
   const calls = s.api.calls.length;
-  const answer = questAnswers(join(s.dir, "forever", "out", "foreverdb"));
+  const answer = questAnswers(s.outDir);
   assert.deepEqual(parseForeverDb(answer(783)), {
     seen: true,
     start: { kind: "npc", id: 823, points: [{ uiMapId: 1429, x: 0.4817, y: 0.4295 }] },
@@ -423,19 +428,15 @@ test("questAnswers serves consensus each collected quest with its start and end 
 });
 
 test("questAnswers names an item that starts a quest from the collected items", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "tauracle-fdb-items-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const rec = (type, id, fields) =>
-    `${JSON.stringify({ id, type, source: "foreverdb", fields, hash: "h" })}\n`;
-  writeFileSync(
-    join(dir, "quest.jsonl"),
-    rec("quest", 123, {
-      seenInForever: true,
-      starts: [{ kind: "item", id: 1307 }],
-      ends: [{ kind: "npc", id: 240 }],
-    }),
-  );
-  writeFileSync(join(dir, "item.jsonl"), rec("item", 1307, { name: "Gold Pickup Schedule" }));
+  const dir = tempDir(t, "tauracle-fdb-items-");
+  const put = (type, id, fields) =>
+    writeLines(join(dir, `${type}.jsonl`), [{ id, type, source: "foreverdb", fields, hash: "h" }]);
+  put("quest", 123, {
+    seenInForever: true,
+    starts: [{ kind: "item", id: 1307 }],
+    ends: [{ kind: "npc", id: 240 }],
+  });
+  put("item", 1307, { name: "Gold Pickup Schedule" });
   assert.deepEqual(parseForeverDb(questAnswers(dir)(123)).start, {
     kind: "item",
     id: 1307,
@@ -451,8 +452,7 @@ test("the same input bytes give the same output bytes", async (t) => {
   await b.run();
   for (const type of ["item", "npc", "quest", "recipe", "encounter"])
     assert.equal(readFileSync(a.out(type), "utf8"), readFileSync(b.out(type), "utf8"), type);
-  const doc = (s) => readFileSync(join(s.dir, "forever", "out", "foreverdb", "bis.json"), "utf8");
-  assert.equal(doc(a), doc(b));
+  assert.equal(a.docText("bis"), b.docText("bis"));
 });
 
 test("requests are spaced to 30 a minute", async (t) => {
@@ -602,9 +602,9 @@ test("after the first full pull, changes-seen refreshes only the changed records
   ];
   s.time.advance(2 * DAY);
   const result = await s.run();
-  const later = s.api.calls
+  const later = s
+    .asked()
     .slice(FULL_PULL)
-    .map((c) => new URL(c.url))
     .map((u) => u.pathname + u.search);
   assert.deepEqual(later, [
     "/api/v1/meta",
@@ -642,9 +642,9 @@ test("changed vendors are refreshed together by one ids request, and the refresh
   ];
   s.time.advance(2 * DAY);
   const result = await s.run();
-  const later = s.api.calls
+  const later = s
+    .asked()
     .slice(FULL_PULL)
-    .map((c) => new URL(c.url))
     .map((u) => decodeURIComponent(u.pathname + u.search));
   assert.deepEqual(later, [
     "/api/v1/meta",

@@ -61,6 +61,13 @@ test("an uncounted source lends no support: the tie it would have broken stays u
   assert.equal(run({ ...rule, uncounted: ["copy"] }, { copy: 2 }).winner, "copy");
 });
 
+const badRule = (name, rule, at) => [
+  name,
+  (j) => {
+    j.types.t.f = rule;
+  },
+  `types.t.f.${at}`,
+];
 const BAD = [
   [
     "a version other than 1",
@@ -90,92 +97,38 @@ const BAD = [
     },
     "order",
   ],
-  [
-    "an empty order",
-    (j) => {
-      j.types.t.f = { order: [] };
-    },
-    "types.t.f.order",
-  ],
-  [
-    "a tier that is not names",
-    (j) => {
-      j.types.t.f = { order: ["a", [1]] };
-    },
-    "types.t.f.order[1]",
-  ],
-  [
-    "a source listed twice",
-    (j) => {
-      j.types.t.f = { order: ["a", ["b", "a"]] };
-    },
-    "types.t.f.order",
-  ],
-  [
-    "an unknown rule key",
-    (j) => {
-      j.types.t.f = { order: ["a"], winner: "a" };
-    },
-    "types.t.f.winner",
-  ],
-  [
-    "agreement not a boolean",
-    (j) => {
-      j.types.t.f = { order: ["a"], agreement: "yes" };
-    },
-    "types.t.f.agreement",
-  ],
-  [
-    "an unknown unlisted policy",
-    (j) => {
-      j.types.t.f = { order: ["a"], unlisted: "first" };
-    },
-    "types.t.f.unlisted",
-  ],
-  [
-    "an uncounted source outside the order",
-    (j) => {
-      j.types.t.f = { order: ["a"], uncounted: ["b"] };
-    },
-    "types.t.f.uncounted",
-  ],
-  [
-    "a baseline outside the order",
-    (j) => {
-      j.types.t.f = { order: ["a"], baseline: "q" };
-    },
-    "types.t.f.baseline",
-  ],
-  [
+  badRule("an empty order", { order: [] }, "order"),
+  badRule("a tier that is not names", { order: ["a", [1]] }, "order[1]"),
+  badRule("a source listed twice", { order: ["a", ["b", "a"]] }, "order"),
+  badRule("an unknown rule key", { order: ["a"], winner: "a" }, "winner"),
+  badRule("agreement not a boolean", { order: ["a"], agreement: "yes" }, "agreement"),
+  badRule("an unknown unlisted policy", { order: ["a"], unlisted: "first" }, "unlisted"),
+  badRule("an uncounted source outside the order", { order: ["a"], uncounted: ["b"] }, "uncounted"),
+  badRule("a baseline outside the order", { order: ["a"], baseline: "q" }, "baseline"),
+  badRule(
     "a tie-break of an unknown kind",
-    (j) => {
-      j.types.t.f = {
-        order: ["a", "b", "c"],
-        tiebreak: [{ kind: "vote", witness: "c", flag: "seen", prefer: "b", over: "a" }],
-      };
+    {
+      order: ["a", "b", "c"],
+      tiebreak: [{ kind: "vote", witness: "c", flag: "seen", prefer: "b", over: "a" }],
     },
-    "types.t.f.tiebreak[0].kind",
-  ],
-  [
+    "tiebreak[0].kind",
+  ),
+  badRule(
     "a tie-break witness outside the order",
-    (j) => {
-      j.types.t.f = {
-        order: ["a", "b"],
-        tiebreak: [{ kind: "witness", witness: "c", flag: "seen", prefer: "b", over: "a" }],
-      };
+    {
+      order: ["a", "b"],
+      tiebreak: [{ kind: "witness", witness: "c", flag: "seen", prefer: "b", over: "a" }],
     },
-    "types.t.f.tiebreak[0].witness",
-  ],
-  [
+    "tiebreak[0].witness",
+  ),
+  badRule(
     "a tie-break naming one source twice",
-    (j) => {
-      j.types.t.f = {
-        order: ["a", "b"],
-        tiebreak: [{ kind: "witness", witness: "b", flag: "seen", prefer: "b", over: "a" }],
-      };
+    {
+      order: ["a", "b"],
+      tiebreak: [{ kind: "witness", witness: "b", flag: "seen", prefer: "b", over: "a" }],
     },
-    "types.t.f.tiebreak[0]",
-  ],
+    "tiebreak[0]",
+  ),
 ];
 for (const [name, edit, at] of BAD) {
   test(`a bad authority table fails to load, naming the entry: ${name}`, () => {

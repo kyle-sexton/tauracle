@@ -10,7 +10,7 @@
 -- loads: addon/Tauracle/Sources/Quests/Port.lua
 -- loads: addon/Tauracle/Sources/QuestieDB/Adapter.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
--- loads: tests/lua/support/QuestieDBEntity.lua
+-- loads: tests/lua/support/QuestieDb.lua
 
 local ns = __addon_ns
 
@@ -93,7 +93,6 @@ local items = {
   [400] = { name = "Claw", npcDrops = { 300 }, objectDrops = {} },
   [401] = { name = "Journal", objectDrops = { 200 } },
 }
-local entity = ns.QuestieDBEntity
 local support = {
   QuestXP = { db = { [5] = { 12, 875 } } },
   QuestieClassicItemDrops = {
@@ -101,15 +100,10 @@ local support = {
     cmangosData = "return { [400] = { [300] = 20, [301] = 4 } }",
   },
 }
-TauracleQuestieDB = {
-  contractVersion = 4,
-  Quest = entity(quests),
-  Npc = entity(npcs),
-  Object = entity(objects),
-  Item = entity(items),
-  ObjectiveFirst = { itemObjectiveFirst = { [5] = true } },
-  Support = { Get = function(name) return support[name] end },
-}
+TauracleQuestieDB = ns.TestQuestieDb(quests, npcs, objects, items)
+TauracleQuestieDB.contractVersion = 4
+TauracleQuestieDB.ObjectiveFirst = { itemObjectiveFirst = { [5] = true } }
+TauracleQuestieDB.Support = { Get = function(name) return support[name] end }
 TauracleData = { zones = { [141] = { 1438 }, [1] = { 1426 } } }
 
 local adapter = ns.SourceAdapters.QuestieDB
