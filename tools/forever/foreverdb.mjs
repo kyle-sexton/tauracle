@@ -393,15 +393,7 @@ const BIS_QUERIES = ['a', 'h'].flatMap((side) => [
 ]);
 const single = (name) => ({ name, path: `/${name}`, paging: 'one', types: [], doc: name });
 
-/**
- * Every endpoint the collector reads. paging 'list' pages by limit/offset, 'one' is a single answer. A `child` is read
- * for each row key of its parent's answer, once per query of its queries(key) (default: its query), its map(key) giving
- * the row mapper. `rows` picks the paged array out of `data`; `expects` is the contract type whose expected count is
- * the list total; `doc` names the out/<doc>.json the answers are kept in, whole: answers with no per-entity integer id,
- * which normalize.mjs (it reads every <type>.jsonl) cannot take. Vendors come with their full stock from the paged
- * list (full=true); changed vendors are refreshed together, VENDOR_BATCH to a request (/vendors?ids=).
- */
-export const ENDPOINTS = [
+const ENDPOINTS = [
   { name: 'items', path: '/items', paging: 'list', types: ['item'], expects: 'item', map: mapItem },
   {
     name: 'spells',

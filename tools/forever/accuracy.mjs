@@ -7,17 +7,12 @@ import { badLines, readJsonl } from './lib/jsonl.mjs';
 import { loadAuthority, orderOf, ruleFor } from './vet.mjs';
 import { textKey } from './values.mjs';
 
-export const RADIUS = 3;
-/**
- * What judges a fact, best first: what the server told this client and the client's tables, then what players' clients
- * recorded. Without either, the value two other GROUPS agree on. No source is judged by its own group.
- */
-export const EVIDENCE = Object.freeze({
+const RADIUS = 3;
+const EVIDENCE = Object.freeze({
   client: ['client-cache', 'db2'],
   game: ['saves', 'eglink'],
 });
-/** Sources that copy one another or a common origin, by origin; a source not named is its own group. */
-export const GROUPS = Object.freeze({
+const GROUPS = Object.freeze({
   'wowhead-list': 'wowhead',
   'wowhead-tooltip': 'wowhead',
   'wowhead-page': 'wowhead',
@@ -73,8 +68,7 @@ const PLACE = {
       : 'on another map',
 };
 
-/** field -> { of(fields): a source's claim or undefined, same(claim, truth), pattern(claim, truth) names how a wrong claim is wrong }. */
-export const FIELDS = Object.freeze({
+const FIELDS = Object.freeze({
   'quest.name': NAME,
   'quest.level': levelIn('level'),
   'quest.minLevel': levelIn('minLevel'),

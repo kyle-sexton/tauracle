@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname } from 'node:path';
 import { ParseError, parseListviews, parseMapperData } from '../../consensus.mjs';
 
-export const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
 /** End index (inclusive) of the bracketed value opening at text[start]; strings may hold brackets. */
 function valueEnd(text, start) {
@@ -58,8 +58,7 @@ function toJson(literal) {
   return out;
 }
 
-/** The JSON value (object or array) opening at text[start]. */
-export function jsonAt(text, start) {
+function jsonAt(text, start) {
   return JSON.parse(text.slice(start, valueEnd(text, start) + 1));
 }
 
@@ -77,8 +76,7 @@ export function looseJsonAt(text, start) {
   }
 }
 
-/** The JSON argument of the first `<call>(` in html, or null when the page has no such call. */
-export function callArgument(html, call) {
+function callArgument(html, call) {
   const at = html.indexOf(`${call}(`);
   return at < 0 ? null : jsonAt(html, at + call.length + 1);
 }
@@ -86,8 +84,7 @@ export function callArgument(html, call) {
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const key = (name) => `(?:"${name}"|\\b${name})\\s*:\\s*`;
 
-/** Every listview of a page -> { <id>: { rows, note, truncated, totalCount } }; views whose data is not a literal or a `var` are skipped. */
-export function listviews(html) {
+function listviews(html) {
   const views = {};
   const script = /<script type="application\/json" id="data\.page\.listPage\.listviews">/.exec(
     html,

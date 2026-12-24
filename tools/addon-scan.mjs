@@ -128,8 +128,7 @@ export function loadedFiles(addonDir) {
   return out;
 }
 
-/** The source with comments and string contents blanked (line breaks kept), and each string's line and text. */
-export function tokenizeLua(src) {
+function tokenizeLua(src) {
   let code = '';
   const strings = [];
   let i = 0;
@@ -177,9 +176,6 @@ export function tokenizeLua(src) {
   }
   return { code, strings };
 }
-
-/** Blanks Lua comments and string contents, keeping line breaks, so patterns see only code. */
-export const stripLua = (src) => tokenizeLua(src).code;
 
 function addonDirs(root) {
   return readdirSync(root)

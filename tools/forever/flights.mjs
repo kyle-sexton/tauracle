@@ -1,5 +1,4 @@
-/** Yards a second a taxi flies: the median of the direct hops one source times and another measures (30.0-30.8 of 282). */
-export const TAXI_SPEED = 30.3;
+const TAXI_SPEED = 30.3;
 /** Seconds, or share of the flight, two times of one flight may differ by: takeoff and landing are timed by hand. */
 const SAME_SECONDS = 5;
 const SAME_SHARE = 0.03;

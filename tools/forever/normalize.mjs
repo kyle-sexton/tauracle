@@ -66,10 +66,9 @@ import { loadUiMapTypes, WIDE_ONLY, zonePositions } from './maps.mjs';
 import { liveOptions, writeAtomic } from '../web.mjs';
 import { FACTIONS, questDataDir } from '../route.mjs';
 
-export const VERSION = 9;
-export const MISSING_CAP = 1000;
-/** Example ids kept per unresolved field. */
-export const UNRESOLVED_EXAMPLES = 5;
+const VERSION = 9;
+const MISSING_CAP = 1000;
+const UNRESOLVED_EXAMPLES = 5;
 const AUTHORITY = loadAuthority();
 const PROGRESS_EVERY = 10000;
 
@@ -93,8 +92,7 @@ function flatFields(fields) {
   return out;
 }
 
-/** A ForeverDB record not flagged seen in Forever ranks as the source `foreverdb-unseen`, with Classic data. */
-export const UNSEEN = 'foreverdb-unseen';
+const UNSEEN = 'foreverdb-unseen';
 const bySeen = (bySource) =>
   Object.fromEntries(
     Object.entries(bySource).map(([s, f]) => [
@@ -245,8 +243,7 @@ const GAME_KINDS = { monster: 'npc' };
 const QUESTIE_KINDS = { creature: 'npc', killcredit: 'npc' };
 const percent = (n) => Number((n * 100).toFixed(2));
 
-/** A data/observed/quests.json entry -> contract fields: objectives {kind, text, count}, extra.poi in map percent. */
-export function fromObserved(entry) {
+function fromObserved(entry) {
   const objectives = (entry.objectives ?? []).map((o) => ({
     kind: GAME_KINDS[o.type] ?? o.type,
     text: o.text,
@@ -371,8 +368,7 @@ async function questieHash(dir) {
   return hash.digest('hex');
 }
 
-/** { <type>: [<source>, ...] } of every <in>/out/<source>/<type>.jsonl, sources in the default rule's order. */
-export function discoverInputs(outDir, authority = AUTHORITY) {
+function discoverInputs(outDir, authority = AUTHORITY) {
   const types = {};
   if (!existsSync(outDir)) return types;
   for (const source of readdirSync(outDir, { withFileTypes: true })
@@ -742,7 +738,7 @@ export async function normalize({
   return result;
 }
 
-export const defaultPaths = () => ({
+const defaultPaths = () => ({
   inRoot: foreverRoot,
   observedPath: join(repoRoot, 'data', 'observed', 'quests.json'),
   questsDir: join(repoRoot, 'data', 'quests'),

@@ -57,18 +57,16 @@ const KEEP_RUNS = 30;
 const RUN_MARK = '== run ';
 const TAIL = 40;
 const RESEARCH_DIR = 'data/research/';
-/** The committed outputs the consensus and forever steps write. */
-export const COMMITTED = ['data/overrides', 'data/spell-supersede.json'];
-export const ALERT_REPO = 'kyle-sexton/tauracle';
-export const ALERT_LABEL = 'nightly-refresh';
-export const ALERT_TITLE = 'Fix the failing nightly refresh';
+const COMMITTED = ['data/overrides', 'data/spell-supersede.json'];
+const ALERT_REPO = 'kyle-sexton/tauracle';
+const ALERT_LABEL = 'nightly-refresh';
+const ALERT_TITLE = 'Fix the failing nightly refresh';
 const ALERT_TAIL = 25;
-/** The route audit's known lists; the nightly sets their held accepts to the new build's (route-audit.mjs --known-holds). */
-export const KNOWN_DIR = 'tests/fixtures/route-audit';
+const KNOWN_DIR = 'tests/fixtures/route-audit';
 /** What the run commits itself; a pull request changing only these merges without a person. */
 const DATA_PATHS = [RESEARCH_DIR, ...COMMITTED, KNOWN_DIR];
-export const HOLD_LABEL = 'threat-hold-review';
-export const HOLD_TITLE = 'Review the threat holds new data added';
+const HOLD_LABEL = 'threat-hold-review';
+const HOLD_TITLE = 'Review the threat holds new data added';
 /** More new or more dropped held accepts than this in one run is taken for a threat model or data fault: a dropped hold
  *  sends the player to a quest the threat check kept him off. */
 export const HOLD_CHANGE_MAX = 25;
@@ -86,11 +84,10 @@ const RESEARCH_MS = HOUR;
 const RETRY_MS = 40 * MINUTE;
 const REPAIR_MS = HOUR;
 const REVIEW_MS = 10 * MINUTE;
-/** The research claude starts once, then at most twice more with the tests its edits fail. */
-export const RESEARCH_STARTS = 3;
+const RESEARCH_STARTS = 3;
 /** The most npm test runs one night spends on finding the research files that pass. */
 export const RESEARCH_TESTS_MAX = 12;
-export const REPAIRS_MAX = 2;
+const REPAIRS_MAX = 2;
 const FAILURE_LINES = 200;
 /** How long a folder move or copy of the build waits for a program that holds a file in it. */
 const BUSY_MS = 5000;
@@ -224,9 +221,7 @@ export function copyBuildInputs(worktree, repo) {
     );
 }
 
-/** Replaces each spec's research in a repair's worktree, tracked and live, by its facts alone; git there takes the tracked
- *  files for unchanged. */
-export async function hideResearch(worktree, git) {
+async function hideResearch(worktree, git) {
   const files = JSON.parse(readFileSync(join(worktree, 'data', 'specs.json'), 'utf8')).specs.map(
     (s) => s.research,
   );
@@ -307,8 +302,7 @@ export function scrubPaths(text, repo) {
     .replace(/\b[A-Za-z]:[\\/][^\s'"`)]*/g, '<path>');
 }
 
-/** The issue body of a run that failed, held something or has `notes` for a person: repo-relative paths only. */
-export function alertBody({ ok = false, date, steps, tests, held, notes = [], logTail, repo }) {
+function alertBody({ ok = false, date, steps, tests, held, notes = [], logTail, repo }) {
   const list = (items) => items.map((i) => `- \`${i}\``).join('\n');
   return scrubPaths(
     [

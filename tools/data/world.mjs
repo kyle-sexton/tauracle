@@ -18,7 +18,7 @@ import { SIDE_FACTION } from './quests.mjs';
 const rxpForever = (addonsDir) => join(addonsDir, 'RXPGuides', 'DB', 'forever');
 const rxpLicense = (addonsDir) => join(addonsDir, 'RXPGuides', 'LICENSE');
 
-export async function readGather(addonsDir) {
+async function readGather(addonsDir) {
   const src = join(addonsDir, 'GatherLite');
   if (!existsSync(join(src, 'scripts', 'nodes.lua'))) return null;
   const nodes = existsSync(join(src, 'plugins', 'database', 'data', 'forever.lua'))
@@ -63,7 +63,7 @@ export function nodesInForever(nodes, spawns, redrawn) {
   );
 }
 
-export function compileGather({ objects = {}, nodes = {}, licenses = [] }) {
+function compileGather({ objects = {}, nodes = {}, licenses = [] }) {
   const kinds = [];
   const index = new Map();
   const ids = {};
@@ -79,7 +79,7 @@ export function compileGather({ objects = {}, nodes = {}, licenses = [] }) {
   return { rows: Object.keys(ids), skipped: 0, objects: kinds, ids, nodes, licenses };
 }
 
-export function renderGatherLua(_rows, { objects, ids, nodes }) {
+function renderGatherLua(_rows, { objects, ids, nodes }) {
   return [
     HEADER,
     '-- objects = each gatherable kind { kind, name, label, aliases?, minSkill?, levels?, icon under iconRoot }, ids[objectId] =',
@@ -98,7 +98,7 @@ export function renderGatherLua(_rows, { objects, ids, nodes }) {
   ].join('\n');
 }
 
-export async function readTravel(addonsDir) {
+async function readTravel(addonsDir) {
   const dir = rxpForever(addonsDir);
   if (!['flightData.lua', 'SpiritHealerDB.lua'].every((f) => existsSync(join(dir, f)))) return null;
   const { flights, zones, healers, masters } = await rxpTravel(dir);
@@ -128,8 +128,7 @@ export function withStoreFlights(flights, masters, taxi) {
   return { flights: out, filled };
 }
 
-/** Each side's named flight masters at their taxi node: faction -> taxi name -> { x, y, inst (world yards), links: the taxi names flown to without a stop }. */
-export function taxiPlaces(masters, taxi) {
+function taxiPlaces(masters, taxi) {
   const nodes = new Map(
     taxi.filter((t) => t.fields?.extra?.position).map(({ id, fields }) => [id, fields.extra]),
   );
@@ -155,8 +154,7 @@ export function taxiPlaces(masters, taxi) {
 const ROAD_YARDS = 600;
 const COPIED_YARDS = 1;
 
-/** The roads both zones of a pair mark (the store's travel records, `frames` the client's maps): [{ a, b, uiMapId, x, y }], map percent. */
-export function roads(records, frames) {
+function roads(records, frames) {
   const marks = new Map(
     records.flatMap((r) => (r.fields.extra.exits ?? []).map((e) => [`${r.id}:${e.to}`, e])),
   );
@@ -176,8 +174,7 @@ export function roads(records, frames) {
 /** Boats a second source bears out, by their two maps: Shipping and Handling (95296), given on Powderfuse Port's docks, sends the player on "the next ship" to Steamwheedle Port. */
 const BOATS = [[1446, 2548]];
 
-/** The two ends of each of BOATS the store's travel records hold, named by area (`areaNames`): [{ kind, name, to, uiMapId, x, y }], map percent. */
-export function boats(records, areaNames) {
+function boats(records, areaNames) {
   const byMap = new Map(records.map((r) => [r.id, r.fields.extra.transports ?? []]));
   return BOATS.flatMap((pair) => {
     const [out, back] = [pair, pair.toReversed()].map(([from, to]) =>
@@ -214,7 +211,7 @@ async function buildTravel({ addonsDir, storeDir, zoneRows = [] }) {
   };
 }
 
-export function compileTravel({
+function compileTravel({
   flights = {},
   zones = {},
   healers = {},
@@ -229,7 +226,7 @@ export function compileTravel({
   return { rows, skipped: 0, travel: { flights, zones, healers, places, roads, boats }, licenses };
 }
 
-export function renderTravelLua(_rows, { travel }) {
+function renderTravelLua(_rows, { travel }) {
   return [
     HEADER,
     "-- flights[faction][from][to] = seconds between two flight masters by taxi name; zones[faction][uiMapId] = the zone's",
@@ -244,7 +241,7 @@ export function renderTravelLua(_rows, { travel }) {
 
 const QUESTIE_ZONES = ['QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'];
 
-export async function readSurvival(addonsDir) {
+async function readSurvival(addonsDir) {
   if (
     !existsSync(join(rxpForever(addonsDir), 'dangerousMobs.lua')) ||
     !existsSync(join(addonsDir, ...QUESTIE_ZONES))
@@ -301,7 +298,7 @@ export function compileSurvival({
   return { rows, skipped: 0, emergency, mobs, places, licenses };
 }
 
-export function renderSurvivalLua(_rows, { emergency, mobs, places }) {
+function renderSurvivalLua(_rows, { emergency, mobs, places }) {
   return [
     HEADER,
     '-- emergency = { items = { [itemId] = label }, spells = { [race, class or professions] = { [spellId] = label } } };',

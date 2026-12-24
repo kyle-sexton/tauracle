@@ -4,10 +4,9 @@ import { redrawnMaps } from '../tools/forever/frames.mjs';
 import { uiMapFrames } from '../tools/forever/maps.mjs';
 import { slug } from '../tools/web.mjs';
 
-/** The Forever client's rows of the four zones it redrew and of two it did not. */
-export const UI =
+const UI =
   'ID,Name_lang,ParentUiMapID,Type\n1411,Durotar,1414,3\n1412,Mulgore,1414,3\n1423,Eastern Plaguelands,1415,3\n1433,Redridge Mountains,1415,3\n1453,Stormwind City,1415,3\n2548,Riverglades,1415,3\n';
-export const ASSIGNMENT = `UiMin_0,UiMin_1,UiMax_0,UiMax_1,Region_0,Region_1,Region_2,Region_3,Region_4,Region_5,ID,UiMapID,MapID
+const ASSIGNMENT = `UiMin_0,UiMin_1,UiMax_0,UiMax_1,Region_0,Region_1,Region_2,Region_3,Region_4,Region_5,ID,UiMapID,MapID
 0,0,1,1,-1716.667,-7250,0,1808.333,-1962.5,0,1,1411,1
 0,0,1,1,-3835.416,-3675,0,266.666,2479.167,0,2,1412,1
 0,0,1,1,825,-6558.334,0,3691.667,-2256.25,0,3,1423,0

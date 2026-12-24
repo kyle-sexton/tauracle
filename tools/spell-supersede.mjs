@@ -21,7 +21,7 @@ const TABLES = {
   spellLevels: 'SpellLevels',
   spellName: 'SpellName',
 };
-export const supersedePath = join(repoRoot, 'data', 'spell-supersede.json');
+const supersedePath = join(repoRoot, 'data', 'spell-supersede.json');
 
 const num = (v) => (v === undefined || v === '' ? 0 : Number(v));
 

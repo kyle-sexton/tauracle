@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path';
 import { repoRoot } from '../../config.mjs';
 
 export const LOCK_ENV = 'TAURACLE_RUN_LOCK';
-export const LOCK_PATH = join(repoRoot, 'data', 'forever', 'state', 'run.lock');
+const LOCK_PATH = join(repoRoot, 'data', 'forever', 'state', 'run.lock');
 /** A command line that runs one of the long Forever runners. */
 export const RUNNER = /tools[\\/](?:forever[\\/]|forever\.mjs\b|consensus\.mjs\b)/i;
 
@@ -29,8 +29,7 @@ export function pidAlive(pid) {
   }
 }
 
-/** Every node process: [{ pid, since (ISO or null), cmd }]. */
-export function listNodeProcesses() {
+function listNodeProcesses() {
   if (process.platform === 'win32') {
     const ps =
       "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | ForEach-Object { '{0}|{1}|{2}' -f $_.ProcessId, $(if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') } else { '' }), $_.CommandLine }";

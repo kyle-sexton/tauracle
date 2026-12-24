@@ -57,10 +57,7 @@ export function claudeArgs(promptPath, extra = []) {
 /** The folders a repair may change: not the root, whose files configure npm, git, the hooks and the workflows. */
 const REPAIRABLE = ['addon/', 'data/', 'tests/', 'tools/'];
 
-/** What no repair may change in them: the runner with its arguments and prompts, what starts its programs and fetches its
- *  pages, the lock it runs under, the addon scan, the Lua limits and the spec harness with the list of acting game calls,
- *  and the research, whose page text a repair never sees. */
-export const PROTECTED = [
+const PROTECTED = [
   'tools/refresh*',
   'tests/refresh*',
   'tools/schedule-refresh.ps1',

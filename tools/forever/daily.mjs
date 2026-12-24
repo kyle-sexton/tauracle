@@ -103,12 +103,10 @@ const STEP_SOURCES = Object.freeze({
 });
 
 const DAY_MS = 86400000;
-/** A week less an hour, so a weekly step whose daily start time drifts later still runs on the seventh day. */
-export const WEEK_MS = 7 * DAY_MS - 3600000;
-/** List pages older than this are read again: each day's run reads them once, a same-day rerun reads the cache. */
-export const LIST_MAX_AGE_DAYS = 0.5;
-/** Quest tooltips consensus keeps on a gated day (the tooltip step re-reads the changed ones). */
-export const CONSENSUS_TOOLTIP_DAYS = 7;
+const START_DRIFT_MS = 3600000;
+const WEEK_MS = 7 * DAY_MS - START_DRIFT_MS;
+const LIST_MAX_AGE_DAYS = 0.5;
+const CONSENSUS_TOOLTIP_DAYS = 7;
 
 const sum = (values) => values.reduce((a, b) => a + b, 0);
 
@@ -245,8 +243,7 @@ export async function runDaily(options) {
   return { code: failed.length ? 1 : 0, steps: results };
 }
 
-/** Runs a repo tool as its own process (inheriting the run lock): { code, stdout, stderr }. */
-export function spawnTool(args, { repo = repoRoot, timeout = 6 * 3600000 } = {}) {
+function spawnTool(args, { repo = repoRoot, timeout = 6 * 3600000 } = {}) {
   const env = {
     ...process.env,
     PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ''}`,
@@ -267,8 +264,7 @@ export function spawnTool(args, { repo = repoRoot, timeout = 6 * 3600000 } = {})
   });
 }
 
-/** consensus.mjs's credits and pages from its last progress line. */
-export const consensusSpend = (stdout) => {
+const consensusSpend = (stdout) => {
   const m = [...stdout.matchAll(/^progress done=\d+\/\d+ pages=(\d+) credits=(\d+)/gm)].at(-1);
   return m ? { pages: Number(m[1]), credits: Number(m[2]) } : { pages: 0, credits: 0 };
 };

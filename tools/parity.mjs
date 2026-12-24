@@ -92,9 +92,7 @@ export function formatReport(ledgers) {
 
 const COMPARE_KINDS = { Pawn: 'pawn-compare' };
 
-/** { items, agree, disagree, skipped, disagreements }: the latest compare entry per character and item; each
- *  disagreement carries `stats`, the data of that character's latest item-stats entry for the item. */
-export function compareSummary(saves, kind) {
+function compareSummary(saves, kind) {
   const latest = new Map();
   const stats = new Map();
   for (const { character, entries } of saves) {
@@ -177,7 +175,7 @@ async function runCompare(addon, wtfDir, character) {
   return formatCompare(addon, compareSummary(saves, kind));
 }
 
-export function formatCheck(addon, result) {
+function formatCheck(addon, result) {
   const head = `addon=${addon} check=${result.ok ? 'pass' : 'fail'} todo=${result.todo.length}${result.gate ? '' : ' gate=false (backlog, never blocks)'}`;
   if (result.ok) return head;
   return [

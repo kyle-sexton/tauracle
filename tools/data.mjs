@@ -22,8 +22,6 @@ import { gather, survival, travel } from './data/world.mjs';
 import { DIGITS, buildQuests, digit2, renderQuestsLua } from './data/quests.mjs';
 import { compileTraining, field, readTraining, renderTrainingLua } from './data/training.mjs';
 
-export { DIGITS };
-
 export const DATA_ADDON = 'Tauracle_Data';
 
 const HEADER =
@@ -44,11 +42,7 @@ const log = (line) => console.error(`[data] ${line}`);
 
 const ZONE_FIELDS = ['extra.uiMapId', 'extra.parentAreaId', 'minLevel', 'level', 'name'];
 
-/**
- * Zone records -> { rows: [[areaId, uiMapId, parentAreaId, minLevel, maxLevel, name?]] sorted by area id, skipped }:
- * an area without its own uiMap takes its nearest parent's; 0 is unknown. `skipped` counts unresolved fields left out.
- */
-export function compileZones(records) {
+function compileZones(records) {
   const byId = new Map(records.map((r) => [r.id, r]));
   const ownMap = (r) => field(r, 'extra.uiMapId');
   const uiMapOf = (id) => {
@@ -78,7 +72,7 @@ export function compileZones(records) {
   return { rows, skipped };
 }
 
-export function renderZonesLua(rows) {
+function renderZonesLua(rows) {
   return [
     HEADER,
     '-- [areaId] = { uiMapId, parentAreaId, minLevel, maxLevel, name }; 0 is unknown, a missing name is unresolved.',
@@ -92,7 +86,7 @@ export function renderZonesLua(rows) {
   ].join('\n');
 }
 
-export const CELL = 5;
+const CELL = 5;
 const CELLS_PER_SIDE = 100 / CELL + 1;
 const REACT_CODE = { '-1': 1, 0: 2, 1: 3 };
 const CLASSIFICATIONS = new Set([0, 1, 2, 3, 4]);
@@ -262,7 +256,7 @@ export function simplify(points, tolerance) {
   ];
 }
 
-export const PATH_TOLERANCE = 1;
+const PATH_TOLERANCE = 1;
 
 const pathKey = (p) => `${p.uiMapId}:${JSON.stringify(p.points)}`;
 
@@ -459,7 +453,7 @@ export function compileMobs(
   return { rows, skipped, maps, notStanding, patrolPoints };
 }
 
-export function renderMobsLua(rows, { maps }) {
+function renderMobsLua(rows, { maps }) {
   const families = [...new Set(rows.map((r) => r[5]))].sort();
   const family = new Map(families.map((f, i) => [f, i + 1]));
   return [
@@ -520,7 +514,7 @@ const DOMAINS = [
   policy,
 ];
 
-export function dataToc(files) {
+function dataToc(files) {
   return [
     `## Interface: ${tocInterface()}`,
     '## Title: Tauracle data',
@@ -604,12 +598,7 @@ async function readType(storeDir, type) {
   return records;
 }
 
-/**
- * The patrols of the installed QuestieDB (its npc waypoints, loaded headlessly for each faction) and RXPGuides' danger
- * list under `addonsDir`, as patrolsFrom returns them; `zoneRows` (compileZones) maps areas, `records` names mobs and
- * `redrawn` (tools/forever/frames.mjs) the zones the danger list may still hold on their old map.
- */
-export async function readPatrols(addonsDir, { zoneRows, records, redrawn = new Map() }) {
+async function readPatrols(addonsDir, { zoneRows, records, redrawn = new Map() }) {
   const { loadQuestieDB } = await import('./questie.mjs');
   const { readRXPDangers } = await import('./vendor.mjs');
   const waypoints = {};
@@ -751,11 +740,7 @@ export async function buildData({
   return { domains };
 }
 
-/**
- * The Lua memory and load time of each file the data addon's TOC loads, loaded in order in wasmoon (Lua 5.4, a proxy
- * for the client's 5.1): { files: [{ file, kb, ms }], kb }, kb the collected heap growth with the source text excluded.
- */
-export async function measureData(dir) {
+async function measureData(dir) {
   const lua = await createEngine();
   try {
     await lua.doString('collectgarbage("collect") __start = collectgarbage("count")');

@@ -4,8 +4,7 @@ import { inflateRawSync, inflateSync } from 'node:zlib';
 import { writeAtomic } from '../../web.mjs';
 import { canonical, sha256, typed } from '../lib/jsonl.mjs';
 
-/** A JSON-safe copy of `value`: undefined members dropped, as a store record holds no undefined. */
-export const plain = (value) => JSON.parse(JSON.stringify(value));
+const plain = (value) => JSON.parse(JSON.stringify(value));
 
 /** A map spot { uiMapId, x, y } in 0-100 map percent, 2 decimals, from 0-1 units. */
 export const spotOf = (uiMapId, x, y) => ({

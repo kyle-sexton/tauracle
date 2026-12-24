@@ -9,8 +9,7 @@ import { loadUiMapFrames } from './maps.mjs';
 const ERA = JSON.parse(readFileSync(join(repoRoot, 'data', 'era-maps.json'), 'utf8')).maps;
 /** Map percent a corner may differ by and the map still be the same one. */
 const SAME = 0.05;
-/** Map percent within which two sources' points are one place. */
-export const FRAME_RADIUS = 0.6;
+const FRAME_RADIUS = 0.6;
 /** Map percent within which a shifted path meets a spawn of its mob. */
 const SHIFTED_RADIUS = 1.5;
 const FEW_SPAWNS = 8;

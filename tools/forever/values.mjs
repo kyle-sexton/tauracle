@@ -18,8 +18,7 @@
 
 import { canonical } from './lib/jsonl.mjs';
 
-/** Fields whose text is case-insensitive prose or a display name. */
-export const TEXT_FIELDS = new Set([
+const TEXT_FIELDS = new Set([
   'name',
   'title',
   'text',
@@ -28,12 +27,9 @@ export const TEXT_FIELDS = new Set([
   'effects',
   'uiMapName',
 ]);
-/** Text fields that are names: a leading article is formatting ("The Barrens" and "Barrens"). */
-export const NAME_FIELDS = new Set(['name', 'title', 'text', 'uiMapName']);
-/** Fields holding an amount of money, in copper as a number or as a "1g 2s 3c" string. */
-export const MONEY_FIELDS = new Set(['sellPrice', 'buyPrice', 'price', 'cost']);
-/** Array fields that are sets: the order a source lists them in carries no meaning. */
-export const SET_FIELDS = new Set([
+const NAME_FIELDS = new Set(['name', 'title', 'text', 'uiMapName']);
+const MONEY_FIELDS = new Set(['sellPrice', 'buyPrice', 'price', 'cost']);
+const SET_FIELDS = new Set([
   'zoneIds',
   'spawns',
   'sells',
@@ -106,8 +102,7 @@ function precisionOf(value) {
   return undefined;
 }
 
-/** The normal form of one value of `field`; `places` is the decimals points are rounded to (undefined: as given). */
-export function normalForm(field, value, places) {
+function normalForm(field, value, places) {
   const name = leaf(field);
   if (typeof value === 'string') {
     const t = value.trim();

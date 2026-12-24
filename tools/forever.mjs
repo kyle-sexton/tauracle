@@ -43,8 +43,8 @@ import { sourceReport } from './forever/sources.mjs';
 import { formatStale, staleOf } from './forever/stale.mjs';
 import { liveOptions } from './web.mjs';
 
-export const STEPS = Object.freeze(['build', 'db2', 'lists', 'tooltips', 'pages', 'foreverdb']);
-export const SHOW_MISSING = 20;
+const STEPS = Object.freeze(['build', 'db2', 'lists', 'tooltips', 'pages', 'foreverdb']);
+const SHOW_MISSING = 20;
 
 /** The report rows, one per type in name order, from a store manifest. */
 export function reportOf(manifest) {
@@ -70,8 +70,7 @@ export function reportOf(manifest) {
   return { types };
 }
 
-/** The unresolved section: per type and field the disagreements no data/authority.json rule settles, with example ids. */
-export function formatUnresolved(report) {
+function formatUnresolved(report) {
   const lines = [
     'unresolved (disagreements no data/authority.json rule settles; the store keeps no winner for them):',
   ];
@@ -127,8 +126,7 @@ export function formatReport(report) {
   return `${lines.join('\n')}\n`;
 }
 
-/** The report of the store under outRoot, or null when it has no manifest. */
-export function readReport(outRoot) {
+function readReport(outRoot) {
   const path = join(outRoot, 'store', 'manifest.json');
   return existsSync(path) ? reportOf(JSON.parse(readFileSync(path, 'utf8'))) : null;
 }
@@ -199,8 +197,7 @@ function execStep(step, { logPath, config }) {
     .finally(() => closeSync(fd));
 }
 
-/** The --report output: the store report (or a note that there is none) and the stale section. */
-export function fullReport({
+function fullReport({
   outRoot,
   overridesDir = join(repoRoot, 'data', 'overrides'),
   json = false,

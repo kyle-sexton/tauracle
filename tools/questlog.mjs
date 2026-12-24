@@ -22,8 +22,7 @@ export async function readQuestLog(wtfDir, character) {
   };
 }
 
-/** The quests by level, then id. */
-export function sortByLevel(quests) {
+function sortByLevel(quests) {
   return [...quests].sort((a, b) => (a.level ?? 0) - (b.level ?? 0) || a.id - b.id);
 }
 

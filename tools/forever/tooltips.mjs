@@ -30,12 +30,10 @@ import { withRunLock } from './lib/runlock.mjs';
 import { SOURCE, TYPES, toRecord, tooltipUrl, withBackoff } from './lib/tooltip.mjs';
 import { jsonlText, missingOf, readJson, readJsonl } from './lib/wowhead.mjs';
 
-export const STATE_EVERY = 50;
-/** Least ms between two mid-run state writes. */
-export const STATE_MIN_MS = 10000;
-/** Days a full re-check stays good for a gated run. */
-export const FULL_DAYS = 7;
-export const PROGRESS_EVERY = 500;
+const STATE_EVERY = 50;
+const STATE_MIN_MS = 10000;
+const FULL_DAYS = 7;
+const PROGRESS_EVERY = 500;
 const HOST = 'nether.wowhead.com';
 const VIA = ['reused', 'cache', 'not-modified', 'plain'];
 const DAY_MS = 86400000;
@@ -46,8 +44,7 @@ export const tooltipCache = (forever) => ({
   rawCacheRoot: join(forever, 'raw', SOURCE, '.raw'),
 });
 
-/** `a-b` (or one id) -> [a, b]. */
-export function parseRange(arg) {
+function parseRange(arg) {
   const m = /^(\d+)(?:-(\d+))?$/.exec(String(arg).trim());
   if (!m) throw new Error(`--ids takes a-b, got ${arg}`);
   const [a, b] = [Number(m[1]), Number(m[2] ?? m[1])];
@@ -98,8 +95,7 @@ const viaLine = (via) =>
 const failureCode = (error) =>
   error.code === 'RECENTLY_FAILED' ? (error.failure?.code ?? 'RECENTLY_FAILED') : error.code;
 
-/** 'full' or 'gated' for one type; see the header. prev: the type's state. */
-export function checkMode({ prev, build, full = false, now, fullDays = FULL_DAYS }) {
+function checkMode({ prev, build, full = false, now, fullDays = FULL_DAYS }) {
   if (full || !build || !prev?.fullAt || prev.build !== build) return 'full';
   return now.getTime() - Date.parse(prev.fullAt) > fullDays * DAY_MS ? 'full' : 'gated';
 }

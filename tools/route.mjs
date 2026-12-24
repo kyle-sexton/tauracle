@@ -142,8 +142,7 @@ export function zoneIds(source) {
   return ids;
 }
 
-/** AreaTable id -> uiMapId from QuestieDB's areaIdToUiMapId.lua. */
-export const areaIds = (source) =>
+const areaIds = (source) =>
   new Map(
     [...source.matchAll(/^\s*\[(\d+)\]\s*=\s*(\d+),/gm)].map((m) => [Number(m[1]), Number(m[2])]),
   );
@@ -169,7 +168,7 @@ const REFRAMED = {
 };
 const round4 = (v) => Math.round(v * 10000) / 10000;
 
-export function foreverFrame(uiMapId, name, x, y) {
+function foreverFrame(uiMapId, name, x, y) {
   const r = REFRAMED[uiMapId];
   if (!r || name === 'StormwindNew') return [x, y];
   const [cl, ct, cw, ch] = r.classic,
@@ -194,7 +193,7 @@ function worldOf(point) {
   return point.zx === undefined ? null : [r.left - point.zx * r.w, r.top - point.zy * r.h];
 }
 
-export function rehomeGuide(steps) {
+function rehomeGuide(steps) {
   const points = new Set();
   for (const step of steps)
     for (const p of [step.point, ...(step.points ?? [])]) if (p) points.add(p);
@@ -234,7 +233,7 @@ export function checkTypedFrames(frames) {
   }
 }
 
-export const RELABEL_YARDS = 40;
+const RELABEL_YARDS = 40;
 const UNANIMOUS = 3;
 
 function pointsIn(value, out = []) {
@@ -267,7 +266,7 @@ function elementPlaces(e, q) {
 
 const CELL = 100;
 
-export function spawnIndex(rows, frames) {
+function spawnIndex(rows, frames) {
   const cells = new Map();
   for (const r of rows)
     for (const s of r.fields?.spawns ?? []) {
@@ -301,7 +300,7 @@ const guideWorld = (p, frames) =>
       ? null
       : frames.toWorld(p.uiMapId, p.zx, p.zy);
 
-export function relabelSteps(steps, quests, frames, spawnsNear, questieNear) {
+function relabelSteps(steps, quests, frames, spawnsNear, questieNear) {
   const near = (a, b) => a.inst === b.inst && Math.hypot(a.x - b.x, a.y - b.y) <= RELABEL_YARDS;
   const moved = [],
     rest = [];
@@ -1076,12 +1075,7 @@ function routeFiles(rxpDir) {
   return [...listed, ...extra];
 }
 
-/**
- * The steps `keep` holds, in order. A dropped step's labels go on to the next kept step of the guide (the previous one
- * when none follows), so completewith steps aimed at them close where RXPGuides closes them: `labels` gains one entry per
- * label, its ordered { value, filter? } lines (a `#label` alone is one line without a filter).
- */
-export function keepSteps(steps, keep) {
+function keepSteps(steps, keep) {
   const kept = [];
   let pending = [];
   const own = (step) => [
@@ -1504,7 +1498,7 @@ export const guidesFor = (guides, faction) =>
 export const factionRouteLua = ({ guides, report }, faction) =>
   renderRouteLua({ guides: guidesFor(guides, faction), report });
 
-export const factionAddon = (faction) => `Tauracle_Route${faction}`;
+const factionAddon = (faction) => `Tauracle_Route${faction}`;
 
 const DATA_FILES = ['Route.lua', 'Aggregate.lua'];
 
@@ -1515,8 +1509,7 @@ const EXPORT_LUA = [
   '',
 ].join('\n');
 
-/** The TOC of a faction's data addon, loading `files` in order. */
-export function factionToc(faction, files) {
+function factionToc(faction, files) {
   return [
     `## Interface: ${tocInterface()}`,
     `## Title: Tauracle route data (${faction})`,
@@ -2563,8 +2556,7 @@ export async function readForeverFacts(storeDir) {
   return facts;
 }
 
-/** QuestieDB's reputation requirements for `faction`, loaded headlessly from `addonsDir`: quest id -> { min?, max?, goal? } ([factionId, value]; goal is the reputation objective). */
-export async function readQuestieReputation(addonsDir, faction) {
+async function readQuestieReputation(addonsDir, faction) {
   const { loadQuestieDB } = await import('./questie.mjs');
   const { lua } = await loadQuestieDB(addonsDir, { faction });
   try {

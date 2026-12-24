@@ -13,7 +13,7 @@ import { readJsonl } from '../forever/lib/jsonl.mjs';
 import { RACES, factionRaces, hasBit } from '../races.mjs';
 import { luaString } from './literal.mjs';
 
-export const FIELDS = {
+const FIELDS = {
   quest: [
     'name',
     'questLevel',
@@ -74,7 +74,7 @@ export const FIELDS = {
     'rewardOf',
   ],
 };
-export const KINDS = Object.keys(FIELDS);
+const KINDS = Object.keys(FIELDS);
 const BUILT_FIELDS = {
   quest: new Set(['xp', 'objectiveCounts', 'startMaps', 'endMaps']),
   item: new Set(['rewardOf']),
@@ -89,7 +89,7 @@ const FLIGHT_MASTER = 8;
 export const FLIGHT_MASTER_TITLE =
   /^(?:Wind Rider Master|Gryphon Master|Hippogryph Master|Bat Handler|Flight Master)$/;
 const LIBRARY = { quest: 'Quest', npc: 'Npc', object: 'Object', item: 'Item' };
-export const OBJECT_NAMES = ['Mailbox'];
+const OBJECT_NAMES = ['Mailbox'];
 
 const GATHER_LUA = (fields) => String.raw`
 local lib = LibQuestieDB
@@ -116,12 +116,10 @@ end
 for itemId in pairs(wanted) do __q.drops[tostring(itemId)] = {} end
 `;
 
-/** A positional Lua list's i-th (1-based) entry from its JSON form: an array, or an object keyed by index. */
-export const at = (v, i) =>
+const at = (v, i) =>
   (Array.isArray(v) ? v[i - 1] : v && typeof v === 'object' ? v[String(i)] : undefined) ??
   undefined;
-/** A Lua table's [key, value] pairs from its JSON form, numeric keys as numbers. */
-export const entries = (v) =>
+const entries = (v) =>
   Array.isArray(v)
     ? v.map((x, i) => [i + 1, x]).filter(([, x]) => x != null)
     : v && typeof v === 'object'
@@ -139,8 +137,7 @@ const pointsOf = (v) =>
     .map((p) => [at(p, 1), at(p, 2)])
     .filter(([x, y]) => typeof x === 'number' && typeof y === 'number');
 
-/** QuestieDB loaded headlessly as `faction` under `addonsDir`: { quest, npc, object, item (id -> { field: value }), first, npcFlags, xp, drops }. */
-export async function readQuestieFaction(addonsDir, faction) {
+async function readQuestieFaction(addonsDir, faction) {
   const { loadQuestieDB } = await import('../questie.mjs');
   const { lua, build } = await loadQuestieDB(addonsDir, { faction });
   try {
@@ -161,7 +158,7 @@ export const DIGITS = Array.from({ length: 92 }, (_, i) => String.fromCharCode(3
   .slice(0, 90)
   .join('');
 export const digit2 = (n) => DIGITS[Math.floor(n / DIGITS.length)] + DIGITS[n % DIGITS.length];
-export const OFFSET = 10;
+const OFFSET = 10;
 const tenths = (v) =>
   Math.max(0, Math.min(DIGITS.length ** 2 - 1, Math.round(v * 10 + 1e-6) + OFFSET));
 
@@ -316,8 +313,7 @@ export const shownName = (name) =>
 
 const nameKey = (s) => (typeof s === 'string' ? s.trim().toLowerCase() : '');
 
-/** The store record's required amount per objective name ({ name: count }), the game's own record before Wowhead's tooltip, which lists an amount of one with no number. */
-export function requiredByName(record) {
+function requiredByName(record) {
   const conflict = conflictValues(record, 'objectives');
   const lists = conflict
     ? COUNT_SOURCES.map((s) => conflict[s])
@@ -756,8 +752,7 @@ export function compileQuests({
 const luaKey = (k) =>
   typeof k === 'number' ? `[${k}]` : /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) ? k : `[${luaString(k)}]`;
 
-/** A JSON-shaped value as a Lua literal: an array with its holes as nil, an object with numeric-looking keys as numbers. */
-export function luaValue(v) {
+function luaValue(v) {
   if (v == null) return 'nil';
   if (typeof v === 'string') return luaString(v);
   if (typeof v === 'number') return Number.isFinite(v) ? String(v) : 'nil';

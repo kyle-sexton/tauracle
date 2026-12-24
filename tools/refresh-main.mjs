@@ -1,6 +1,6 @@
-export const DATA_LABEL = 'nightly-data';
-export const REPAIR_LABEL = 'nightly-repair';
-export const REVIEW_LABEL = 'needs-review';
+const DATA_LABEL = 'nightly-data';
+const REPAIR_LABEL = 'nightly-repair';
+const REVIEW_LABEL = 'needs-review';
 const WORKFLOW = 'pr-require-checks.yml';
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -43,8 +43,7 @@ async function openPull(gh, { base, branch, label, title, body }) {
   return { created, url: created.code ? undefined : url };
 }
 
-/** The files `git diff --raw -z` lists, each with the `mode` it has on the newer side. */
-export function parseRaw(text) {
+function parseRaw(text) {
   const fields = text.split('\0');
   const out = [];
   for (let i = 0; i + 1 < fields.length; i += 2)

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { questiePolicy, readRXPTrainerList } from '../vendor.mjs';
 import { HEADER, luaLiteral } from './literal.mjs';
 
-export async function readPolicy(addonsDir) {
+async function readPolicy(addonsDir) {
   const questie = join(addonsDir, 'Questie');
   const rxp = join(addonsDir, 'RXPGuides');
   const hasQuestie = existsSync(
@@ -21,7 +21,7 @@ export async function readPolicy(addonsDir) {
   };
 }
 
-export function compilePolicy({ questie = null, trainerList = null, licenses = [] }) {
+function compilePolicy({ questie = null, trainerList = null, licenses = [] }) {
   const rxpTrainer = {};
   for (const [key, levels] of Object.entries(trainerList ?? {})) {
     const ids = {};
@@ -37,7 +37,7 @@ export function compilePolicy({ questie = null, trainerList = null, licenses = [
   };
 }
 
-export function renderPolicyLua(_rows, { questie, rxpTrainer }) {
+function renderPolicyLua(_rows, { questie, rxpTrainer }) {
   return [
     HEADER,
     "-- questie = Questie's hidden quests, quest tags, auto-deny lists and townsfolk supplies, evaluated as the Forever client;",

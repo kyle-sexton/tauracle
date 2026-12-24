@@ -6,7 +6,7 @@ import { foreverRoot } from './build.mjs';
 import { spotOf, writeSource } from './extract/lib.mjs';
 import { readJson, recordsIn, typed } from './lib/jsonl.mjs';
 
-export const SOURCE = 'eglink';
+const SOURCE = 'eglink';
 const couldBeEnglish = (name) => /^[\x20-\x7e]+$/.test(name);
 export const BASE = 'https://raw.githubusercontent.com/JIVESCORP/eg-link-output-wowf/main/data';
 const PRODUCT = 'wowf';
