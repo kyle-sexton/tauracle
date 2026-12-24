@@ -1,4 +1,4 @@
-const TAXI_SPEED = 30.3;
+const MEDIAN_TAXI_YARDS_PER_SECOND = 30.3;
 /** Seconds, or share of the flight, two times of one flight may differ by: takeoff and landing are timed by hand. */
 const SAME_SECONDS = 5;
 const SAME_SHARE = 0.03;
@@ -14,13 +14,11 @@ const put = (tree, side, to, seconds) => {
 const WRONG_SHARE = 0.1;
 
 /**
- * One flight master's `extra.flightSeconds` ({ <H | A>: { <toNodeId>: seconds } }) flight by flight from the sources
- * that time them (`flat`: { <source>: flat fields }, `order` a comparator of source names, best first). Where two times
- * differ the one nearer the flown length (`extra.flownYards`, direct hops only) at TAXI_SPEED wins, else the better
- * source's. A source with a hop the length and another source prove wrong gives no flight alone from that master.
- * Returns null with no times, else { seconds, only: { <source>: { <side>: [toNodeId] } } the flights one source alone
- * times, differ: { <source>: { <side>: { <toNodeId>: seconds } } } those they disagree on or that are left out, from:
- * the sources }.
+ * One flight master's flight `seconds` by side and node, merged from `flat` (source -> flat fields); null when no source
+ * times a flight. `order` sorts sources best first. Where two times differ, the one nearer the flown length at the
+ * median taxi speed wins, else the better source's. A source proven wrong on one hop gives no flight alone.
+ * `only`: flights a single source times. `differ`: each source's times where they disagree or are left out. `from`: the
+ * sources with times.
  */
 export function mergeFlights(flat, order) {
   const from = Object.keys(flat)
@@ -33,7 +31,8 @@ export function mergeFlights(flat, order) {
     ...new Set(from.flatMap((s) => Object.keys(flat[s]['extra.flightSeconds']))),
   ].sort()) {
     const at = (s, to) => flat[s]['extra.flightSeconds'][side]?.[to];
-    const off = (s, to) => Math.abs(at(s, to) * TAXI_SPEED - yards[to]) / yards[to];
+    const off = (s, to) =>
+      Math.abs(at(s, to) * MEDIAN_TAXI_YARDS_PER_SECOND - yards[to]) / yards[to];
     const stops = [
       ...new Set(from.flatMap((s) => Object.keys(flat[s]['extra.flightSeconds'][side] ?? {}))),
     ].sort((a, b) => a - b);

@@ -8,11 +8,11 @@ import { loadAuthority, orderOf, ruleFor } from './vet.mjs';
 import { textKey } from './values.mjs';
 
 const RADIUS = 3;
-const EVIDENCE = Object.freeze({
+const EVIDENCE_BEST_FIRST = Object.freeze({
   client: ['client-cache', 'db2'],
   game: ['saves', 'eglink'],
 });
-const GROUPS = Object.freeze({
+const SHARED_ORIGIN_GROUPS = Object.freeze({
   'wowhead-list': 'wowhead',
   'wowhead-tooltip': 'wowhead',
   'wowhead-page': 'wowhead',
@@ -25,7 +25,7 @@ const GROUPS = Object.freeze({
 /** ForeverDB's places are the quest database's: where that one and a page differ, it repeats the first. */
 const PLACE_GROUPS = Object.freeze({ foreverdb: 'questie' });
 const groupOf = (source, field) =>
-  (field.endsWith('.place') && PLACE_GROUPS[source]) || GROUPS[source] || source;
+  (field.endsWith('.place') && PLACE_GROUPS[source]) || SHARED_ORIGIN_GROUPS[source] || source;
 const EXAMPLES = 5;
 
 const key = (e) => `${e.kind}:${e.id}`;
@@ -123,7 +123,7 @@ const bothListed = (field, source, given, claim, seen) =>
 /** { tier, value } the sources other than `source`'s group give for one fact, or null when nothing settles it. */
 function truthFor(field, source, given, same) {
   const others = Object.keys(given).filter((s) => groupOf(s, field) !== groupOf(source, field));
-  for (const [tier, names] of Object.entries(EVIDENCE)) {
+  for (const [tier, names] of Object.entries(EVIDENCE_BEST_FIRST)) {
     const best = names.find((s) => others.includes(s));
     if (best) return { tier, value: given[best] };
   }
@@ -160,7 +160,7 @@ export function measure(claims) {
         s.facts += 1;
         row.claims += 1;
         const truth = truthFor(field, source, given, same);
-        const sawOnlyPart = EVIDENCE.game.includes(source);
+        const sawOnlyPart = EVIDENCE_BEST_FIRST.game.includes(source);
         const bothPartial = sawOnlyPart && field === 'npc.level' && truth?.tier === 'game';
         if (!truth || bothPartial) continue;
         const right = sawOnlyPart ? same(truth.value, claim) : same(claim, truth.value);
