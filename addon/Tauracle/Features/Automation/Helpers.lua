@@ -448,16 +448,7 @@ function Helpers:Refresh()
   end)
 end
 
-function Helpers:Schedule()
-  if self.scheduled then return end
-  self.scheduled = true
-  api.After(0.3, function()
-    Helpers.scheduled = false
-    Helpers:Refresh()
-  end)
-end
-
-local function schedule() Helpers:Schedule() end
+local schedule = api.Coalesced(0.3, function() Helpers:Refresh() end)
 for _, event in ipairs({
   "PLAYER_ENTERING_WORLD",
   "ZONE_CHANGED_NEW_AREA",
