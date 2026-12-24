@@ -1,6 +1,8 @@
 -- loads: addon/Tauracle/Core/Boot.lua
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
+-- loads: addon/Tauracle/Features/Route/Walk.lua
+-- loads: addon/Tauracle/Features/Route/StopRules.lua
 
 -- A flight path learned before the guide's own `.fp` step (the step frame's nudge near its flight master, or the
 -- route's "fp on the way" stop) completes that step only: every open step before it stays on the route.

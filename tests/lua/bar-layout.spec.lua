@@ -3,6 +3,7 @@
 -- loads: addon/Tauracle/Kernel/Plan.lua
 -- loads: addon/Tauracle/Features/CombatSetup/Service.lua
 -- loads: addon/Tauracle/Features/BarLayout/Service.lua
+-- loads: addon/Tauracle/Features/BarLayout/PreviewText.lua
 -- json: data/research/bar-roles.json __roles
 -- json: data/research/druid-feral.json __feral
 -- json: data/research/shared-macros.json __shared
@@ -35,11 +36,13 @@
 -- json: data/research/warrior-fury.json __class_warrior_fury
 -- json: data/research/warrior-protection.json __class_warrior_protection
 
-local function forSpec(m, spec)
-  if m.specs == nil then return true end
-  for _, s in ipairs(m.specs) do if s == spec then return true end end
-  return false
+local function setOf(list)
+  local set = {}
+  for _, x in ipairs(list) do set[x] = true end
+  return set
 end
+
+local function forSpec(m, spec) return m.specs == nil or setOf(m.specs)[spec] == true end
 
 local function entryName(e) return type(e) == "string" and e or e.name end
 
@@ -80,12 +83,6 @@ local NAMES = { [768] = "Cat Form", [5221] = "Shred", [1082] = "Claw", [1328618]
   [5215] = "Prowl", [5487] = "Bear Form", [2457] = "Battle Stance", [71] = "Defensive Stance", [1822] = "Rake",
   [2782] = "Remove Curse", [9634] = "Dire Bear Form", [779] = "Swipe", [1328617] = "Lacerate", [6807] = "Maul",
   [6785] = "Ravage", [407995] = "Primal Bite", [99] = "Demoralizing Roar", [5211] = "Bash" }
-
-local function setOf(list)
-  local set = {}
-  for _, x in ipairs(list) do set[x] = true end
-  return set
-end
 
 local function spellEnv(knownIds, names)
   return { known = function(id) return knownIds[id] == true end, spellName = function(id) return names[id] end }

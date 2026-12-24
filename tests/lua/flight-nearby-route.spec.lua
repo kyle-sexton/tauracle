@@ -22,7 +22,14 @@
 -- loads: addon/Tauracle/Features/Quests/Rules.lua
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
+-- loads: addon/Tauracle/Features/Route/Walk.lua
+-- loads: addon/Tauracle/Features/Route/StopRules.lua
 -- loads: addon/Tauracle/Features/Travel/Flights.lua
+-- loads: addon/Tauracle/Features/Route/State.lua
+-- loads: addon/Tauracle/Features/Route/Trips.lua
+-- loads: addon/Tauracle/Features/Route/Aim.lua
+-- loads: addon/Tauracle/Features/Route/Stops.lua
+-- loads: addon/Tauracle/Features/Route/View.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
 
 -- The reported case end to end: Turok, a Horde druid, stands 35 yards from Nyse <Wind Rider Master> at Freewind Post

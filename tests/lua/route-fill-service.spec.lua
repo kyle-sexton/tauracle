@@ -26,8 +26,15 @@
 -- loads: addon/Tauracle/Display/Arrow.lua
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
+-- loads: addon/Tauracle/Features/Route/Walk.lua
+-- loads: addon/Tauracle/Features/Route/StopRules.lua
 -- loads: addon/Tauracle/Features/Route/Fill.lua
 -- loads: addon/Tauracle/Features/Route/Pace.lua
+-- loads: addon/Tauracle/Features/Route/State.lua
+-- loads: addon/Tauracle/Features/Route/Trips.lua
+-- loads: addon/Tauracle/Features/Route/Aim.lua
+-- loads: addon/Tauracle/Features/Route/Stops.lua
+-- loads: addon/Tauracle/Features/Route/View.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
 -- loads: addon/Tauracle/Features/Route/Choices.lua
 

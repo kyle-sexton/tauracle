@@ -5,6 +5,7 @@
 -- loads: addon/Tauracle/Core/ClientApi/Spellbook.lua
 -- loads: addon/Tauracle/Features/CombatSetup/Service.lua
 -- loads: addon/Tauracle/Features/BarLayout/Service.lua
+-- loads: addon/Tauracle/Features/BarLayout/PreviewText.lua
 
 local ns = __addon_ns
 local CS, Layout, api = ns.Facade.CombatSetup, ns.Facade.BarLayout, ns.ClientApi

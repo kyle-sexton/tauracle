@@ -204,6 +204,8 @@ test(
           'Features/Survival/Holds.lua',
           'Features/Route/Filter.lua',
           'Features/Route/Port.lua',
+          'Features/Route/Walk.lua',
+          'Features/Route/StopRules.lua',
           'Features/Route/Fill.lua',
           'Features/Quests/Rules.lua',
           'Display/RouteLine.lua',

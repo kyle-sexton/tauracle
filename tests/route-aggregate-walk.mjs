@@ -170,6 +170,8 @@ export async function walkAggregate({
     for (const rel of [
       'addon/Tauracle/Features/Route/Filter.lua',
       'addon/Tauracle/Features/Route/Port.lua',
+      'addon/Tauracle/Features/Route/Walk.lua',
+      'addon/Tauracle/Features/Route/StopRules.lua',
       'addon/Tauracle/Features/Quests/Rules.lua',
       'addon/Tauracle/Features/Route/Fill.lua',
       'addon/Tauracle/Sources/Aggregate/Adapter.lua',

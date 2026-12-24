@@ -86,6 +86,8 @@ test(
           'Core/Boot.lua',
           'Features/Route/Filter.lua',
           'Features/Route/Port.lua',
+          'Features/Route/Walk.lua',
+          'Features/Route/StopRules.lua',
           'Features/Quests/Rules.lua',
         ],
         '{ ClientApi = { QuestGreenRange = function() return 7 end } }',

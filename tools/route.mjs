@@ -3235,7 +3235,7 @@ export async function aggregateModel(tauracleDir = join(addonRoot, 'Tauracle')) 
     await lua.doString(`local stub
 stub = setmetatable({}, { __index = function() return stub end, __call = function() return stub end })
 __ns = setmetatable({ Facade = { Register = function(self, name, t) self[name] = t end } }, { __index = function() return stub end })`);
-    for (const f of ['Fill.lua', 'Port.lua', 'Service.lua']) {
+    for (const f of ['Fill.lua', 'Port.lua', 'Walk.lua', 'State.lua', 'Trips.lua']) {
       lua.global.set('__src', readFileSync(join(tauracleDir, 'Features', 'Route', f), 'utf8'));
       await lua.doString(
         `assert(load(__src, ${JSON.stringify(`@Features/Route/${f}`)}))(nil, __ns); __src = nil`,

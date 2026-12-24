@@ -3,7 +3,13 @@ import { join } from 'node:path';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { readQuestData } from '../tools/route.mjs';
 
-export const PORT_FILES = ['Core/Boot.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua'];
+export const PORT_FILES = [
+  'Core/Boot.lua',
+  'Features/Route/Filter.lua',
+  'Features/Route/Port.lua',
+  'Features/Route/Walk.lua',
+  'Features/Route/StopRules.lua',
+];
 export const XP_FILE = join(
   addonRoot,
   'Tauracle_QuestieDB/support/Forever/QuestXP/xpDB-classic.lua',
