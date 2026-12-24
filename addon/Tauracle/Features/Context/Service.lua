@@ -5,7 +5,9 @@ local Context = {}
 local function contextsOf(roles) return roles and roles.modes and roles.modes.contexts or {} end
 
 local function has(list, value)
-  for _, v in ipairs(list or {}) do if v == value then return true end end
+  for _, v in ipairs(list or {}) do
+    if v == value then return true end
+  end
   return false
 end
 
@@ -74,7 +76,9 @@ function Context.Label(ctx, roles)
 end
 
 local function modeLabel(roles, mode)
-  for _, m in ipairs(roles and roles.modes and roles.modes.list or {}) do if m.key == mode then return m.label end end
+  for _, m in ipairs(roles and roles.modes and roles.modes.list or {}) do
+    if m.key == mode then return m.label end
+  end
   return mode
 end
 
@@ -107,7 +111,13 @@ end
 function Context.InspectWanted(snap, roles, specs, tried, tries)
   local contexts, out = contextsOf(roles), {}
   for _, m in ipairs(snap.members or {}) do
-    if m.guid and not m.role and not specs[m.guid] and (tried[m.guid] or 0) < tries and has(contexts.tankClasses, m.class) then
+    if
+      m.guid
+      and not m.role
+      and not specs[m.guid]
+      and (tried[m.guid] or 0) < tries
+      and has(contexts.tankClasses, m.class)
+    then
       out[#out + 1] = m
     end
   end

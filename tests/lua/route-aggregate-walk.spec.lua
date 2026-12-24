@@ -48,12 +48,25 @@ local registry = ns.Sources
 
 describe("Aggregate walk rules", function()
   local function step(kind, questId, top, guards)
-    return { id = kind .. questId, variant = "aggregate", top = top, elements = { { kind = kind, questId = questId } }, guards = guards or {}, warnings = {} }
+    return {
+      id = kind .. questId,
+      variant = "aggregate",
+      top = top,
+      elements = { { kind = kind, questId = questId } },
+      guards = guards or {},
+      warnings = {},
+    }
   end
   local function walkState(level, s)
-    return { Done = function(_, q) return s.done[q] == true end, InLog = function(_, q) return s.log[q] == true end,
-      Complete = function(_, q) return s.complete[q] == true end, Objective = function() return false end,
-      Objectives = function() return 1 end, Level = function() return level end, Standing = s.standing }
+    return {
+      Done = function(_, q) return s.done[q] == true end,
+      InLog = function(_, q) return s.log[q] == true end,
+      Complete = function(_, q) return s.complete[q] == true end,
+      Objective = function() return false end,
+      Objectives = function() return 1 end,
+      Level = function() return level end,
+      Standing = s.standing,
+    }
   end
   local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 35 }
 
@@ -92,11 +105,14 @@ describe("Aggregate walk rules", function()
     expect(Port.Applies(below, ctx, walkState(35, s))).to_equal(false)
     standing = 4
     expect(Port.Applies(below, ctx, walkState(35, s))).to_equal(true)
-    expect(Port.Applies(step("accept", 5, 40, { friendly }), ctx, walkState(35, { done = {}, log = {}, complete = {} }))).to_equal(true)
+    expect(
+      Port.Applies(step("accept", 5, 40, { friendly }), ctx, walkState(35, { done = {}, log = {}, complete = {} }))
+    ).to_equal(true)
   end)
 
   it("drops an accept once each lesson its chain leads to has been taught by one quest or another", function()
-    local steps = { step("accept", 5, 40, { { kind = "lesson", taught = { { 5, 20 }, { 5, 21 } } } }), step("accept", 6, 40) }
+    local steps =
+      { step("accept", 5, 40, { { kind = "lesson", taught = { { 5, 20 }, { 5, 21 } } } }), step("accept", 6, 40) }
     local s = { done = {}, log = { [20] = true }, complete = {} }
     expect(Port.Current(steps, ctx, walkState(35, s)).id).to_equal("accept5")
     s.done[20] = true
@@ -108,7 +124,16 @@ describe("Aggregate walk rules", function()
   local function crossingWalk(quests, s, tweak)
     local here = step("complete", 9, 40)
     here.near = true
-    local steps = { here, { id = "Grind#36", variant = "aggregate", elements = { { kind = "xp", level = 36 } }, guards = {}, warnings = {} } }
+    local steps = {
+      here,
+      {
+        id = "Grind#36",
+        variant = "aggregate",
+        elements = { { kind = "xp", level = 36 } },
+        guards = {},
+        warnings = {},
+      },
+    }
     for i = 1, quests do
       local q = 30 + i
       for _, kind in ipairs({ "accept", "turnin" }) do
@@ -133,21 +158,40 @@ describe("Aggregate walk rules", function()
     expect(crossingWalk(1, { done = { [9] = true }, log = {}, complete = {} })).to_equal("accept31")
   end)
 
-  it("leaves work the threat check holds on his continent only for enough quests to hand in there, else grinds where he is", function()
-    expect(crossingWalk(Port.AWAY_QUESTS - 1, { done = {}, log = {}, complete = {}, heldHere = 37 })).to_equal("Grind#36")
-    expect(crossingWalk(Port.AWAY_QUESTS, { done = {}, log = {}, complete = {}, heldHere = 37 })).to_equal("accept31")
-  end)
+  it(
+    "leaves work the threat check holds on his continent only for enough quests to hand in there, else grinds where he is",
+    function()
+      expect(crossingWalk(Port.AWAY_QUESTS - 1, { done = {}, log = {}, complete = {}, heldHere = 37 })).to_equal(
+        "Grind#36"
+      )
+      expect(crossingWalk(Port.AWAY_QUESTS, { done = {}, log = {}, complete = {}, heldHere = 37 })).to_equal("accept31")
+    end
+  )
 
   it("counts a quest in the log toward the crossing, and no quest whose objectives the threat check holds", function()
-    expect(crossingWalk(Port.AWAY_QUESTS, { done = {}, log = { [31] = true }, complete = {}, heldHere = 37 })).to_equal("accept32")
+    expect(crossingWalk(Port.AWAY_QUESTS, { done = {}, log = { [31] = true }, complete = {}, heldHere = 37 })).to_equal(
+      "accept32"
+    )
     local held = { [31] = 37 }
-    expect(crossingWalk(Port.AWAY_QUESTS, { done = {}, log = {}, complete = {}, heldHere = 37, held = held })).to_equal("Grind#36")
-    expect(crossingWalk(Port.AWAY_QUESTS + 1, { done = {}, log = {}, complete = {}, heldHere = 37, held = held })).to_equal("accept31")
+    expect(crossingWalk(Port.AWAY_QUESTS, { done = {}, log = {}, complete = {}, heldHere = 37, held = held })).to_equal(
+      "Grind#36"
+    )
+    expect(crossingWalk(Port.AWAY_QUESTS + 1, { done = {}, log = {}, complete = {}, heldHere = 37, held = held })).to_equal(
+      "accept31"
+    )
   end)
 
-  it("weighs only held work on his own continent: a quest held over there keeps no one home", function()
-    expect(crossingWalk(2, { done = { [9] = true }, log = { [31] = true }, complete = {}, heldHere = nil, held = { [31] = 37 } })).to_equal("accept32")
-  end)
+  it(
+    "weighs only held work on his own continent: a quest held over there keeps no one home",
+    function()
+      expect(
+        crossingWalk(
+          2,
+          { done = { [9] = true }, log = { [31] = true }, complete = {}, heldHere = nil, held = { [31] = 37 } }
+        )
+      ).to_equal("accept32")
+    end
+  )
 
   it("counts only turn-ins the walk can hand in there: not a filtered, uncounted or gray one", function()
     local held = { done = {}, log = {}, complete = {}, heldHere = 37 }
@@ -163,16 +207,41 @@ describe("Aggregate walk rules", function()
     expect(crossingWalk(Port.AWAY_QUESTS, held)).to_equal("accept31")
     expect(crossingWalk(Port.AWAY_QUESTS, held, with(function(e) e.noCount = true end))).to_equal("Grind#36")
     expect(crossingWalk(Port.AWAY_QUESTS, held, with(function(e) e.filter = "Warrior" end))).to_equal("Grind#36")
-    local gray = { done = {}, log = { [31] = true }, complete = {}, heldHere = 37, gray = function(_, q) return q == 31 end }
+    local gray =
+      { done = {}, log = { [31] = true }, complete = {}, heldHere = 37, gray = function(_, q) return q == 31 end }
     expect(crossingWalk(Port.AWAY_QUESTS, gray)).to_equal("Grind#36")
     gray.complete[31] = true
     expect(crossingWalk(Port.AWAY_QUESTS, gray)).to_equal("turnin31")
   end)
 
   it("decides the crossing once per route refresh, for the same steps, state and level", function()
-    local steps = { { id = "here", near = true, variant = "aggregate", top = 40, elements = { { kind = "complete", questId = 9 } }, guards = {}, warnings = {} },
-      { id = "away", away = true, variant = "aggregate", top = 40, elements = { { kind = "accept", questId = 31 } }, guards = {}, warnings = {} },
-      { id = "Grind#36", variant = "aggregate", elements = { { kind = "xp", level = 36 } }, guards = {}, warnings = {} } }
+    local steps = {
+      {
+        id = "here",
+        near = true,
+        variant = "aggregate",
+        top = 40,
+        elements = { { kind = "complete", questId = 9 } },
+        guards = {},
+        warnings = {},
+      },
+      {
+        id = "away",
+        away = true,
+        variant = "aggregate",
+        top = 40,
+        elements = { { kind = "accept", questId = 31 } },
+        guards = {},
+        warnings = {},
+      },
+      {
+        id = "Grind#36",
+        variant = "aggregate",
+        elements = { { kind = "xp", level = 36 } },
+        guards = {},
+        warnings = {},
+      },
+    }
     local s = { done = {}, log = { [9] = true }, complete = {} }
     local st = walkState(35, s)
     local held = 37
@@ -193,7 +262,9 @@ describe("Aggregate walk rules", function()
 
   it("shows a grind step to the next level once every guide step is done", function()
     reset(19)
-    for q = 100, 120 do game.done[q] = true end
+    for q = 100, 120 do
+      game.done[q] = true
+    end
     local current = Route:Current()
     expect(current.provenance.sourceId).to_equal("Aggregate")
     expect(current.value.id).to_equal("Grind#20")
@@ -221,7 +292,9 @@ describe("Aggregate warnings", function()
     ns.Mobs = {
       Mob = function(_, id)
         for _, m in ipairs(STANDING) do
-          if m.id == id then return { id = id, name = m.name, minLevel = m.level, maxLevel = m.level, rank = m.rank, react = HOSTILE } end
+          if m.id == id then
+            return { id = id, name = m.name, minLevel = m.level, maxLevel = m.level, rank = m.rank, react = HOSTILE }
+          end
         end
       end,
       Near = function(_, uiMapId, x, y, dx, dy)
@@ -233,7 +306,9 @@ describe("Aggregate warnings", function()
       end,
       Spawns = function(_, id)
         local out = {}
-        for _, s in ipairs(spawns) do if s.npcId == id then out[#out + 1] = s end end
+        for _, s in ipairs(spawns) do
+          if s.npcId == id then out[#out + 1] = s end
+        end
         return out
       end,
     }
@@ -267,8 +342,15 @@ describe("Aggregate warnings", function()
   end)
 
   it("names the first mob too strong for him along the walk to a flight path he does not know", function()
-    local step = { id = "x#1", variant = "standard", elements = { { kind = "fp", location = "Mojache", text = "Get the Camp Mojache flight path" } },
-      guards = {}, warnings = {}, point = { uiMapId = 1413, zx = 0.5, zy = 0.2, space = "map" }, points = { { uiMapId = 1413, zx = 0.5, zy = 0.5, space = "map" } } }
+    local step = {
+      id = "x#1",
+      variant = "standard",
+      elements = { { kind = "fp", location = "Mojache", text = "Get the Camp Mojache flight path" } },
+      guards = {},
+      warnings = {},
+      point = { uiMapId = 1413, zx = 0.5, zy = 0.2, space = "map" },
+      points = { { uiMapId = 1413, zx = 0.5, zy = 0.5, space = "map" } },
+    }
     local between = { npcId = 900, uiMapId = 1413, x = 0.5, y = 0.35 }
     local flights, known = ns.Flights, false
     ns.Flights = { Knows = function() return known end }
@@ -310,9 +392,12 @@ describe("Aggregate warnings", function()
 
   local function withObjectives(byQuest, body)
     local sources = ns.Sources
-    ns.Sources = { Ask = function(_, port, query, q)
-      return port == "QuestSource" and query == "Quest" and byQuest[q] and { value = { objectives = { byQuest[q] } } } or nil
-    end }
+    ns.Sources = {
+      Ask = function(_, port, query, q)
+        return port == "QuestSource" and query == "Quest" and byQuest[q] and { value = { objectives = { byQuest[q] } } }
+          or nil
+      end,
+    }
     local ok, err = pcall(body)
     ns.Sources = sources
     if not ok then error(err, 0) end
@@ -328,7 +413,9 @@ describe("Aggregate warnings", function()
       { HOGGER, "nothing", done = true },
     }
     local step, objectives = stepFor("complete", 101), {}
-    for i, c in ipairs(CASES) do objectives[9000 + i] = c[1] end
+    for i, c in ipairs(CASES) do
+      objectives[9000 + i] = c[1]
+    end
     local got, expected = {}, {}
     withObjectives(objectives, function()
       for i, c in ipairs(CASES) do
@@ -355,34 +442,50 @@ describe("Aggregate warnings", function()
 end)
 
 describe("A quest behind the route whose quest object is guarded", function()
-  it("is a risky side trip: the safe goal leaves it, the fast goal takes it unless grinding even mobs, counted at nine tenths of their rate, pays more", function()
-    local fill, quests, position, range = ns.RouteFill, ns.Facade.Quests, api.PlayerWorldPosition, api.QuestGreenRange
-    api.QuestGreenRange = function() return 5 end
-    local warning
-    local even, mobs = 100, ns.Mobs
-    ns.Mobs = mobs or {}
-    ns.RouteFill = { TTL = 10, EvenRate = function() return even end, Bar = function(rate) return rate end, Grind = function() return nil end, GrindAt = function() return nil end, Candidate = function(q, kind) return { questId = q, kind = kind, perMinute = 400, warning = warning } end }
-    ns.Facade.Quests = { Xp = function() return 0 end, Player = function() return nil end, Tag = function() return nil end }
-    ns.Sources = setmetatable({ Ask = function(_, port, query) return port == "QuestSource" and query == "Quest" and { value = { objectives = {} } } or nil end }, { __index = registry })
-    local at = 0
-    api.PlayerWorldPosition = function() return at, 0, 1 end
-    local function worth(goal, said)
-      reset(13)
-      ns.Plan:SetGoal(goal)
-      at, warning = at + 1000, said
-      local current = { value = stepFor("complete", 101) }
-      local taken, why = Route:Worth(857, nil, current)
-      return { taken, why.risky or false }
+  it(
+    "is a risky side trip: the safe goal leaves it, the fast goal takes it unless grinding even mobs, counted at nine tenths of their rate, pays more",
+    function()
+      local fill, quests, position, range = ns.RouteFill, ns.Facade.Quests, api.PlayerWorldPosition, api.QuestGreenRange
+      api.QuestGreenRange = function() return 5 end
+      local warning
+      local even, mobs = 100, ns.Mobs
+      ns.Mobs = mobs or {}
+      ns.RouteFill = {
+        TTL = 10,
+        EvenRate = function() return even end,
+        Bar = function(rate) return rate end,
+        Grind = function() return nil end,
+        GrindAt = function() return nil end,
+        Candidate = function(q, kind) return { questId = q, kind = kind, perMinute = 400, warning = warning } end,
+      }
+      ns.Facade.Quests =
+        { Xp = function() return 0 end, Player = function() return nil end, Tag = function() return nil end }
+      ns.Sources = setmetatable({
+        Ask = function(_, port, query)
+          return port == "QuestSource" and query == "Quest" and { value = { objectives = {} } } or nil
+        end,
+      }, { __index = registry })
+      local at = 0
+      api.PlayerWorldPosition = function() return at, 0, 1 end
+      local function worth(goal, said)
+        reset(13)
+        ns.Plan:SetGoal(goal)
+        at, warning = at + 1000, said
+        local current = { value = stepFor("complete", 101) }
+        local taken, why = Route:Worth(857, nil, current)
+        return { taken, why.risky or false }
+      end
+      local GUARDED = "General Twinbraid is level 30 (+1)"
+      local got = { worth("safe", GUARDED), worth("safe"), worth("fast", GUARDED) }
+      even = 440
+      got[4] = worth("fast")
+      even = 450
+      got[5] = worth("fast")
+      ns.Mobs = mobs
+      ns.RouteFill, ns.Facade.Quests, api.PlayerWorldPosition, api.QuestGreenRange, ns.Sources =
+        fill, quests, position, range, registry
+      ns.Plan:SetGoal("fast")
+      expect(got).to_equal({ { false, true }, { true, false }, { true, true }, { true, false }, { false, false } })
     end
-    local GUARDED = "General Twinbraid is level 30 (+1)"
-    local got = { worth("safe", GUARDED), worth("safe"), worth("fast", GUARDED) }
-    even = 440
-    got[4] = worth("fast")
-    even = 450
-    got[5] = worth("fast")
-    ns.Mobs = mobs
-    ns.RouteFill, ns.Facade.Quests, api.PlayerWorldPosition, api.QuestGreenRange, ns.Sources = fill, quests, position, range, registry
-    ns.Plan:SetGoal("fast")
-    expect(got).to_equal({ { false, true }, { true, false }, { true, true }, { true, false }, { false, false } })
-  end)
+  )
 end)

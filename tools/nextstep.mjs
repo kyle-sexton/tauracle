@@ -104,23 +104,26 @@ export async function readNextStep(dir) {
 }
 
 const naturalKey = (a, b) => a.localeCompare(b, "en", { numeric: true });
-const lua = (v) => {
-  if (Array.isArray(v)) return `{ ${v.map(lua).join(", ")} }`;
-  if (v && typeof v === "object") {
-    return `{ ${Object.keys(v)
-      .sort(naturalKey)
-      .map((k) => `${/^[A-Za-z_]\w*$/.test(k) ? k : `[${JSON.stringify(k)}]`} = ${lua(v[k])}`)
-      .join(", ")} }`;
-  }
-  return typeof v === "string" ? JSON.stringify(v) : String(v);
-};
-const block = (name, table) => [
-  `  ${name} = {`,
-  ...Object.keys(table)
+const fields = (table) =>
+  Object.keys(table)
     .sort(naturalKey)
-    .map((k) => `    [${JSON.stringify(k)}] = ${lua(table[k])},`),
-  "  },",
-];
+    .map((k) => `${/^[A-Za-z_]\w*$/.test(k) ? k : `[${JSON.stringify(k)}]`} = ${inline(table[k])}`);
+const inline = (v) => {
+  if (!v || typeof v !== "object") return typeof v === "string" ? JSON.stringify(v) : String(v);
+  const entries = Array.isArray(v) ? v.map(inline) : fields(v);
+  return entries.length ? `{ ${entries.join(", ")} }` : "{}";
+};
+const onePerLine = (entries, indent) =>
+  entries.length
+    ? ["{", ...entries.map((entry) => `${indent}  ${entry},`), `${indent}}`].join("\n")
+    : "{}";
+const keyed = (table, literal) =>
+  onePerLine(
+    Object.keys(table)
+      .sort(naturalKey)
+      .map((k) => `[${JSON.stringify(k)}] = ${literal(table[k])}`),
+    "  ",
+  );
 
 export function seedLua(seed) {
   return [
@@ -130,11 +133,14 @@ export function seedLua(seed) {
     "local _, ns = ...",
     "ns.NextStepSeed = {",
     `  version = ${JSON.stringify(seed.version)},`,
-    ...block("spots", seed.spots),
-    ...block("entrances", seed.entrances),
-    ...block("notes", seed.notes),
-    `  ports = ${lua(seed.ports)},`,
-    `  crossings = ${lua(seed.crossings)},`,
+    `  spots = ${keyed(seed.spots, inline)},`,
+    `  entrances = ${keyed(seed.entrances, (points) => onePerLine(points.map(inline), "    "))},`,
+    `  notes = ${keyed(seed.notes, inline)},`,
+    `  ports = ${onePerLine(
+      seed.ports.map((port) => onePerLine(fields(port), "    ")),
+      "  ",
+    )},`,
+    `  crossings = ${onePerLine(seed.crossings.map(inline), "  ")},`,
     "}",
     'ns.Boot:Step("Sources\\\\NextStep\\\\Data.lua")',
     "",

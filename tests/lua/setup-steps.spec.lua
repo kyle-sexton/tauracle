@@ -34,18 +34,37 @@ api.After = function(_, fn) fn() end
 api.PlayerClassId = function() return 11 end
 api.PlayerClass = function() return "DRUID" end
 api.PlayerClassName = function() return "Druid" end
-api.TalentTabs = function() return { { name = "Balance", points = 0, raw = "r1" }, { name = "Feral Combat", points = 3, raw = "r2" } } end
+api.TalentTabs = function()
+  return { { name = "Balance", points = 0, raw = "r1" }, { name = "Feral Combat", points = 3, raw = "r2" } }
+end
 
 ns.GeneratedPlan = {
-  plans = {}, defaults = { [11] = 2 },
-  specs = { [11] = { [1] = { name = "Balance", tab = 1, primaryForTab = true }, [2] = { name = "Feral (Damage)", tab = 2, primaryForTab = true } } },
+  plans = {},
+  defaults = { [11] = 2 },
+  specs = {
+    [11] = {
+      [1] = { name = "Balance", tab = 1, primaryForTab = true },
+      [2] = { name = "Feral (Damage)", tab = 2, primaryForTab = true },
+    },
+  },
 }
 
 local opened
 ns.Wizard = { Show = function(_, model, flow, onFinish) opened = { model = model, flow = flow, finish = onFinish } end }
 
-local ALL_STEPS = { "goal", "spec", "Questing", "Route", "Gear", "Training and Talents", "Gathering", "Map: towns and services", "Automation", "Display",
-  "Combat" }
+local ALL_STEPS = {
+  "goal",
+  "spec",
+  "Questing",
+  "Route",
+  "Gear",
+  "Training and Talents",
+  "Gathering",
+  "Map: towns and services",
+  "Automation",
+  "Display",
+  "Combat",
+}
 local ALL_STEPS_TEXT = table.concat(ALL_STEPS, ",")
 
 local account
@@ -65,7 +84,9 @@ local function wizardEntry()
 end
 local function walk(flow)
   local ids = { flow:Current().id }
-  while not flow:Next() do ids[#ids + 1] = flow:Current().id end
+  while not flow:Next() do
+    ids[#ids + 1] = flow:Current().id
+  end
   return ids
 end
 local function finish(flow)
@@ -73,7 +94,9 @@ local function finish(flow)
   opened.finish(flow:Result())
 end
 local function option(step, key)
-  for _, o in ipairs(step.options) do if o.key == key then return o end end
+  for _, o in ipairs(step.options) do
+    if o.key == key then return o end
+  end
 end
 local function goTo(flow, id)
   while flow:Current().id ~= id do
@@ -99,8 +122,13 @@ describe("Setup steps on a first character", function()
     local route = goTo(flow, "Route")
     expect(route.kind).to_equal("group")
     expect(#route.options).to_equal(12)
-    expect(route.options[1]).to_equal({ key = "routeLine", label = "Step frame",
-      description = "Shows the route's current step, its progress and any warning in a box you can drag; hover it for the next steps. The route goes on from the last guide step it showed, also after you log out.", value = false, recommended = false })
+    expect(route.options[1]).to_equal({
+      key = "routeLine",
+      label = "Step frame",
+      description = "Shows the route's current step, its progress and any warning in a box you can drag; hover it for the next steps. The route goes on from the last guide step it showed, also after you log out.",
+      value = false,
+      recommended = false,
+    })
   end)
 
   it("lists switches only: the hidden-resource and ignored-spell lists are not steps' to replace", function()
@@ -119,7 +147,9 @@ describe("Setup steps on a first character", function()
     expect(flow:Current().id).to_equal("Training and Talents")
     flow:Next()
     expect(option(flow:Current(), "gatherOre").value).to_equal(false)
-    while flow:Current().id ~= "goal" do flow:Back() end
+    while flow:Current().id ~= "goal" do
+      flow:Back()
+    end
     flow:SetGoal("fast")
     local gathering = goTo(flow, "Gathering")
     expect(option(gathering, "gatherOre").value).to_equal(false)
@@ -220,7 +250,8 @@ describe("Setup steps on a second character of the account", function()
     local flow = character(shared)
     expect(flow:Current().canKeep).to_equal(false)
     expect(ns.Settings:AccountSetUp()).to_equal(false)
-    while not flow:Skip() do end
+    while not flow:Skip() do
+    end
     opened.finish(flow:Result())
     expect(wizardEntry().data.written).to_equal(0)
     expect(ns.Settings:AccountSetUp()).to_equal(true)
@@ -242,7 +273,9 @@ describe("Setup steps on a second character of the account", function()
     expect(shared.questTrivial).to_equal(true)
     local e = wizardEntry()
     expect(e.data.steps).to_equal(ALL_STEPS_TEXT)
-    expect(e.data.kept).to_equal("Questing,Route,Gear,Training and Talents,Gathering,Map: towns and services,Automation,Display")
+    expect(e.data.kept).to_equal(
+      "Questing,Route,Gear,Training and Talents,Gathering,Map: towns and services,Automation,Display"
+    )
     expect(e.data.done).to_equal(true)
     expect(e.data.written).to_equal(0)
   end)

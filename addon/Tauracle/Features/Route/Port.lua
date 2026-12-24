@@ -39,7 +39,9 @@ local function nextGuide(guide, ctx, byName)
 end
 
 local function guideFits(guide, ctx)
-  return guide.variant == ctx.variant and (guide.faction == nil or guide.faction == ctx.faction) and applies(guide.filter, ctx)
+  return guide.variant == ctx.variant
+    and (guide.faction == nil or guide.faction == ctx.faction)
+    and applies(guide.filter, ctx)
 end
 
 local Port = {}
@@ -53,7 +55,8 @@ end
 
 local function aside(step) return step.completewith ~= nil or (step.optional == true and step.unchecked == true) end
 
-local CHECKBOX = { accept = true, acceptany = true, turnin = true, complete = true, collect = true, xp = true, fp = true }
+local CHECKBOX =
+  { accept = true, acceptany = true, turnin = true, complete = true, collect = true, xp = true, fp = true }
 
 local function resolve(step, ctx)
   if step.textIf then
@@ -95,8 +98,12 @@ function Port.Chain(guides, ctx)
   for _, guide in ipairs(guides) do
     if guideFits(guide, ctx) then
       byName[guide.name] = byName[guide.name] or guide
-      if guide.defaultfor and guide.defaultfor ~= "" and applies(guide.defaultfor, ctx)
-        and (not start or (firstLevel(guide.name) or 99) < (firstLevel(start.name) or 99)) then
+      if
+        guide.defaultfor
+        and guide.defaultfor ~= ""
+        and applies(guide.defaultfor, ctx)
+        and (not start or (firstLevel(guide.name) or 99) < (firstLevel(start.name) or 99))
+      then
         start = guide
       end
     end
@@ -119,7 +126,9 @@ function Port.Chain(guides, ctx)
       end
       if step.labels then
         step.carriedLabels = {}
-        for _, lines in ipairs(step.labels) do step.carriedLabels[#step.carriedLabels + 1] = firstApplying(lines, ctx) end
+        for _, lines in ipairs(step.labels) do
+          step.carriedLabels[#step.carriedLabels + 1] = firstApplying(lines, ctx)
+        end
       end
       resolve(step, ctx)
       steps[#steps + 1] = step
@@ -149,7 +158,9 @@ local function ready(q, state)
 end
 
 local function objectiveDone(e, q, state)
-  return state:Complete(q) or (e.objective and state:Objective(q, e.objective)) or e.objFlags == 0
+  return state:Complete(q)
+    or (e.objective and state:Objective(q, e.objective))
+    or e.objFlags == 0
     or (e.objMax and state.Fulfilled and (state:Fulfilled(q, e.objective) or 0) >= e.objMax)
     or (e.item and state.Items and (state:Items(e.item) or 0) >= (e.count or 1))
 end
@@ -210,7 +221,9 @@ end
 
 function Port.FinishText(turnInText) return "Finish " .. string.gsub(turnInText, "^Turn in ", "") end
 
-local function stops(status, element) return status == "open" or (status == "unfinished" and not element.skipIfIncomplete) end
+local function stops(status, element)
+  return status == "open" or (status == "unfinished" and not element.skipIfIncomplete)
+end
 
 local function blocks(element, ctx, state)
   local status = Port.Element(element, ctx, state)
@@ -244,12 +257,20 @@ local GUARDS = {
   minlevel = function(g, state) return reached(state, g.level, g.xp) end,
   belowlevel = function(g, state) return not reached(state, g.level, g.xp) end,
   maxlevel = function(g, state) return state:Level() <= g.level end,
-  isOnQuest = function(g, state) return anyQuest(g, function(q) return state:InLog(q) end) end,
-  isNotOnQuest = function(g, state) return not anyQuest(g, function(q) return state:InLog(q) end) end,
+  isOnQuest = function(g, state)
+    return anyQuest(g, function(q) return state:InLog(q) end)
+  end,
+  isNotOnQuest = function(g, state)
+    return not anyQuest(g, function(q) return state:InLog(q) end)
+  end,
   isQuestComplete = function(g, state) return state:InLog(g.questId) and state:Complete(g.questId) end,
   isQuestNotComplete = function(g, state) return not (state:InLog(g.questId) and state:Complete(g.questId)) end,
-  isQuestTurnedIn = function(g, state) return anyQuest(g, function(q) return state:Done(q) end) end,
-  isQuestAvailable = function(g, state) return anyQuest(g, function(q) return not state:Done(q) end) end,
+  isQuestTurnedIn = function(g, state)
+    return anyQuest(g, function(q) return state:Done(q) end)
+  end,
+  isQuestAvailable = function(g, state)
+    return anyQuest(g, function(q) return not state:Done(q) end)
+  end,
   money = function(g, state)
     local money = state.Money and state:Money()
     if money == nil then return true end
@@ -296,8 +317,12 @@ local GUARDS = {
     if inside == nil then return true end
     return inside == (g.reverse == true)
   end,
-  anyTurnedIn = function(g, state) return anyQuest(g, function(q) return state:Done(q) end) end,
-  noneTaken = function(g, state) return not anyQuest(g, function(q) return state:Done(q) or state:InLog(q) end) end,
+  anyTurnedIn = function(g, state)
+    return anyQuest(g, function(q) return state:Done(q) end)
+  end,
+  noneTaken = function(g, state)
+    return not anyQuest(g, function(q) return state:Done(q) or state:InLog(q) end)
+  end,
   lesson = function(g, state)
     for _, ids in ipairs(g.taught) do
       if not anyQuest({ questIds = ids }, function(q) return state:Done(q) end) then return true end
@@ -328,7 +353,9 @@ function Port.Applies(step, ctx, state)
   if not applies(step.filter, ctx) then return false end
   for _, guard in ipairs(step.guards or {}) do
     local check = GUARDS[guard.kind]
-    if check and applies(guard.filter, ctx) and not check(guard, state) and not followsUp(step, guard, ctx, state) then return false end
+    if check and applies(guard.filter, ctx) and not check(guard, state) and not followsUp(step, guard, ctx, state) then
+      return false
+    end
   end
   return true
 end
@@ -362,7 +389,9 @@ function Port.Skipped(step, ctx)
   return ctx.excluded ~= nil and point ~= nil and point.uiMapId ~= nil and ctx.excluded[point.uiMapId] ~= nil
 end
 
-local function stands(step, ctx, state) return not aside(step) and not Port.Skipped(step, ctx) and Port.Applies(step, ctx, state) end
+local function stands(step, ctx, state)
+  return not aside(step) and not Port.Skipped(step, ctx) and Port.Applies(step, ctx, state)
+end
 
 local QUEST_FIRST = { isOnQuest = true, isQuestComplete = true, isQuestTurnedIn = true, anyTurnedIn = true }
 

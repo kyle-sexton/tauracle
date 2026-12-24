@@ -39,11 +39,30 @@ ns.ClientApi.KnownSpell = function(id) return id == knownSpell end
 TauracleCharacter = nil
 
 describe("Mob experience the client paid (chat log, solo kills, half of each rested one)", function()
-  local PAID = { { 28, 29, 194 }, { 28, 28, 185 }, { 28, 27, 164 }, { 28, 26, 143 }, { 28, 25, 124 }, { 28, 24, 105 }, { 28, 23, 87 },
-    { 26, 28, 192 }, { 26, 27, 184 }, { 26, 26, 175 }, { 25, 24, 150 }, { 25, 23, 131 }, { 24, 26, 182 }, { 24, 25, 173 }, { 24, 23, 145 },
-    { 24, 22, 127 }, { 24, 21, 109 } }
+  local PAID = {
+    { 28, 29, 194 },
+    { 28, 28, 185 },
+    { 28, 27, 164 },
+    { 28, 26, 143 },
+    { 28, 25, 124 },
+    { 28, 24, 105 },
+    { 28, 23, 87 },
+    { 26, 28, 192 },
+    { 26, 27, 184 },
+    { 26, 26, 175 },
+    { 25, 24, 150 },
+    { 25, 23, 131 },
+    { 24, 26, 182 },
+    { 24, 25, 173 },
+    { 24, 23, 145 },
+    { 24, 22, 127 },
+    { 24, 21, 109 },
+  }
   for _, p in ipairs(PAID) do
-    it(string.format("a level %d mob at %d paid %d", p[2], p[1], p[3]), function() expect(Fill.MobXp(p[2], p[1])).to_equal(p[3]) end)
+    it(
+      string.format("a level %d mob at %d paid %d", p[2], p[1], p[3]),
+      function() expect(Fill.MobXp(p[2], p[1])).to_equal(p[3]) end
+    )
   end
 end)
 
@@ -67,9 +86,17 @@ end)
 local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 28, game = "FOREVER", variant = "standard" }
 
 local function stateAt(level, into, needed, extra)
-  local s = { Done = function() return false end, InLog = function() return false end, Complete = function() return false end,
-    Objective = function() return false end, Level = function() return level end, Xp = function() return into, needed end }
-  for k, v in pairs(extra or {}) do s[k] = v end
+  local s = {
+    Done = function() return false end,
+    InLog = function() return false end,
+    Complete = function() return false end,
+    Objective = function() return false end,
+    Level = function() return level end,
+    Xp = function() return into, needed end,
+  }
+  for k, v in pairs(extra or {}) do
+    s[k] = v
+  end
   return s
 end
 
@@ -77,10 +104,24 @@ describe("An authored grind step", function()
   local grind = { kind = "xp", level = 28, xp = 25000, text = "Grind to 25000+/33900xp" }
   local CASES = {
     { "at 28 with 11481 of 25000 in: 13519 to go", { grind }, 28, 11481, 41400, { 13519, "needs 25000 xp into 28" } },
-    { "at 27, 1000 short of 28: that 1000 and 25000 more", { grind }, 27, 39000, 40000, { 26000, "needs 25000 xp into 28" } },
+    {
+      "at 27, 1000 short of 28: that 1000 and 25000 more",
+      { grind },
+      27,
+      39000,
+      40000,
+      { 26000, "needs 25000 xp into 28" },
+    },
     { "the target reached is no grind", { grind }, 28, 25000, 41400, nil },
     { "a step that also asks for a quest is no grind", { grind, { kind = "accept", questId = 5 } }, 28, 0, 41400, nil },
-    { "a level target: the rest of the level", { { kind = "xp", level = 29 } }, 28, 40000, 41400, { 1400, "needs level 29" } },
+    {
+      "a level target: the rest of the level",
+      { { kind = "xp", level = 29 } },
+      28,
+      40000,
+      41400,
+      { 1400, "needs level 29" },
+    },
   }
   for _, c in ipairs(CASES) do
     it(c[1], function()
@@ -122,27 +163,50 @@ describe("Kill seconds by mob level (Fill.KillSeconds)", function()
 end)
 
 describe("Grinding experience per minute near the player", function()
-  it("pays (185 + 185 + 143) xp over 30 + 30 + 30 * (26/28)^2 s, the hostile mobs a solo player kills for experience (the elite, the friendly and the gray one left out)", function()
-    local spawns = { { npcId = 100 }, { npcId = 100 }, { npcId = 101 }, { npcId = 102 }, { npcId = 103 }, { npcId = 104 } }
-    local rate, count = Fill.GrindRate(spawns, { level = 28, faction = "Horde", mob = mob, killSeconds = 30 })
-    expect({ rate, count }).to_equal({ 358, 3 })
-  end)
+  it(
+    "pays (185 + 185 + 143) xp over 30 + 30 + 30 * (26/28)^2 s, the hostile mobs a solo player kills for experience (the elite, the friendly and the gray one left out)",
+    function()
+      local spawns =
+        { { npcId = 100 }, { npcId = 100 }, { npcId = 101 }, { npcId = 102 }, { npcId = 103 }, { npcId = 104 } }
+      local rate, count = Fill.GrindRate(spawns, { level = 28, faction = "Horde", mob = mob, killSeconds = 30 })
+      expect({ rate, count }).to_equal({ 358, 3 })
+    end
+  )
   it("doubles while the rested pool lasts: all of it, half of it, none", function()
     local function rate(rested) return math.floor(Fill.RestedRate(370, rested, 3700)) end
     expect({ rate(nil), rate(0), rate(5000), rate(1850) }).to_equal({ 370, 370, 740, 493 })
   end)
-  it("has no rate with no mob worth killing", function()
-    expect(Fill.GrindRate({ { npcId = 102 }, { npcId = 104 } }, { level = 28, faction = "Horde", mob = mob, killSeconds = 30 })).to_be_nil()
-  end)
+  it(
+    "has no rate with no mob worth killing",
+    function()
+      expect(
+        Fill.GrindRate(
+          { { npcId = 102 }, { npcId = 104 } },
+          { level = 28, faction = "Horde", mob = mob, killSeconds = 30 }
+        )
+      ).to_be_nil()
+    end
+  )
 end)
 
 local function at(x, y, map) return { uiMapId = map or 1, x = x, y = y } end
 local QUESTS = {
-  [1] = { name = "Quest One", starts = { at(0.07, 0) }, ends = { at(0.07, 0) },
-    objectives = { { kind = "creature", npcs = { 100 }, count = 4, points = { at(0.14, 0) } } } },
+  [1] = {
+    name = "Quest One",
+    starts = { at(0.07, 0) },
+    ends = { at(0.07, 0) },
+    objectives = { { kind = "creature", npcs = { 100 }, count = 4, points = { at(0.14, 0) } } },
+  },
   [2] = { name = "Quest Two", starts = { at(0.9, 0.9) }, ends = { at(0.35, 0) }, objectives = {} },
-  [3] = { name = "Quest Three", starts = { at(0.9, 0.9) }, ends = { at(0, 0.28) },
-    objectives = { { kind = "creature", npcs = { 100 }, points = { at(0.5, 0.5) } }, { kind = "creature", npcs = { 101 }, points = { at(0, 0.21) } } } },
+  [3] = {
+    name = "Quest Three",
+    starts = { at(0.9, 0.9) },
+    ends = { at(0, 0.28) },
+    objectives = {
+      { kind = "creature", npcs = { 100 }, points = { at(0.5, 0.5) } },
+      { kind = "creature", npcs = { 101 }, points = { at(0, 0.21) } },
+    },
+  },
   [4] = { name = "Held", starts = { at(0.01, 0) }, ends = { at(0.01, 0) }, objectives = {} },
   [5] = { name = "Elsewhere", starts = { at(0.5, 0.5, 2) }, ends = { at(0.5, 0.5, 2) }, objectives = {} },
   [6] = { name = "Gray", starts = { at(0.01, 0) }, ends = { at(0.01, 0) }, objectives = {} },
@@ -162,16 +226,24 @@ local function look(extra)
       if a.inst ~= b.inst then return nil end
       return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) / 7
     end,
-    progress = function(q) if q == 3 then return { { left = 0 }, { left = 3 } } end return {} end,
-    mob = mob, zone = function(uiMapId) return "Zone " .. uiMapId end,
+    progress = function(q)
+      if q == 3 then return { { left = 0 }, { left = 3 } } end
+      return {}
+    end,
+    mob = mob,
+    zone = function(uiMapId) return "Zone " .. uiMapId end,
   }
-  for k, v in pairs(extra or {}) do l[k] = v end
+  for k, v in pairs(extra or {}) do
+    l[k] = v
+  end
   return l
 end
 
 local function whereAt(extra)
   local where = { look = look(), player = { x = 0, y = 0, inst = 1 }, ctx = ctx, killSeconds = 30 }
-  for k, v in pairs(extra or {}) do where[k] = v end
+  for k, v in pairs(extra or {}) do
+    where[k] = v
+  end
   return where
 end
 
@@ -182,62 +254,111 @@ local GUIDES = {
 }
 
 local function input(o)
-  local i = { guides = GUIDES, ctx = ctx, log = { 2, 3 }, player = { x = 0, y = 0, inst = 1 }, look = look(), killSeconds = 30,
-    state = stateAt(28, 11481, 41400, { InLog = function(_, q) return q == 2 or q == 3 end, Complete = function(_, q) return q == 2 end,
-      Gray = function(_, q) return q == 6 end }) }
-  for k, v in pairs(o or {}) do i[k] = v end
+  local i = {
+    guides = GUIDES,
+    ctx = ctx,
+    log = { 2, 3 },
+    player = { x = 0, y = 0, inst = 1 },
+    look = look(),
+    killSeconds = 30,
+    state = stateAt(28, 11481, 41400, {
+      InLog = function(_, q) return q == 2 or q == 3 end,
+      Complete = function(_, q) return q == 2 end,
+      Gray = function(_, q) return q == 6 end,
+    }),
+  }
+  for k, v in pairs(o or {}) do
+    i[k] = v
+  end
   return i
 end
 
 local function ranked(list)
   local out = {}
-  for i, c in ipairs(list) do out[i] = { c.questId, c.kind, c.xp, math.floor(c.seconds + 0.5), math.floor(c.perMinute) } end
+  for i, c in ipairs(list) do
+    out[i] = { c.questId, c.kind, c.xp, math.floor(c.seconds + 0.5), math.floor(c.perMinute) }
+  end
   return out
 end
 
-describe("Quests that fill a grind step, by experience per minute (7 yd/s on foot, a minute at each giver, 30 s an even kill, less below the player)", function()
-  local ALL = { { 2, "turnin", 800, 110, 436 }, { 1, "accept", 1740, 270, 386 }, { 3, "complete", 929, 178, 313 } }
-  local CASES = {
-    { "every reachable quest that beats grinding, best first", {}, 347, { ALL[1], ALL[2] }, 2, 2540 },
-    { "no grinding estimate: every reachable quest", {}, nil, ALL, 2, 3469 },
-    { "nothing beats grinding: no quest", {}, 500, {}, nil, 0 },
-    { "a quest the player set aside is left out", { ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 28,
-      game = "FOREVER", variant = "standard", skipped = { ["2:t"] = true } } }, 347, { ALL[2] }, 1, 1740 },
-  }
-  for _, c in ipairs(CASES) do
-    it(c[1], function()
-      local plan = Fill.Plan(input(c[2]), c[3])
-      expect(ranked(plan.better)).to_equal(c[4])
-      expect(plan.best and plan.best.questId).to_equal(c[5])
-      expect(plan.cover).to_equal(c[6])
+describe(
+  "Quests that fill a grind step, by experience per minute (7 yd/s on foot, a minute at each giver, 30 s an even kill, less below the player)",
+  function()
+    local ALL = { { 2, "turnin", 800, 110, 436 }, { 1, "accept", 1740, 270, 386 }, { 3, "complete", 929, 178, 313 } }
+    local CASES = {
+      { "every reachable quest that beats grinding, best first", {}, 347, { ALL[1], ALL[2] }, 2, 2540 },
+      { "no grinding estimate: every reachable quest", {}, nil, ALL, 2, 3469 },
+      { "nothing beats grinding: no quest", {}, 500, {}, nil, 0 },
+      {
+        "a quest the player set aside is left out",
+        {
+          ctx = {
+            class = "DRUID",
+            race = "Tauren",
+            faction = "Horde",
+            level = 28,
+            game = "FOREVER",
+            variant = "standard",
+            skipped = { ["2:t"] = true },
+          },
+        },
+        347,
+        { ALL[2] },
+        1,
+        1740,
+      },
+    }
+    for _, c in ipairs(CASES) do
+      it(c[1], function()
+        local plan = Fill.Plan(input(c[2]), c[3])
+        expect(ranked(plan.better)).to_equal(c[4])
+        expect(plan.best and plan.best.questId).to_equal(c[5])
+        expect(plan.cover).to_equal(c[6])
+      end)
+    end
+
+    it("weighs no quest that only an item starts, unless it is in the log", function()
+      local quest = { id = 1, name = "The Harvester", starts = { at(1, 0) }, ends = { at(2, 0) }, objectives = {} }
+      local drop = {
+        id = 1,
+        name = "The Harvester",
+        starts = { at(1, 0) },
+        ends = { at(2, 0) },
+        objectives = {},
+        startItem = { id = 5138, name = "Harvester's Head" },
+      }
+      local where = whereAt()
+      expect(Fill.Candidate(1, "accept", quest, where) ~= nil).to_equal(true)
+      expect(Fill.Candidate(1, "accept", drop, where)).to_be_nil()
+      expect(Fill.Candidate(1, "complete", drop, where) ~= nil).to_equal(true)
+    end)
+
+    it("weighs held, gray, other-continent, not-doable and out-of-band quests not at all", function()
+      local seen = {}
+      for _, c in ipairs(Fill.Plan(input(), nil).all) do
+        seen[#seen + 1] = c.questId
+      end
+      table.sort(seen)
+      expect(seen).to_equal({ 1, 2, 3 })
     end)
   end
+)
 
-  it("weighs no quest that only an item starts, unless it is in the log", function()
-    local quest = { id = 1, name = "The Harvester", starts = { at(1, 0) }, ends = { at(2, 0) }, objectives = {} }
-    local drop = { id = 1, name = "The Harvester", starts = { at(1, 0) }, ends = { at(2, 0) }, objectives = {}, startItem = { id = 5138, name = "Harvester's Head" } }
-    local where = whereAt()
-    expect(Fill.Candidate(1, "accept", quest, where) ~= nil).to_equal(true)
-    expect(Fill.Candidate(1, "accept", drop, where)).to_be_nil()
-    expect(Fill.Candidate(1, "complete", drop, where) ~= nil).to_equal(true)
-  end)
-
-  it("weighs held, gray, other-continent, not-doable and out-of-band quests not at all", function()
-    local seen = {}
-    for _, c in ipairs(Fill.Plan(input(), nil).all) do seen[#seen + 1] = c.questId end
-    table.sort(seen)
-    expect(seen).to_equal({ 1, 2, 3 })
-  end)
-end)
-
-local TWO_KILLS = { name = "Two Kills", starts = { at(0.007, 0) }, ends = { at(0.007, 0) },
-  objectives = { { kind = "creature", npcs = { 100 }, required = 2, points = { at(0.014, 0) } } } }
+local TWO_KILLS = {
+  name = "Two Kills",
+  starts = { at(0.007, 0) },
+  ends = { at(0.007, 0) },
+  objectives = { { kind = "creature", npcs = { 100 }, required = 2, points = { at(0.014, 0) } } },
+}
 
 describe("An accept priced on its objective's amount", function()
-  it("kills the 2 the store requires, not a guessed 8: 1 s, 60 at the giver, 1, 2 * 30 s, 1, 60 at the giver", function()
-    local c = Fill.Candidate(1, "accept", TWO_KILLS, whereAt())
-    expect({ c.seconds, c.xp }).to_equal({ 183, 1000 + 2 * 185 })
-  end)
+  it(
+    "kills the 2 the store requires, not a guessed 8: 1 s, 60 at the giver, 1, 2 * 30 s, 1, 60 at the giver",
+    function()
+      local c = Fill.Candidate(1, "accept", TWO_KILLS, whereAt())
+      expect({ c.seconds, c.xp }).to_equal({ 183, 1000 + 2 * 185 })
+    end
+  )
 end)
 
 describe("Quests against grinding while rested", function()
@@ -251,36 +372,54 @@ describe("Quests against grinding while rested", function()
   it("counts the pool once over the quests it lists", function()
     local ranked = Fill.Plan(input({ rested = 1480 }), nil)
     local fought, plain = 0, 0
-    for _, c in ipairs(ranked.better) do fought, plain = fought + c.fought, plain + c.plain end
+    for _, c in ipairs(ranked.better) do
+      fought, plain = fought + c.fought, plain + c.plain
+    end
     expect(ranked.cover).to_equal(plain + fought + math.min(fought, 740))
   end)
 end)
 
 describe("A quest's kills while rested", function()
-  local function xp(rested)
-    return Fill.Candidate(1, "accept", TWO_KILLS, whereAt({ rested = rested })).xp
-  end
+  local function xp(rested) return Fill.Candidate(1, "accept", TWO_KILLS, whereAt({ rested = rested })).xp end
 
-  it("pay twice up to the pool, the quest's own experience once", function()
-    expect({ xp(0), xp(10000), xp(370) }).to_equal({ 1370, 1740, 1555 })
-  end)
+  it(
+    "pay twice up to the pool, the quest's own experience once",
+    function() expect({ xp(0), xp(10000), xp(370) }).to_equal({ 1370, 1740, 1555 }) end
+  )
 end)
 
-describe("A quest item's work: 4 items, 30 s an even kill, 30 * (26/28)^2 s and 143 xp a kill two below at 28", function()
-  local QUICK = 30 * (26 / 28) ^ 2
-  local CASES = {
-    { "the mob that drops it more often, listed last: 25% of 101, so 16 kills", { 104, 100, 101 }, { [104] = 0, [100] = 10, [101] = 25 }, { 16 * QUICK, 16 * 143 } },
-    { "the mob that drops it more often, listed first", { 101, 100, 104 }, { [104] = 0, [100] = 10, [101] = 25 }, { 16 * QUICK, 16 * 143 } },
-    { "no drop rate known: 2 kills an item of the first mob", { 100, 101 }, {}, { 8 * 30, 8 * 185 } },
-  }
-  for _, c in ipairs(CASES) do
-    it(c[1], function()
-      local rates = { dropRate = function(itemId, npcId) return itemId == 5051 and c[3][npcId] or nil end }
-      local seconds, xp = Fill.Work({ kind = "item", id = 5051, npcs = c[2] }, 4, { look = look(rates), ctx = ctx, killSeconds = 30 })
-      expect({ seconds, xp }).to_equal(c[4])
-    end)
+describe(
+  "A quest item's work: 4 items, 30 s an even kill, 30 * (26/28)^2 s and 143 xp a kill two below at 28",
+  function()
+    local QUICK = 30 * (26 / 28) ^ 2
+    local CASES = {
+      {
+        "the mob that drops it more often, listed last: 25% of 101, so 16 kills",
+        { 104, 100, 101 },
+        { [104] = 0, [100] = 10, [101] = 25 },
+        { 16 * QUICK, 16 * 143 },
+      },
+      {
+        "the mob that drops it more often, listed first",
+        { 101, 100, 104 },
+        { [104] = 0, [100] = 10, [101] = 25 },
+        { 16 * QUICK, 16 * 143 },
+      },
+      { "no drop rate known: 2 kills an item of the first mob", { 100, 101 }, {}, { 8 * 30, 8 * 185 } },
+    }
+    for _, c in ipairs(CASES) do
+      it(c[1], function()
+        local rates = { dropRate = function(itemId, npcId) return itemId == 5051 and c[3][npcId] or nil end }
+        local seconds, xp = Fill.Work(
+          { kind = "item", id = 5051, npcs = c[2] },
+          4,
+          { look = look(rates), ctx = ctx, killSeconds = 30 }
+        )
+        expect({ seconds, xp }).to_equal(c[4])
+      end)
+    end
   end
-end)
+)
 
 describe("A quest object and the pull standing over it (map 1000 yards square, 30 s a kill)", function()
   local GUARDS = {
@@ -309,7 +448,11 @@ describe("A quest object and the pull standing over it (map 1000 yards square, 3
   local CASES = {
     { "nothing hostile in reach: 20 s a pickup", { by(103, 3), by(100, 25) }, { 40, 0 } },
     { "one even guard (score 1): 20 s and a 30 s kill worth 185 xp a pickup", { by(100, 3) }, { 100, 370 } },
-    { "one guard three up (score 1.2^6, just under 3): kept, 1.2^3 * 30 s and 185 * 1.15 = 213 xp a kill", { by(105, 3) }, { 143.68, 426 } },
+    {
+      "one guard three up (score 1.2^6, just under 3): kept, 1.2^3 * 30 s and 185 * 1.15 = 213 xp a kill",
+      { by(105, 3) },
+      { 143.68, 426 },
+    },
     { "one guard four up (score 1.2^8, over 3): left out", { by(106, 3) }, nil },
     { "three even guards (score 1 + 2 + 3 = 6, over 3): left out", { by(100, 3), by(100, 6), by(100, 9) }, nil },
   }
@@ -323,11 +466,36 @@ describe("A quest object and the pull standing over it (map 1000 yards square, 3
 
   local BEAR_FORM = 5487
   local FAST = {
-    { "one guard four up (1.2^8 = 4.3, under 3 * 1.5): kept, 1.2^4 * 30 s and 222 xp a kill", { by(106, 3) }, nil, { 164.416, 444 } },
-    { "an even elite (score 4.5): kept, three times the health so 90 s, and 370 xp a kill", { by(108, 3) }, nil, { 220, 740 } },
-    { "a guard two up and an even one (1 + 1.44 * 2.44 = 4.51, just over 4.5): left out", { by(107, 3), by(100, 5) }, nil, nil },
-    { "the same pull for a druid who knows Bear Form (limit 4.5 * 1.2 = 5.4): kept", { by(107, 3), by(100, 5) }, BEAR_FORM, { 186.4, 778 } },
-    { "three even guards (score 6): left out in Bear Form too", { by(100, 3), by(100, 6), by(100, 9) }, BEAR_FORM, nil },
+    {
+      "one guard four up (1.2^8 = 4.3, under 3 * 1.5): kept, 1.2^4 * 30 s and 222 xp a kill",
+      { by(106, 3) },
+      nil,
+      { 164.416, 444 },
+    },
+    {
+      "an even elite (score 4.5): kept, three times the health so 90 s, and 370 xp a kill",
+      { by(108, 3) },
+      nil,
+      { 220, 740 },
+    },
+    {
+      "a guard two up and an even one (1 + 1.44 * 2.44 = 4.51, just over 4.5): left out",
+      { by(107, 3), by(100, 5) },
+      nil,
+      nil,
+    },
+    {
+      "the same pull for a druid who knows Bear Form (limit 4.5 * 1.2 = 5.4): kept",
+      { by(107, 3), by(100, 5) },
+      BEAR_FORM,
+      { 186.4, 778 },
+    },
+    {
+      "three even guards (score 6): left out in Bear Form too",
+      { by(100, 3), by(100, 6), by(100, 9) },
+      BEAR_FORM,
+      nil,
+    },
   }
   for _, c in ipairs(FAST) do
     it("takes the limit the threat hold takes: " .. c[1] .. " (fast goal)", function()
@@ -369,40 +537,64 @@ describe("The step frame on a filled grind step", function()
     local plan = Fill.Plan(input(), rate)
     local stop = Fill.Stop(plan, grind)
     local m = RouteLine.Describe(stop, { text = stop.reason }, {
-      status = function(e) return Port.Element(e, ctx, input().state) end, xp = function() return nil end,
-      name = function(q) return QUESTS[q] and QUESTS[q].name end, waits = function() return nil end, inLog = function() return true end,
-      objectives = function() return 0 end, progress = function() return nil end })
+      status = function(e) return Port.Element(e, ctx, input().state) end,
+      xp = function() return nil end,
+      name = function(q) return QUESTS[q] and QUESTS[q].name end,
+      waits = function() return nil end,
+      inLog = function() return true end,
+      objectives = function() return 0 end,
+      progress = function() return nil end,
+    })
     return stop, m
   end
 
-  it("shows the best quest instead of grinding, its experience and zone, with the grind target as the reason", function()
-    local stop, m = frame(347)
-    expect(stop.id).to_equal("tauracle:fill:2")
-    expect(RouteLine.Headline(m)).to_equal("Instead of grinding: Quest Two" .. DOT .. "800 xp" .. DOT .. "Zone 1")
-    expect(m.reason).to_equal("needs 25000 xp into 28 (13519 to go); quests cover 2540 xp")
-  end)
+  it(
+    "shows the best quest instead of grinding, its experience and zone, with the grind target as the reason",
+    function()
+      local stop, m = frame(347)
+      expect(stop.id).to_equal("tauracle:fill:2")
+      expect(RouteLine.Headline(m)).to_equal("Instead of grinding: Quest Two" .. DOT .. "800 xp" .. DOT .. "Zone 1")
+      expect(m.reason).to_equal("needs 25000 xp into 28 (13519 to go); quests cover 2540 xp")
+    end
+  )
 
   it("lists the quests that beat grinding and the grinding estimate in the hover", function()
     local _, m = frame(347)
-    expect(m.why).to_equal({ "needs 25000 xp into 28 (13519 to go); quests cover 2540 xp",
-      "1. Quest Two: 800 xp, 436 xp/min (Zone 1)", "2. Quest One: 1740 xp, 386 xp/min (Zone 1)",
-      "Grinding here: about 347 xp/min" })
+    expect(m.why).to_equal({
+      "needs 25000 xp into 28 (13519 to go); quests cover 2540 xp",
+      "1. Quest Two: 800 xp, 436 xp/min (Zone 1)",
+      "2. Quest One: 1740 xp, 386 xp/min (Zone 1)",
+      "Grinding here: about 347 xp/min",
+    })
   end)
 
-  it("is no stop when no quest beats grinding", function()
-    expect(Fill.Stop(Fill.Plan(input(), 500), grind)).to_be_nil()
-  end)
+  it(
+    "is no stop when no quest beats grinding",
+    function() expect(Fill.Stop(Fill.Plan(input(), 500), grind)).to_be_nil() end
+  )
 
   local function campOf(mobs, rows, level, rested)
     local spawns = {}
     for id, row in ipairs(rows) do
-      for i = 1, row.n do spawns[#spawns + 1] = { npcId = id, x = row.x + i / 10000, y = row.y } end
+      for i = 1, row.n do
+        spawns[#spawns + 1] = { npcId = id, x = row.x + i / 10000, y = row.y }
+      end
       mobs[id].react = mobs[id].react or { Horde = "hostile" }
       mobs[id].rank = mobs[id].rank or "normal"
     end
-    return Fill.GrindCamp({ source = { Near = function() return spawns end, Mob = function(_, id) return mobs[id] end },
-      size = function() return 4000, 3000 end, uiMapId = 1, x = 0.2, y = 0.3, level = level, faction = "Horde", killSeconds = 30, toGo = 50000, rested = rested,
-      risky = function() return false end })
+    return Fill.GrindCamp({
+      source = { Near = function() return spawns end, Mob = function(_, id) return mobs[id] end },
+      size = function() return 4000, 3000 end,
+      uiMapId = 1,
+      x = 0.2,
+      y = 0.3,
+      level = level,
+      faction = "Horde",
+      killSeconds = 30,
+      toGo = 50000,
+      rested = rested,
+      risky = function() return false end,
+    })
   end
 
   it("halves a camp's grind minutes over the rested pool, as the trip between camps does", function()
@@ -414,45 +606,79 @@ describe("The step frame on a filled grind step", function()
   end)
 
   it("grinds on neither elites, the other side's people nor the mobs beside them", function()
-    local camp = campOf({ { name = "Elite", minLevel = 25, maxLevel = 25, rank = "elite" },
+    local camp = campOf({
+      { name = "Elite", minLevel = 25, maxLevel = 25, rank = "elite" },
       { name = "Guard", minLevel = 29, maxLevel = 29, react = { Horde = "hostile", Alliance = "friendly" } },
-      { name = "Beside", minLevel = 29, maxLevel = 29 }, { name = "Beast", minLevel = 27, maxLevel = 27 }, { name = "By the elite", minLevel = 29, maxLevel = 29 } },
-      { { n = 40, x = 0.2, y = 0.2 }, { n = 40, x = 0.4, y = 0.2 }, { n = 40, x = 0.4, y = 0.2 }, { n = 20, x = 0.8, y = 0.8 }, { n = 40, x = 0.2, y = 0.2 } }, 30)
+      { name = "Beside", minLevel = 29, maxLevel = 29 },
+      { name = "Beast", minLevel = 27, maxLevel = 27 },
+      { name = "By the elite", minLevel = 29, maxLevel = 29 },
+    }, {
+      { n = 40, x = 0.2, y = 0.2 },
+      { n = 40, x = 0.4, y = 0.2 },
+      { n = 40, x = 0.4, y = 0.2 },
+      { n = 20, x = 0.8, y = 0.8 },
+      { n = 40, x = 0.2, y = 0.2 },
+    }, 30)
     expect(camp.name).to_equal("Beast")
   end)
 
   it("names both mobs of a mixed camp, their levels, and leads to one of the first", function()
-    local camp = campOf({ { name = "Bear", minLevel = 25, maxLevel = 26 }, { name = "Strider", minLevel = 30, maxLevel = 31 }, { name = "Wolf", minLevel = 28, maxLevel = 28 } },
-      { { n = 10, x = 0.21, y = 0.2 }, { n = 9, x = 0.22, y = 0.2 }, { n = 8, x = 0.215, y = 0.2 } }, 30)
+    local camp = campOf({
+      { name = "Bear", minLevel = 25, maxLevel = 26 },
+      { name = "Strider", minLevel = 30, maxLevel = 31 },
+      { name = "Wolf", minLevel = 28, maxLevel = 28 },
+    }, { { n = 10, x = 0.21, y = 0.2 }, { n = 9, x = 0.22, y = 0.2 }, { n = 8, x = 0.215, y = 0.2 } }, 30)
     expect({ camp.name, camp.min, camp.max, camp.point.x < 0.212 }).to_equal({ "Bear and Strider", 25, 31, true })
   end)
 
-  it("names a rare that stands beside the camp, but neither a gray one, one far off nor one of no known level", function()
-    local camp = campOf({ { name = "Coastrunner", minLevel = 30, maxLevel = 31 }, { name = "Scargil", minLevel = 30, maxLevel = 30, rank = "rare" },
-      { name = "Gray Rare", minLevel = 20, maxLevel = 20, rank = "rare" }, { name = "Far Rare", minLevel = 30, maxLevel = 30, rank = "rareelite" },
-      { name = "Unknown Rare", minLevel = 9999, maxLevel = 9999, rank = "rare" } },
-      { { n = 10, x = 0.2, y = 0.2 }, { n = 1, x = 0.205, y = 0.2 }, { n = 1, x = 0.2, y = 0.21 }, { n = 1, x = 0.8, y = 0.8 }, { n = 1, x = 0.23, y = 0.2 } }, 30)
-    expect({ camp.name, camp.rares }).to_equal({ "Coastrunner", { { name = "Scargil", level = 30, rank = "rare" } } })
-  end)
+  it(
+    "names a rare that stands beside the camp, but neither a gray one, one far off nor one of no known level",
+    function()
+      local camp = campOf({
+        { name = "Coastrunner", minLevel = 30, maxLevel = 31 },
+        { name = "Scargil", minLevel = 30, maxLevel = 30, rank = "rare" },
+        { name = "Gray Rare", minLevel = 20, maxLevel = 20, rank = "rare" },
+        { name = "Far Rare", minLevel = 30, maxLevel = 30, rank = "rareelite" },
+        { name = "Unknown Rare", minLevel = 9999, maxLevel = 9999, rank = "rare" },
+      }, {
+        { n = 10, x = 0.2, y = 0.2 },
+        { n = 1, x = 0.205, y = 0.2 },
+        { n = 1, x = 0.2, y = 0.21 },
+        { n = 1, x = 0.8, y = 0.8 },
+        { n = 1, x = 0.23, y = 0.2 },
+      }, 30)
+      expect({ camp.name, camp.rares }).to_equal({ "Coastrunner", { { name = "Scargil", level = 30, rank = "rare" } } })
+    end
+  )
 
   it("lists the rares beside the camp nearest first", function()
-    local camp = campOf({ { name = "Coastrunner", minLevel = 30, maxLevel = 31 }, { name = "Alpha", minLevel = 30, maxLevel = 30, rank = "rare" },
-      { name = "Zed", minLevel = 30, maxLevel = 30, rank = "rare" } },
-      { { n = 10, x = 0.2, y = 0.2 }, { n = 1, x = 0.23, y = 0.2 }, { n = 1, x = 0.205, y = 0.2 } }, 30)
+    local camp = campOf({
+      { name = "Coastrunner", minLevel = 30, maxLevel = 31 },
+      { name = "Alpha", minLevel = 30, maxLevel = 30, rank = "rare" },
+      { name = "Zed", minLevel = 30, maxLevel = 30, rank = "rare" },
+    }, { { n = 10, x = 0.2, y = 0.2 }, { n = 1, x = 0.23, y = 0.2 }, { n = 1, x = 0.205, y = 0.2 } }, 30)
     local names = {}
-    for i, r in ipairs(camp.rares) do names[i] = r.name end
+    for i, r in ipairs(camp.rares) do
+      names[i] = r.name
+    end
     expect(names).to_equal({ "Zed", "Alpha" })
   end)
 
   it("takes a mob by its highest level", function()
-    local camp = campOf({ { name = "Wide", minLevel = 36, maxLevel = 37 }, { name = "Even", minLevel = 33, maxLevel = 33 } },
-      { { n = 40, x = 0.2, y = 0.3 }, { n = 10, x = 0.8, y = 0.8 } }, 33)
+    local camp = campOf(
+      { { name = "Wide", minLevel = 36, maxLevel = 37 }, { name = "Even", minLevel = 33, maxLevel = 33 } },
+      { { n = 40, x = 0.2, y = 0.3 }, { n = 10, x = 0.8, y = 0.8 } },
+      33
+    )
     expect(camp.name).to_equal("Even")
   end)
 
   it("grinds on mobs near the player's level before mobs three levels higher that pay a little more each", function()
-    local camp = campOf({ { name = "Even", minLevel = 33, maxLevel = 33 }, { name = "Higher", minLevel = 36, maxLevel = 36 } },
-      { { n = 40, x = 0.2, y = 0.2 }, { n = 40, x = 0.2, y = 0.4 } }, 33)
+    local camp = campOf(
+      { { name = "Even", minLevel = 33, maxLevel = 33 }, { name = "Higher", minLevel = 36, maxLevel = 36 } },
+      { { n = 40, x = 0.2, y = 0.2 }, { n = 40, x = 0.2, y = 0.4 } },
+      33
+    )
     expect(camp.name).to_equal("Even")
   end)
 end)

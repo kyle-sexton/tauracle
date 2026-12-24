@@ -42,19 +42,22 @@ local text, has = TestCombatSetup.text, TestCombatSetup.has
 ns.GeneratedPlan = { barRoles = __roles }
 
 describe("First setup on Turok", function()
-  it("offers, after the wizard, the macros, their buttons and mouse buttons, saying what each slot holds now; nothing changes yet", function()
-    game.slots[61], game.slots[1], game.slots[2] = "Attack", "Claw", "Rake"
-    game.bindings.BUTTON5 = "TOGGLEAUTORUN"
-    CS:Offer("login")
-    expect(setupDialog().shown).to_equal(true)
-    expect(game.writes).to_equal(0)
-    expect(has(text(), "Main bar 1: Claw -> TAUR_Builder (Claw moves to Bar 2 button 2)")).to_equal(true)
-    expect(has(text(), "Cat Form bar 1: empty -> TAUR_Builder")).to_equal(true)
-    expect(has(text(), "Main bar 2: Rake -> TAUR_Finisher (Rake moves to Bar 2 button 3)")).to_equal(true)
-    expect(has(text(), "Side mouse button 5: TAUR_Finisher (was TOGGLEAUTORUN)")).to_equal(true)
-    expect(has(text(), "Middle mouse button: Interact")).to_equal(true)
-    expect(has(text(), "account-wide: the mouse buttons change on every character")).to_equal(true)
-  end)
+  it(
+    "offers, after the wizard, the macros, their buttons and mouse buttons, saying what each slot holds now; nothing changes yet",
+    function()
+      game.slots[61], game.slots[1], game.slots[2] = "Attack", "Claw", "Rake"
+      game.bindings.BUTTON5 = "TOGGLEAUTORUN"
+      CS:Offer("login")
+      expect(setupDialog().shown).to_equal(true)
+      expect(game.writes).to_equal(0)
+      expect(has(text(), "Main bar 1: Claw -> TAUR_Builder (Claw moves to Bar 2 button 2)")).to_equal(true)
+      expect(has(text(), "Cat Form bar 1: empty -> TAUR_Builder")).to_equal(true)
+      expect(has(text(), "Main bar 2: Rake -> TAUR_Finisher (Rake moves to Bar 2 button 3)")).to_equal(true)
+      expect(has(text(), "Side mouse button 5: TAUR_Finisher (was TOGGLEAUTORUN)")).to_equal(true)
+      expect(has(text(), "Middle mouse button: Interact")).to_equal(true)
+      expect(has(text(), "account-wide: the mouse buttons change on every character")).to_equal(true)
+    end
+  )
 
   it("declining changes nothing and does not ask again at the next login", function()
     click("TauracleCombatSetup", "Not now")
@@ -164,7 +167,10 @@ end)
 
 describe("Set up combat again", function()
   local reports = {}
-  ns.Facade:Register("Window", { Report = function(_, tab, title, lines) reports[#reports + 1] = { tab = tab, title = title, lines = lines } end })
+  ns.Facade:Register(
+    "Window",
+    { Report = function(_, tab, title, lines) reports[#reports + 1] = { tab = tab, title = title, lines = lines } end }
+  )
 
   it("offers a binding that differs even when every macro exists and is placed", function()
     confirmSetup()
@@ -196,19 +202,22 @@ describe("Set up combat again", function()
     hideDialogs()
   end)
 
-  it("deletes the Tauracle macros the plan no longer names, keeps TAUR_Target and puts it on a free main-bar slot", function()
-    setupDialog():Hide()
-    game.macros.TAUR_Old, game.macros.TAUR_Target, game.slots[5] = "/cast Old", "/targetexact Kobold", "TAUR_Old"
-    CS:Offer("again")
-    expect(has(text(), "Delete unused macros: TAUR_Old")).to_equal(true)
-    expect(has(text(), "Main bar 4: empty -> TAUR_Target")).to_equal(true)
-    confirmSetup()
-    expect(game.macros.TAUR_Old).to_be_nil()
-    expect(game.slots[5]).to_be_nil()
-    expect(game.macros.TAUR_Target).to_equal("/targetexact Kobold")
-    expect(game.slots[4]).to_equal("TAUR_Target")
-    expect(last("combat-setup").data.deleted).to_equal("TAUR_Old")
-  end)
+  it(
+    "deletes the Tauracle macros the plan no longer names, keeps TAUR_Target and puts it on a free main-bar slot",
+    function()
+      setupDialog():Hide()
+      game.macros.TAUR_Old, game.macros.TAUR_Target, game.slots[5] = "/cast Old", "/targetexact Kobold", "TAUR_Old"
+      CS:Offer("again")
+      expect(has(text(), "Delete unused macros: TAUR_Old")).to_equal(true)
+      expect(has(text(), "Main bar 4: empty -> TAUR_Target")).to_equal(true)
+      confirmSetup()
+      expect(game.macros.TAUR_Old).to_be_nil()
+      expect(game.slots[5]).to_be_nil()
+      expect(game.macros.TAUR_Target).to_equal("/targetexact Kobold")
+      expect(game.slots[4]).to_equal("TAUR_Target")
+      expect(last("combat-setup").data.deleted).to_equal("TAUR_Old")
+    end
+  )
 
   it("moves a bar macro off a slot it no longer belongs on", function()
     game.slots[1], game.slots[40] = nil, "TAUR_Builder"
@@ -223,7 +232,10 @@ describe("Set up combat again", function()
   it("a failure closing the settings window cannot abort the offer", function()
     game.bindings.BUTTON5 = "TOGGLEAUTORUN"
     local close, tried = api.CloseOptions, 0
-    api.CloseOptions = function() tried = tried + 1 error("boom") end
+    api.CloseOptions = function()
+      tried = tried + 1
+      error("boom")
+    end
     CS:Again()
     api.CloseOptions = close
     expect(tried).to_equal(1)
@@ -234,25 +246,32 @@ describe("Set up combat again", function()
 end)
 
 describe("Each macro's mouse button", function()
-  it("is a per-character setting, the plan's key by default, offering the side and middle mouse buttons or none", function()
-    ns.CombatSetupKeys(MACROS)
-    local o = ns.Settings:Option("macroKeyTAUR_Finisher")
-    expect(o.default).to_equal("BUTTON5")
-    expect(o.perCharacter).to_equal(true)
-    expect(o.kind).to_equal("choice")
-    local values = {}
-    for i, c in ipairs(o.choices()) do values[i] = c.value end
-    expect(values).to_equal({ "none", "BUTTON3", "BUTTON4", "BUTTON5" })
-    expect(ns.Settings:Option("macroKeyTAUR_Builder").default).to_equal("none")
-    ns.CombatSetupKeys({ { name = "TAUR_Other", key = "BUTTON4" } })
-    expect(o.shown()).to_equal(true)
-    expect(ns.Settings:Option("macroKeyTAUR_Other").shown()).to_equal(false)
-  end)
+  it(
+    "is a per-character setting, the plan's key by default, offering the side and middle mouse buttons or none",
+    function()
+      ns.CombatSetupKeys(MACROS)
+      local o = ns.Settings:Option("macroKeyTAUR_Finisher")
+      expect(o.default).to_equal("BUTTON5")
+      expect(o.perCharacter).to_equal(true)
+      expect(o.kind).to_equal("choice")
+      local values = {}
+      for i, c in ipairs(o.choices()) do
+        values[i] = c.value
+      end
+      expect(values).to_equal({ "none", "BUTTON3", "BUTTON4", "BUTTON5" })
+      expect(ns.Settings:Option("macroKeyTAUR_Builder").default).to_equal("none")
+      ns.CombatSetupKeys({ { name = "TAUR_Other", key = "BUTTON4" } })
+      expect(o.shown()).to_equal(true)
+      expect(ns.Settings:Option("macroKeyTAUR_Other").shown()).to_equal(false)
+    end
+  )
 
   it("explains the setting in words that read right whether the choice is a button or None", function()
     ns.CombatSetupKeys(MACROS)
-    expect(ns.Settings:Option("macroKeyTAUR_Builder").description).to_equal("The mouse button that runs TAUR_Builder on this "
-      .. "character, or None to leave it unbound. Combat setup offers to move the binding when you choose another, after you confirm.")
+    expect(ns.Settings:Option("macroKeyTAUR_Builder").description).to_equal(
+      "The mouse button that runs TAUR_Builder on this "
+        .. "character, or None to leave it unbound. Combat setup offers to move the binding when you choose another, after you confirm."
+    )
   end)
 
   it("a new key offers to move the binding there, clearing the old key, and remembers which key it bound", function()
@@ -278,39 +297,44 @@ describe("Each macro's mouse button", function()
     expect(game.bindings["CTRL-F"]).to_equal("MACRO TAUR_Finisher")
   end)
 
-  it("a macro on the middle button takes it from Interact, which is then not offered back; none gives it back", function()
-    ns.Settings:Set("macroKeyTAUR_Builder", "BUTTON3")
-    expect(has(text(), "Middle mouse button: TAUR_Builder (was INTERACTTARGET)")).to_equal(true)
-    confirmSetup()
-    expect(game.bindings.BUTTON3).to_equal("MACRO TAUR_Builder")
-    CS:Offer("again")
-    expect(setupDialog().shown and has(text(), "Interact")).to_equal(false)
-    setupDialog():Hide()
-    ns.Settings:Set("macroKeyTAUR_Builder", "none")
-    expect(has(text(), "Middle mouse button: nothing (was TAUR_Builder)")).to_equal(true)
-    confirmSetup()
-    expect(game.bindings.BUTTON3).to_be_nil()
-    expect(TauracleCharacter.combatSetup.bound.TAUR_Builder).to_be_nil()
-    CS:Offer("again")
-    expect(has(text(), "Middle mouse button: Interact")).to_equal(true)
-    confirmSetup()
-    expect(game.bindings.BUTTON3).to_equal("INTERACTTARGET")
-    game.bindings["CTRL-F"] = nil
-    ns.Settings:Set("macroKeyTAUR_Finisher", "BUTTON5")
-    expect(has(text(), "Side mouse button 5: TAUR_Finisher")).to_equal(true)
-    confirmSetup()
-    expect(game.bindings.BUTTON5).to_equal("MACRO TAUR_Finisher")
-    expect(TauracleCharacter.combatSetup.bound.TAUR_Finisher).to_equal("BUTTON5")
-  end)
+  it(
+    "a macro on the middle button takes it from Interact, which is then not offered back; none gives it back",
+    function()
+      ns.Settings:Set("macroKeyTAUR_Builder", "BUTTON3")
+      expect(has(text(), "Middle mouse button: TAUR_Builder (was INTERACTTARGET)")).to_equal(true)
+      confirmSetup()
+      expect(game.bindings.BUTTON3).to_equal("MACRO TAUR_Builder")
+      CS:Offer("again")
+      expect(setupDialog().shown and has(text(), "Interact")).to_equal(false)
+      setupDialog():Hide()
+      ns.Settings:Set("macroKeyTAUR_Builder", "none")
+      expect(has(text(), "Middle mouse button: nothing (was TAUR_Builder)")).to_equal(true)
+      confirmSetup()
+      expect(game.bindings.BUTTON3).to_be_nil()
+      expect(TauracleCharacter.combatSetup.bound.TAUR_Builder).to_be_nil()
+      CS:Offer("again")
+      expect(has(text(), "Middle mouse button: Interact")).to_equal(true)
+      confirmSetup()
+      expect(game.bindings.BUTTON3).to_equal("INTERACTTARGET")
+      game.bindings["CTRL-F"] = nil
+      ns.Settings:Set("macroKeyTAUR_Finisher", "BUTTON5")
+      expect(has(text(), "Side mouse button 5: TAUR_Finisher")).to_equal(true)
+      confirmSetup()
+      expect(game.bindings.BUTTON5).to_equal("MACRO TAUR_Finisher")
+      expect(TauracleCharacter.combatSetup.bound.TAUR_Finisher).to_equal("BUTTON5")
+    end
+  )
 end)
 
 describe("The bar layout's slots for each macro", function()
   it("keep a macro on a slot only the layout gives it (Setup.lua passes BarLayout.MacroSlots to Layout)", function()
     local asked
-    ns.Facade:Register("BarLayout", { MacroSlots = function(roles, class, macros)
-      asked = { roles = roles, class = class, count = #macros }
-      return { TAUR_Builder = { 1, 73, 97 } }
-    end })
+    ns.Facade:Register("BarLayout", {
+      MacroSlots = function(roles, class, macros)
+        asked = { roles = roles, class = class, count = #macros }
+        return { TAUR_Builder = { 1, 73, 97 } }
+      end,
+    })
     local generated = ns.GeneratedPlan
     ns.GeneratedPlan = { barRoles = { classes = {} } }
     setupDialog():Hide()
@@ -330,22 +354,61 @@ describe("The pages a macro's page list takes", function()
   local ALL = { "caster", "cat", "prowl", "bear" }
   for _, case in ipairs({
     { what = "a druid knowing Cat Form", class = "DRUID", list = ALL, known = { 768 }, pages = { 1, 7 } },
-    { what = "a druid knowing Cat Form and Prowl", class = "DRUID", list = ALL, known = { 768, 5215 }, pages = { 1, 7, 8 } },
+    {
+      what = "a druid knowing Cat Form and Prowl",
+      class = "DRUID",
+      list = ALL,
+      known = { 768, 5215 },
+      pages = { 1, 7, 8 },
+    },
     { what = "a druid knowing no form", class = "DRUID", list = ALL, known = {}, pages = { 1 } },
     { what = "a druid knowing Dire Bear Form only", class = "DRUID", list = ALL, known = { 9634 }, pages = { 1, 9 } },
-    { what = "a druid's bear-only macro, Bear Form known", class = "DRUID", list = { "bear" }, known = { 768, 5487 }, pages = { 9 } },
-    { what = "a druid healer's list without the main bar", class = "DRUID", list = { "cat", "prowl", "bear" }, known = { 768, 5487 }, pages = { 7, 9 } },
-    { what = "a rogue's list naming Stealth, knowing Stealth", class = "ROGUE", list = { "none", "stealth" }, known = { 1784 }, pages = { 1, 7 } },
-    { what = "a rogue's list naming Stealth, not knowing it", class = "ROGUE", list = { "none", "stealth" }, known = {}, pages = { 1 } },
-    { what = "a warrior's stance list, knowing two stances", class = "WARRIOR", list = { "battle", "defensive", "berserker" },
-      known = { 2457, 71, 768 }, pages = { 7, 8 } },
+    {
+      what = "a druid's bear-only macro, Bear Form known",
+      class = "DRUID",
+      list = { "bear" },
+      known = { 768, 5487 },
+      pages = { 9 },
+    },
+    {
+      what = "a druid healer's list without the main bar",
+      class = "DRUID",
+      list = { "cat", "prowl", "bear" },
+      known = { 768, 5487 },
+      pages = { 7, 9 },
+    },
+    {
+      what = "a rogue's list naming Stealth, knowing Stealth",
+      class = "ROGUE",
+      list = { "none", "stealth" },
+      known = { 1784 },
+      pages = { 1, 7 },
+    },
+    {
+      what = "a rogue's list naming Stealth, not knowing it",
+      class = "ROGUE",
+      list = { "none", "stealth" },
+      known = {},
+      pages = { 1 },
+    },
+    {
+      what = "a warrior's stance list, knowing two stances",
+      class = "WARRIOR",
+      list = { "battle", "defensive", "berserker" },
+      known = { 2457, 71, 768 },
+      pages = { 7, 8 },
+    },
     { what = "a macro with no page list", class = "DRUID", known = { 768, 5215 }, pages = { 1 } },
     { what = "a class the roles do not list", class = "UNLISTED", list = { "cat" }, known = { 768 }, pages = {} },
   }) do
     it("are " .. table.concat(case.pages, ",") .. " for " .. case.what, function()
       local known = {}
-      for _, id in ipairs(case.known) do known[id] = true end
-      expect(CS.MacroPages(__roles, case.class, function(id) return known[id] == true end, case.list)).to_equal(case.pages)
+      for _, id in ipairs(case.known) do
+        known[id] = true
+      end
+      expect(CS.MacroPages(__roles, case.class, function(id) return known[id] == true end, case.list)).to_equal(
+        case.pages
+      )
     end)
   end
 
@@ -369,7 +432,9 @@ describe("The bars stay yours", function()
   local reports = {}
   ns.Facade.Window.Report = function(_, _, _, lines) reports[#reports + 1] = lines end
   api.PlaceSaved = function(action, slot)
-    if game.inCombat or game.slots[slot] or (action.kind == "macro" and not game.macros[action.name]) then return false end
+    if game.inCombat or game.slots[slot] or (action.kind == "macro" and not game.macros[action.name]) then
+      return false
+    end
     write()
     game.slots[slot] = action.name
     return true
@@ -481,7 +546,9 @@ describe("The bars stay yours", function()
     local function copy(t)
       if type(t) ~= "table" then return t end
       local out = {}
-      for k, v in pairs(t) do out[k] = copy(v) end
+      for k, v in pairs(t) do
+        out[k] = copy(v)
+      end
       return out
     end
     TauracleCharacter = copy(TauracleCharacter)
@@ -489,32 +556,46 @@ describe("The bars stay yours", function()
 
   for _, since in ipairs({ "none", "autoLootDefault", "SoftTargetInteract" }) do
     for _, reloaded in ipairs({ false, true }) do
-      it(string.format("Undo puts back the loot settings the setup turned on (player changed %s since, reload %s)", since, tostring(reloaded)), function()
-        game.cvars.autoLootDefault, game.cvars.SoftTargetInteract = "0", "1"
-        offerAndAnswerLoot("Turn on")
-        expect(game.cvars.autoLootDefault).to_equal("1")
-        expect(game.cvars.SoftTargetInteract).to_equal("3")
-        if reloaded then reload() end
-        local mine = { autoLootDefault = "0", SoftTargetInteract = "2" }
-        if since ~= "none" then game.cvars[since] = mine[since] end
-        CS:Undo()
-        expect(game.cvars.autoLootDefault).to_equal("0")
-        expect(game.cvars.SoftTargetInteract).to_equal(since == "SoftTargetInteract" and "2" or "1")
-        local data, lines = last("combat-setup").data, reports[#reports]
-        expect(data.cvars).to_equal(({ none = "autoLootDefault:0,SoftTargetInteract:1", autoLootDefault = "SoftTargetInteract:1",
-          SoftTargetInteract = "autoLootDefault:0" })[since])
-        expect(data.cvarsChanged).to_equal(since == "none" and "" or since)
-        local put = { none = "Loot settings put back: Auto loot (autoLootDefault 0), Interact key (SoftTargetInteract 1)",
-          autoLootDefault = "Loot settings put back: Interact key (SoftTargetInteract 1)",
-          SoftTargetInteract = "Loot settings put back: Auto loot (autoLootDefault 0)" }
-        expect(has(table.concat(lines, "\n"), put[since])).to_equal(true)
-        if since ~= "none" then
-          expect(lines[#lines]).to_equal("Loot settings left as you changed them since: "
-            .. (since == "autoLootDefault" and "Auto loot" or "Interact key"))
+      it(
+        string.format(
+          "Undo puts back the loot settings the setup turned on (player changed %s since, reload %s)",
+          since,
+          tostring(reloaded)
+        ),
+        function()
+          game.cvars.autoLootDefault, game.cvars.SoftTargetInteract = "0", "1"
+          offerAndAnswerLoot("Turn on")
+          expect(game.cvars.autoLootDefault).to_equal("1")
+          expect(game.cvars.SoftTargetInteract).to_equal("3")
+          if reloaded then reload() end
+          local mine = { autoLootDefault = "0", SoftTargetInteract = "2" }
+          if since ~= "none" then game.cvars[since] = mine[since] end
+          CS:Undo()
+          expect(game.cvars.autoLootDefault).to_equal("0")
+          expect(game.cvars.SoftTargetInteract).to_equal(since == "SoftTargetInteract" and "2" or "1")
+          local data, lines = last("combat-setup").data, reports[#reports]
+          expect(data.cvars).to_equal(({
+            none = "autoLootDefault:0,SoftTargetInteract:1",
+            autoLootDefault = "SoftTargetInteract:1",
+            SoftTargetInteract = "autoLootDefault:0",
+          })[since])
+          expect(data.cvarsChanged).to_equal(since == "none" and "" or since)
+          local put = {
+            none = "Loot settings put back: Auto loot (autoLootDefault 0), Interact key (SoftTargetInteract 1)",
+            autoLootDefault = "Loot settings put back: Interact key (SoftTargetInteract 1)",
+            SoftTargetInteract = "Loot settings put back: Auto loot (autoLootDefault 0)",
+          }
+          expect(has(table.concat(lines, "\n"), put[since])).to_equal(true)
+          if since ~= "none" then
+            expect(lines[#lines]).to_equal(
+              "Loot settings left as you changed them since: "
+                .. (since == "autoLootDefault" and "Auto loot" or "Interact key")
+            )
+          end
+          CS:Undo()
+          expect(reports[#reports][1]).to_equal("No setup to undo.")
         end
-        CS:Undo()
-        expect(reports[#reports][1]).to_equal("No setup to undo.")
-      end)
+      )
     end
   end
 
@@ -554,11 +635,25 @@ end)
 
 describe("ClientApi writes", function()
   it("refuse in combat, and never call the game", function()
-    local names = { "CreateMacro", "EditMacro", "DeleteMacro", "PickupMacro", "PickupAction", "PlaceAction", "SetBinding", "SetBindingMacro", "SaveBindings", "InCombatLockdown" }
+    local names = {
+      "CreateMacro",
+      "EditMacro",
+      "DeleteMacro",
+      "PickupMacro",
+      "PickupAction",
+      "PlaceAction",
+      "SetBinding",
+      "SetBindingMacro",
+      "SaveBindings",
+      "InCombatLockdown",
+    }
     local calls, saved, inCombat = 0, {}, api.InCombat
     for _, name in ipairs(names) do
       saved[name] = _G[name]
-      _G[name] = function() calls = calls + 1 return true end
+      _G[name] = function()
+        calls = calls + 1
+        return true
+      end
     end
     _G.InCombatLockdown = function() return true end
     api.InCombat = real.InCombat
@@ -574,22 +669,39 @@ describe("ClientApi writes", function()
     expect(real.SetCVar("autoLootDefault", "1")).to_equal(false)
     expect(real.PlaceSaved({ kind = "spell", id = 1079, name = "Rip" }, 7)).to_equal(false)
     expect(calls).to_equal(0)
-    for _, name in ipairs(names) do _G[name] = saved[name] end
+    for _, name in ipairs(names) do
+      _G[name] = saved[name]
+    end
     api.InCombat = inCombat
   end)
 
   it("put a saved spell, item or macro back on an empty slot, and refuse one the game cannot pick up", function()
-    local names = { "InCombatLockdown", "HasAction", "GetCursorInfo", "PickupSpell", "PickupItem", "PickupMacro", "PlaceAction", "ClearCursor" }
+    local names = {
+      "InCombatLockdown",
+      "HasAction",
+      "GetCursorInfo",
+      "PickupSpell",
+      "PickupItem",
+      "PickupMacro",
+      "PlaceAction",
+      "ClearCursor",
+    }
     local saved, spell, item, inCombat, hasAction = {}, C_Spell, C_Item, api.InCombat, api.HasAction
-    for _, name in ipairs(names) do saved[name] = _G[name] end
+    for _, name in ipairs(names) do
+      saved[name] = _G[name]
+    end
     local slots, cursor, macros = {}, nil, { TAUR_Builder = true }
     _G.InCombatLockdown = function() return false end
     _G.HasAction = function(slot) return slots[slot] ~= nil end
     _G.GetCursorInfo = function() return cursor end
     _G.PickupSpell = function(id) cursor = "spell:" .. id end
     _G.PickupItem = function(id) cursor = "item:" .. id end
-    _G.PickupMacro = function(name) if macros[name] then cursor = "macro:" .. name end end
-    _G.PlaceAction = function(slot) slots[slot], cursor = cursor, nil end
+    _G.PickupMacro = function(name)
+      if macros[name] then cursor = "macro:" .. name end
+    end
+    _G.PlaceAction = function(slot)
+      slots[slot], cursor = cursor, nil
+    end
     _G.ClearCursor = function() cursor = nil end
     C_Spell, C_Item = nil, nil
     api.InCombat, api.HasAction = real.InCombat, real.HasAction
@@ -600,7 +712,9 @@ describe("ClientApi writes", function()
     expect(real.PlaceSaved({ kind = "macro", name = "TAUR_Gone" }, 9)).to_equal(false)
     expect(real.PlaceSaved({ kind = "macro", name = "TAUR_Builder" }, 9)).to_equal(true)
     expect(real.PlaceSaved({ kind = "flyout", id = 9 }, 10)).to_equal(false)
-    for _, name in ipairs(names) do _G[name] = saved[name] end
+    for _, name in ipairs(names) do
+      _G[name] = saved[name]
+    end
     C_Spell, C_Item, api.InCombat, api.HasAction = spell, item, inCombat, hasAction
   end)
 end)

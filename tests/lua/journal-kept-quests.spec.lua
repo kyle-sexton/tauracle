@@ -14,9 +14,18 @@ describe("Journal kept quest kinds", function()
   it("keeps quest-log, quest-xp, auto and route-skip entries while other kinds fill the cap", function()
     TauracleJournal = nil
     ns.Journal:Init()
-    for _, kind in ipairs({ "quest-log", "quest-xp", "auto", "route-skip" }) do ns.Journal:Append(kind, "first", {}) end
-    for i = 1, ns.Journal.cap + 10 do ns.Journal:Append("quest-observed", tostring(i), {}) end
-    expect({ count("quest-log"), count("quest-xp"), count("auto"), count("route-skip"), count("quest-observed") })
-      .to_equal({ 1, 1, 1, 1, ns.Journal.cap })
+    for _, kind in ipairs({ "quest-log", "quest-xp", "auto", "route-skip" }) do
+      ns.Journal:Append(kind, "first", {})
+    end
+    for i = 1, ns.Journal.cap + 10 do
+      ns.Journal:Append("quest-observed", tostring(i), {})
+    end
+    expect({ count("quest-log"), count("quest-xp"), count("auto"), count("route-skip"), count("quest-observed") }).to_equal({
+      1,
+      1,
+      1,
+      1,
+      ns.Journal.cap,
+    })
   end)
 end)

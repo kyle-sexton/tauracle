@@ -35,18 +35,34 @@ api.NameBinding = function() end
 api.PlayerMapId = function() return nil end
 api.QuestLogIds = function() return {} end
 api.MapName = function(id) return ({ [1412] = "Mulgore", [1413] = "The Barrens" })[id] end
-api.CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end
+api.CreateFrame = function()
+  return { RegisterEvent = function() end, SetScript = function() end }
+end
 TauracleJournal = nil
 TauracleCharacter = {}
 ns.Journal:Init()
 ns.Settings:Use(ns.SettingsAdapters.Memory.New())
 ns.Sources = ns.SourceRegistry.New()
-ns.Sources:Register({ id = "Seed", trust = "unverified", probe = function() return true end, provides = { QuestSource = { Quest = function(_, q) return { name = "Quest " .. q } end }, SpotSource = {
-  Hints = function(_, q) if q == 747 then return { "The boars are behind the hut" } end end,
-} } })
+ns.Sources:Register({
+  id = "Seed",
+  trust = "unverified",
+  probe = function() return true end,
+  provides = {
+    QuestSource = { Quest = function(_, q) return { name = "Quest " .. q } end },
+    SpotSource = {
+      Hints = function(_, q)
+        if q == 747 then return { "The boars are behind the hut" } end
+      end,
+    },
+  },
+})
 ns.Sources:Load()
 
-local step = { id = "1-12 Mulgore#3", elements = { { kind = "accept", questId = 747 } }, point = { uiMapId = 1412, x = 0.4, y = 0.7 } }
+local step = {
+  id = "1-12 Mulgore#3",
+  elements = { { kind = "accept", questId = 747 } },
+  point = { uiMapId = 1412, x = 0.4, y = 0.7 },
+}
 local refreshed = 0
 ns.Facade:Register("Route", {
   Current = function() return step and { value = step } or nil end,
@@ -67,11 +83,15 @@ ns.WindowView = {
 local W, C = ns.Facade.Window, ns.RouteChoices
 
 local function section(title)
-  for _, s in ipairs(drawn.sections) do if s.title == title then return s end end
+  for _, s in ipairs(drawn.sections) do
+    if s.title == title then return s end
+  end
   return nil
 end
 local function action(s, label)
-  for _, a in ipairs(s.actions or {}) do if a.label == label then return a end end
+  for _, a in ipairs(s.actions or {}) do
+    if a.label == label then return a end
+  end
   return nil
 end
 
@@ -112,9 +132,7 @@ describe("The Now tab's step section", function()
     ns.WindowView.Typing = nil
   end)
 
-  it("cuts a note to 200 characters", function()
-    expect(#C.Clean(string.rep("x", 300))).to_equal(200)
-  end)
+  it("cuts a note to 200 characters", function() expect(#C.Clean(string.rep("x", 300))).to_equal(200) end)
 end)
 
 describe("Skipping and leaving out", function()
@@ -144,32 +162,45 @@ describe("The key a note or skip is kept under", function()
   local function key(elements) return ns.RoutePort.Key({ id = "g#9", elements = elements }) end
 
   it("is the step's first quest element: accept, objective n, the whole quest, or turn-in", function()
-    expect(key({ { kind = "fly", location = "X" }, { kind = "accept", questId = 747 }, { kind = "turnin", questId = 750 } })).to_equal("747:a")
+    expect(
+      key({ { kind = "fly", location = "X" }, { kind = "accept", questId = 747 }, { kind = "turnin", questId = 750 } })
+    ).to_equal("747:a")
     expect(key({ { kind = "complete", questId = 747, objective = 2 } })).to_equal("747:o2")
     expect(key({ { kind = "complete", questId = 747 } })).to_equal("747:o")
     expect(key({ { kind = "turnin", questId = 747, reward = 2 } })).to_equal("747:t")
   end)
 
-  it("is the step's guide#index for a step without a quest", function()
-    expect(key({ { kind = "text", text = "Train" }, { kind = "xp", level = 4 } })).to_equal("g#9")
-  end)
+  it(
+    "is the step's guide#index for a step without a quest",
+    function() expect(key({ { kind = "text", text = "Train" }, { kind = "xp", level = 4 } })).to_equal("g#9") end
+  )
 end)
 
 describe("Moving the old guide#index keys", function()
   it("moves each note and skip a step of the routes resolves to the step's key, and keeps the rest", function()
     TauracleCharacter.route.skipped = { ["g#2"] = true, ["g#4"] = true, ["Alliance 1-10#7"] = true }
     local t = ns.Settings:Remembered("routeNotes")
-    for k in pairs(t) do t[k] = nil end
-    t["g#2"], t["g#3"], t["g#4"], t["Alliance 1-10#7"] = "old turn-in note", "objective note", "fly note", "other faction"
+    for k in pairs(t) do
+      t[k] = nil
+    end
+    t["g#2"], t["g#3"], t["g#4"], t["Alliance 1-10#7"] =
+      "old turn-in note", "objective note", "fly note", "other faction"
     t["30:o1"] = "newer note"
-    local routes = { {
-      { id = "g#2", elements = { { kind = "turnin", questId = 20 } } },
-      { id = "g#3", elements = { { kind = "complete", questId = 30, objective = 1 } } },
-      { id = "g#4", elements = { { kind = "fly", location = "Crossroads" } } },
-    } }
+    local routes = {
+      {
+        { id = "g#2", elements = { { kind = "turnin", questId = 20 } } },
+        { id = "g#3", elements = { { kind = "complete", questId = 30, objective = 1 } } },
+        { id = "g#4", elements = { { kind = "fly", location = "Crossroads" } } },
+      },
+    }
     expect(C:Migrate(routes)).to_equal(3)
     expect(TauracleCharacter.route.skipped).to_equal({ ["20:t"] = true, ["g#4"] = true, ["Alliance 1-10#7"] = true })
-    expect(t).to_equal({ ["20:t"] = "old turn-in note", ["30:o1"] = "newer note", ["g#4"] = "fly note", ["Alliance 1-10#7"] = "other faction" })
+    expect(t).to_equal({
+      ["20:t"] = "old turn-in note",
+      ["30:o1"] = "newer note",
+      ["g#4"] = "fly note",
+      ["Alliance 1-10#7"] = "other faction",
+    })
     expect(C:Migrate(routes)).to_equal(0)
   end)
 
@@ -181,7 +212,8 @@ end)
 
 describe("The route with steps set aside", function()
   local ctx = { level = 1 }
-  local st = { Done = function() return false end, InLog = function() return false end, Level = function() return 1 end }
+  local st =
+    { Done = function() return false end, InLog = function() return false end, Level = function() return 1 end }
   local route = {
     { id = "g#1", elements = { { kind = "accept", questId = 1 } }, point = { uiMapId = 1412 } },
     { id = "g#2", elements = { { kind = "accept", questId = 2 } }, point = { uiMapId = 1413 } },
@@ -189,7 +221,9 @@ describe("The route with steps set aside", function()
   }
   local function ids(c)
     local out = {}
-    for _, item in ipairs(ns.RoutePort.Upcoming(route, c, st, 3)) do out[#out + 1] = item.step.id end
+    for _, item in ipairs(ns.RoutePort.Upcoming(route, c, st, 3)) do
+      out[#out + 1] = item.step.id
+    end
     return out
   end
 
@@ -198,7 +232,9 @@ describe("The route with steps set aside", function()
     expect(ids({ level = 1, skipped = { ["1:a"] = true } })).to_equal({ "g#2", "g#3" })
     expect(ids({ level = 1, skipped = { ["g#1"] = true } })).to_equal({ "g#2", "g#3" })
     expect(ids({ level = 1, excluded = { [1412] = "Mulgore" } })).to_equal({ "g#2" })
-    for _, s in ipairs(route) do s.variant = "aggregate" end
+    for _, s in ipairs(route) do
+      s.variant = "aggregate"
+    end
     expect(ids({ level = 1, skipped = { ["g#2"] = true } })).to_equal({ "g#1", "g#3" })
   end)
 end)

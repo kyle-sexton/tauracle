@@ -47,8 +47,12 @@ end
 
 function Nameplates:Refresh()
   local units = {}
-  for unit in pairs(self.units) do units[#units + 1] = unit end
-  for _, unit in ipairs(units) do self:Added(unit) end
+  for unit in pairs(self.units) do
+    units[#units + 1] = unit
+  end
+  for _, unit in ipairs(units) do
+    self:Added(unit)
+  end
 end
 
 ns.Events:On("NAME_PLATE_UNIT_ADDED", api.Protect("nameplate icon", function(unit) Nameplates:Added(unit) end))

@@ -72,19 +72,28 @@ local npcs = {
   row(3838, "Vesprystus", "A", 1438, 58.40, 94.02),
 }
 local times = {
-  Horde = { ["Nighthaven, Moonglade"] = { ["Thunder Bluff, Mulgore"] = 543 }, ["Splintertree Post, Ashenvale"] = {},
-    ["Thunder Bluff, Mulgore"] = {} },
-  Alliance = { ["Nighthaven, Moonglade"] = { ["Rut'theran Village, Teldrassil"] = 226 }, ["Astranaar, Ashenvale"] = {},
-    ["Rut'theran Village, Teldrassil"] = {} },
+  Horde = {
+    ["Nighthaven, Moonglade"] = { ["Thunder Bluff, Mulgore"] = 543 },
+    ["Splintertree Post, Ashenvale"] = {},
+    ["Thunder Bluff, Mulgore"] = {},
+  },
+  Alliance = {
+    ["Nighthaven, Moonglade"] = { ["Rut'theran Village, Teldrassil"] = 226 },
+    ["Astranaar, Ashenvale"] = {},
+    ["Rut'theran Village, Teldrassil"] = {},
+  },
 }
-ns.Sources = { Ask = function(_, port, method, faction)
-  if port == "QuestSource" and method == "NpcFlags" then return { value = { FLIGHT_MASTER = 8 } } end
-  if port == "QuestSource" and method == "NpcsWithFlags" then return { value = { FLIGHT_MASTER = npcs } } end
-  if port == "TravelSource" and method == "FlightTimes" then return { value = times[faction] } end
-  if port == "SpotSource" and method == "Crossings" then return { value = {} } end
-  if port == "SpotSource" then return { value = {} } end
-  return nil
-end, Answers = function() return {} end }
+ns.Sources = {
+  Ask = function(_, port, method, faction)
+    if port == "QuestSource" and method == "NpcFlags" then return { value = { FLIGHT_MASTER = 8 } } end
+    if port == "QuestSource" and method == "NpcsWithFlags" then return { value = { FLIGHT_MASTER = npcs } } end
+    if port == "TravelSource" and method == "FlightTimes" then return { value = times[faction] } end
+    if port == "SpotSource" and method == "Crossings" then return { value = {} } end
+    if port == "SpotSource" then return { value = {} } end
+    return nil
+  end,
+  Answers = function() return {} end,
+}
 F.ready = true
 
 local route = ns.Facade.Route
@@ -97,8 +106,10 @@ api.MapZone = function(id) return id end
 api.MapName = function(id) return maps[id] and maps[id][1] end
 api.SubZoneText = function() return "" end
 api.OnTaxi = function() return false end
-api.PlayerClass, api.PlayerRaceFile, api.PlayerFaction = function() return class end, function() return "Tauren" end, function() return faction end
-api.PlayerGender, api.Locale, api.PlayerLevel = function() return "MALE" end, function() return "enUS" end, function() return 26 end
+api.PlayerClass, api.PlayerRaceFile, api.PlayerFaction =
+  function() return class end, function() return "Tauren" end, function() return faction end
+api.PlayerGender, api.Locale, api.PlayerLevel =
+  function() return "MALE" end, function() return "enUS" end, function() return 26 end
 api.PlayerMapPosition, api.MapPosFromWorld = function() return nil end, function() return nil end
 
 local HOME = {
@@ -115,32 +126,81 @@ local function guide(c)
   TauracleCharacter = { flights = { seen = true, known = known } }
   player = at(1450, 52.0, 40.0)
   local s = HOME[c.faction].step
-  return route:Guide({ id = "tauracle:turnin:98362", variant = "inserted", elements = {},
-    point = { uiMapId = s[1], zx = s[2] / 100, zy = s[3] / 100 } })
+  return route:Guide({
+    id = "tauracle:turnin:98362",
+    variant = "inserted",
+    elements = {},
+    point = { uiMapId = s[1], zx = s[2] / 100, zy = s[3] / 100 },
+  })
 end
 
 local CASES = {
-  { faction = "Horde", class = "DRUID", inzone = false, away = true, text = "Fly to Thunder Bluff from Bunthen Plainswind, Moonglade",
-    masters = "Bunthen Plainswind=chosen; Tal=slower; Vhulgra=slower; Faustron=unlearned; Silva Fil'naveth=faction" },
-  { faction = "Horde", class = "DRUID", inzone = true, away = true, text = "Fly to Thunder Bluff from Bunthen Plainswind, Moonglade" },
-  { faction = "Horde", class = "WARRIOR", inzone = true, away = true, text = "Fly to Thunder Bluff from Faustron, Nighthaven",
-    masters = "Faustron=chosen; Tal=slower; Vhulgra=slower; Bunthen Plainswind=class; Silva Fil'naveth=faction" },
-  { faction = "Horde", class = "WARRIOR", inzone = false, away = true, text = "Fly to Thunder Bluff from Vhulgra, Splintertree Post" },
-  { faction = "Alliance", class = "DRUID", inzone = false, away = true, text = "Fly to Rut'theran Village from Silva Fil'naveth, Moonglade",
-    masters = "Silva Fil'naveth=chosen; Daelyshia=slower; Vesprystus=slower; Sindrayl=unlearned; Bunthen Plainswind=faction" },
-  { faction = "Alliance", class = "HUNTER", inzone = true, away = true, text = "Fly to Rut'theran Village from Sindrayl, Nighthaven" },
-  { faction = "Alliance", class = "HUNTER", inzone = false, away = true, text = nil,
-    masters = "Daelyshia=slower; Vesprystus=slower; Sindrayl=unlearned; Silva Fil'naveth=class; Bunthen Plainswind=faction" },
+  {
+    faction = "Horde",
+    class = "DRUID",
+    inzone = false,
+    away = true,
+    text = "Fly to Thunder Bluff from Bunthen Plainswind, Moonglade",
+    masters = "Bunthen Plainswind=chosen; Tal=slower; Vhulgra=slower; Faustron=unlearned; Silva Fil'naveth=faction",
+  },
+  {
+    faction = "Horde",
+    class = "DRUID",
+    inzone = true,
+    away = true,
+    text = "Fly to Thunder Bluff from Bunthen Plainswind, Moonglade",
+  },
+  {
+    faction = "Horde",
+    class = "WARRIOR",
+    inzone = true,
+    away = true,
+    text = "Fly to Thunder Bluff from Faustron, Nighthaven",
+    masters = "Faustron=chosen; Tal=slower; Vhulgra=slower; Bunthen Plainswind=class; Silva Fil'naveth=faction",
+  },
+  {
+    faction = "Horde",
+    class = "WARRIOR",
+    inzone = false,
+    away = true,
+    text = "Fly to Thunder Bluff from Vhulgra, Splintertree Post",
+  },
+  {
+    faction = "Alliance",
+    class = "DRUID",
+    inzone = false,
+    away = true,
+    text = "Fly to Rut'theran Village from Silva Fil'naveth, Moonglade",
+    masters = "Silva Fil'naveth=chosen; Daelyshia=slower; Vesprystus=slower; Sindrayl=unlearned; Bunthen Plainswind=faction",
+  },
+  {
+    faction = "Alliance",
+    class = "HUNTER",
+    inzone = true,
+    away = true,
+    text = "Fly to Rut'theran Village from Sindrayl, Nighthaven",
+  },
+  {
+    faction = "Alliance",
+    class = "HUNTER",
+    inzone = false,
+    away = true,
+    text = nil,
+    masters = "Daelyshia=slower; Vesprystus=slower; Sindrayl=unlearned; Silva Fil'naveth=class; Bunthen Plainswind=faction",
+  },
 }
 
 describe("The travel leg home from Nighthaven", function()
   for _, c in ipairs(CASES) do
-    it(string.format("%s %s, Nighthaven %s: %s", c.faction, c.class, c.inzone and "known" or "unknown", tostring(c.text)), function()
-      local p = guide(c)
-      local flight = p and p.kind == "flight" and p.text or nil
-      expect(flight).to_equal(c.text)
-      if c.masters then expect(route.flightChoice.masters).to_equal(c.masters) end
-    end)
+    it(
+      string.format("%s %s, Nighthaven %s: %s", c.faction, c.class, c.inzone and "known" or "unknown", tostring(c.text)),
+      function()
+        local p = guide(c)
+        local flight = p and p.kind == "flight" and p.text or nil
+        expect(flight).to_equal(c.text)
+        if c.masters then expect(route.flightChoice.masters).to_equal(c.masters) end
+      end
+    )
   end
 
   it("points the arrow at Bunthen Plainswind's spot for the Horde druid", function()

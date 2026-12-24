@@ -16,7 +16,9 @@ describe("Journal kept kinds", function()
     ns.Journal:Init()
     ns.Journal:Append("route-step", "first", {})
     ns.Journal:Append("level-up", "level:2", {})
-    for i = 1, ns.Journal.cap + 10 do ns.Journal:Append("tick", tostring(i), {}) end
+    for i = 1, ns.Journal.cap + 10 do
+      ns.Journal:Append("tick", tostring(i), {})
+    end
     expect(count("route-step")).to_equal(1)
     expect(count("level-up")).to_equal(1)
     expect(count("tick")).to_equal(ns.Journal.cap)
@@ -26,8 +28,12 @@ describe("Journal kept kinds", function()
   it("keeps the bar, layout preview and macro branch entries the bar replay reads", function()
     TauracleJournal = nil
     ns.Journal:Init()
-    for _, kind in ipairs({ "bars", "bar-layout-preview", "macro-branch" }) do ns.Journal:Append(kind, "x", {}) end
-    for i = 1, ns.Journal.cap + 10 do ns.Journal:Append("tick", tostring(i), {}) end
+    for _, kind in ipairs({ "bars", "bar-layout-preview", "macro-branch" }) do
+      ns.Journal:Append(kind, "x", {})
+    end
+    for i = 1, ns.Journal.cap + 10 do
+      ns.Journal:Append("tick", tostring(i), {})
+    end
     expect({ count("bars"), count("bar-layout-preview"), count("macro-branch") }).to_equal({ 1, 1, 1 })
   end)
 
@@ -35,8 +41,12 @@ describe("Journal kept kinds", function()
     TauracleJournal = nil
     ns.Journal:Init()
     local own = ns.Journal.kept["level-up"]
-    for i = 1, own + 3 do ns.Journal:Append("level-up", "level:" .. i, {}) end
-    for i = 1, ns.Journal.cap do ns.Journal:Append("tick", tostring(i), {}) end
+    for i = 1, own + 3 do
+      ns.Journal:Append("level-up", "level:" .. i, {})
+    end
+    for i = 1, ns.Journal.cap do
+      ns.Journal:Append("tick", tostring(i), {})
+    end
     expect(count("level-up")).to_equal(own)
     expect(TauracleJournal.entries[1].subject).to_equal("level:4")
   end)

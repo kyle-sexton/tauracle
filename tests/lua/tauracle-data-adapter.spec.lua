@@ -20,13 +20,15 @@ describe("Tauracle_Data adapter", function()
   end)
 
   it("maps an area to its uiMap and unpacks its row, with 0 read as unknown", function()
-    TauracleData = { zones = {
-      [1] = { 1426, 0, 1, 56, "Dun Morogh" },
-      [2] = { 1436, 40, 0, 0, "Longshore" },
-      [7] = { 1434, 0, 0, 0 },
-      [40] = { 1436, 0, 10, 20, "Westfall" },
-      [209] = { 0, 0, 22, 30, "Shadowfang Keep" },
-    } }
+    TauracleData = {
+      zones = {
+        [1] = { 1426, 0, 1, 56, "Dun Morogh" },
+        [2] = { 1436, 40, 0, 0, "Longshore" },
+        [7] = { 1434, 0, 0, 0 },
+        [40] = { 1436, 0, 10, 20, "Westfall" },
+        [209] = { 0, 0, 22, 30, "Shadowfang Keep" },
+      },
+    }
     local ok, detail = adapter.probe()
     expect(ok).to_equal(true)
     expect(detail).to_equal("zones=5")

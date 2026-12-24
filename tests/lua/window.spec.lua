@@ -27,7 +27,9 @@ api.RegisterSlash = function(_, command, handler) slash[command] = handler end
 api.NameBinding = function() end
 api.PlayerMapId = function() return nil end
 api.QuestLogIds = function() return {} end
-api.CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end
+api.CreateFrame = function()
+  return { RegisterEvent = function() end, SetScript = function() end }
+end
 TauracleJournal = nil
 ns.Journal:Init()
 ns.Settings:Use(ns.SettingsAdapters.Memory.New())
@@ -42,7 +44,9 @@ ns.WindowView = {
 local W = ns.Facade.Window
 
 local function section(sections, title)
-  for _, s in ipairs(sections) do if s.title == title then return s end end
+  for _, s in ipairs(sections) do
+    if s.title == title then return s end
+  end
   return nil
 end
 
@@ -54,7 +58,9 @@ describe("A notice with chat notices off", function()
     expect(drawn).to_be_nil()
     W:Toggle()
     expect(drawn.tab).to_equal("now")
-    expect(section(drawn.sections, "Alerts").lines).to_equal({ "t100  Tauracle: next talent point: Ferocity 2 (Feral Combat)" })
+    expect(section(drawn.sections, "Alerts").lines).to_equal({
+      "t100  Tauracle: next talent point: Ferocity 2 (Feral Combat)",
+    })
     expect(ns.Notices:Unread()).to_equal(0)
   end)
 
@@ -70,18 +76,31 @@ end)
 
 describe("Slash commands", function()
   it("open the tab that holds their answer: /taur why reports in the Quests tab", function()
-    ns.Facade.Quests = { Why = function() return { name = "Raptor Hunt" }, { { "level", "needs level 15" } } end,
-      InLog = function() return {} end, Triage = function() return { turnin = {}, keep = {}, abandon = {} } end }
+    ns.Facade.Quests = {
+      Why = function() return { name = "Raptor Hunt" }, { { "level", "needs level 15" } } end,
+      InLog = function() return {} end,
+      Triage = function() return { turnin = {}, keep = {}, abandon = {} } end,
+    }
     ns.Facade.Route = { Orphans = function() return {} end }
     slash["/taur"]("why 865")
     expect(drawn.tab).to_equal("quests")
-    expect(drawn.sections[1]).to_equal({ title = "Why quest 865", lines = { "Raptor Hunt (865) level: needs level 15." } })
+    expect(drawn.sections[1]).to_equal({
+      title = "Why quest 865",
+      lines = { "Raptor Hunt (865) level: needs level 15." },
+    })
   end)
 
   it("run from a Tools button, with the value typed beside it as the last word", function()
     local asked
-    ns.Facade.Route = { Preview = function(_, level) asked = level return {} end, Orphans = function() return {} end,
-      Ahead = function() return {} end, Loading = function() return false end }
+    ns.Facade.Route = {
+      Preview = function(_, level)
+        asked = level
+        return {}
+      end,
+      Orphans = function() return {} end,
+      Ahead = function() return {} end,
+      Loading = function() return false end,
+    }
     W:Run({ label = "Route preview", command = "route", args = { "preview" } }, "30")
     expect(asked).to_equal(30)
     expect(drawn.tab).to_equal("now")
@@ -109,10 +128,12 @@ end)
 describe("The Quests tab", function()
   it("sorts the log again once the reward items it waits on load, and not while none is awaited", function()
     local sorts, waiting = 0, true
-    ns.Facade.Quests = { Triage = function()
-      sorts = sorts + 1
-      return { turnin = {}, keep = {}, abandon = {}, waiting = waiting }
-    end }
+    ns.Facade.Quests = {
+      Triage = function()
+        sorts = sorts + 1
+        return { turnin = {}, keep = {}, abandon = {}, waiting = waiting }
+      end,
+    }
     api.After = function(_, fn) fn() end
     W:Open("quests")
     expect(sorts).to_equal(1)
@@ -133,7 +154,10 @@ describe("The Training tab", function()
     local asked
     local was = ns.Facade.Training
     ns.Facade.Training = {
-      List = function(_, level, filter) asked = { level, filter } return { filter = filter, groups = {} } end,
+      List = function(_, level, filter)
+        asked = { level, filter }
+        return { filter = filter, groups = {} }
+      end,
       Extras = function() return { { title = "Weapon skills", lines = { "Tauracle: Staves" } } } end,
     }
     W:Open("training")

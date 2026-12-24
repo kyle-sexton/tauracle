@@ -8,27 +8,43 @@ local _, ns = ...
 local api = ns.ClientApi
 local Layout = ns.Facade.BarLayout
 
-ns.Settings:Define({ key = "barLayoutApply", group = "Combat", label = "Bar layout: Apply and Undo buttons",
+ns.Settings:Define({
+  key = "barLayoutApply",
+  group = "Combat",
+  label = "Bar layout: Apply and Undo buttons",
   description = "Shows Apply this layout in the bar layout preview, which makes only the changes it lists, and lets Tools undo them.",
-  default = true, perCharacter = true, recommended = { fast = true, safe = true, complete = true } })
+  default = true,
+  perCharacter = true,
+  recommended = { fast = true, safe = true, complete = true },
+})
 
-ns.Settings:Define({ key = "barLayoutItems", group = "Combat", label = "Fill empty side-bar slots with items",
+ns.Settings:Define({
+  key = "barLayoutItems",
+  group = "Combat",
+  label = "Fill empty side-bar slots with items",
   description = "The bar layout preview also puts items you carry and your mount (Hearthstone, mount, potions, food and drink, "
     .. "bandages, profession items) on empty buttons of Bar 2, Bar 3, Bar 4 and Bar 5 only, never the main bar. Nothing on your "
     .. "bars moves; an item a TAUR macro already uses is left to it. Apply this layout places them and Undo takes them off.",
-  default = true, perCharacter = true, recommended = { fast = true, safe = true, complete = true } })
+  default = true,
+  perCharacter = true,
+  recommended = { fast = true, safe = true, complete = true },
+})
 
 local function roles() return ns.GeneratedPlan and ns.GeneratedPlan.barRoles end
 
 local function actionsNow()
   local actions = {}
-  for slot = 1, 120 do actions[slot] = api.ActionAt(slot) end
+  for slot = 1, 120 do
+    actions[slot] = api.ActionAt(slot)
+  end
   return actions
 end
 
 local function macroNames()
   local names = {}
-  for _, m in ipairs(api.Macros().list) do names[m.name] = true end
+  for _, m in ipairs(api.Macros().list) do
+    names[m.name] = true
+  end
   return names
 end
 
@@ -36,15 +52,25 @@ local AUTO = { value = "auto", label = "Auto (solo or group)" }
 
 local function profileChoices()
   local list = { AUTO }
-  for _, p in ipairs(Layout.Profiles(roles(), api.PlayerClass())) do list[#list + 1] = { value = p.key, label = p.label } end
+  for _, p in ipairs(Layout.Profiles(roles(), api.PlayerClass())) do
+    list[#list + 1] = { value = p.key, label = p.label }
+  end
   return list
 end
 
-ns.Settings:Define({ key = "playProfile", kind = "choice", group = "Combat", label = "Play profile",
+ns.Settings:Define({
+  key = "playProfile",
+  kind = "choice",
+  group = "Combat",
+  label = "Play profile",
   description = "Auto plays solo or in a group (the macros switch inside with [group]). Tank or Healer changes the macros and the "
     .. "bar layout preview for that role; the bars change only when you click Apply this layout.",
-  default = "auto", perCharacter = true, recommended = { fast = "auto", safe = "auto", complete = "auto" },
-  choices = profileChoices, shown = function() return #profileChoices() > 1 end })
+  default = "auto",
+  perCharacter = true,
+  recommended = { fast = "auto", safe = "auto", complete = "auto" },
+  choices = profileChoices,
+  shown = function() return #profileChoices() > 1 end,
+})
 
 local function state()
   local c = ns.Plan:Character()
@@ -58,7 +84,9 @@ local function placedBy(s)
     local undo = type(s.undo) == "table" and s.undo or {}
     for slot, a in pairs(type(undo.after) == "table" and undo.after or {}) do
       local was = type(undo.before) == "table" and undo.before[slot]
-      if type(a) == "table" and a.kind == "spell" and a.name and not (was and was.name == a.name) then s.placed[a.name] = true end
+      if type(a) == "table" and a.kind == "spell" and a.name and not (was and was.name == a.name) then
+        s.placed[a.name] = true
+      end
     end
   end
   return s.placed
@@ -100,24 +128,50 @@ function Layout:Read()
   local spec, label = specOf()
   local casts, order, names = self.Casts(plan, { known = api.KnowsSpell, spellName = api.SpellName })
   local stance = {}
-  for _, f in ipairs(api.StanceSpells()) do stance[#stance + 1] = f.name end
+  for _, f in ipairs(api.StanceSpells()) do
+    stance[#stance + 1] = f.name
+  end
   local items = ns.Features:IsOn("barLayoutItems")
-  return { roles = barRoles, class = api.PlayerClass(), spec = spec, mode = ns.Plan:Profile(), actions = actions, known = api.SpellbookTop(),
-    knownId = api.KnowsSpell, macros = macros, plan = plan, bound = bound(plan), dropped = dropped(plan),
-    casts = casts, castOrder = order, castNames = names, seen = state().seen, placed = placedBy(state()), stance = stance, fillItems = items,
-    bags = items and api.BagUsables() or nil, mounts = items and api.KnownMounts() or nil,
-    level = items and api.PlayerLevel() or nil, faction = items and api.PlayerFaction() or nil }, label
+  return {
+    roles = barRoles,
+    class = api.PlayerClass(),
+    spec = spec,
+    mode = ns.Plan:Profile(),
+    actions = actions,
+    known = api.SpellbookTop(),
+    knownId = api.KnowsSpell,
+    macros = macros,
+    plan = plan,
+    bound = bound(plan),
+    dropped = dropped(plan),
+    casts = casts,
+    castOrder = order,
+    castNames = names,
+    seen = state().seen,
+    placed = placedBy(state()),
+    stance = stance,
+    fillItems = items,
+    bags = items and api.BagUsables() or nil,
+    mounts = items and api.KnownMounts() or nil,
+    level = items and api.PlayerLevel() or nil,
+    faction = items and api.PlayerFaction() or nil,
+  },
+    label
 end
 
 local function seenOf(known)
   local seen = {}
-  for _, k in ipairs(known) do seen[k.name] = k.id or true end
+  for _, k in ipairs(known) do
+    seen[k.name] = k.id or true
+  end
   return seen
 end
 
 local function join(list, fn)
   local parts = {}
-  for i, x in ipairs(list) do parts[i] = fn(x) end
+  for i, x in ipairs(list) do
+    parts[i] = fn(x)
+  end
   return table.concat(parts, ",")
 end
 
@@ -148,7 +202,11 @@ local function show(text)
   else
     view.profile:Hide()
   end
-  if ns.Features:IsOn("barLayoutApply") then view.apply:Show() else view.apply:Hide() end
+  if ns.Features:IsOn("barLayoutApply") then
+    view.apply:Show()
+  else
+    view.apply:Hide()
+  end
   view:Show()
 end
 Layout.ShowText = show
@@ -162,11 +220,16 @@ function Layout:Preview()
   local result = self.Propose(input)
   shownKey = self.ChangeKey(result)
   self.ShowText(self.PreviewText(result, label, api.SpellSubtext))
-  ns.Journal:Append("bar-layout-preview", "preview", { spec = label, slots = self.SlotMap(result), changes = #result.changes,
-    keeps = result.keeps, new = join(result.new, function(n) return n.name end),
+  ns.Journal:Append("bar-layout-preview", "preview", {
+    spec = label,
+    slots = self.SlotMap(result),
+    changes = #result.changes,
+    keeps = result.keeps,
+    new = join(result.new, function(n) return n.name end),
     notPlaced = join(result.notPlaced, function(n) return n.name .. ":" .. n.why end),
     left = join(result.left, function(l) return l.slot .. "=" .. tostring(l.name) end),
-    covered = join(result.covered, function(c) return c.name .. ":" .. c.by end) })
+    covered = join(result.covered, function(c) return c.name .. ":" .. c.by end),
+  })
   local s = state()
   s.seen, s.noticed = seenOf(input.known), nil
 end
@@ -181,7 +244,9 @@ local function copy(a) return a and { kind = a.kind, id = a.id, name = a.name } 
 
 local function idOf(input)
   return function(name)
-    for _, k in ipairs(input.known) do if k.name == name and k.id then return k.id end end
+    for _, k in ipairs(input.known) do
+      if k.name == name and k.id then return k.id end
+    end
     for slot = 1, 120 do
       local a = input.actions[slot]
       if a and a.kind == "spell" and a.name == name and a.id then return a.id end
@@ -213,7 +278,11 @@ local function named(slot, a) return slot .. "=" .. (a and tostring(a.name) or "
 local function outcome(changes, ops)
   local by = {}
   for _, op in ipairs(ops) do
-    if op.op == "move" then by[op.to] = op.from elseif op.op == "place" then by[op.slot] = by[op.slot] or "place" end
+    if op.op == "move" then
+      by[op.to] = op.from
+    elseif op.op == "place" then
+      by[op.slot] = by[op.slot] or "place"
+    end
   end
   local placed, moved, failed, after = {}, {}, {}, {}
   for _, c in ipairs(changes) do
@@ -233,18 +302,24 @@ end
 local function undoRecord(old, changes)
   local record, at = { slots = {}, before = {}, after = {}, stale = {} }, {}
   local listed = {}
-  for _, c in ipairs(changes) do listed[c.slot] = true end
+  for _, c in ipairs(changes) do
+    listed[c.slot] = true
+  end
   if type(old) == "table" and type(old.slots) == "table" then
     for _, slot in ipairs(old.slots) do
       local same = Layout.Same(api.ActionAt(slot), old.after[slot])
       if same or not listed[slot] then
         record.slots[#record.slots + 1], record.before[slot], at[slot] = slot, old.before[slot], true
-        if not same then record.after[slot], record.stale[slot] = old.after[slot], true end
+        if not same then
+          record.after[slot], record.stale[slot] = old.after[slot], true
+        end
       end
     end
   end
   for _, c in ipairs(changes) do
-    if not at[c.slot] then record.slots[#record.slots + 1], record.before[c.slot] = c.slot, copy(api.ActionAt(c.slot)) end
+    if not at[c.slot] then
+      record.slots[#record.slots + 1], record.before[c.slot] = c.slot, copy(api.ActionAt(c.slot))
+    end
   end
   return record
 end
@@ -261,16 +336,23 @@ function Layout:Apply()
   local result = self.Propose(input)
   if self.ChangeKey(result) ~= shownKey then
     self:Preview()
-    return report({ "Your bars are not the ones the preview showed: nothing changed. The preview now shows them as they are." })
+    return report({
+      "Your bars are not the ones the preview showed: nothing changed. The preview now shows them as they are.",
+    })
   end
   if #result.changes == 0 then return report({ "The bar layout is in place: nothing to change." }) end
   local ops, stuck = self.Steps(result.changes, idOf(input))
   if #stuck > 0 then
     local where = {}
-    for i, slot in ipairs(stuck) do where[i] = self.Label(result.state, slot) end
+    for i, slot in ipairs(stuck) do
+      where[i] = self.Label(result.state, slot)
+    end
     ns.Journal:Append("bar-layout", "apply", { changes = #result.changes, refused = join(stuck, tostring) })
-    return report({ "Nothing changed: Tauracle cannot make these changes without taking something off your bars: "
-      .. table.concat(where, ", ") .. "." })
+    return report({
+      "Nothing changed: Tauracle cannot make these changes without taking something off your bars: "
+        .. table.concat(where, ", ")
+        .. ".",
+    })
   end
   local placed = placedBy(state())
   for _, c in ipairs(result.changes) do
@@ -285,10 +367,21 @@ function Layout:Apply()
   end
   record.stale = nil
   shownKey = nil
-  ns.Journal:Append("bar-layout", "apply", { spec = label, changes = #result.changes, writes = took .. "/" .. #ops,
-    placed = table.concat(out.placed, ","), moved = table.concat(out.moved, ","), failed = table.concat(out.failed, ",") })
-  local lines = { string.format("Applied the bar layout: %d of %d changes made. Tools, Undo bar layout, puts them back.",
-    #result.changes - #out.failed, #result.changes) }
+  ns.Journal:Append("bar-layout", "apply", {
+    spec = label,
+    changes = #result.changes,
+    writes = took .. "/" .. #ops,
+    placed = table.concat(out.placed, ","),
+    moved = table.concat(out.moved, ","),
+    failed = table.concat(out.failed, ","),
+  })
+  local lines = {
+    string.format(
+      "Applied the bar layout: %d of %d changes made. Tools, Undo bar layout, puts them back.",
+      #result.changes - #out.failed,
+      #result.changes
+    ),
+  }
   if #out.failed > 0 then lines[#lines + 1] = "Not made: " .. table.concat(out.failed, ", ") end
   self.ShowText(table.concat(lines, "\n"))
   report(lines)
@@ -314,18 +407,29 @@ function Layout:Undo()
   local lines = { string.format("Undid the bar layout: %d of %d slots put back.", #changes - #out.failed, #changes) }
   if #out.failed > 0 then lines[#lines + 1] = "Could not put back: " .. table.concat(out.failed, ", ") end
   if #changed > 0 then lines[#lines + 1] = "Left as you changed them since: " .. join(changed, label) end
-  if #kept > 0 then lines[#lines + 1] = "Left on your bars, as the slot it came from changed since: " .. join(kept, label) end
+  if #kept > 0 then
+    lines[#lines + 1] = "Left on your bars, as the slot it came from changed since: " .. join(kept, label)
+  end
   report(lines)
-  ns.Journal:Append("bar-layout", "undo", { changes = #changes, writes = took .. "/" .. #ops,
-    restored = table.concat(out.placed, ",") .. ((#out.placed > 0 and #out.moved > 0) and "," or "") .. table.concat(out.moved, ","),
-    failed = table.concat(out.failed, ","), changed = join(changed, tostring), kept = join(kept, tostring),
-    stuck = join(stuck, tostring) })
+  ns.Journal:Append("bar-layout", "undo", {
+    changes = #changes,
+    writes = took .. "/" .. #ops,
+    restored = table.concat(out.placed, ",")
+      .. ((#out.placed > 0 and #out.moved > 0) and "," or "")
+      .. table.concat(out.moved, ","),
+    failed = table.concat(out.failed, ","),
+    changed = join(changed, tostring),
+    kept = join(kept, tostring),
+    stuck = join(stuck, tostring),
+  })
 end
 
 function Layout:NextProfile()
   local choices, now = profileChoices(), ns.Settings:Get("playProfile")
   local at = 1
-  for i, c in ipairs(choices) do if c.value == now then at = i end end
+  for i, c in ipairs(choices) do
+    if c.value == now then at = i end
+  end
   ns.Settings:Set("playProfile", choices[at % #choices + 1].value)
 end
 
@@ -372,15 +476,26 @@ function Layout:CheckNew()
   local key = table.concat(names, ",")
   if #names == 0 or key == s.noticed then return end
   s.noticed = key
-  ns.Notices:Say("Tauracle: new for your bars: " .. table.concat(names, ", ") .. ". Tools tab, Preview bar layout, shows where each goes.")
+  ns.Notices:Say(
+    "Tauracle: new for your bars: "
+      .. table.concat(names, ", ")
+      .. ". Tools tab, Preview bar layout, shows where each goes."
+  )
   local input = self:Read()
   if input and #self.Propose(input).changes > 0 then
-    self.OfferPreview("New for your bars: " .. table.concat(names, ", ") .. ". See where each goes in the bar layout preview? "
-      .. "Your bars change only when you click Apply this layout there.", function() Layout:Preview() end)
+    self.OfferPreview(
+      "New for your bars: "
+        .. table.concat(names, ", ")
+        .. ". See where each goes in the bar layout preview? "
+        .. "Your bars change only when you click Apply this layout there.",
+      function() Layout:Preview() end
+    )
   end
 end
 
 local changed = api.Coalesced(2, api.Protect("BarLayoutCheck", function() Layout:CheckNew() end))
-for _, event in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_LEVEL_UP" }) do ns.Events:On(event, changed) end
+for _, event in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_LEVEL_UP" }) do
+  ns.Events:On(event, changed)
+end
 
 ns.Boot:Step("Features\\BarLayout\\Preview.lua")

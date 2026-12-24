@@ -3,9 +3,7 @@ local _, ns = ...
 local SourceRegistry = {}
 SourceRegistry.__index = SourceRegistry
 
-function SourceRegistry.New()
-  return setmetatable({ order = {}, byId = {}, status = {} }, SourceRegistry)
-end
+function SourceRegistry.New() return setmetatable({ order = {}, byId = {}, status = {} }, SourceRegistry) end
 
 function SourceRegistry:Register(adapter)
   self.order[#self.order + 1] = adapter.id
@@ -20,7 +18,9 @@ function SourceRegistry:Probe(id)
 end
 
 function SourceRegistry:Load()
-  for _, id in ipairs(self.order) do self:Probe(id) end
+  for _, id in ipairs(self.order) do
+    self:Probe(id)
+  end
 end
 
 function SourceRegistry:Status(id) return self.status[id] end

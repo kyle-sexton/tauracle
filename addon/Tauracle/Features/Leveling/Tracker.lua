@@ -18,7 +18,10 @@ function Tracker.Tick(data, n, seconds)
   end
 end
 
-function Tracker.Death(data, n) local l = level(data, n) l.deaths = l.deaths + 1 end
+function Tracker.Death(data, n)
+  local l = level(data, n)
+  l.deaths = l.deaths + 1
+end
 
 function Tracker.Credit(data, source, amount)
   if amount and amount > 0 then data.pending[source] = (data.pending[source] or 0) + amount end
@@ -41,7 +44,15 @@ function Tracker.Gain(data, n, xp, max)
   elseif snap and n > snap.level then
     attribute(data, snap.level, snap.max - snap.xp)
     local l = level(data, snap.level)
-    finished[1] = { level = snap.level, reached = n, seconds = l.seconds, deaths = l.deaths, quest = l.quest, kill = l.kill, other = l.other }
+    finished[1] = {
+      level = snap.level,
+      reached = n,
+      seconds = l.seconds,
+      deaths = l.deaths,
+      quest = l.quest,
+      kill = l.kill,
+      other = l.other,
+    }
     attribute(data, n, xp)
   end
   data.pending.quest, data.pending.kill = 0, 0
@@ -56,7 +67,8 @@ function Tracker.Duration(seconds)
 end
 
 local function line(prefix, l)
-  local head = string.format("%s: %s, %d %s", prefix, Tracker.Duration(l.seconds), l.deaths, l.deaths == 1 and "death" or "deaths")
+  local head =
+    string.format("%s: %s, %d %s", prefix, Tracker.Duration(l.seconds), l.deaths, l.deaths == 1 and "death" or "deaths")
   if l.quest + l.kill + l.other == 0 then return head .. "; no experience yet this level" end
   return string.format("%s; experience from quests %d, kills %d, other %d", head, l.quest, l.kill, l.other)
 end
@@ -79,8 +91,12 @@ function Tracker.Kill(message)
   local mob, xp = string.match(message or "", "^(.-) dies, you gain (%d+)")
   if not mob then return nil end
   local lower = string.lower(message)
-  return { mob = mob, xp = tonumber(xp), rested = tonumber(string.match(lower, "%+(%d+)[%a ]-rested bonus")) or 0,
-    group = tonumber(string.match(lower, "%+(%d+)[%a ]-group bonus")) or 0 }
+  return {
+    mob = mob,
+    xp = tonumber(xp),
+    rested = tonumber(string.match(lower, "%+(%d+)[%a ]-rested bonus")) or 0,
+    group = tonumber(string.match(lower, "%+(%d+)[%a ]-group bonus")) or 0,
+  }
 end
 
 function Tracker:Data()
@@ -124,7 +140,9 @@ end)
 
 local fight
 local pool = 0
-ns.Events:On("PLAYER_REGEN_DISABLED", function() fight, pool = api.Now(), api.RestedXP() end)
+ns.Events:On("PLAYER_REGEN_DISABLED", function()
+  fight, pool = api.Now(), api.RestedXP()
+end)
 
 local function setting(kill)
   local seen = ns.DeathRecorder and ns.DeathRecorder:Named(kill.mob)
@@ -165,7 +183,9 @@ ns.Events:On("PLAYER_LOGIN", function()
     local data = Tracker:Data()
     tick(data)
     local lines, rested = Tracker.Lines(data, api.PlayerLevel() or 1), api.RestedXP()
-    if rested > 0 then table.insert(lines, 2, string.format("Rested: the next %d experience from kills comes at double rate", rested)) end
+    if rested > 0 then
+      table.insert(lines, 2, string.format("Rested: the next %d experience from kills comes at double rate", rested))
+    end
     return { { title = "Leveling", lines = lines } }
   end)
 end)

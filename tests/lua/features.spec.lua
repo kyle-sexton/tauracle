@@ -47,7 +47,9 @@ ns.Journal:Init()
 local function entries() return #TauracleJournal.entries end
 
 ns.Facade.Gear = {
-  EvaluateItem = function() return { itemId = 7, usable = true, score = 3, equippedScore = 1, isUpgrade = true, scale = "Feral (Damage)" } end,
+  EvaluateItem = function()
+    return { itemId = 7, usable = true, score = 3, equippedScore = 1, isUpgrade = true, scale = "Feral (Damage)" }
+  end,
   AdviseRewards = function() return { upgrades = { { index = 1, itemId = 9 } }, trinkets = {}, best = 1 } end,
 }
 api.ItemStats = function() return {} end
@@ -65,26 +67,27 @@ describe("Feature switches", function()
     expect(F:IsOn("trainerNotice")).to_equal(true)
   end)
 
-  it("save a switch through the settings port, and a switch changed in combat applies and tells the slice when combat ends", function()
-    local told = 0
-    F:OnChange("trainerNotice", function() told = told + 1 end)
-    inCombat = true
-    F:Set("trainerNotice", false)
-    expect(F:IsOn("trainerNotice")).to_equal(true)
-    expect(told).to_equal(0)
-    inCombat = false
-    ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
-    expect(F:IsOn("trainerNotice")).to_equal(false)
-    expect(ns.Settings.adapter:Read("trainerNotice", "account")).to_equal(false)
-    expect(TauracleCharacter).to_be_nil()
-    expect(told).to_equal(1)
-    F:Set("trainerNotice", true)
-    expect(F:IsOn("trainerNotice")).to_equal(true)
-  end)
+  it(
+    "save a switch through the settings port, and a switch changed in combat applies and tells the slice when combat ends",
+    function()
+      local told = 0
+      F:OnChange("trainerNotice", function() told = told + 1 end)
+      inCombat = true
+      F:Set("trainerNotice", false)
+      expect(F:IsOn("trainerNotice")).to_equal(true)
+      expect(told).to_equal(0)
+      inCombat = false
+      ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
+      expect(F:IsOn("trainerNotice")).to_equal(false)
+      expect(ns.Settings.adapter:Read("trainerNotice", "account")).to_equal(false)
+      expect(TauracleCharacter).to_be_nil()
+      expect(told).to_equal(1)
+      F:Set("trainerNotice", true)
+      expect(F:IsOn("trainerNotice")).to_equal(true)
+    end
+  )
 
-  it("refuse a feature name they do not know", function()
-    expect(pcall(F.Set, F, "nope", false)).to_equal(false)
-  end)
+  it("refuse a feature name they do not know", function() expect(pcall(F.Set, F, "nope", false)).to_equal(false) end)
 end)
 
 describe("A switch off", function()
@@ -125,10 +128,19 @@ describe("A switch off", function()
 
   it("leaves quest rewards unmarked", function()
     local marked = false
-    api.RewardButton = function() return { CreateTexture = function()
-      return { SetTexture = function() end, SetBlendMode = function() end, SetAllPoints = function() end,
-        Show = function() marked = true end, Hide = function() end }
-    end } end
+    api.RewardButton = function()
+      return {
+        CreateTexture = function()
+          return {
+            SetTexture = function() end,
+            SetBlendMode = function() end,
+            SetAllPoints = function() end,
+            Show = function() marked = true end,
+            Hide = function() end,
+          }
+        end,
+      }
+    end
     api.QuestChoiceLinks = function() return { "[A]", "[B]" } end
     api.QuestChoices, api.ItemLoaded = function() return 2 end, function() return true end
     api.QuestId = function() return 1 end
@@ -140,9 +152,11 @@ describe("A switch off", function()
   end)
 
   it("silences the trainer and talent notices", function()
-    ns.Sources = { Ask = function(_, _, method)
-      if method == "SpellsFor" then return { value = { { spellId = 5, level = 4 } } } end
-    end }
+    ns.Sources = {
+      Ask = function(_, _, method)
+        if method == "SpellsFor" then return { value = { { spellId = 5, level = 4 } } } end
+      end,
+    }
     api.PlayerClass = function() return "DRUID" end
     api.PlayerFaction = function() return "Horde" end
     api.PlayerLevel = function() return 4 end
@@ -153,7 +167,10 @@ describe("A switch off", function()
     api.SpellName = function() return "Wrath" end
     api.UnspentTalentPoints = function() return 1 end
     api.TalentRanks = function() return {} end
-    ns.Plan:Use({ sourcePriority = {}, talentBuild = { { level = 10, talent = "Ferocity", tree = "Feral Combat", rank = 1 } } })
+    ns.Plan:Use({
+      sourcePriority = {},
+      talentBuild = { { level = 10, talent = "Ferocity", tree = "Feral Combat", rank = 1 } },
+    })
     F:Set("trainerNotice", false)
     F:Set("talentPlan", false)
     printed = {}

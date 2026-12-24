@@ -26,39 +26,67 @@ end
 
 local function el(kind, q) return { kind = kind, questId = q } end
 local function step(id, uiMapId, element)
-  return { id = id, guide = "g", point = uiMapId and { uiMapId = uiMapId, x = 0.5, y = 0.5 } or nil, elements = { element }, guards = {}, warnings = {} }
+  return {
+    id = id,
+    guide = "g",
+    point = uiMapId and { uiMapId = uiMapId, x = 0.5, y = 0.5 } or nil,
+    elements = { element },
+    guards = {},
+    warnings = {},
+  }
 end
 
 describe("A quest the threat check holds (Survival Threat.Quest)", function()
   local CASES = {
-    { "its objectives, in the log, unfinished: left as threat", el("complete", HELD), { [HELD] = true }, {}, nil, "threat" },
+    {
+      "its objectives, in the log, unfinished: left as threat",
+      el("complete", HELD),
+      { [HELD] = true },
+      {},
+      nil,
+      "threat",
+    },
     { "its turn-in, not ready: left as threat", el("turnin", HELD), { [HELD] = true }, {}, nil, "threat" },
     { "its turn-in once finished: open", el("turnin", HELD), { [HELD] = true }, { [HELD] = true }, "open", nil },
-    { "its accept, held until before it turns gray: open (taking it costs nothing)", el("accept", HELD), {}, {}, "open", nil },
+    {
+      "its accept, held until before it turns gray: open (taking it costs nothing)",
+      el("accept", HELD),
+      {},
+      {},
+      "open",
+      nil,
+    },
     { "its accept, held until it is gray: left as threat", el("accept", GRAY_BY_THEN), {}, {}, nil, "threat" },
     { "its accept, held with no level that frees it: left as threat", el("accept", FOR_GOOD), {}, {}, nil, "threat" },
     { "a quest not held: its objectives open", el("complete", SAFE), { [SAFE] = true }, {}, "open", nil },
   }
   for _, c in ipairs(CASES) do
     it(c[1], function()
-      local status, why = Port.Element(c[2], ctx, stateWith(c[3], c[4], { [HELD] = 32, [GRAY_BY_THEN] = 38, [FOR_GOOD] = true }))
+      local status, why =
+        Port.Element(c[2], ctx, stateWith(c[3], c[4], { [HELD] = 32, [GRAY_BY_THEN] = 38, [FOR_GOOD] = true }))
       expect({ status or "nil", why or "nil" }).to_equal({ c[5] or "nil", c[6] or "nil" })
     end)
   end
 
-  it("the walk passes the held step and its waiting turn-in, naming them threat, and stops at the next open step", function()
-    local steps = {
-      step("g#1", nil, el("complete", HELD)),
-      step("g#2", nil, el("turnin", HELD)),
-      step("g#3", nil, el("complete", SAFE)),
-    }
-    local st = stateWith({ [HELD] = true, [SAFE] = true }, {}, { [HELD] = 32 })
-    local at, position, _, skipped = Port.Current(steps, ctx, st)
-    expect({ at.id, position }).to_equal({ "g#3", 3 })
-    expect(skipped).to_equal({ { position = 1, id = "g#1", why = "threat" }, { position = 2, id = "g#2", why = "threat" } })
-    local unheld = stateWith({ [HELD] = true, [SAFE] = true }, {}, {})
-    expect((Port.Current(steps, ctx, unheld)).id).to_equal("g#1")
-  end)
+  it(
+    "the walk passes the held step and its waiting turn-in, naming them threat, and stops at the next open step",
+    function()
+      local steps = {
+        step("g#1", nil, el("complete", HELD)),
+        step("g#2", nil, el("turnin", HELD)),
+        step("g#3", nil, el("complete", SAFE)),
+      }
+      local st = stateWith({ [HELD] = true, [SAFE] = true }, {}, { [HELD] = 32 })
+      local at, position, _, skipped = Port.Current(steps, ctx, st)
+      expect({ at.id, position }).to_equal({ "g#3", 3 })
+      expect(skipped).to_equal({
+        { position = 1, id = "g#1", why = "threat" },
+        { position = 2, id = "g#2", why = "threat" },
+      })
+      local unheld = stateWith({ [HELD] = true, [SAFE] = true }, {}, {})
+      expect((Port.Current(steps, ctx, unheld)).id).to_equal("g#1")
+    end
+  )
 
   local function route(nextMap)
     return {
@@ -124,7 +152,10 @@ describe("A quest the threat check holds (Survival Threat.Quest)", function()
     expect(Port.MarkAt(steps, waiting, 1, {})).to_be_nil()
     expect(Port.MarkAt(steps, waiting, 2, left)).to_be_nil()
     expect({ Port.MarkAt(steps, waiting, 3, left) }).to_equal({ 3 })
-    expect({ Port.MarkAt(steps, waiting, 4, { left[1], { position = 3, id = "g#3", why = "far" } }) }).to_equal({ 3, "g#4" })
+    expect({ Port.MarkAt(steps, waiting, 4, { left[1], { position = 3, id = "g#3", why = "far" } }) }).to_equal({
+      3,
+      "g#4",
+    })
     local both = { left[1], { position = 2, id = "g#2", why = "threat" } }
     expect({ Port.MarkAt(steps, waiting, 3, both) }).to_equal({ 1, "g#3" })
     expect({ Port.MarkAt(steps, { id = "gone", shown = "g#2" }, 2, {}) }).to_equal({ 2 })
@@ -155,45 +186,60 @@ describe("A guide step that only learns a flight path", function()
     st.MapId = function() return playerMap end
     steps[1].guards = o.guards or {}
     local c = { mark = o.mark }
-    for k, v in pairs(ctx) do c[k] = v end
+    for k, v in pairs(ctx) do
+      c[k] = v
+    end
     return (Port.Current(steps, c, st)).id
   end
 
-  it("is left out when neither the player nor the next step is by it", function()
-    expect(lead(BLUFF, NEEDLES)).to_equal("g#3")
-  end)
+  it(
+    "is left out when neither the player nor the next step is by it",
+    function() expect(lead(BLUFF, NEEDLES)).to_equal("g#3") end
+  )
 
-  it("stays when the player is in its zone or the guide's zone before it", function()
-    expect({ lead(FERALAS, BARRENS), lead(NEEDLES, BARRENS) }).to_equal({ "g#2", "g#2" })
-  end)
+  it(
+    "stays when the player is in its zone or the guide's zone before it",
+    function() expect({ lead(FERALAS, BARRENS), lead(NEEDLES, BARRENS) }).to_equal({ "g#2", "g#2" }) end
+  )
 
-  it("is left out when the route first goes to its zone more than three levels later", function()
-    expect({ lead(NEEDLES, BARRENS, { later = 13 }), lead(NEEDLES, BARRENS, { later = 2 }), lead(FERALAS, BARRENS, { later = 13 }) })
-      .to_equal({ "g#3", "g#2", "g#2" })
-  end)
+  it(
+    "is left out when the route first goes to its zone more than three levels later",
+    function()
+      expect({
+        lead(NEEDLES, BARRENS, { later = 13 }),
+        lead(NEEDLES, BARRENS, { later = 2 }),
+        lead(FERALAS, BARRENS, { later = 13 }),
+      }).to_equal({ "g#3", "g#2", "g#2" })
+    end
+  )
 
-  it("stays in the guide's zone before it when only a hint lies between", function()
-    expect(lead(NEEDLES, BARRENS, { hint = true })).to_equal("g#2")
-  end)
+  it(
+    "stays in the guide's zone before it when only a hint lies between",
+    function() expect(lead(NEEDLES, BARRENS, { hint = true })).to_equal("g#2") end
+  )
 
   it("stays from any zone once the route led there, until the path is learned", function()
     expect(lead(BLUFF, NEEDLES, { mark = { id = "g#1", led = "g#2" } })).to_equal("g#2")
     expect(lead(BLUFF, NEEDLES, { mark = { id = "g#1", led = "g#1" } })).to_equal("g#3")
   end)
 
-  it("stays in the guide's zone before it when the step there is done and wanted its quest in the log", function()
-    expect(lead(NEEDLES, BARRENS, { guards = { { kind = "isOnQuest", questId = HELD } } })).to_equal("g#2")
-  end)
+  it(
+    "stays in the guide's zone before it when the step there is done and wanted its quest in the log",
+    function() expect(lead(NEEDLES, BARRENS, { guards = { { kind = "isOnQuest", questId = HELD } } })).to_equal("g#2") end
+  )
 
-  it("stays when the next open step is in its zone, or the player's zone is unknown", function()
-    expect({ lead(BLUFF, FERALAS), lead(nil, BARRENS) }).to_equal({ "g#2", "g#2" })
-  end)
+  it(
+    "stays when the next open step is in its zone, or the player's zone is unknown",
+    function() expect({ lead(BLUFF, FERALAS), lead(nil, BARRENS) }).to_equal({ "g#2", "g#2" }) end
+  )
 end)
 
 describe("Port.Sample", function()
   it("spreads its picks over the whole list, and gives a short list as it is", function()
     local points = {}
-    for i = 1, 100 do points[i] = i end
+    for i = 1, 100 do
+      points[i] = i
+    end
     expect(Port.Sample(points, 4)).to_equal({ 1, 26, 51, 76 })
     expect(#Port.Sample(points, 100)).to_equal(100)
     expect(Port.Sample(nil, 4)).to_equal({})

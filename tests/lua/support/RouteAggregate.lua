@@ -4,8 +4,12 @@ local api = ns.ClientApi
 
 local game, player = {}, {}
 local function fill(target, values)
-  for k in pairs(target) do target[k] = nil end
-  for k, v in pairs(values) do target[k] = v end
+  for k in pairs(target) do
+    target[k] = nil
+  end
+  for k, v in pairs(values) do
+    target[k] = v
+  end
 end
 local function reset(level, class, race)
   fill(game, { done = {}, log = {}, objectives = {}, level = level or 1, xp = 0, accepted = {} })
@@ -44,8 +48,14 @@ local registry = ns.SourceRegistry.New()
 registry:Register(ns.SourceAdapters.Aggregate)
 registry:Register(ns.SourceAdapters.RestedXP)
 local pays = {}
-registry:Register({ id = "Pay", trust = "verified", probe = function() return true end,
-  provides = { QuestSource = { Xp = function(_, q) return pays[q] ~= false and { xp = pays[q] or 20000, level = 60 } or nil end } } })
+registry:Register({
+  id = "Pay",
+  trust = "verified",
+  probe = function() return true end,
+  provides = {
+    QuestSource = { Xp = function(_, q) return pays[q] ~= false and { xp = pays[q] or 20000, level = 60 } or nil end },
+  },
+})
 registry:Load()
 ns.Sources = registry
 
@@ -70,9 +80,13 @@ end
 local function withAggregate(route, body, zones)
   local saved = ns.GeneratedAggregate
   ns.GeneratedAggregate = route
-  for id, continent in pairs(zones or {}) do continents[id] = continent end
+  for id, continent in pairs(zones or {}) do
+    continents[id] = continent
+  end
   local function finish(ok, ...)
-    for id in pairs(zones or {}) do continents[id] = nil end
+    for id in pairs(zones or {}) do
+      continents[id] = nil
+    end
     ns.GeneratedAggregate = saved
     if not ok then error((...), 0) end
     return ...
@@ -91,6 +105,12 @@ local function routeState(done, log, level)
 end
 
 ns.TestRouteAggregate = {
-  game = game, player = player, continents = continents, pays = pays, reset = reset, act = act,
-  withAggregate = withAggregate, routeState = routeState,
+  game = game,
+  player = player,
+  continents = continents,
+  pays = pays,
+  reset = reset,
+  act = act,
+  withAggregate = withAggregate,
+  routeState = routeState,
 }

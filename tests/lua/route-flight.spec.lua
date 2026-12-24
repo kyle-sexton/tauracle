@@ -77,19 +77,35 @@ local crossings = {
 }
 
 local times = {}
-ns.Sources = { Ask = function(_, port, method)
-  if port == "SpotSource" and method == "Crossings" then return { value = crossings } end
-  if port == "SpotSource" then return { value = {} } end
-  if port == "TravelSource" and method == "FlightTimes" then return { value = times } end
-  return nil
-end, Answers = function() return {} end }
+ns.Sources = {
+  Ask = function(_, port, method)
+    if port == "SpotSource" and method == "Crossings" then return { value = crossings } end
+    if port == "SpotSource" then return { value = {} } end
+    if port == "TravelSource" and method == "FlightTimes" then return { value = times } end
+    return nil
+  end,
+  Answers = function() return {} end,
+}
 
 local function master(id, name, names, uiMapId, x, y)
-  return { id = id, name = name, zone = maps[uiMapId][1], names = names, point = { uiMapId = uiMapId, x = x / 100, y = y / 100 },
-    world = at(uiMapId, x, y) }
+  return {
+    id = id,
+    name = name,
+    zone = maps[uiMapId][1],
+    names = names,
+    point = { uiMapId = uiMapId, x = x / 100, y = y / 100 },
+    world = at(uiMapId, x, y),
+  }
 end
 local masters = {
-  master(3615, "Devrak", { "Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens" }, 1413, 51.5, 30.3),
+  master(
+    3615,
+    "Devrak",
+    { "Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens" },
+    1413,
+    51.5,
+    30.3
+  ),
   master(10378, "Omusa Thunderhorn", { "Camp Taurajo, The Barrens" }, 1413, 44.4, 59.2),
   master(2995, "Tal", { "Thunder Bluff, Mulgore" }, 1456, 47.0, 49.6),
   master(523, "Thor", { "Sentinel Hill, Westfall" }, 1436, 56.6, 52.6),
@@ -107,18 +123,28 @@ api.MapZone = function(id) return id end
 api.MapName = function(id) return maps[id] and maps[id][1] end
 api.SubZoneText = function() return "" end
 api.OnTaxi = function() return false end
-api.PlayerClass, api.PlayerRaceFile, api.PlayerFaction = function() return "WARRIOR" end, function() return "Orc" end, function() return "Horde" end
-api.PlayerGender, api.Locale, api.PlayerLevel = function() return "MALE" end, function() return "enUS" end, function() return 20 end
-api.Now, api.InInstance, api.KnownSpell = function() return 1 end, function() return false end, function() return false end
+api.PlayerClass, api.PlayerRaceFile, api.PlayerFaction =
+  function() return "WARRIOR" end, function() return "Orc" end, function() return "Horde" end
+api.PlayerGender, api.Locale, api.PlayerLevel =
+  function() return "MALE" end, function() return "enUS" end, function() return 20 end
+api.Now, api.InInstance, api.KnownSpell =
+  function() return 1 end, function() return false end, function() return false end
 api.PlayerMapPosition, api.MapPosFromWorld = function() return nil end, function() return nil end
 
 local function guide(uiMapId, x, y)
-  return route:Guide({ id = "tauracle:turnin:1483", variant = "inserted", elements = {}, point = { uiMapId = uiMapId, zx = x / 100, zy = y / 100 } })
+  return route:Guide({
+    id = "tauracle:turnin:1483",
+    variant = "inserted",
+    elements = {},
+    point = { uiMapId = uiMapId, zx = x / 100, zy = y / 100 },
+  })
 end
 
 local function knows(...)
   local known = {}
-  for _, name in ipairs({ ... }) do known[name] = true end
+  for _, name in ipairs({ ... }) do
+    known[name] = true
+  end
   TauracleCharacter = { flights = { seen = true, known = known } }
 end
 local function inWestfall()
@@ -127,15 +153,21 @@ local function inWestfall()
 end
 
 describe("A far step, flown or walked by the zones between", function()
-  it("walks from the Crossroads to Ziz Fizziks in Stonetalon, never flying to Thunder Bluff past a border with no road", function()
-    knows("Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens", "Thunder Bluff, Mulgore")
-    player, mapId = at(1413, 51.6, 30.4), 1413
-    local p = guide(1442, 59.0, 62.6)
-    expect({ p.kind, p.text }).to_equal({ "crossing", "Walk into Stonetalon Mountains (the stop is at Stonetalon Mountains 59.0, 62.6)" })
-    masters[1].names = { "Crossroads, The Barrens" }
-    times["Crossroads, The Barrens"] = { ["Thunder Bluff, Mulgore"] = 182 }
-    expect(guide(1442, 59.0, 62.6).kind).to_equal("crossing")
-  end)
+  it(
+    "walks from the Crossroads to Ziz Fizziks in Stonetalon, never flying to Thunder Bluff past a border with no road",
+    function()
+      knows("Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens", "Thunder Bluff, Mulgore")
+      player, mapId = at(1413, 51.6, 30.4), 1413
+      local p = guide(1442, 59.0, 62.6)
+      expect({ p.kind, p.text }).to_equal({
+        "crossing",
+        "Walk into Stonetalon Mountains (the stop is at Stonetalon Mountains 59.0, 62.6)",
+      })
+      masters[1].names = { "Crossroads, The Barrens" }
+      times["Crossroads, The Barrens"] = { ["Thunder Bluff, Mulgore"] = 182 }
+      expect(guide(1442, 59.0, 62.6).kind).to_equal("crossing")
+    end
+  )
 
   it("plans from the flight master a taxi lands at, never from the player's place in the air", function()
     knows("Crossroads, The Barrens", "Thunder Bluff, Mulgore")
@@ -149,8 +181,10 @@ describe("A far step, flown or walked by the zones between", function()
     p = guide(1442, 59.0, 62.6)
     local unknown = { p.kind, p.text }
     api.OnTaxi = function() return false end
-    expect(landing).to_equal({ "crossing",
-      "Walk into Mulgore, then The Barrens, then Stonetalon Mountains (the stop is at Stonetalon Mountains 59.0, 62.6)" })
+    expect(landing).to_equal({
+      "crossing",
+      "Walk into Mulgore, then The Barrens, then Stonetalon Mountains (the stop is at Stonetalon Mountains 59.0, 62.6)",
+    })
     expect(unknown).to_equal({ "step", nil })
   end)
 
@@ -163,30 +197,40 @@ describe("A far step, flown or walked by the zones between", function()
   it("still flies from Sentinel Hill to Lakeshire when the walk goes the long way round through Elwynn", function()
     inWestfall()
     local p = guide(1433, 30.0, 44.0)
-    expect({ p.kind, p.text, p.to }).to_equal({ "flight", "Fly to Lakeshire from Thor, Sentinel Hill", "Lakeshire, Redridge" })
+    expect({ p.kind, p.text, p.to }).to_equal({
+      "flight",
+      "Fly to Lakeshire from Thor, Sentinel Hill",
+      "Lakeshire, Redridge",
+    })
   end)
 
-  it("rides to Lakeshire once the character's mount beats the flight, and flies again from indoors or with no mount", function()
-    inWestfall()
-    times["Sentinel Hill, Westfall"] = { ["Lakeshire, Redridge"] = 400 }
-    local now, rank, owned, inside = 1000, 0, {}, false
-    local saved = { api.Now, api.SkillRank, api.KnownMounts, api.InInstance }
-    api.Now = function() return now end
-    api.SkillRank = function(line) return line == 762 and rank or nil end
-    api.KnownMounts = function() return owned end
-    api.InInstance = function() return inside end
-    local function kind() now = now + 60 return guide(1433, 30.0, 44.0).kind end
-    local foot = kind()
-    rank, owned = 150, { { type = 454 } }
-    local ridden = kind()
-    inside = true
-    local instanced = kind()
-    inside, rank = false, 0
-    local untrained = kind()
-    api.Now, api.SkillRank, api.KnownMounts, api.InInstance = saved[1], saved[2], saved[3], saved[4]
-    times["Sentinel Hill, Westfall"] = nil
-    expect({ foot, ridden, instanced, untrained }).to_equal({ "flight", "crossing", "flight", "flight" })
-  end)
+  it(
+    "rides to Lakeshire once the character's mount beats the flight, and flies again from indoors or with no mount",
+    function()
+      inWestfall()
+      times["Sentinel Hill, Westfall"] = { ["Lakeshire, Redridge"] = 400 }
+      local now, rank, owned, inside = 1000, 0, {}, false
+      local saved = { api.Now, api.SkillRank, api.KnownMounts, api.InInstance }
+      api.Now = function() return now end
+      api.SkillRank = function(line) return line == 762 and rank or nil end
+      api.KnownMounts = function() return owned end
+      api.InInstance = function() return inside end
+      local function kind()
+        now = now + 60
+        return guide(1433, 30.0, 44.0).kind
+      end
+      local foot = kind()
+      rank, owned = 150, { { type = 454 } }
+      local ridden = kind()
+      inside = true
+      local instanced = kind()
+      inside, rank = false, 0
+      local untrained = kind()
+      api.Now, api.SkillRank, api.KnownMounts, api.InInstance = saved[1], saved[2], saved[3], saved[4]
+      times["Sentinel Hill, Westfall"] = nil
+      expect({ foot, ridden, instanced, untrained }).to_equal({ "flight", "crossing", "flight", "flight" })
+    end
+  )
 
   it("looks for a flight past a longer walk when the character rides", function()
     knows("Crossroads, The Barrens", "Ratchet, The Barrens")

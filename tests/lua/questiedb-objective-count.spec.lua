@@ -36,8 +36,18 @@ local KINDS = {
   { kind = "creature", slot = 1, entry = function(icon) return { 300, nil, icon } end, shown = "Kill Sunscale Raptor" },
   { kind = "object", slot = 2, entry = function(icon) return { 200, nil, icon } end, shown = "Use Water Pool" },
   { kind = "item", slot = 3, entry = function(icon) return { 400, nil, icon } end, shown = "Collect Raptor Horn" },
-  { kind = "killcredit", slot = 5, entry = function(icon) return { { 300 }, 301, nil, icon } end, shown = "Kill Deviate Ravager" },
-  { kind = "spell", slot = 6, entry = function(item) return { 133, "Cast the totem", item } end, shown = "Cast the totem" },
+  {
+    kind = "killcredit",
+    slot = 5,
+    entry = function(icon) return { { 300 }, 301, nil, icon } end,
+    shown = "Kill Deviate Ravager",
+  },
+  {
+    kind = "spell",
+    slot = 6,
+    entry = function(item) return { 133, "Cast the totem", item } end,
+    shown = "Cast the totem",
+  },
 }
 local ICONS = { 0, 3, 5, 17, nil }
 local ICON_CASES = 5
@@ -79,7 +89,14 @@ describe("QuestieDB objective amounts", function()
 
   it("reputation and event objectives carry no count either", function()
     local rep, event = source:Quest(900).objectives[1], source:Quest(901).objectives[1]
-    expect({ rep.kind, rep.id, rep.count, event.kind, event.text, event.count }).to_equal({ "reputation", 76, nil, "event", "Find the camp", nil })
+    expect({ rep.kind, rep.id, rep.count, event.kind, event.text, event.count }).to_equal({
+      "reputation",
+      76,
+      nil,
+      "event",
+      "Find the camp",
+      nil,
+    })
   end)
 
   it("shows no amount for an objective that still carries one, as older quest data does", function()
@@ -87,7 +104,8 @@ describe("QuestieDB objective amounts", function()
     expect(ns.QuestObjectives.Text(stale)).to_equal("Kill Sunscale Raptor")
   end)
 
-  it("asks for no nameless target", function()
-    expect(ns.QuestObjectives.Text({ kind = "creature", id = 255013 })).to_equal("Quest objective")
-  end)
+  it(
+    "asks for no nameless target",
+    function() expect(ns.QuestObjectives.Text({ kind = "creature", id = 255013 })).to_equal("Quest objective") end
+  )
 end)

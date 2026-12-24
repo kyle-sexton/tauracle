@@ -29,7 +29,8 @@ end
 function Overlay:Refresh()
   local frame = api.Global("ClassTrainerFrame")
   if not frame then return end
-  local text = ns.Features:IsOn("trainerOverlay") and api.IsClassTrainer()
+  local text = ns.Features:IsOn("trainerOverlay")
+    and api.IsClassTrainer()
     and Overlay.Text(api.TrainerServices(), ns.Facade.Training, api.Money())
   ns.CombatQueue:Run(function()
     if not self.line then
@@ -39,7 +40,11 @@ function Overlay:Refresh()
       self.line:SetJustifyH("LEFT")
     end
     self.line:SetText(text or "")
-    if text then self.line:Show() else self.line:Hide() end
+    if text then
+      self.line:Show()
+    else
+      self.line:Hide()
+    end
   end)
   if text and text ~= self.lastText then
     self.lastText = text

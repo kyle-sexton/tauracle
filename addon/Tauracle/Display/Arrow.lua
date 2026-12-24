@@ -14,8 +14,14 @@ local Arrow = { interval = 0.1, elapsed = 0, SIZE = 28, ARRIVED = 10, FOLLOW = 1
 local TEXTURE = "Interface\\AddOns\\Tauracle\\Vendor\\Textures\\arrow"
 local CHECK = "Interface\\Buttons\\UI-CheckBox-Check"
 
-local LEGS = { crossing = "Next zone", dock = "Dock", flight = "Flight master", cave = "Cave entrance", corpse = "Corpse",
-  healer = "Spirit healer" }
+local LEGS = {
+  crossing = "Next zone",
+  dock = "Dock",
+  flight = "Flight master",
+  cave = "Cave entrance",
+  corpse = "Corpse",
+  healer = "Spirit healer",
+}
 
 --- The label under the arrow: "<step> · <n> yd", "<step> · here" within ARRIVED yards, "<step> · in area" when `area`;
 --- no step part when `step` is nil. `mark` is a patrol's: "sight" says "in sight", "trail" keeps the distance (the
@@ -27,8 +33,10 @@ function Arrow.Label(step, yards, area, mark, leg)
     if leg.kind == "crossing" and yards < Arrow.ARRIVED then return "Cross into " .. (leg.name or "the next zone") end
     return (leg.name or LEGS[leg.kind] or leg.kind) .. " \194\183 " .. d
   end
-  local distance = (area and "in area") or (mark == "sight" and "in sight")
-    or (mark ~= "trail" and yards < Arrow.ARRIVED and "here") or d
+  local distance = (area and "in area")
+    or (mark == "sight" and "in sight")
+    or (mark ~= "trail" and yards < Arrow.ARRIVED and "here")
+    or d
   return step and (step .. " \194\183 " .. distance) or distance
 end
 
@@ -57,8 +65,15 @@ function Arrow:Draw()
   end
   self.frame.arrow:SetRotation(arrived and 0 or rotation)
   local ghost = api.PlayerGhost and api.PlayerGhost()
-  self.frame.text:SetText(Arrow.Label(not ghost and self.stepLabel or nil, yards, t.area, (t.sight and "sight") or (t.trail and "trail") or nil,
-    t.leg))
+  self.frame.text:SetText(
+    Arrow.Label(
+      not ghost and self.stepLabel or nil,
+      yards,
+      t.area,
+      (t.sight and "sight") or (t.trail and "trail") or nil,
+      t.leg
+    )
+  )
 end
 
 local function place(frame)

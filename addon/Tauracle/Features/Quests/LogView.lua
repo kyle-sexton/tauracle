@@ -4,12 +4,16 @@ local View = {}
 
 View.DEFAULT = "next"
 View.VIEWS = {
-  { value = "next", label = "Next up" }, { value = "zone", label = "By zone" },
-  { value = "level", label = "By level" }, { value = "nearest", label = "Nearest" },
+  { value = "next", label = "Next up" },
+  { value = "zone", label = "By zone" },
+  { value = "level", label = "By level" },
+  { value = "nearest", label = "Nearest" },
 }
 
 local KNOWN = {}
-for _, v in ipairs(View.VIEWS) do KNOWN[v.value] = true end
+for _, v in ipairs(View.VIEWS) do
+  KNOWN[v.value] = true
+end
 
 function View.Known(view) return KNOWN[view] and view or View.DEFAULT end
 
@@ -72,12 +76,20 @@ local function byZone(rows)
     return a.name < b.name
   end)
   local out = {}
-  for i, z in ipairs(list) do out[i] = group(z.name, z.name, z.quests, byLevel) end
+  for i, z in ipairs(list) do
+    out[i] = group(z.name, z.name, z.quests, byLevel)
+  end
   return out
 end
 
-View.COLORS = { { "trivial", "Gray" }, { "easy", "Green" }, { "fair", "Yellow" }, { "difficult", "Orange" },
-  { "impossible", "Red" }, { "unknown", "Level not known" } }
+View.COLORS = {
+  { "trivial", "Gray" },
+  { "easy", "Green" },
+  { "fair", "Yellow" },
+  { "difficult", "Orange" },
+  { "impossible", "Red" },
+  { "unknown", "Level not known" },
+}
 
 local function byColor(rows)
   local buckets = {}
@@ -100,14 +112,14 @@ local BUILD = {
   level = byColor,
   nearest = function(rows)
     local all = {}
-    for i, r in ipairs(rows) do all[i] = r end
+    for i, r in ipairs(rows) do
+      all[i] = r
+    end
     return #all > 0 and { group("all", "Nearest first", all, byDistance) } or {}
   end,
 }
 
-function View.Groups(rows, view)
-  return BUILD[View.Known(view)](rows)
-end
+function View.Groups(rows, view) return BUILD[View.Known(view)](rows) end
 
 ns.QuestLogView = View
 ns.Boot:Step("Features\\Quests\\LogView.lua")

@@ -37,14 +37,18 @@ function Survival:Helpers()
   end
   table.sort(items)
   table.sort(spells)
-  for _, name in ipairs(spells) do items[#items + 1] = name end
+  for _, name in ipairs(spells) do
+    items[#items + 1] = name
+  end
   return items
 end
 
 local function listed(names)
   if #names == 0 then return nil end
   local shown = {}
-  for i = 1, math.min(SHOWN, #names) do shown[i] = names[i] end
+  for i = 1, math.min(SHOWN, #names) do
+    shown[i] = names[i]
+  end
   local text = table.concat(shown, ", ")
   if #names > SHOWN then text = text .. string.format(", +%d more", #names - SHOWN) end
   return text
@@ -63,7 +67,11 @@ function Survival:Probe()
   if self.probed[state] then return end
   self.probed[state] = true
   local p = api.HealthProbe()
-  ns.Journal:Append("health-probe", state, { combat = state == "combat", check = p.check, secret = p.secret, alphaPath = p.alphaPath })
+  ns.Journal:Append(
+    "health-probe",
+    state,
+    { combat = state == "combat", check = p.check, secret = p.secret, alphaPath = p.alphaPath }
+  )
 end
 
 local function usePath(self, path)
@@ -94,8 +102,15 @@ function Survival:CheckHealth()
     local helpers = self:Helpers()
     local percent = math.floor(health * 100 / maximum)
     local have = listed(helpers)
-    alert("low-health", string.format("Low health: %d%%. %s", percent, have and ("You have: " .. have) or "Nothing in your bags or spellbook for it."),
-      { health = percent, threshold = threshold, helpers = #helpers, first = helpers[1] })
+    alert(
+      "low-health",
+      string.format(
+        "Low health: %d%%. %s",
+        percent,
+        have and ("You have: " .. have) or "Nothing in your bags or spellbook for it."
+      ),
+      { health = percent, threshold = threshold, helpers = #helpers, first = helpers[1] }
+    )
   elseif not self.armed and health * 100 >= (threshold + MARGIN) * maximum then
     self.armed = true
   end
@@ -140,12 +155,26 @@ function Survival:Sections()
 end
 
 local function check() Survival:CheckHealth() end
-ns.Events:On("UNIT_HEALTH", function(unit) if unit == "player" then check() end end)
-ns.Events:On("UNIT_MAXHEALTH", function(unit) if unit == "player" then check() end end)
-for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-  "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do ns.Events:On(event, check) end
+ns.Events:On("UNIT_HEALTH", function(unit)
+  if unit == "player" then check() end
+end)
+ns.Events:On("UNIT_MAXHEALTH", function(unit)
+  if unit == "player" then check() end
+end)
+for _, event in ipairs({
+  "PLAYER_ENTERING_WORLD",
+  "PLAYER_REGEN_DISABLED",
+  "PLAYER_REGEN_ENABLED",
+  "PLAYER_DEAD",
+  "PLAYER_ALIVE",
+  "PLAYER_UNGHOST",
+}) do
+  ns.Events:On(event, check)
+end
 ns.Events:On("MIRROR_TIMER_START", function(...) Survival:MirrorStart(...) end)
-ns.Events:On("MIRROR_TIMER_STOP", function(timer) if timer == "BREATH" then Survival:Surfaced() end end)
+ns.Events:On("MIRROR_TIMER_STOP", function(timer)
+  if timer == "BREATH" then Survival:Surfaced() end
+end)
 ns.Features:OnChange("survivalLowHealth", check)
 ns.Features:OnChange("survivalEarlyWarning", check)
 

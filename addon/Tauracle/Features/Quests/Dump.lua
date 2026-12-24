@@ -49,27 +49,44 @@ end
 
 local function count(t)
   local n = 0
-  for _ in pairs(t) do n = n + 1 end
+  for _ in pairs(t) do
+    n = n + 1
+  end
   return n
 end
 
 local function pointCount(row)
   local n = #(row.starts or {}) + #(row.ends or {}) + #(row.points or {})
-  for _, o in ipairs(row.objectives or {}) do n = n + #o.points end
+  for _, o in ipairs(row.objectives or {}) do
+    n = n + #o.points
+  end
   return n
 end
 
 local function finish(dump, errorsBefore)
   local quests, npcs, points = count(dump.quests), count(dump.npcs), 0
-  for _, row in pairs(dump.quests) do points = points + pointCount(row) end
-  for _, row in pairs(dump.npcs) do points = points + pointCount(row) end
+  for _, row in pairs(dump.quests) do
+    points = points + pointCount(row)
+  end
+  for _, row in pairs(dump.npcs) do
+    points = points + pointCount(row)
+  end
   dump.state, dump.finished, dump.rows, dump.points = "done", api.Now(), quests + npcs, points
   dump.bytes = (quests + npcs) * 150 + points * 40
   dump.errors = api.ErrorCount() - errorsBefore
   ns.QuestDump.running = false
-  ns.Notices:Say(string.format("Tauracle: dump done: %d quests, %d NPCs on %d maps, %d points, about %.1f MB, %d errors. "
-    .. "/reload to write it, then close the game and run node tools/snapshot.mjs --all.", quests, npcs, count(dump.maps), points,
-    dump.bytes / 1048576, dump.errors))
+  ns.Notices:Say(
+    string.format(
+      "Tauracle: dump done: %d quests, %d NPCs on %d maps, %d points, about %.1f MB, %d errors. "
+        .. "/reload to write it, then close the game and run node tools/snapshot.mjs --all.",
+      quests,
+      npcs,
+      count(dump.maps),
+      points,
+      dump.bytes / 1048576,
+      dump.errors
+    )
+  )
 end
 
 local Dump = {}
@@ -79,8 +96,12 @@ function Dump:Start()
   local npcIds = ask("NpcIds")
   if not npcIds then return ns.Notices:Say("Tauracle: QuestieDB is not loaded, so there is nothing to dump.") end
   local maps, tasks = mapIds(), {}
-  for first = 1, #npcIds, NPC_BATCH do tasks[#tasks + 1] = function(dump) npcBatch(dump, npcIds, first) end end
-  for _, uiMapId in ipairs(maps) do tasks[#tasks + 1] = function(dump) mapQuests(dump, uiMapId) end end
+  for first = 1, #npcIds, NPC_BATCH do
+    tasks[#tasks + 1] = function(dump) npcBatch(dump, npcIds, first) end
+  end
+  for _, uiMapId in ipairs(maps) do
+    tasks[#tasks + 1] = function(dump) mapQuests(dump, uiMapId) end
+  end
   local dump = { schema = 1, state = "running", started = api.Now(), quests = {}, npcs = {}, maps = {} }
   TauracleDump = dump
   self.running = true
@@ -92,13 +113,19 @@ function Dump:Start()
     run(tasks[i])
     api.After(0, tick)
   end
-  ns.Notices:Say(string.format("Tauracle: dumping %d NPCs and %d maps, one batch per frame (%d frames).", #npcIds, #maps, #tasks))
+  ns.Notices:Say(
+    string.format("Tauracle: dumping %d NPCs and %d maps, one batch per frame (%d frames).", #npcIds, #maps, #tasks)
+  )
   api.After(0, tick)
 end
 
 ns.Events:On("ADDON_LOADED", function(name)
   if name ~= addonName or type(TauracleDump) ~= "table" then return end
-  if TauracleDump.ack or TauracleDump.kept then TauracleDump = nil else TauracleDump.kept = true end
+  if TauracleDump.ack or TauracleDump.kept then
+    TauracleDump = nil
+  else
+    TauracleDump.kept = true
+  end
 end)
 
 ns.QuestDump = Dump

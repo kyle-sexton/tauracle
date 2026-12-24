@@ -21,25 +21,47 @@ function ClientApi.UnitInfo(unit)
   if plain(UnitExists(unit)) ~= true then return nil end
   local guid = plain(UnitGUID(unit))
   if not guid then return nil end
-  return { guid = guid, name = plain(UnitName(unit)), level = plain(UnitLevel(unit)),
-    classification = plain(UnitClassification(unit)), npcId = ClientApi.NpcIdFromGuid(guid) }
+  return {
+    guid = guid,
+    name = plain(UnitName(unit)),
+    level = plain(UnitLevel(unit)),
+    classification = plain(UnitClassification(unit)),
+    npcId = ClientApi.NpcIdFromGuid(guid),
+  }
 end
 
-local LOOKED = { "target", "focus", "mouseover", "targettarget", "pettarget", "party1target", "party2target",
-  "party3target", "party4target" }
+local LOOKED = {
+  "target",
+  "focus",
+  "mouseover",
+  "targettarget",
+  "pettarget",
+  "party1target",
+  "party2target",
+  "party3target",
+  "party4target",
+}
 
 function ClientApi.VisibleUnits()
   local out = {}
-  for _, unit in ipairs(LOOKED) do out[#out + 1] = ClientApi.UnitInfo(unit) end
-  for _, unit in ipairs(ClientApi.NameplateUnits()) do out[#out + 1] = ClientApi.UnitInfo(unit) end
+  for _, unit in ipairs(LOOKED) do
+    out[#out + 1] = ClientApi.UnitInfo(unit)
+  end
+  for _, unit in ipairs(ClientApi.NameplateUnits()) do
+    out[#out + 1] = ClientApi.UnitInfo(unit)
+  end
   return out
 end
 
 function ClientApi.UnitBrief(unit)
   local _, classFile = UnitClass(unit)
   local health, maximum = plain(UnitHealth(unit)), plain(UnitHealthMax(unit))
-  return { level = plain(UnitLevel(unit)), class = plain(classFile), dead = plain(UnitIsDeadOrGhost(unit)) == true,
-    health = (health and maximum and maximum > 0) and math.floor(health * 100 / maximum + 0.5) or nil }
+  return {
+    level = plain(UnitLevel(unit)),
+    class = plain(classFile),
+    dead = plain(UnitIsDeadOrGhost(unit)) == true,
+    health = (health and maximum and maximum > 0) and math.floor(health * 100 / maximum + 0.5) or nil,
+  }
 end
 
 function ClientApi.FormName()
@@ -50,9 +72,7 @@ function ClientApi.FormName()
   return spellId and ClientApi.SpellName(spellId) or nil
 end
 
-function ClientApi.PlayerMaxima()
-  return plain(UnitHealthMax("player")), plain(UnitPowerMax("player", 0))
-end
+function ClientApi.PlayerMaxima() return plain(UnitHealthMax("player")), plain(UnitPowerMax("player", 0)) end
 
 function ClientApi.ZoneText() return plain(GetZoneText and GetZoneText()) or "" end
 

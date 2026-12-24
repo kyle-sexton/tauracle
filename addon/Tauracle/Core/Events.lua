@@ -25,7 +25,9 @@ function Events:On(event, handler)
 end
 
 function Events:Dispatch(event, ...)
-  for _, handler in ipairs(self.handlers[event] or {}) do handler(...) end
+  for _, handler in ipairs(self.handlers[event] or {}) do
+    handler(...)
+  end
 end
 
 function Events:Attach()
@@ -36,9 +38,13 @@ function Events:Attach()
     ns.Boot:Flush()
   end)
   local names = {}
-  for event in pairs(self.handlers) do names[#names + 1] = event end
+  for event in pairs(self.handlers) do
+    names[#names + 1] = event
+  end
   table.sort(names)
-  for _, event in ipairs(names) do register(self, event) end
+  for _, event in ipairs(names) do
+    register(self, event)
+  end
   ns.Boot:Step("events-wired")
 end
 

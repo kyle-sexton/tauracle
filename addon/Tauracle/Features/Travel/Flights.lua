@@ -126,7 +126,14 @@ function Flights.Pair(npcs, names, learned, nodes)
       end
     end
     if #candidates > 0 then
-      out[#out + 1] = { id = npc.id, name = npc.name, zone = npc.zone, point = npc.point, world = npc.world, names = settled and { settled } or candidates }
+      out[#out + 1] = {
+        id = npc.id,
+        name = npc.name,
+        zone = npc.zone,
+        point = npc.point,
+        world = npc.world,
+        names = settled and { settled } or candidates,
+      }
     end
   end
   return out
@@ -160,7 +167,9 @@ function Flights:Masters()
   if not (masters and mastersFaction == faction) then
     if not (Flights.ready or ns.GeneratedRoute) then return {} end
     local flags = ask("QuestSource", "NpcFlags")
-    local found = flags and flags.FLIGHT_MASTER and ask("QuestSource", "NpcsWithFlags", { FLIGHT_MASTER = flags.FLIGHT_MASTER })
+    local found = flags
+      and flags.FLIGHT_MASTER
+      and ask("QuestSource", "NpcsWithFlags", { FLIGHT_MASTER = flags.FLIGHT_MASTER })
     if not found then return {} end
     local npcs, names = {}, {}
     fixed, view, barred = {}, nil, {}
@@ -169,14 +178,22 @@ function Flights:Masters()
         for _, p in ipairs(npc.points or {}) do
           local x, y, inst = api.MapToWorld(p.uiMapId, p.x, p.y)
           if x then
-            local m = { id = npc.id, name = npc.name, zone = api.MapName(p.uiMapId), point = p, world = { x = x, y = y, inst = inst } }
+            local m = {
+              id = npc.id,
+              name = npc.name,
+              zone = api.MapName(p.uiMapId),
+              point = p,
+              world = { x = x, y = y, inst = inst },
+            }
             local list = Flights.FIXED[npc.id] and fixed or npcs
             list[#list + 1] = m
           end
         end
       end
     end
-    for name in pairs(times() or {}) do names[#names + 1] = name end
+    for name in pairs(times() or {}) do
+      names[#names + 1] = name
+    end
     table.sort(names)
     masters, mastersFaction = Flights.Pair(npcs, names, record().at, places()), faction
   end
@@ -184,7 +201,9 @@ function Flights:Masters()
   local class = api.PlayerClass()
   if view and viewClass == class then return view end
   view, viewClass, barred = {}, class, {}
-  for i, m in ipairs(masters) do view[i] = m end
+  for i, m in ipairs(masters) do
+    view[i] = m
+  end
   for _, m in ipairs(fixed) do
     local serves, why = Flights.Serves(m.id, faction, class)
     local route = Flights.FIXED[m.id]
@@ -211,12 +230,21 @@ function Flights:Unlearned(ahead)
     local skip = m.to ~= nil
     for _, name in ipairs(m.names) do
       skip = skip or r.known[name] == true
-      for _, location in ipairs(ahead or {}) do skip = skip or Flights.Matches(name, location) end
+      for _, location in ipairs(ahead or {}) do
+        skip = skip or Flights.Matches(name, location)
+      end
     end
     if not skip then
       local one = #m.names == 1 and m.names[1]
-      out[#out + 1] = { id = m.id, name = m.name, town = one and string.match(one, "^%s*([^,]-)%s*,") or m.zone,
-        location = one or m.zone, names = m.names, point = m.point, world = m.world }
+      out[#out + 1] = {
+        id = m.id,
+        name = m.name,
+        town = one and string.match(one, "^%s*([^,]-)%s*,") or m.zone,
+        location = one or m.zone,
+        names = m.names,
+        point = m.point,
+        world = m.world,
+      }
     end
   end
   return out
@@ -254,14 +282,20 @@ function Flights.Nearest(unlearned, player, elements)
       local d = yards(m.world, player)
       local names = m.names or { m.location }
       local why = (d > Flights.NEAR_REACH and "far") or (named(here, names) and "step") or nil
-      if not why and (not best or d < bestYards) then best, bestYards = m, d end
+      if not why and (not best or d < bestYards) then
+        best, bestYards = m, d
+      end
       if why == "step" and (not held or d < held.yards) then held = { m = m, yards = d } end
-      if not nearest or d < nearestYards then nearest, nearestYards = m, d end
+      if not nearest or d < nearestYards then
+        nearest, nearestYards = m, d
+      end
     end
   end
   if best then
     local near = {}
-    for k, v in pairs(best) do near[k] = v end
+    for k, v in pairs(best) do
+      near[k] = v
+    end
     near.yards = bestYards
     return near, "near", best, bestYards
   end
@@ -277,7 +311,12 @@ end
 
 --- The step frame's line for a flight master near: "Get the flight path: Nyse, Freewind Post (35 yd)".
 function Flights.NearLine(near)
-  return string.format("Get the flight path: %s, %s (%d yd)", near.name or "?", near.town or "?", math.floor(near.yards + 0.5))
+  return string.format(
+    "Get the flight path: %s, %s (%d yd)",
+    near.name or "?",
+    near.town or "?",
+    math.floor(near.yards + 0.5)
+  )
 end
 
 local function known(m)
@@ -289,7 +328,9 @@ local function known(m)
 end
 
 local function holds(m, name)
-  for _, n in ipairs(m.names) do if n == name then return true end end
+  for _, n in ipairs(m.names) do
+    if n == name then return true end
+  end
   return false
 end
 
@@ -299,7 +340,9 @@ function Flights:Serving(world, town)
   local best, bestYards
   for _, m in ipairs(world and self:Masters() or {}) do
     local d = m.world.inst == world.inst and yards(m.world, world)
-    if d and d <= Flights.SERVE_REACH and #m.names == 1 and known(m) and (not best or d < bestYards) then best, bestYards = m, d end
+    if d and d <= Flights.SERVE_REACH and #m.names == 1 and known(m) and (not best or d < bestYards) then
+      best, bestYards = m, d
+    end
   end
   if best then return best.names[1] end
   local found
@@ -354,34 +397,44 @@ function Flights.Linked(nodes, known, from, to)
   while queue[head] do
     for _, name in ipairs(nodes[queue[head]] and nodes[queue[head]].links or {}) do
       if name == to then return known[to] == true end
-      if known[name] and not seen[name] then seen[name], queue[#queue + 1] = true, name end
+      if known[name] and not seen[name] then
+        seen[name], queue[#queue + 1] = true, name
+      end
     end
     head = head + 1
   end
   return false
 end
 
-function Flights:Flies(from, to)
-  return Flights.Linked(places(), record().known, from.names[1], to)
-end
+function Flights:Flies(from, to) return Flights.Linked(places(), record().known, from.names[1], to) end
 
 function Flights:From(player, to)
   local list, dest = self:Masters(), nil
-  for _, m in ipairs(list) do if holds(m, to) then dest = m end end
+  for _, m in ipairs(list) do
+    if holds(m, to) then dest = m end
+  end
   local best, bestYards, weighed = nil, nil, {}
   if not (player and to) then return nil, nil, weighed end
   local nodes, learned = places(), record().known
   for _, m in ipairs(list) do
     local why
-    if m.world.inst ~= player.inst or (dest and dest.world.inst ~= m.world.inst) then why = "continent"
-    elseif holds(m, to) then why = "destination"
-    elseif m.to then why = m.to ~= to and "route" or nil
-    elseif not known(m) then why = "unlearned"
-    elseif #m.names == 1 and not Flights.Linked(nodes, learned, m.names[1], to) then why = "unlinked" end
+    if m.world.inst ~= player.inst or (dest and dest.world.inst ~= m.world.inst) then
+      why = "continent"
+    elseif holds(m, to) then
+      why = "destination"
+    elseif m.to then
+      why = m.to ~= to and "route" or nil
+    elseif not known(m) then
+      why = "unlearned"
+    elseif #m.names == 1 and not Flights.Linked(nodes, learned, m.names[1], to) then
+      why = "unlinked"
+    end
     weighed[#weighed + 1] = { m = m, why = why }
     if not why then
       local d = yards(m.world, player)
-      if not best or d < bestYards then best, bestYards = m, d end
+      if not best or d < bestYards then
+        best, bestYards = m, d
+      end
     end
   end
   for _, m in ipairs(barred) do
@@ -392,7 +445,9 @@ end
 
 function Flights:At(player)
   for _, m in ipairs(player and self:Masters() or {}) do
-    if #m.names == 1 and m.world.inst == player.inst and yards(m.world, player) <= Flights.LEARNED_REACH then return m.names[1] end
+    if #m.names == 1 and m.world.inst == player.inst and yards(m.world, player) <= Flights.LEARNED_REACH then
+      return m.names[1]
+    end
   end
   return nil
 end
@@ -404,7 +459,9 @@ function Flights:Learned(name, locations)
   local r = record()
   local kept = name and { name } or locations or {}
   if not kept[1] then return nil end
-  for _, k in ipairs(kept) do r.known[k] = true end
+  for _, k in ipairs(kept) do
+    r.known[k] = true
+  end
   ns.Journal:Append("flight-path", kept[1], { seen = r.seen == true, count = #kept })
   return kept[1]
 end
@@ -462,14 +519,18 @@ local function routeFlightPaths()
     end
   end
   local current = route.current
-  for _, location in ipairs(fpLocations(current and current.inserted and current.value.elements)) do out[#out + 1] = location end
+  for _, location in ipairs(fpLocations(current and current.inserted and current.value.elements)) do
+    out[#out + 1] = location
+  end
   return out
 end
 
 ns.Events:On("UI_INFO_MESSAGE", function(_, message)
   if not message or message ~= api.NewFlightPathText() then return end
   local inZone = ask("TravelSource", "FlightMasterIn", api.PlayerFaction(), api.PlayerMapId())
-  if Flights:Learned(Flights:At(playerWorld()) or inZone, routeFlightPaths()) and ns.Facade.Route then ns.Facade.Route:Schedule() end
+  if Flights:Learned(Flights:At(playerWorld()) or inZone, routeFlightPaths()) and ns.Facade.Route then
+    ns.Facade.Route:Schedule()
+  end
 end)
 
 local HOVER_TO_FLIGHT = 30
@@ -509,7 +570,11 @@ ns.Events:On("PLAYER_CONTROL_GAINED", function()
   if not flight then return end
   Flights.flying = nil
   if ns.FlightTimer then ns.FlightTimer:Stop() end
-  ns.Journal:Append("flight", flight.to, { from = flight.from, expected = flight.seconds, took = math.floor(api.Uptime() - flight.started + 0.5) })
+  ns.Journal:Append(
+    "flight",
+    flight.to,
+    { from = flight.from, expected = flight.seconds, took = math.floor(api.Uptime() - flight.started + 0.5) }
+  )
 end)
 
 ns.Flights = Flights

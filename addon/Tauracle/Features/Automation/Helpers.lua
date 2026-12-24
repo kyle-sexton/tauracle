@@ -23,7 +23,9 @@ function Helpers.ButtonItem(window, ctx, count)
     if item.part == 1 then
       local questId
       for _, element in ipairs(item.step.elements) do
-        if element.questId and not questId and ns.RouteFilter.Applies(element.filter, ctx) then questId = element.questId end
+        if element.questId and not questId and ns.RouteFilter.Applies(element.filter, ctx) then
+          questId = element.questId
+        end
       end
       for _, element in ipairs(item.step.elements) do
         if ns.RouteFilter.Applies(element.filter, ctx) then
@@ -64,8 +66,12 @@ end
 --- startQuest(itemId), questName(questId), completed(questId), distance(questId), hidden, showTracked, limit }.
 function Helpers.QuestItems(input)
   local bag, inLog, logOrder, tracked = {}, {}, {}, {}
-  for _, b in ipairs(input.bag or {}) do bag[b.id] = b end
-  for i, q in ipairs(input.log or {}) do inLog[q.id], logOrder[q.id] = q, i end
+  for _, b in ipairs(input.bag or {}) do
+    bag[b.id] = b
+  end
+  for i, q in ipairs(input.log or {}) do
+    inLog[q.id], logOrder[q.id] = q, i
+  end
   if not input.showTracked then
     for questId, itemId in pairs(input.special or {}) do
       if input.tracker and input.tracker[questId] then tracked[itemId] = true end
@@ -79,8 +85,16 @@ function Helpers.QuestItems(input)
     local distance = q and input.distance and input.distance(questId) or nil
     local title = q and q.title or (questId and input.questName and input.questName(questId)) or nil
     local rank = role == "route" and 0 or role == "start" and 3 or distance and 1 or 2
-    list[#list + 1] = { itemId = itemId, questId = questId, title = title, role = role, text = text, rank = rank,
-      distance = distance, order = logOrder[questId] or 0 }
+    list[#list + 1] = {
+      itemId = itemId,
+      questId = questId,
+      title = title,
+      role = role,
+      text = text,
+      rank = rank,
+      distance = distance,
+      order = logOrder[questId] or 0,
+    }
   end
   local route = input.route
   if route and route.itemId then add(route.itemId, route.questId, "route", route.text) end
@@ -100,8 +114,14 @@ function Helpers.QuestItems(input)
   end
   for _, b in ipairs(input.bag or {}) do
     local questId = b.questId
-    if questId and b.active then questId = nil elseif not questId and input.startQuest then questId = input.startQuest(b.id) end
-    if questId and not inLog[questId] and not (input.completed and input.completed(questId)) then add(b.id, questId, "start") end
+    if questId and b.active then
+      questId = nil
+    elseif not questId and input.startQuest then
+      questId = input.startQuest(b.id)
+    end
+    if questId and not inLog[questId] and not (input.completed and input.completed(questId)) then
+      add(b.id, questId, "start")
+    end
   end
   table.sort(list, function(a, b)
     if a.rank ~= b.rank then return a.rank < b.rank end
@@ -110,7 +130,9 @@ function Helpers.QuestItems(input)
     return a.itemId < b.itemId
   end)
   local total = #list
-  for i = total, (input.limit or 4) + 1, -1 do list[i] = nil end
+  for i = total, (input.limit or 4) + 1, -1 do
+    list[i] = nil
+  end
   return list, total
 end
 
@@ -154,7 +176,12 @@ function Helpers.MacroBody(window, ctx, aimOf)
   for _, item in ipairs(window or {}) do
     if item.part == 1 then
       for _, element in ipairs(item.step.elements) do
-        if element.kind == "target" and element.name and not seen[element.name] and ns.RouteFilter.Applies(element.filter, ctx) then
+        if
+          element.kind == "target"
+          and element.name
+          and not seen[element.name]
+          and ns.RouteFilter.Applies(element.filter, ctx)
+        then
           seen[element.name] = true
           names[#names + 1] = element.name
         end
@@ -231,8 +258,12 @@ end
 local function button(i)
   local f = bar()
   if Helpers.buttons[i] then return Helpers.buttons[i] end
-  local b = api.CreateFrame("Button", i == 1 and "TauracleQuestItemButton" or ("TauracleQuestItemButton" .. i), f,
-    "SecureActionButtonTemplate")
+  local b = api.CreateFrame(
+    "Button",
+    i == 1 and "TauracleQuestItemButton" or ("TauracleQuestItemButton" .. i),
+    f,
+    "SecureActionButtonTemplate"
+  )
   b:SetSize(SIZE, SIZE)
   b:SetMovable(true)
   b:SetUserPlaced(false)
@@ -240,7 +271,9 @@ local function button(i)
   b:SetPoint("LEFT", f, "LEFT", (i - 1) * (SIZE + GAP), 0)
   b:RegisterForClicks("AnyUp", "AnyDown")
   b:RegisterForDrag("LeftButton")
-  b:SetScript("OnDragStart", function() if not api.InCombat() then f:StartMoving() end end)
+  b:SetScript("OnDragStart", function()
+    if not api.InCombat() then f:StartMoving() end
+  end)
   b:SetScript("OnDragStop", function() f:StopMovingOrSizing() end)
   b:SetScript("OnEnter", function(self)
     local entry = self.entry
@@ -259,7 +292,9 @@ end
 
 function Helpers.Key(list)
   local parts = {}
-  for i, entry in ipairs(list) do parts[i] = entry.itemId .. ":" .. tostring(entry.questId) .. ":" .. entry.role end
+  for i, entry in ipairs(list) do
+    parts[i] = entry.itemId .. ":" .. tostring(entry.questId) .. ":" .. entry.role
+  end
   return table.concat(parts, ",")
 end
 
@@ -289,7 +324,9 @@ function Helpers:ShowItems(list)
   end
   self.shownKey = Helpers.Key(list)
   local items = {}
-  for i, entry in ipairs(list) do items[i] = entry.itemId end
+  for i, entry in ipairs(list) do
+    items[i] = entry.itemId
+  end
   ns.Journal:Append("helper", "item-bar", { items = items })
   local window = ns.Facade.Window
   if window and window.tab == "now" then window:Refresh() end
@@ -300,7 +337,9 @@ Helpers.HIDDEN, Helpers.SIZE_KEY, Helpers.TRACKED = "questItemBar.hidden", "ques
 
 function Helpers:HideItem(itemId)
   local hidden = {}
-  for k, v in pairs(ns.Settings:Get(Helpers.HIDDEN) or {}) do hidden[k] = v end
+  for k, v in pairs(ns.Settings:Get(Helpers.HIDDEN) or {}) do
+    hidden[k] = v
+  end
   hidden[tostring(itemId)] = true
   ns.Settings:Set(Helpers.HIDDEN, hidden)
   ns.Journal:Append("helper", "item-hidden", { item = itemId })
@@ -316,9 +355,14 @@ function Helpers:BarInput(route)
   local open = objectives and api.Protect("QuestItemDistance", function() return objectives:Open() end)() or {}
   local distances = Helpers.Distances(open, api.PlayerMapPosition())
   local special, specialQuests = api.QuestLogSpecialItems(), {}
-  for questId in pairs(special) do specialQuests[#specialQuests + 1] = questId end
+  for questId in pairs(special) do
+    specialQuests[#specialQuests + 1] = questId
+  end
   return {
-    bag = api.BagItems(), log = api.QuestLogEntries(), special = special, tracker = api.TrackerQuests(specialQuests),
+    bag = api.BagItems(),
+    log = api.QuestLogEntries(),
+    special = special,
+    tracker = api.TrackerQuests(specialQuests),
     route = route,
     questItems = function(id) return ask("QuestItems", id) end,
     startQuest = function(id) return ask("ItemStartsQuest", id) end,
@@ -337,12 +381,18 @@ local WHERE = "right of the step frame unless you dragged it"
 function Helpers.NowLines(on, list, total, nameOf)
   if not on then return { "Quest item bar: off. Turn it on below or in Settings, Automation, Quest item bar." } end
   if #list == 0 then
-    return { "Quest item bar (" .. WHERE .. "): hidden until a usable quest item the quest tracker does not show is in your bags." }
+    return {
+      "Quest item bar ("
+        .. WHERE
+        .. "): hidden until a usable quest item the quest tracker does not show is in your bags.",
+    }
   end
   local names = {}
   for i, entry in ipairs(list) do
-    local why = entry.role == "route" and "route step" or entry.role == "start" and ("starts " .. (entry.title or "a quest"))
-      or entry.title or "quest"
+    local why = entry.role == "route" and "route step"
+      or entry.role == "start" and ("starts " .. (entry.title or "a quest"))
+      or entry.title
+      or "quest"
     names[i] = (nameOf(entry.itemId) or ("item " .. entry.itemId)) .. " (" .. why .. ")"
   end
   local line = "Quest item bar (" .. WHERE .. "): " .. table.concat(names, ", ") .. "."
@@ -354,9 +404,16 @@ end
 
 function Helpers:NowSections()
   local on = ns.Features:IsOn("questItemButton")
-  local lines = Helpers.NowLines(on, self.list or {}, self.total or 0, function(id) return api.ItemName("item:" .. id) end)
-  local switch = { label = on and "Turn off quest item bar" or "Turn on quest item bar",
-    run = function() ns.Features:Set("questItemButton", not on) end }
+  local lines = Helpers.NowLines(
+    on,
+    self.list or {},
+    self.total or 0,
+    function(id) return api.ItemName("item:" .. id) end
+  )
+  local switch = {
+    label = on and "Turn off quest item bar" or "Turn on quest item bar",
+    run = function() ns.Features:Set("questItemButton", not on) end,
+  }
   return { { title = "Quest items", lines = lines, actions = { switch } } }
 end
 
@@ -371,7 +428,11 @@ function Helpers:WriteMacro(body)
     return true
   end
   local ok
-  if existing then ok = api.EditMacro(self.MACRO, body, self.ICON) elseif macros.free > 0 and body ~= "" then ok = api.CreateMacro(self.MACRO, body, self.ICON) end
+  if existing then
+    ok = api.EditMacro(self.MACRO, body, self.ICON)
+  elseif macros.free > 0 and body ~= "" then
+    ok = api.CreateMacro(self.MACRO, body, self.ICON)
+  end
   if ok then
     self.body = body
     local count = body == "" and 0 or select(2, string.gsub(body, "\n", "")) + 1
@@ -382,7 +443,9 @@ end
 
 function Helpers:Refresh()
   local window, ctx
-  if ns.Facade.Route then window, ctx = ns.Facade.Route:Window() end
+  if ns.Facade.Route then
+    window, ctx = ns.Facade.Route:Window()
+  end
   local list, total = {}, 0
   if ns.Features:IsOn("questItemButton") then
     local itemId, text, questId = Helpers.ButtonItem(window, ctx, api.ItemCount)
@@ -393,7 +456,8 @@ function Helpers:Refresh()
   self.list, self.total = list, total
   local key = Helpers.Key(list)
   local route = ns.Facade.Route
-  local aimOf = route and route.Aim and api.Protect("TargetMacroAim", function(step) return route:Aim(step, ctx) end) or nil
+  local aimOf = route and route.Aim and api.Protect("TargetMacroAim", function(step) return route:Aim(step, ctx) end)
+    or nil
   local body = ns.Features:IsOn("targetMacro") and Helpers.MacroBody(window, ctx, aimOf) or nil
   ns.CombatQueue:Run(function()
     if key ~= Helpers.shownKey then Helpers:ShowItems(list) end
@@ -411,8 +475,22 @@ function Helpers:Schedule()
 end
 
 local function schedule() Helpers:Schedule() end
-for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN",
-  "QUEST_LOG_UPDATE", "PLAYER_LEVEL_UP", "GET_ITEM_INFO_RECEIVED", "PLAYER_XP_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "HEARTHSTONE_BOUND" }) do
+for _, event in ipairs({
+  "PLAYER_ENTERING_WORLD",
+  "ZONE_CHANGED_NEW_AREA",
+  "ZONE_CHANGED",
+  "ZONE_CHANGED_INDOORS",
+  "QUEST_ACCEPTED",
+  "QUEST_REMOVED",
+  "QUEST_TURNED_IN",
+  "QUEST_LOG_UPDATE",
+  "PLAYER_LEVEL_UP",
+  "GET_ITEM_INFO_RECEIVED",
+  "PLAYER_XP_UPDATE",
+  "BAG_UPDATE_DELAYED",
+  "PLAYER_REGEN_ENABLED",
+  "HEARTHSTONE_BOUND",
+}) do
   ns.Events:On(event, schedule)
 end
 ns.Features:OnChange("questItemButton", schedule)
@@ -420,7 +498,9 @@ ns.Features:OnChange("targetMacro", schedule)
 ns.Settings:OnChange(Helpers.HIDDEN, schedule)
 ns.Settings:OnChange(Helpers.SIZE_KEY, schedule)
 ns.Settings:OnChange(Helpers.TRACKED, schedule)
-local function place() ns.CombatQueue:Run(function() Helpers:Place() end) end
+local function place()
+  ns.CombatQueue:Run(function() Helpers:Place() end)
+end
 if ns.RouteLine and ns.RouteLine.OnPlace then ns.RouteLine:OnPlace(place) end
 ns.Events:On("UI_SCALE_CHANGED", place)
 ns.Events:On("DISPLAY_SIZE_CHANGED", place)

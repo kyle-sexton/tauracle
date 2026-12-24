@@ -25,19 +25,30 @@ function GatheringPins:PinsFor(uiMapId, minimap)
     local p = node.point
     local key = string.format("node:%d:%.3f:%.3f", uiMapId, p.x, p.y)
     local here = world and (not anchors or gathering.InWindow(node, anchors, api.YardsBetween))
-    if here and not counted[key] then onWorld, counted[key] = onWorld + 1, true end
+    if here and not counted[key] then
+      onWorld, counted[key] = onWorld + 1, true
+    end
     pins[#pins + 1] = {
       key = key,
-      point = p, label = "", title = title(node), icon = node.icon, minimap = minimap, world = here,
-      lines = lines(node), provenance = node.provenance,
+      point = p,
+      label = "",
+      title = title(node),
+      icon = node.icon,
+      minimap = minimap,
+      world = here,
+      lines = lines(node),
+      provenance = node.provenance,
     }
   end
   return pins, onWorld
 end
 
 local function journal(uiMapId, count)
-  ns.Journal:Append("gather-pins", "map:" .. uiMapId, { uiMapId = uiMapId, count = count, world = GatheringPins.world,
-    minimap = ns.MapPins:MinimapCount("gathering") })
+  ns.Journal:Append(
+    "gather-pins",
+    "map:" .. uiMapId,
+    { uiMapId = uiMapId, count = count, world = GatheringPins.world, minimap = ns.MapPins:MinimapCount("gathering") }
+  )
 end
 
 function GatheringPins:Refresh()
@@ -61,8 +72,11 @@ end
 function GatheringPins:View(uiMapId)
   local own = uiMapId ~= nil and uiMapId == api.PlayerMapId()
   if own and ns.Features:IsOn("gatheringNearRoute") then self:Refresh() end
-  local other = uiMapId and not own and api.MapType(uiMapId) == ZONE
-    and ns.Features:IsOn("gatheringPins") and ns.Features:IsOn("gatheringWorldMap")
+  local other = uiMapId
+    and not own
+    and api.MapType(uiMapId) == ZONE
+    and ns.Features:IsOn("gatheringPins")
+    and ns.Features:IsOn("gatheringWorldMap")
   local pins = other and self:PinsFor(uiMapId, false) or {}
   ns.CombatQueue:Run(function() ns.MapPins:Replace("gathering:view", pins) end)
 end
@@ -79,8 +93,18 @@ local function refresh() GatheringPins:Refresh() end
 for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "SKILL_LINES_CHANGED" }) do
   ns.Events:On(event, refresh)
 end
-for _, key in ipairs({ "gatheringPins", "gatherOre", "gatherHerb", "gatherContainer", "gatherFishing", "gatheringMinimap",
-  "gatheringWorldMap", "gatheringNearRoute", "gatheringHideGrey", "gathering.ignored" }) do
+for _, key in ipairs({
+  "gatheringPins",
+  "gatherOre",
+  "gatherHerb",
+  "gatherContainer",
+  "gatherFishing",
+  "gatheringMinimap",
+  "gatheringWorldMap",
+  "gatheringNearRoute",
+  "gatheringHideGrey",
+  "gathering.ignored",
+}) do
   ns.Features:OnChange(key, refresh)
 end
 

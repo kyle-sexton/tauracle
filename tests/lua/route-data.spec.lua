@@ -29,14 +29,33 @@ api.After = function(_, fn) queued[#queued + 1] = fn end
 local function frame()
   local now = queued
   queued = {}
-  for _, fn in ipairs(now) do fn() end
+  for _, fn in ipairs(now) do
+    fn()
+  end
 end
 
 local loads = {}
 local addonResult = { true }
-local route = { guides = { { name = "1-6 Durotar", faction = "Horde", variant = "standard", steps = {
-  { elements = {}, guards = {}, warnings = {}, point = { uiMapId = 1411, space = "world", instance = 1, x = 1, y = 1, zx = 0.4, zy = 0.6 } } } } }, rxp = { version = "test" } }
-local aggregate = { asOf = "2026-11-19", factions = { Horde = { { name = "10-17 The Barrens", from = 10, to = 17, steps = { {} } } } } }
+local route = {
+  guides = {
+    {
+      name = "1-6 Durotar",
+      faction = "Horde",
+      variant = "standard",
+      steps = {
+        {
+          elements = {},
+          guards = {},
+          warnings = {},
+          point = { uiMapId = 1411, space = "world", instance = 1, x = 1, y = 1, zx = 0.4, zy = 0.6 },
+        },
+      },
+    },
+  },
+  rxp = { version = "test" },
+}
+local aggregate =
+  { asOf = "2026-11-19", factions = { Horde = { { name = "10-17 The Barrens", from = 10, to = 17, steps = { {} } } } } }
 api.LoadAddOn = function(name)
   loads[#loads + 1] = name
   if addonResult[1] then Tauracle.RouteData:Receive({ route = route, aggregate = aggregate }) end
@@ -70,14 +89,17 @@ describe("Route data", function()
     expect(ns.RouteData:Loading()).to_equal(true)
   end)
 
-  it("loads only the player's faction's addon, once the player is in the world, and a zone change loads nothing more", function()
-    ns.Events:Dispatch("PLAYER_ENTERING_WORLD", false, false)
-    expect(loads).to_equal({})
-    ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
-    expect(loads).to_equal({ "Tauracle_RouteHorde" })
-    ns.Events:Dispatch("PLAYER_ENTERING_WORLD", false, true)
-    expect(loads).to_equal({ "Tauracle_RouteHorde" })
-  end)
+  it(
+    "loads only the player's faction's addon, once the player is in the world, and a zone change loads nothing more",
+    function()
+      ns.Events:Dispatch("PLAYER_ENTERING_WORLD", false, false)
+      expect(loads).to_equal({})
+      ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
+      expect(loads).to_equal({ "Tauracle_RouteHorde" })
+      ns.Events:Dispatch("PLAYER_ENTERING_WORLD", false, true)
+      expect(loads).to_equal({ "Tauracle_RouteHorde" })
+    end
+  )
 
   it("takes the RestedXP route on the next frame and the aggregate on the one after, probing each again", function()
     expect(ns.GeneratedRoute).to_be_nil()
@@ -105,8 +127,10 @@ describe("Route data", function()
     expect(ns.RouteData:Loading()).to_equal(false)
     expect(entries("route-data")[2]).to_equal({ status = "failed", reason = "DISABLED" })
     local rested = entries("source-status", "RestedXP")
-    expect(rested[#rested]).to_equal({ status = "down",
-      detail = "Tauracle_RouteHorde did not load (DISABLED); run node tools/route.mjs and node tools/link.mjs" })
+    expect(rested[#rested]).to_equal({
+      status = "down",
+      detail = "Tauracle_RouteHorde did not load (DISABLED); run node tools/route.mjs and node tools/link.mjs",
+    })
     frame()
     expect(redraws).to_equal(2)
   end)

@@ -34,16 +34,24 @@ function Breadcrumbs:Accepted(questId)
   if #missed == 0 then return end
   self.told[questId] = true
   local names = {}
-  for i, m in ipairs(missed) do names[i] = m.name end
+  for i, m in ipairs(missed) do
+    names[i] = m.name
+  end
   local q = ns.Sources:Ask("QuestSource", "Quest", questId)
-  ns.Notices:Say(string.format("Tauracle: you took %s before its breadcrumb %s; that breadcrumb's experience is now lost.",
-    q and q.value.name or ("quest " .. questId), table.concat(names, " or ")))
+  ns.Notices:Say(
+    string.format(
+      "Tauracle: you took %s before its breadcrumb %s; that breadcrumb's experience is now lost.",
+      q and q.value.name or ("quest " .. questId),
+      table.concat(names, " or ")
+    )
+  )
   ns.Journal:Append("breadcrumb-lost", "quest:" .. questId, { questId = questId, breadcrumb = missed[1].id })
 end
 
-ns.Events:On("QUEST_ACCEPTED", api.Protect("breadcrumb warning", function(a, b)
-  Breadcrumbs:Accepted(tonumber(b) or tonumber(a))
-end))
+ns.Events:On(
+  "QUEST_ACCEPTED",
+  api.Protect("breadcrumb warning", function(a, b) Breadcrumbs:Accepted(tonumber(b) or tonumber(a)) end)
+)
 
 ns.QuestBreadcrumbs = Breadcrumbs
 ns.Boot:Step("Features\\Quests\\Breadcrumbs.lua")

@@ -2,21 +2,19 @@ local _, ns = ...
 local ClientApi = ns.ClientApi
 local plain = ClientApi.plain
 
-function ClientApi.IsQuestCompleted(questId)
-  return plain(C_QuestLog.IsQuestFlaggedCompleted(questId)) == true
-end
+function ClientApi.IsQuestCompleted(questId) return plain(C_QuestLog.IsQuestFlaggedCompleted(questId)) == true end
 
 function ClientApi.CompletedQuests()
   local ids = {}
   if not C_QuestLog.GetAllCompletedQuestIDs then return ids end
-  for _, id in ipairs(C_QuestLog.GetAllCompletedQuestIDs() or {}) do ids[#ids + 1] = plain(id) end
+  for _, id in ipairs(C_QuestLog.GetAllCompletedQuestIDs() or {}) do
+    ids[#ids + 1] = plain(id)
+  end
   table.sort(ids)
   return ids
 end
 
-function ClientApi.IsQuestInLog(questId)
-  return plain(C_QuestLog.GetLogIndexForQuestID(questId)) ~= nil
-end
+function ClientApi.IsQuestInLog(questId) return plain(C_QuestLog.GetLogIndexForQuestID(questId)) ~= nil end
 
 function ClientApi.IsQuestComplete(questId)
   if C_QuestLog.IsComplete then return plain(C_QuestLog.IsComplete(questId)) == true end
@@ -54,8 +52,13 @@ end
 function ClientApi.QuestObjectives(questId)
   local out = {}
   for i, o in ipairs(objectivesOf(questId)) do
-    out[i] = { fulfilled = plain(o.numFulfilled) or 0, required = plain(o.numRequired) or 0, finished = plain(o.finished) == true,
-      type = plain(o.type), text = plain(o.text) }
+    out[i] = {
+      fulfilled = plain(o.numFulfilled) or 0,
+      required = plain(o.numRequired) or 0,
+      finished = plain(o.finished) == true,
+      type = plain(o.type),
+      text = plain(o.text),
+    }
   end
   return out
 end
@@ -117,8 +120,13 @@ function ClientApi.QuestLogEntries()
       local info = C_QuestLog.GetInfo(i)
       local id = info and plain(info.questID)
       if id and id ~= 0 and not plain(info.isHeader) then
-        entry = { id = id, title = plain(info.title), level = plain(info.level), complete = ClientApi.IsQuestComplete(id),
-          failed = C_QuestLog.IsFailed ~= nil and plain(C_QuestLog.IsFailed(id)) == true }
+        entry = {
+          id = id,
+          title = plain(info.title),
+          level = plain(info.level),
+          complete = ClientApi.IsQuestComplete(id),
+          failed = C_QuestLog.IsFailed ~= nil and plain(C_QuestLog.IsFailed(id)) == true,
+        }
       end
     else
       local title, level, _, header, _, state, _, id = GetQuestLogTitle(i)
@@ -141,7 +149,9 @@ function ClientApi.GossipQuests()
   for _, q in ipairs(C_GossipInfo.GetActiveQuests() or {}) do
     active[#active + 1] = { id = plain(q.questID), complete = plain(q.isComplete) == true }
   end
-  for _, q in ipairs(C_GossipInfo.GetAvailableQuests() or {}) do available[#available + 1] = { id = plain(q.questID) } end
+  for _, q in ipairs(C_GossipInfo.GetAvailableQuests() or {}) do
+    available[#available + 1] = { id = plain(q.questID) }
+  end
   return active, available
 end
 
@@ -153,7 +163,8 @@ function ClientApi.GreetingQuests()
   end
   for i = 1, plain(GetNumActiveQuests()) or 0 do
     local _, complete = GetActiveTitle(i)
-    active[#active + 1] = { index = i, complete = plain(complete) == true, id = GetActiveQuestID and id(GetActiveQuestID(i)) }
+    active[#active + 1] =
+      { index = i, complete = plain(complete) == true, id = GetActiveQuestID and id(GetActiveQuestID(i)) }
   end
   for i = 1, plain(GetNumAvailableQuests()) or 0 do
     available[#available + 1] = { index = i, id = GetAvailableQuestInfo and id((select(5, GetAvailableQuestInfo(i)))) }
@@ -188,7 +199,9 @@ end
 
 function ClientApi.QuestChoiceLinks()
   local links = {}
-  for i = 1, GetNumQuestChoices() do links[i] = GetQuestItemLink("choice", i) end
+  for i = 1, GetNumQuestChoices() do
+    links[i] = GetQuestItemLink("choice", i)
+  end
   return links
 end
 
@@ -218,8 +231,17 @@ end
 --- lacks the call or the enum, or has no data for the quest yet.
 function ClientApi.QuestDifficulty(questId)
   local info, names = C_PlayerInfo, Enum and Enum.RelativeContentDifficulty
-  if not (questId and questId > 0 and info and type(info.GetContentDifficultyQuestForPlayer) == "function" and type(names) == "table"
-    and type(HaveQuestData) == "function" and plain(HaveQuestData(questId)) == true) then
+  if
+    not (
+      questId
+      and questId > 0
+      and info
+      and type(info.GetContentDifficultyQuestForPlayer) == "function"
+      and type(names) == "table"
+      and type(HaveQuestData) == "function"
+      and plain(HaveQuestData(questId)) == true
+    )
+  then
     return nil
   end
   local value = plain(info.GetContentDifficultyQuestForPlayer(questId))
@@ -237,11 +259,13 @@ end
 
 local function selection()
   if C_QuestLog.GetSelectedQuest and C_QuestLog.SetSelectedQuest then
-    return plain(C_QuestLog.GetSelectedQuest()) or 0, function(questId) C_QuestLog.SetSelectedQuest(questId) end,
+    return plain(C_QuestLog.GetSelectedQuest()) or 0,
+      function(questId) C_QuestLog.SetSelectedQuest(questId) end,
       function(saved) C_QuestLog.SetSelectedQuest(saved) end
   end
   if not (GetQuestLogSelection and SelectQuestLogEntry) then return nil end
-  return plain(GetQuestLogSelection()) or 0, function(questId) SelectQuestLogEntry(plain(C_QuestLog.GetLogIndexForQuestID(questId))) end,
+  return plain(GetQuestLogSelection()) or 0,
+    function(questId) SelectQuestLogEntry(plain(C_QuestLog.GetLogIndexForQuestID(questId))) end,
     function(saved) SelectQuestLogEntry(saved) end
 end
 
@@ -256,7 +280,11 @@ function ClientApi.QuestLogRewards(questId)
     local count = kind == "reward" and GetNumQuestLogRewards(questId) or GetNumQuestLogChoices(questId)
     for i = 1, plain(count) or 0 do
       local link = plain(GetQuestLogItemLink(kind, i, questId))
-      if link then out.links[#out.links + 1] = link else out.missing = out.missing + 1 end
+      if link then
+        out.links[#out.links + 1] = link
+      else
+        out.missing = out.missing + 1
+      end
     end
   end
   restore(before)

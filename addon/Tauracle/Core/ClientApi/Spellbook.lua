@@ -21,8 +21,12 @@ function ClientApi.BookSpells()
         local kind, action, spellId = book.GetSpellBookItemType(slot, bank)
         kind, action, spellId = plain(kind), plain(action), plain(spellId)
         if kind == spellKind then
-          out[#out + 1] = { id = spellId or action, name = plain(book.GetSpellBookItemName(slot, bank)),
-            passive = plain(book.IsSpellBookItemPassive(slot, bank)) == true, general = line == 1 or nil }
+          out[#out + 1] = {
+            id = spellId or action,
+            name = plain(book.GetSpellBookItemName(slot, bank)),
+            passive = plain(book.IsSpellBookItemPassive(slot, bank)) == true,
+            general = line == 1 or nil,
+          }
         end
       end
     end
@@ -59,7 +63,9 @@ function ClientApi.HigherRank(spellId, levels)
   local top = name and learnedTop()[name]
   if not top or top == spellId then return nil end
   local mine, best = rankOf(spellId), rankOf(top)
-  if not (mine and best) then mine, best = levels and levels[spellId], levels and levels[top] end
+  if not (mine and best) then
+    mine, best = levels and levels[spellId], levels and levels[top]
+  end
   return mine and best and best > mine and top or nil
 end
 
@@ -119,7 +125,9 @@ function ClientApi.OnSpellBookChange(book, fn, owner)
       EventRegistry:RegisterCallback("PlayerSpellsFrame.SpellBookFrame." .. event, fn, owner)
     end
   end
-  for _, script in ipairs({ "OnShow", "OnHide", "OnSizeChanged" }) do book:HookScript(script, fn) end
+  for _, script in ipairs({ "OnShow", "OnHide", "OnSizeChanged" }) do
+    book:HookScript(script, fn)
+  end
   local paged = book.PagedSpellsFrame
   local controls = paged and paged.PagingControls
   if controls and controls.PrevPageButton then controls.PrevPageButton:HookScript("OnClick", fn) end
@@ -136,8 +144,11 @@ function ClientApi.SpellBookItems(book)
   ClientApi.Protect("SpellBookItems", function()
     for _, item in paged:EnumerateFrames() do
       if item.HasValidData and item:HasValidData() and item.Button and item.Name then
-        out[#out + 1] = { button = item.Button, name = plain(item.Name:GetText()),
-          unlearned = item.RequiredLevel ~= nil and item.RequiredLevel:IsShown() == true }
+        out[#out + 1] = {
+          button = item.Button,
+          name = plain(item.Name:GetText()),
+          unlearned = item.RequiredLevel ~= nil and item.RequiredLevel:IsShown() == true,
+        }
       end
     end
   end)()

@@ -20,7 +20,9 @@ local ns
 
 local function login()
   ns = {}
-  for _, file in ipairs(__deferred) do __deferred[file]("Tauracle", ns) end
+  for _, file in ipairs(__deferred) do
+    __deferred[file]("Tauracle", ns)
+  end
   local api = ns.ClientApi
   api.Now = function() return now end
   api.InCombat = function() return false end
@@ -31,7 +33,9 @@ local function login()
   api.UnitInfo = function(unit) return unit == "target" and target or plates[unit] end
   api.VisibleUnits = function()
     local out = { target }
-    for _, u in pairs(plates) do out[#out + 1] = u end
+    for _, u in pairs(plates) do
+      out[#out + 1] = u
+    end
     return out
   end
   ns.Settings:Use(ns.SettingsAdapters.Memory.New())
@@ -70,7 +74,11 @@ local function kill(name, mobLevel, sinceTheLast, classification)
   ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
 end
 
-local function grind(n, seconds) for _ = 1, n do kill("Galak Scout", 28, seconds) end end
+local function grind(n, seconds)
+  for _ = 1, n do
+    kill("Galak Scout", 28, seconds)
+  end
+end
 
 local function pace()
   now = now + 60
@@ -79,7 +87,9 @@ end
 
 local function kills()
   local out = {}
-  for _, e in ipairs(TauracleJournal.entries) do if e.kind == "kill-xp" then out[#out + 1] = e end end
+  for _, e in ipairs(TauracleJournal.entries) do
+    if e.kind == "kill-xp" then out[#out + 1] = e end
+  end
   return out
 end
 
@@ -103,8 +113,12 @@ describe("The seconds a kill takes, from the character's own kills", function()
   it("logs each kill with the mob's level, the player's, the fight and the experience", function()
     reset()
     kill("Galak Scout", 26, 30)
-    expect(kills()[1]).to_equal({ time = now, kind = "kill-xp", subject = "Galak Scout",
-      data = { mob = "Galak Scout", xp = 185, rested = 0, group = 0, level = 28, mobLevel = 26, fight = now - 10 } })
+    expect(kills()[1]).to_equal({
+      time = now,
+      kind = "kill-xp",
+      subject = "Galak Scout",
+      data = { mob = "Galak Scout", xp = 185, rested = 0, group = 0, level = 28, mobLevel = 26, fight = now - 10 },
+    })
   end)
 
   it("logs the half a rested kill owes to the pool, which the kill line does not name", function()
@@ -121,7 +135,9 @@ describe("The seconds a kill takes, from the character's own kills", function()
 
   it("says what an even mob would take: a mob four levels down counts for what it saved", function()
     reset()
-    for _ = 1, 15 do kill("Galak Scout", 24, 18) end
+    for _ = 1, 15 do
+      kill("Galak Scout", 24, 18)
+    end
     local scale = ns.RouteFill.KillSeconds(24, 28, 1)
     expect(math.abs(pace() - 18 / scale) < 0.01).to_equal(true)
     expect(pace() > 18).to_equal(true)
@@ -153,7 +169,9 @@ describe("The seconds a kill takes, from the character's own kills", function()
   it("leaves out a kill of an elite or of a mob never seen", function()
     reset()
     grind(12, 20)
-    for _ = 1, 12 do kill("Steelsnap", 30, 90, "elite") end
+    for _ = 1, 12 do
+      kill("Steelsnap", 30, 90, "elite")
+    end
     target = nil
     for _ = 1, 12 do
       now = now + 5
@@ -180,11 +198,15 @@ describe("The seconds a kill takes, from the character's own kills", function()
       end
       ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
     end
-    for _ = 1, 6 do pull(40, 0) end
+    for _ = 1, 6 do
+      pull(40, 0)
+    end
     expect(#kills()).to_equal(18)
     expect(pace()).to_equal(20)
     reset()
-    for _ = 1, 6 do pull(20, 10) end
+    for _ = 1, 6 do
+      pull(20, 10)
+    end
     expect(pace()).to_equal(20)
   end)
 

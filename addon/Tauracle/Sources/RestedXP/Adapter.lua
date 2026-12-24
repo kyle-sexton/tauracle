@@ -45,9 +45,21 @@ ns.SourceAdapters.RestedXP = {
     if not p then return false, "no guide for faction " .. tostring(api.PlayerFaction()) end
     local head = string.format("guides=%d version=%s", #data.guides, tostring(data.rxp and data.rxp.version))
     local point, converted = ns.RoutePort.MapPoint(p, api.MapPosFromWorld)
-    if not converted then return true, string.format("%s point=%d:%.3f,%.3f (guide)", head, point.uiMapId, point.x, point.y) end
+    if not converted then
+      return true, string.format("%s point=%d:%.3f,%.3f (guide)", head, point.uiMapId, point.x, point.y)
+    end
     local off = math.max(math.abs(point.x - p.zx), math.abs(point.y - p.zy))
-    return true, string.format("%s point=%d:%.3f,%.3f guide=%.3f,%.3f off=%.3f", head, point.uiMapId, point.x, point.y, p.zx, p.zy, off)
+    return true,
+      string.format(
+        "%s point=%d:%.3f,%.3f guide=%.3f,%.3f off=%.3f",
+        head,
+        point.uiMapId,
+        point.x,
+        point.y,
+        p.zx,
+        p.zy,
+        off
+      )
   end,
 }
 ns.Boot:Step("Sources\\RestedXP\\Adapter.lua")

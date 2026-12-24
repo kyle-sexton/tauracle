@@ -20,7 +20,9 @@ local GOLD, DIM, WARN = "|cffffd100", "|cff9d9d9d", "|cffff8040"
 
 function RouteLine.Text(view)
   local lines = {}
-  for _, warning in ipairs(view.careful or {}) do lines[#lines + 1] = "Careful: " .. warning end
+  for _, warning in ipairs(view.careful or {}) do
+    lines[#lines + 1] = "Careful: " .. warning
+  end
   if view.travel then lines[#lines + 1] = "First: " .. view.travel end
   lines[#lines + 1] = "Route: " .. view.text .. (view.where and (" (" .. view.where .. ")") or "")
   return table.concat(lines, "\n")
@@ -29,7 +31,12 @@ end
 function RouteLine.Short(text, max)
   if not text or #text <= max then return text end
   local cut = max - 3
-  while cut > 1 and string.byte(text, cut + 1) and string.byte(text, cut + 1) >= 128 and string.byte(text, cut + 1) < 192 do
+  while
+    cut > 1
+    and string.byte(text, cut + 1)
+    and string.byte(text, cut + 1) >= 128
+    and string.byte(text, cut + 1) < 192
+  do
     cut = cut - 1
   end
   return (string.gsub(string.sub(text, 1, cut), "%s+$", "")) .. "..."
@@ -60,13 +67,23 @@ local function why(q, look)
   return name(q) .. " needs " .. other(wait.needs) .. " first"
 end
 
-local function firstSentence(text)
-  return text and (string.match(text, "^(.-[%.!?])%s") or text)
-end
+local function firstSentence(text) return text and (string.match(text, "^(.-[%.!?])%s") or text) end
 
 local function modelOf(view)
-  return { careful = view.careful or {}, travel = view.travel, leg = view.leg, aim = view.aim, aimBrief = view.aimBrief,
-    full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
+  return {
+    careful = view.careful or {},
+    travel = view.travel,
+    leg = view.leg,
+    aim = view.aim,
+    aimBrief = view.aimBrief,
+    full = view.text,
+    where = view.where,
+    progress = {},
+    brief = {},
+    why = {},
+    more = 0,
+    sources = {},
+  }
 end
 
 --- What the frame shows for a step: { number (none for an inserted stop), label? (an inserted stop's), action, xp?, more (other open actions), progress = string[], brief =
@@ -97,8 +114,11 @@ function RouteLine.Describe(step, view, look, waiting, note)
       end
       local back = e.kind == "accept" and e.questId and look.held and look.held(e.questId)
       if back then
-        dangers[#dangers + 1] = string.format("Take %s now, do it %s", look.name(e.questId) or "it",
-          type(back) == "number" and ("at level " .. back .. ": too dangerous before") or "only with help")
+        dangers[#dangers + 1] = string.format(
+          "Take %s now, do it %s",
+          look.name(e.questId) or "it",
+          type(back) == "number" and ("at level " .. back .. ": too dangerous before") or "only with help"
+        )
       end
       local key = e.questId or e
       if not xpQuests[key] then
@@ -128,23 +148,33 @@ function RouteLine.Describe(step, view, look, waiting, note)
       end
     end
   end
-  model.action = model.action or (objectiveQuest and look.name(objectiveQuest)) or firstSentence(step.text) or step.reason or view.text
+  model.action = model.action
+    or (objectiveQuest and look.name(objectiveQuest))
+    or firstSentence(step.text)
+    or step.reason
+    or view.text
   model.xp, model.zone = step.xp or model.xp, step.zone
   if #model.progress == 1 then model.sourceBrief = briefs[1] or nil end
   for _, p in ipairs(model.progress) do
     model.brief[#model.brief + 1] = #model.progress > 1 and (string.match(p, "(%S+ %d+/%d+)$") or p) or p
   end
   if step.reason and step.reason ~= model.action then model.why[1] = step.reason end
-  for _, line in ipairs(dangers) do model.why[#model.why + 1] = line end
+  for _, line in ipairs(dangers) do
+    model.why[#model.why + 1] = line
+  end
   model.why[#model.why + 1] = view.how
-  for _, line in ipairs(step.notes or {}) do model.why[#model.why + 1] = line end
+  for _, line in ipairs(step.notes or {}) do
+    model.why[#model.why + 1] = line
+  end
   model.reason = model.why[1]
   local seen = {}
   for _, list in ipairs({ blocked, waiting or {} }) do
     for _, e in ipairs(list) do
       local reason = e.questId and not seen[e.questId] and why(e.questId, look)
       if e.questId then seen[e.questId] = true end
-      if reason and not seen[reason] and reason ~= step.reason then model.why[#model.why + 1], seen[reason] = reason, true end
+      if reason and not seen[reason] and reason ~= step.reason then
+        model.why[#model.why + 1], seen[reason] = reason, true
+      end
     end
   end
   if not open then model.reason = model.reason or model.why[1] end
@@ -184,10 +214,14 @@ function RouteLine.Headline(model, plain)
   if lead then parts[1] = (plain and lead or (GOLD .. lead .. "|r")) .. DOT .. parts[1] end
   if model.xp then parts[#parts + 1] = model.xp .. " xp" end
   if model.zone then parts[#parts + 1] = model.zone end
-  for _, p in ipairs(model.brief or model.progress) do parts[#parts + 1] = p end
+  for _, p in ipairs(model.brief or model.progress) do
+    parts[#parts + 1] = p
+  end
   if model.sourceBrief then parts[#parts + 1] = model.sourceBrief end
   local line = table.concat(parts, DOT)
-  if model.more > 0 then line = line .. " +" .. model.more .. (model.more == 1 and " more action" or " more actions") end
+  if model.more > 0 then
+    line = line .. " +" .. model.more .. (model.more == 1 and " more action" or " more actions")
+  end
   return line
 end
 
@@ -224,7 +258,8 @@ function RouteLine.Compact(model)
   if model.also then lines[#lines + 1] = DIM .. model.also .. "|r" end
   local others = otherWarnings(model)
   if model.danger then
-    lines[#lines + 1] = dangerLine(RouteLine.Short(model.danger.text, 56)) .. (#others > 0 and (" (+" .. #others .. ")") or "")
+    lines[#lines + 1] = dangerLine(RouteLine.Short(model.danger.text, 56))
+      .. (#others > 0 and (" (+" .. #others .. ")") or "")
   elseif model.careful[1] then
     local extra = #model.careful > 1 and (" (+" .. (#model.careful - 1) .. ")") or ""
     lines[#lines + 1] = WARN .. "Careful:|r " .. RouteLine.Short(model.careful[1], 56) .. extra
@@ -238,10 +273,14 @@ function RouteLine.Detail(model, upcoming)
   local where = model.where and ((model.aim and "guide point " or "") .. model.where)
   local lines = { model.full .. (where and (" (" .. where .. ")") or "") }
   if model.danger and #otherWarnings(model) == #model.careful then lines[#lines + 1] = dangerLine(model.danger.text) end
-  for _, c in ipairs(model.careful) do lines[#lines + 1] = WARN .. "Careful:|r " .. c end
+  for _, c in ipairs(model.careful) do
+    lines[#lines + 1] = WARN .. "Careful:|r " .. c
+  end
   if model.travel then lines[#lines + 1] = GOLD .. "First:|r " .. model.travel end
   if model.aim then lines[#lines + 1] = GOLD .. "Arrow:|r " .. string.gsub(model.aim, "^Arrow: ", "") end
-  for _, s in ipairs(model.sources or {}) do lines[#lines + 1] = GOLD .. "Where:|r " .. s end
+  for _, s in ipairs(model.sources or {}) do
+    lines[#lines + 1] = GOLD .. "Where:|r " .. s
+  end
   for _, w in ipairs(model.why) do
     if not string.find(model.full, w, 1, true) then lines[#lines + 1] = DIM .. w .. "|r" end
   end
@@ -253,7 +292,9 @@ function RouteLine.Detail(model, upcoming)
   end
   if upcoming and #upcoming > 0 then
     lines[#lines + 1] = GOLD .. "Next|r"
-    for _, m in ipairs(upcoming) do lines[#lines + 1] = DIM .. RouteLine.Headline(m, true) .. "|r" end
+    for _, m in ipairs(upcoming) do
+      lines[#lines + 1] = DIM .. RouteLine.Headline(m, true) .. "|r"
+    end
   end
   return table.concat(lines, "\n")
 end
@@ -298,8 +339,12 @@ end
 
 local MODE_H = 12
 
-local BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12,
-  insets = { left = 3, right = 3, top = 3, bottom = 3 } }
+local BACKDROP = {
+  bgFile = "Interface\\Buttons\\WHITE8X8",
+  edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+  edgeSize = 12,
+  insets = { left = 3, right = 3, top = 3, bottom = 3 },
+}
 
 local function leave()
   local f, d = RouteLine.frame, RouteLine.detail
@@ -326,7 +371,9 @@ end
 function RouteLine:OnPlace(fn) self.placed[#self.placed + 1] = fn end
 
 function RouteLine:Placed()
-  for _, fn in ipairs(self.placed) do fn() end
+  for _, fn in ipairs(self.placed) do
+    fn()
+  end
 end
 
 local function build()
@@ -367,10 +414,13 @@ local function buildMode(frame)
   b:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -8, 4)
   b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   b.text:SetPoint("RIGHT", b, "RIGHT", 0, 0)
-  b:SetScript("OnClick", api.Protect("RouteLine.Mode", function()
-    local context = ns.Facade.Context
-    if context then context:NextChoice() end
-  end))
+  b:SetScript(
+    "OnClick",
+    api.Protect("RouteLine.Mode", function()
+      local context = ns.Facade.Context
+      if context then context:NextChoice() end
+    end)
+  )
   b:SetScript("OnEnter", function() RouteLine:Expand(true) end)
   b:SetScript("OnLeave", leave)
   return b
@@ -399,25 +449,41 @@ local function buildDetail(frame)
   d.text:SetPoint("TOPLEFT", d, "TOPLEFT", 8, -8)
   d.text:SetWidth(RouteLine.WIDTH - 16)
   d.text:SetJustifyH("LEFT")
-  d.skip = detailButton(d, { width = 90, text = "Skip step", name = "RouteLine.Skip", onClick = function() RouteLine:Skip() end })
+  d.skip = detailButton(
+    d,
+    { width = 90, text = "Skip step", name = "RouteLine.Skip", onClick = function() RouteLine:Skip() end }
+  )
   d.skip:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 8, 6)
-  d.flight = detailButton(d, { width = 110, text = "Arrow: flight path", name = "RouteLine.AimNearby", onClick = function()
-    local route = ns.Facade.Route
-    if route then route:AimNearby() end
-  end })
+  d.flight = detailButton(d, {
+    width = 110,
+    text = "Arrow: flight path",
+    name = "RouteLine.AimNearby",
+    onClick = function()
+      local route = ns.Facade.Route
+      if route then route:AimNearby() end
+    end,
+  })
   d.flight:SetPoint("LEFT", d.skip, "RIGHT", 6, 0)
-  d.threat = detailButton(d, { width = 90, text = "Do it now", name = "RouteLine.Unhold", onClick = function()
-    if RouteLine.held and ns.ThreatHolds then ns.ThreatHolds:Override(RouteLine.held) end
-  end })
+  d.threat = detailButton(d, {
+    width = 90,
+    text = "Do it now",
+    name = "RouteLine.Unhold",
+    onClick = function()
+      if RouteLine.held and ns.ThreatHolds then ns.ThreatHolds:Override(RouteLine.held) end
+    end,
+  })
   d.threat:SetPoint("LEFT", d.flight, "RIGHT", 6, 0)
   d.gear = api.CreateFrame("Button", nil, d)
   d.gear:SetSize(20, 20)
   d.gear:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -8, 6)
   d.gear:SetNormalTexture("Interface\\Icons\\INV_Misc_Gear_01")
-  d.gear:SetScript("OnClick", api.Protect("RouteLine.Settings", function()
-    local window = ns.Facade.Window
-    if window then window:Open("settings") end
-  end))
+  d.gear:SetScript(
+    "OnClick",
+    api.Protect("RouteLine.Settings", function()
+      local window = ns.Facade.Window
+      if window then window:Open("settings") end
+    end)
+  )
   d.gear:SetScript("OnLeave", leave)
   d:Hide()
   return d
@@ -433,7 +499,8 @@ function RouteLine:Upcoming(n)
   if self.inserted and items[1] then from = items[1].step.guide end
   for i = first, #items do
     local step = items[i].step
-    local model = RouteLine.Describe(step, route:View(step, self.ctx, self.st, items[i].passed), self.look, items[i].passed)
+    local model =
+      RouteLine.Describe(step, route:View(step, self.ctx, self.st, items[i].passed), self.look, items[i].passed)
     model.guideTag = RouteLine.GuideTag(step, from)
     out[#out + 1] = model
   end
@@ -451,9 +518,21 @@ function RouteLine:Expand(open)
   local d = self.detail
   d.text:SetText(RouteLine.Detail(self.model, self:Upcoming(RouteLine.NEXT)))
   d:SetHeight((d.text:GetStringHeight() or 14) + 42)
-  if self.step then d.skip:Show() else d.skip:Hide() end
-  if self.nearby then d.flight:Show() else d.flight:Hide() end
-  if self.held then d.threat:Show() else d.threat:Hide() end
+  if self.step then
+    d.skip:Show()
+  else
+    d.skip:Hide()
+  end
+  if self.nearby then
+    d.flight:Show()
+  else
+    d.flight:Hide()
+  end
+  if self.held then
+    d.threat:Show()
+  else
+    d.threat:Hide()
+  end
   d:Show()
 end
 
@@ -470,11 +549,13 @@ end
 function RouteLine:Paint()
   local frame, view = self.frame, self.view
   if not (frame and view) then return end
-  self.model = self.step and RouteLine.Describe(self.step, view, self.look, self.waiting, self.note) or RouteLine.Plain(view)
+  self.model = self.step and RouteLine.Describe(self.step, view, self.look, self.waiting, self.note)
+    or RouteLine.Plain(view)
   self.model.danger, self.model.later, self.model.nearby = self.danger, self.later, self.nearby
   self.model.mode = self.mode
-  local also = self.step and self.position and ns.RoutePort.Also(self.steps, self.ctx, self.st, self.position,
-    (api.PlayerMapPosition()))
+  local also = self.step
+    and self.position
+    and ns.RoutePort.Also(self.steps, self.ctx, self.st, self.position, (api.PlayerMapPosition()))
   if also then
     self.model.also = RouteLine.AlsoLine(also, self.look, RouteLine.ALSO)
     self.model.alsoFull = RouteLine.AlsoLine(also, self.look)
@@ -533,7 +614,9 @@ function RouteLine:Render()
     _, ctx, st = route:Window()
   end
   local current = ctx and route:Current(ctx, st)
-  if current and route:View(current.value, ctx, st, current.waiting, current.note, true).text ~= view.text then current = nil end
+  if current and route:View(current.value, ctx, st, current.waiting, current.note, true).text ~= view.text then
+    current = nil
+  end
   self.ctx, self.st, self.look = ctx, st, ctx and lookFor(ctx, st)
   local shown = current or {}
   self.step, self.steps, self.waiting = shown.value, shown.steps, shown.waiting

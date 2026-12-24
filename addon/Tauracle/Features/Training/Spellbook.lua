@@ -26,7 +26,13 @@ function Spellbook.Unplaced(book, actionAt, opts)
   local general = opts.general or {}
   local out = {}
   for _, s in ipairs(book) do
-    if not s.passive and s.name and not placed[s.name] and not stanceId[s.id] and (not s.general or general[s.name]) then
+    if
+      not s.passive
+      and s.name
+      and not placed[s.name]
+      and not stanceId[s.id]
+      and (not s.general or general[s.name])
+    then
       placed[s.name] = true
       out[#out + 1] = { id = s.id, name = s.name }
     end
@@ -36,7 +42,9 @@ end
 
 function Spellbook.NameSet(list)
   local set = {}
-  for _, s in ipairs(list) do set[s.name] = true end
+  for _, s in ipairs(list) do
+    set[s.name] = true
+  end
   return set
 end
 
@@ -52,7 +60,9 @@ local function generalNames()
   local shared = roles and roles.shared and roles.shared.roles or {}
   local set = {}
   for _, role in ipairs({ "shared", "profession" }) do
-    for _, e in ipairs(shared[role] and shared[role].spells or {}) do set[type(e) == "table" and e.name or e] = true end
+    for _, e in ipairs(shared[role] and shared[role].spells or {}) do
+      set[type(e) == "table" and e.name or e] = true
+    end
   end
   return set
 end

@@ -71,7 +71,12 @@ function MinimapButton:Build()
     local tip = api.Global("GameTooltip")
     tip:SetOwner(b, "ANCHOR_LEFT")
     tip:SetText("Tauracle")
-    tip:AddLine(MinimapButton.Lit(ns.Notices:Unread()) and "New notices: click to read them." or "Click to open or close.", 1, 1, 1)
+    tip:AddLine(
+      MinimapButton.Lit(ns.Notices:Unread()) and "New notices: click to read them." or "Click to open or close.",
+      1,
+      1,
+      1
+    )
     tip:Show()
   end)
   b:SetScript("OnLeave", function() api.Global("GameTooltip"):Hide() end)

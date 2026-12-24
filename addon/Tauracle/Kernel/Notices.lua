@@ -7,7 +7,9 @@ local CAP = 20
 local Notices = { items = {}, unread = 0, listeners = {} }
 
 local function changed(self)
-  for _, fn in ipairs(self.listeners) do fn() end
+  for _, fn in ipairs(self.listeners) do
+    fn()
+  end
 end
 
 function Notices:Say(text)

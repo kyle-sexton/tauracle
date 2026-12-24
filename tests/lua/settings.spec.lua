@@ -35,7 +35,10 @@ api.InCombat = function() return inCombat end
 local cvars = { nameplateShowEnemies = "0" }
 local writes = 0
 api.GetCVar = function(name) return cvars[name] end
-api.SetCVar = function(name, value) cvars[name] = value writes = writes + 1 end
+api.SetCVar = function(name, value)
+  cvars[name] = value
+  writes = writes + 1
+end
 
 TauracleJournal, TauracleCharacter = nil, nil
 ns.Journal:Init()

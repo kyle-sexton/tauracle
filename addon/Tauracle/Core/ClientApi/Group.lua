@@ -19,17 +19,29 @@ end
 function ClientApi.GroupSnapshot()
   local raid = plain(IsInRaid()) == true
   local grouped = raid or plain(IsInGroup()) == true
-  local snap = { grouped = grouped, raid = raid, size = grouped and (plain(GetNumGroupMembers()) or 1) or 1,
-    instance = instanceType(), members = {} }
+  local snap = {
+    grouped = grouped,
+    raid = raid,
+    size = grouped and (plain(GetNumGroupMembers()) or 1) or 1,
+    instance = instanceType(),
+    members = {},
+  }
   if not grouped then return snap end
   local prefix, count = "party", plain(GetNumSubgroupMembers()) or 0
-  if raid then prefix, count = "raid", snap.size end
+  if raid then
+    prefix, count = "raid", snap.size
+  end
   for i = 1, count do
     local unit = prefix .. i
     if plain(UnitExists(unit)) == true and plain(UnitIsUnit(unit, "player")) ~= true then
       local _, classFile, classId = UnitClass(unit)
-      snap.members[#snap.members + 1] = { unit = unit, guid = plain(UnitGUID(unit)), class = plain(classFile),
-        classId = plain(classId), role = roleOf(unit) }
+      snap.members[#snap.members + 1] = {
+        unit = unit,
+        guid = plain(UnitGUID(unit)),
+        class = plain(classFile),
+        classId = plain(classId),
+        role = roleOf(unit),
+      }
     end
   end
   return snap
@@ -43,7 +55,10 @@ end
 function ClientApi.InspectStart(unit)
   if ClientApi.InCombat() or inspectWindowUp() or not (CanInspect and NotifyInspect) then return false end
   if plain(CanInspect(unit)) ~= true then return false end
-  return ClientApi.Protect("InspectStart", function() NotifyInspect(unit) return true end)() == true
+  return ClientApi.Protect("InspectStart", function()
+    NotifyInspect(unit)
+    return true
+  end)() == true
 end
 
 function ClientApi.InspectSpec(unit)

@@ -38,9 +38,14 @@ describe("Route filter (RestedXP << tokens)", function()
     expect(applies("Forever")).to_equal(true)
   end)
 
-  it("reads Undead as Scourge, the game's race name", function()
-    expect(applies("Undead", { class = "MAGE", race = "Scourge", faction = "Horde", level = 1, game = "FOREVER" })).to_equal(true)
-  end)
+  it(
+    "reads Undead as Scourge, the game's race name",
+    function()
+      expect(applies("Undead", { class = "MAGE", race = "Scourge", faction = "Horde", level = 1, game = "FOREVER" })).to_equal(
+        true
+      )
+    end
+  )
 
   it("evaluates parentheses, negated or not", function()
     expect(applies("(Orc/Tauren) Druid")).to_equal(true)

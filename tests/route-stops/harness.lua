@@ -11,10 +11,17 @@ local function fake()
   object.IsShown = function(self) return self.shown end
   object.CreateFontString = function() return fake() end
   object.CreateTexture = function() return fake() end
-  return setmetatable(object, { __index = function() return function() end end })
+  return setmetatable(object, {
+    __index = function()
+      return function() end
+    end,
+  })
 end
 api.CreateFrame = function() return fake() end
-api.Global = function(name) if name == "TauracleData" then return TauracleData end return rawget(_G, name) or fake() end
+api.Global = function(name)
+  if name == "TauracleData" then return TauracleData end
+  return rawget(_G, name) or fake()
+end
 api.InCombat = function() return false end
 api.InInstance = function() return false end
 api.PlayerFaction = function() return "Horde" end
@@ -35,11 +42,14 @@ api.QuestDifficulty = function() return nil end
 api.MaxLevel = function() return 60 end
 api.HasBit = function(mask, b) return math.floor(mask / b) % 2 == 1 end
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
-ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end, SetLines = function() end }
+ns.MapPins.renderer =
+  { Clear = function() end, Draw = function() end, Highlight = function() end, SetLines = function() end }
 TauracleJournal = nil
 ns.Journal:Init()
 local journal = {}
-ns.Journal.Append = function(_, kind, subject, data) journal[#journal + 1] = { kind = kind, subject = tostring(subject), data = data } end
+ns.Journal.Append = function(_, kind, subject, data)
+  journal[#journal + 1] = { kind = kind, subject = tostring(subject), data = data }
+end
 ns.Journal.AppendChanged = ns.Journal.Append
 
 api.MapToWorld = function(uiMapId, x, y)
@@ -59,7 +69,10 @@ api.WorldToMap = function(instance, x, y, uiMapId)
   if mx < 0 or mx > 1 or my < 0 or my > 1 then return nil end
   return mx, my
 end
-api.MapSize = function(uiMapId) local m = __maps[uiMapId] if m then return m[1], m[2] end end
+api.MapSize = function(uiMapId)
+  local m = __maps[uiMapId]
+  if m then return m[1], m[2] end
+end
 
 local player = { x = 0, y = 0, inst = -1, map = nil }
 api.PlayerWorldPosition = function() return player.x, player.y, player.inst end
@@ -70,7 +83,10 @@ api.PlayerMapPosition = function()
 end
 api.MapZone = function(uiMapId) return uiMapId end
 api.MapName = function(uiMapId) return uiMapId and __names[uiMapId] or nil end
-api.MapContinent = function(uiMapId) local m = uiMapId and __maps[uiMapId] return m and m[5] end
+api.MapContinent = function(uiMapId)
+  local m = uiMapId and __maps[uiMapId]
+  return m and m[5]
+end
 api.SubZoneText = function() return "" end
 api.AreaName = function() return nil end
 api.WorldVector = function() return nil end
@@ -88,11 +104,16 @@ api.QuestObjectives = function(q)
   end
   return out
 end
-api.QuestObjectiveDone = function(q, i) local o = api.QuestObjectives(q)[i] return o and o.finished end
+api.QuestObjectiveDone = function(q, i)
+  local o = api.QuestObjectives(q)[i]
+  return o and o.finished
+end
 api.QuestObjectiveCount = function(q) return #api.QuestObjectives(q) end
 api.QuestLogIds = function()
   local out = {}
-  for q in pairs(log.inLog) do out[#out + 1] = q end
+  for q in pairs(log.inLog) do
+    out[#out + 1] = q
+  end
   table.sort(out)
   return out
 end
@@ -115,12 +136,20 @@ api.KnowsSpell = function() return false end
 
 local chains = {}
 local registry = ns.SourceRegistry.New()
-registry:Register({ id = "RestedXP", trust = "verified", probe = function() return true, "ok" end,
-  provides = { RouteSource = { StepsFor = function(_, ctx)
-    local key = ctx.variant .. ctx.faction .. ctx.class .. ctx.race
-    chains[key] = chains[key] or Port.Chain(ns.GeneratedRoute.guides, ctx)
-    return chains[key]
-  end } } })
+registry:Register({
+  id = "RestedXP",
+  trust = "verified",
+  probe = function() return true, "ok" end,
+  provides = {
+    RouteSource = {
+      StepsFor = function(_, ctx)
+        local key = ctx.variant .. ctx.faction .. ctx.class .. ctx.race
+        chains[key] = chains[key] or Port.Chain(ns.GeneratedRoute.guides, ctx)
+        return chains[key]
+      end,
+    },
+  },
+})
 registry:Register(ns.SourceAdapters.TauracleData)
 registry:Register(ns.SourceAdapters.NextStep)
 registry:Register(ns.SourceAdapters.RestedXPTravel)
@@ -132,7 +161,9 @@ ns.Flights.ready = true
 ns.Facade.Quests = {
   Finished = function()
     local out = {}
-    for q in pairs(log.inLog) do if log.complete[q] then out[#out + 1] = q end end
+    for q in pairs(log.inLog) do
+      if log.complete[q] then out[#out + 1] = q end
+    end
     table.sort(out)
     return out
   end,
@@ -141,14 +172,29 @@ ns.Facade.Quests = {
     local row = a and a.value
     return row and ns.QuestRules.Xp(row.xp, row.level, level or log.level, 60) or 0
   end,
-  Player = function() return { level = log.level, raceBit = 32, classBit = 1024, faction = "Horde", done = api.IsQuestCompleted,
-    inLog = api.IsQuestInLog, skill = function() return 0 end, knows = function() return false end, blacklist = {} } end,
+  Player = function()
+    return {
+      level = log.level,
+      raceBit = 32,
+      classBit = 1024,
+      faction = "Horde",
+      done = api.IsQuestCompleted,
+      inLog = api.IsQuestInLog,
+      skill = function() return 0 end,
+      knows = function() return false end,
+      blacklist = {},
+    }
+  end,
   Tag = function() return nil end,
 }
 
 local skipped = {}
-ns.RouteChoices = { Skipped = function() return skipped end, Excluded = function() return nil end, Note = function() return nil end,
-  Forget = function() end }
+ns.RouteChoices = {
+  Skipped = function() return skipped end,
+  Excluded = function() return nil end,
+  Note = function() return nil end,
+  Forget = function() end,
+}
 
 local captured
 local priority = Port.Priority
@@ -178,7 +224,9 @@ function __assess(q, level, mode)
   local a = ns.ThreatHolds:Assess(q, level)
   if not a then return {} end
   local adds = {}
-  for i, add in ipairs(a.pull.adds) do adds[i] = { id = add.mob.id, name = add.mob.name, level = ns.Threat.Level(add.mob, a.pull.target.maxLevel) } end
+  for i, add in ipairs(a.pull.adds) do
+    adds[i] = { id = add.mob.id, name = add.mob.name, level = ns.Threat.Level(add.mob, a.pull.target.maxLevel) }
+  end
   return { held = a.held == true, back = a.back, score = a.score, text = a.text, adds = adds }
 end
 
@@ -205,19 +253,36 @@ function __run(s)
   if s.mark and s.doneBeforeMark ~= false then
     local steps = Port.Chain(ns.GeneratedRoute.guides, context(log.level))
     for i = 1, (Port.Find(steps, s.mark) or 1) - 1 do
-      for _, e in ipairs(steps[i].elements) do if e.questId and not log.inLog[e.questId] then log.done[e.questId] = true end end
+      for _, e in ipairs(steps[i].elements) do
+        if e.questId and not log.inLog[e.questId] then log.done[e.questId] = true end
+      end
     end
   end
-  for _, q in ipairs(s.done or {}) do log.done[q], log.inLog[q], log.complete[q] = true, nil, nil end
-  for _, q in ipairs(s.undone or {}) do log.done[q] = nil end
-  for k in pairs(skipped) do skipped[k] = nil end
-  for k, v in pairs(s.skipped or {}) do skipped[k] = v end
+  for _, q in ipairs(s.done or {}) do
+    log.done[q], log.inLog[q], log.complete[q] = true, nil, nil
+  end
+  for _, q in ipairs(s.undone or {}) do
+    log.done[q] = nil
+  end
+  for k in pairs(skipped) do
+    skipped[k] = nil
+  end
+  for k, v in pairs(s.skipped or {}) do
+    skipped[k] = v
+  end
   local red = {}
-  for _, q in ipairs(s.red or {}) do red[q] = true end
-  for _, q in ipairs(s.waits or {}) do red[q] = "waits" end
+  for _, q in ipairs(s.red or {}) do
+    red[q] = true
+  end
+  for _, q in ipairs(s.waits or {}) do
+    red[q] = "waits"
+  end
   TauracleCharacter = character(s.mode, { mark = { standard = { id = s.mark } }, abandoned = {}, red = red })
   local before = {}
-  for k, v in pairs(s.settings or {}) do before[k] = ns.Settings:Get(k) ns.Settings:Set(k, v) end
+  for k, v in pairs(s.settings or {}) do
+    before[k] = ns.Settings:Get(k)
+    ns.Settings:Set(k, v)
+  end
   ns.ThreatHolds:Forget()
   ns.ThreatHolds.journaled = {}
   chains = {}
@@ -235,7 +300,8 @@ function __run(s)
   local out = { ok = ok, err = not ok and tostring(err) or nil, journal = {} }
   local cur = route.current
   if cur then
-    out.shown, out.inserted, out.reason, out.label = cur.value.id, cur.inserted == true, cur.value.reason, cur.value.label
+    out.shown, out.inserted, out.reason, out.label =
+      cur.value.id, cur.inserted == true, cur.value.reason, cur.value.label
     out.notes = cur.value.notes
     out.guided = cur.guided and cur.guided.id or cur.value.id
     local pt = route:Point(cur.value)
@@ -243,21 +309,38 @@ function __run(s)
     out.plan = route.plan and { kind = route.plan.kind, to = route.plan.to, text = route.plan.text }
     out.later = cur.later and cur.later.text
     out.skipped = {}
-    for i, sk in ipairs(cur.skipped or {}) do out.skipped[i] = sk.id .. "=" .. sk.why end
+    for i, sk in ipairs(cur.skipped or {}) do
+      out.skipped[i] = sk.id .. "=" .. sk.why
+    end
     out.waiting = {}
-    for i, wt in ipairs(cur.waiting or {}) do out.waiting[i] = wt.id or tostring(wt.questId) end
+    for i, wt in ipairs(cur.waiting or {}) do
+      out.waiting[i] = wt.id or tostring(wt.questId)
+    end
   end
   if captured then
     local input = captured.input
     out.maps = {}
-    for m in pairs(input.maps or {}) do out.maps[#out.maps + 1] = m end
+    for m in pairs(input.maps or {}) do
+      out.maps[#out.maps + 1] = m
+    end
     out.work, out.turnins, out.red = {}, {}, {}
     for _, w in ipairs(input.work or {}) do
-      out.work[#out.work + 1] = { questId = w.questId, map = w.point and w.point.uiMapId, perMinute = w.perMinute, bar = w.bar,
-        why = w.why, yards = math.floor(ns.RouteGuide.Detour(input.player, w.world, input.step)) }
+      out.work[#out.work + 1] = {
+        questId = w.questId,
+        map = w.point and w.point.uiMapId,
+        perMinute = w.perMinute,
+        bar = w.bar,
+        why = w.why,
+        yards = math.floor(ns.RouteGuide.Detour(input.player, w.world, input.step)),
+      }
     end
-    for _, t in ipairs(input.turnins or {}) do out.turnins[#out.turnins + 1] = { questId = t.questId, map = t.point and t.point.uiMapId } end
-    for _, r in ipairs(input.red or {}) do out.red[#out.red + 1] = { questId = r.questId, map = r.point and r.point.uiMapId, x = r.point and r.point.x, y = r.point and r.point.y } end
+    for _, t in ipairs(input.turnins or {}) do
+      out.turnins[#out.turnins + 1] = { questId = t.questId, map = t.point and t.point.uiMapId }
+    end
+    for _, r in ipairs(input.red or {}) do
+      out.red[#out.red + 1] =
+        { questId = r.questId, map = r.point and r.point.uiMapId, x = r.point and r.point.x, y = r.point and r.point.y }
+    end
   end
   for _, j in ipairs(journal) do
     if j.kind == "route-fill" or j.kind == "route-offer" or j.kind == "threat-hold" or j.kind == "route-skip" then
@@ -265,8 +348,12 @@ function __run(s)
     end
   end
   out.savedRed = {}
-  for q in pairs(TauracleCharacter.route.red or {}) do out.savedRed[#out.savedRed + 1] = q end
+  for q in pairs(TauracleCharacter.route.red or {}) do
+    out.savedRed[#out.savedRed + 1] = q
+  end
   table.sort(out.savedRed)
-  for k, v in pairs(before) do ns.Settings:Set(k, v) end
+  for k, v in pairs(before) do
+    ns.Settings:Set(k, v)
+  end
   return out
 end

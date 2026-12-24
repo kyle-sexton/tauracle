@@ -13,9 +13,13 @@ function Quests:Player()
   local raceBit, classBit = ns.QuestRules.PlayerBits()
   return {
     level = api.PlayerLevel() or 1,
-    raceBit = raceBit or 1, classBit = classBit or 1,
-    faction = api.PlayerFaction(), done = api.IsQuestCompleted, inLog = api.IsQuestInLog,
-    skill = function(id) return api.SkillRank(id) end, knows = function(id) return api.KnowsSpell(id) end,
+    raceBit = raceBit or 1,
+    classBit = classBit or 1,
+    faction = api.PlayerFaction(),
+    done = api.IsQuestCompleted,
+    inLog = api.IsQuestInLog,
+    skill = function(id) return api.SkillRank(id) end,
+    knows = function(id) return api.KnowsSpell(id) end,
     items = api.ItemCount and function(id) return api.ItemCount(id) end or nil,
     blacklist = ns.QuestiePolicy and ns.QuestiePolicy.blacklist or {},
   }
@@ -28,7 +32,8 @@ end
 
 function Quests:Xp(id, level)
   local row = ask("Xp", id)
-  return row and ns.QuestRules.Xp(row.xp, row.level, level or api.PlayerLevel() or 1, api.MaxLevel and api.MaxLevel()) or 0
+  return row and ns.QuestRules.Xp(row.xp, row.level, level or api.PlayerLevel() or 1, api.MaxLevel and api.MaxLevel())
+    or 0
 end
 
 function Quests:AvailableOn(uiMapId, filters)
@@ -107,7 +112,9 @@ end
 
 local function worlds(points, cap)
   local out = {}
-  for _, p in ipairs(ns.RoutePort.Sample(points, cap or POINTS)) do out[#out + 1] = worldOf(p) end
+  for _, p in ipairs(ns.RoutePort.Sample(points, cap or POINTS)) do
+    out[#out + 1] = worldOf(p)
+  end
   return out
 end
 
@@ -115,13 +122,17 @@ local function nearestPerMap(points, player)
   local best, order = {}, {}
   for _, p in ipairs(points or {}) do
     local x, y, inst
-    if player then x, y, inst = api.MapToWorld(p.uiMapId, p.x, p.y) end
+    if player then
+      x, y, inst = api.MapToWorld(p.uiMapId, p.x, p.y)
+    end
     local d = x and inst == player.inst and (x - player.x) ^ 2 + (y - player.y) ^ 2 or math.huge
     local b = best[p.uiMapId]
     if not b then order[#order + 1] = p.uiMapId end
     if not b or d < b.d then best[p.uiMapId] = { d = d, p = p } end
   end
-  for i, map in ipairs(order) do order[i] = best[map].p end
+  for i, map in ipairs(order) do
+    order[i] = best[map].p
+  end
   return order
 end
 
@@ -130,7 +141,9 @@ local function nearest(points, player)
   for _, p in ipairs(nearestPerMap(points, player)) do
     local w = player and worldOf(p)
     local d = w and ns.RouteGuide.Detour(player, w) or math.huge
-    if d < math.huge and (not yards or d < yards) then yards, map = d, p.uiMapId end
+    if d < math.huge and (not yards or d < yards) then
+      yards, map = d, p.uiMapId
+    end
     map = map or p.uiMapId
   end
   return yards and math.floor(yards + 0.5) or nil, map
@@ -169,7 +182,9 @@ local function rewardOf(id)
   for _, link in ipairs(offer.links) do
     local verdict = gear and gear:EvaluateItem(link)
     if verdict and verdict.pending then out.unknown = true end
-    if verdict and verdict.usable and (verdict.trinket or verdict.unsettled) then out.unsettled = out.unsettled or api.ItemName(link) end
+    if verdict and verdict.usable and (verdict.trinket or verdict.unsettled) then
+      out.unsettled = out.unsettled or api.ItemName(link)
+    end
     local from = verdict and verdict.fromLevel
     if verdict and ((verdict.isUpgrade and (not out.upgrade or out.upgradeFrom)) or (from and not out.upgrade)) then
       out.upgrade, out.upgradeFrom = api.ItemName(link), from
@@ -187,7 +202,12 @@ local function followersOf(id, who, used)
         local info = not seen[f] and cached(f)
         seen[f] = true
         if info and ns.QuestRules.AllowedFor(info) and not who.done(f) then
-          out[#out + 1] = { id = f, name = info.name or ("quest " .. f), level = info.level, onRoute = used ~= nil and used[f] == true }
+          out[#out + 1] = {
+            id = f,
+            name = info.name or ("quest " .. f),
+            level = info.level,
+            onRoute = used ~= nil and used[f] == true,
+          }
           nextFrontier[#nextFrontier + 1] = f
         end
       end
@@ -205,10 +225,20 @@ end
 
 local function facts(self, id, used, path, who)
   local info, r = cached(id) or {}, ask("Rules", id) or {}
-  local q = { id = id, name = info.name or ("quest " .. id), level = info.level, xp = self:Xp(id), complete = api.IsQuestComplete(id),
-    kept = kept()[id] == true, class = (info.classes or 0) ~= 0,
-    profession = (r.skill and r.skill[1]) ~= nil or info.sort == Quests.CAMPING, special = (info.sort or 0) < 0,
-    startItem = #(info.startItems or {}) > 0, place = info.sort, finishers = info.finishers }
+  local q = {
+    id = id,
+    name = info.name or ("quest " .. id),
+    level = info.level,
+    xp = self:Xp(id),
+    complete = api.IsQuestComplete(id),
+    kept = kept()[id] == true,
+    class = (info.classes or 0) ~= 0,
+    profession = (r.skill and r.skill[1]) ~= nil or info.sort == Quests.CAMPING,
+    special = (info.sort or 0) < 0,
+    startItem = #(info.startItems or {}) > 0,
+    place = info.sort,
+    finishers = info.finishers,
+  }
   if used then q.onRoute = used[id] == true end
   if q.complete then
     local ends = info.ends or {}
@@ -219,7 +249,10 @@ local function facts(self, id, used, path, who)
     q.yards = q.onTheWay and math.floor(q.yards + 0.5) or nil
     q.where = ends[1] and api.MapName(ends[1].uiMapId) or nil
     for _, e in ipairs(ends) do
-      if who.zone and api.MapZone(e.uiMapId) == who.zone then q.here, q.where = true, api.MapName(e.uiMapId) break end
+      if who.zone and api.MapZone(e.uiMapId) == who.zone then
+        q.here, q.where = true, api.MapName(e.uiMapId)
+        break
+      end
     end
     return q
   end
@@ -240,9 +273,13 @@ local function facts(self, id, used, path, who)
     end
   end
   local done, of = 0, 0
-  for _, o in ipairs(progress) do done, of = done + (o.fulfilled or 0), of + (o.required or 0) end
+  for _, o in ipairs(progress) do
+    done, of = done + (o.fulfilled or 0), of + (o.required or 0)
+  end
   if done > 0 then q.progress = { done = done, of = of } end
-  if of > 0 then q.done, q.of = done, of end
+  if of > 0 then
+    q.done, q.of = done, of
+  end
   q.distance, q.map = nearest(points, who.player)
   q.zone = zoneOf(info, q.map)
   if who.worth then q.worth = who.worth(id) end
@@ -258,7 +295,9 @@ local BUCKETS = { "turnin", "elsewhere", "keep", "abandon" }
 function Quests:Triage()
   local route = ns.Facade.Route
   local used, current, rank
-  if route then used, current, rank = route:Uses() end
+  if route then
+    used, current, rank = route:Uses()
+  end
   local path = used and route:Path(AHEAD) or {}
   local _, needed = api.PlayerXP()
   local who = self:Player()
@@ -282,13 +321,29 @@ function Quests:Triage()
   for _, j in ipairs(judged) do
     local q, bucket, reason = j.q, j.bucket, j.reason
     local id, with = q.id, bucket == "abandon" and ns.QuestRules.DoneWith(q, judged)
-    if with then bucket, reason = "keep", "done with " .. with.name .. ": same dungeon and turn-in" end
+    if with then
+      bucket, reason = "keep", "done with " .. with.name .. ": same dungeon and turn-in"
+    end
     if q.reward and q.reward.unknown then out.waiting = true end
-    local list, row = out[bucket], { id = id, name = q.name, level = q.level, xp = q.xp, reason = reason,
-      kept = q.kept and bucket == "keep" or nil, bucket = bucket, complete = q.complete or nil, done = q.done, of = q.of,
-      zone = q.zone, yards = q.distance, uiMapId = q.map, rank = rank and rank[id] or nil,
-      onTheWay = (bucket == "turnin" or ((q.near or q.endNear) and q.worth ~= false)) or nil,
-      difficulty = ns.QuestRules.Difficulty(id, q.level, who.level, who.greenRange) }
+    local list, row =
+      out[bucket], {
+        id = id,
+        name = q.name,
+        level = q.level,
+        xp = q.xp,
+        reason = reason,
+        kept = q.kept and bucket == "keep" or nil,
+        bucket = bucket,
+        complete = q.complete or nil,
+        done = q.done,
+        of = q.of,
+        zone = q.zone,
+        yards = q.distance,
+        uiMapId = q.map,
+        rank = rank and rank[id] or nil,
+        onTheWay = (bucket == "turnin" or ((q.near or q.endNear) and q.worth ~= false)) or nil,
+        difficulty = ns.QuestRules.Difficulty(id, q.level, who.level, who.greenRange),
+      }
     list[#list + 1] = row
     out.rows[#out.rows + 1] = row
     marks[#marks + 1] = id .. ":" .. bucket
@@ -297,7 +352,9 @@ function Quests:Triage()
   if signature ~= self.triaged then
     self.triaged = signature
     local data = { changes = signature }
-    for _, b in ipairs(BUCKETS) do data[b] = #out[b] end
+    for _, b in ipairs(BUCKETS) do
+      data[b] = #out[b]
+    end
     ns.Journal:Append("quest-triage", "log", data)
   end
   return out
@@ -337,7 +394,9 @@ local function levelName(row) return (row.level and ("[" .. row.level .. "] ") o
 local function abandonEach(self, rows, chosen)
   local still = {}
   if not chosen then
-    for _, row in ipairs(self:Triage().abandon) do still[row.id] = true end
+    for _, row in ipairs(self:Triage().abandon) do
+      still[row.id] = true
+    end
   end
   local gone, i = {}, 0
   local function step()
@@ -345,16 +404,24 @@ local function abandonEach(self, rows, chosen)
     local row = rows[i]
     if not row then
       if #gone > 0 then
-        ns.Notices:Say(string.format("Tauracle: abandoned %d quest%s: %s", #gone, #gone == 1 and "" or "s", table.concat(gone, ", ")))
+        ns.Notices:Say(
+          string.format("Tauracle: abandoned %d quest%s: %s", #gone, #gone == 1 and "" or "s", table.concat(gone, ", "))
+        )
       end
       return
     end
     local why = refused()
     if why then return refuse(why, "confirm") end
     local result = "kept"
-    if (chosen or still[row.id]) and api.IsQuestInLog(row.id) then result = api.AbandonQuest(row.id) and "abandoned" or "refused" end
+    if (chosen or still[row.id]) and api.IsQuestInLog(row.id) then
+      result = api.AbandonQuest(row.id) and "abandoned" or "refused"
+    end
     if result == "abandoned" then gone[#gone + 1] = row.name end
-    ns.Journal:Append("quest-abandon", "quest:" .. row.id, { name = row.name, reason = row.reason, result = result, chosen = chosen or nil })
+    ns.Journal:Append(
+      "quest-abandon",
+      "quest:" .. row.id,
+      { name = row.name, reason = row.reason, result = result, chosen = chosen or nil }
+    )
     api.After(0.3, step)
   end
   step()
@@ -366,8 +433,11 @@ function Quests:OfferAbandon()
   local rows = self:Triage().abandon
   if #rows == 0 then return "none" end
   local lines = {}
-  for i, row in ipairs(rows) do lines[i] = levelName(row) .. ": " .. row.reason end
-  local text = "Abandon these quests? Their quest items go with them; you can take them again.\n\n" .. table.concat(lines, "\n")
+  for i, row in ipairs(rows) do
+    lines[i] = levelName(row) .. ": " .. row.reason
+  end
+  local text = "Abandon these quests? Their quest items go with them; you can take them again.\n\n"
+    .. table.concat(lines, "\n")
   Quests.confirm(text, "Abandon " .. #rows, function(yes)
     if yes then abandonEach(self, rows) end
   end)
@@ -376,7 +446,11 @@ end
 
 function Quests.AbandonText(row)
   local lost = (row.complete and "It is finished: you lose the turn-in and its reward.")
-    or ((row.done or 0) > 0 and string.format("You lose your progress (%d/%d done) and its quest items.", row.done, row.of or 0))
+    or ((row.done or 0) > 0 and string.format(
+      "You lose your progress (%d/%d done) and its quest items.",
+      row.done,
+      row.of or 0
+    ))
     or "Its quest items go with it."
   return string.format("Abandon %s?\n\n%s You can take it again.", levelName(row), lost)
 end
@@ -411,7 +485,12 @@ function Quests:LogView(triage)
       row.abandon = on and { run = function() Quests:OfferAbandonOne(row) end } or nil
     end
   end
-  return { view = view, groups = groups, abandonOn = on, changed = view ~= ns.QuestLogView.DEFAULT or next(s.collapsed) ~= nil }
+  return {
+    view = view,
+    groups = groups,
+    abandonOn = on,
+    changed = view ~= ns.QuestLogView.DEFAULT or next(s.collapsed) ~= nil,
+  }
 end
 
 function Quests:SetView(view)

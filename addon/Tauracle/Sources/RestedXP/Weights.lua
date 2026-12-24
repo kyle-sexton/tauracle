@@ -5,14 +5,23 @@ local api = ns.ClientApi
 local SAME = {
   STAT_SPELLDAMAGE = { "ITEM_MOD_SPELL_DAMAGE_DONE_SHORT", "ITEM_MOD_SPELL_POWER_SHORT" },
   ITEM_MOD_SPELL_HEALING_DONE = { "ITEM_MOD_SPELL_HEALING_DONE_SHORT" },
-  STAT_SPELLDAMAGE_ARCANE = { "ITEM_MOD_ARCANE_DAMAGE_DONE_SHORT" }, STAT_SPELLDAMAGE_FIRE = { "ITEM_MOD_FIRE_DAMAGE_DONE_SHORT" },
-  STAT_SPELLDAMAGE_NATURE = { "ITEM_MOD_NATURE_DAMAGE_DONE_SHORT" }, STAT_SPELLDAMAGE_FROST = { "ITEM_MOD_FROST_DAMAGE_DONE_SHORT" },
-  STAT_SPELLDAMAGE_SHADOW = { "ITEM_MOD_SHADOW_DAMAGE_DONE_SHORT" }, STAT_SPELLDAMAGE_HOLY = { "ITEM_MOD_HOLY_DAMAGE_DONE_SHORT" },
+  STAT_SPELLDAMAGE_ARCANE = { "ITEM_MOD_ARCANE_DAMAGE_DONE_SHORT" },
+  STAT_SPELLDAMAGE_FIRE = { "ITEM_MOD_FIRE_DAMAGE_DONE_SHORT" },
+  STAT_SPELLDAMAGE_NATURE = { "ITEM_MOD_NATURE_DAMAGE_DONE_SHORT" },
+  STAT_SPELLDAMAGE_FROST = { "ITEM_MOD_FROST_DAMAGE_DONE_SHORT" },
+  STAT_SPELLDAMAGE_SHADOW = { "ITEM_MOD_SHADOW_DAMAGE_DONE_SHORT" },
+  STAT_SPELLDAMAGE_HOLY = { "ITEM_MOD_HOLY_DAMAGE_DONE_SHORT" },
 }
 local RANGED = { INVTYPE_RANGED = true, INVTYPE_RANGEDRIGHT = true, INVTYPE_THROWN = true }
-local SPEED_KEY = { INVTYPE_2HWEAPON = "ITEM_MOD_CR_SPEED_SHORT_2H", INVTYPE_WEAPON = "ITEM_MOD_CR_SPEED_SHORT_MH",
-  INVTYPE_WEAPONMAINHAND = "ITEM_MOD_CR_SPEED_SHORT_MH", INVTYPE_WEAPONOFFHAND = "ITEM_MOD_CR_SPEED_SHORT_OH",
-  INVTYPE_RANGED = "ITEM_MOD_CR_SPEED_SHORT_RANGED", INVTYPE_RANGEDRIGHT = "ITEM_MOD_CR_SPEED_SHORT_RANGED", INVTYPE_THROWN = "ITEM_MOD_CR_SPEED_SHORT_RANGED" }
+local SPEED_KEY = {
+  INVTYPE_2HWEAPON = "ITEM_MOD_CR_SPEED_SHORT_2H",
+  INVTYPE_WEAPON = "ITEM_MOD_CR_SPEED_SHORT_MH",
+  INVTYPE_WEAPONMAINHAND = "ITEM_MOD_CR_SPEED_SHORT_MH",
+  INVTYPE_WEAPONOFFHAND = "ITEM_MOD_CR_SPEED_SHORT_OH",
+  INVTYPE_RANGED = "ITEM_MOD_CR_SPEED_SHORT_RANGED",
+  INVTYPE_RANGEDRIGHT = "ITEM_MOD_CR_SPEED_SHORT_RANGED",
+  INVTYPE_THROWN = "ITEM_MOD_CR_SPEED_SHORT_RANGED",
+}
 
 local function names(specs, name)
   for spec in specs:gmatch("[^/]+") do
@@ -36,14 +45,13 @@ local function setOf(kind)
   return classWide or named
 end
 
-local function currentSet()
-  return ns.Plan:Safe() and setOf("Hardcore") or setOf("Speedrun")
-end
+local function currentSet() return ns.Plan:Safe() and setOf("Hardcore") or setOf("Speedrun") end
 
 local function amount(item, key)
   local stats = item.stats or {}
   local dps = (item.weapon and item.weapon.speed and item.weapon.speed > 0)
-    and (item.weapon.min + item.weapon.max) / item.weapon.speed / 2 or stats.ITEM_MOD_DAMAGE_PER_SECOND_SHORT
+      and (item.weapon.min + item.weapon.max) / item.weapon.speed / 2
+    or stats.ITEM_MOD_DAMAGE_PER_SECOND_SHORT
   if key == "ITEM_MOD_DAMAGE_PER_SECOND_SHORT" then return (not RANGED[item.equipLoc]) and dps or nil end
   if key == "ITEM_MOD_DAMAGE_PER_SECOND_SHORT_RANGED" then return RANGED[item.equipLoc] and dps or nil end
   if SPEED_KEY[item.equipLoc] == key then return item.weapon and item.weapon.speed end
@@ -59,7 +67,9 @@ function LevelingValue:Score(item)
   local set = currentSet()
   if not set then return nil end
   local total = 0
-  for key, weight in pairs(set.weights) do total = total + weight * (amount(item, key) or 0) end
+  for key, weight in pairs(set.weights) do
+    total = total + weight * (amount(item, key) or 0)
+  end
   return total
 end
 

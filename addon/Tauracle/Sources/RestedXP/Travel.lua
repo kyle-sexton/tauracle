@@ -17,13 +17,17 @@ local function onMap(p) return { uiMapId = p.uiMapId, x = p.x / 100, y = p.y / 1
 
 function TravelSource:Roads()
   local out = {}
-  for i, r in ipairs(section("roads")) do out[i] = { a = r.a, b = r.b, point = onMap(r) } end
+  for i, r in ipairs(section("roads")) do
+    out[i] = { a = r.a, b = r.b, point = onMap(r) }
+  end
   return out
 end
 
 function TravelSource:Boats()
   local out = {}
-  for i, b in ipairs(section("boats")) do out[i] = { kind = b.kind, name = b.name, to = { b.to }, point = onMap(b) } end
+  for i, b in ipairs(section("boats")) do
+    out[i] = { kind = b.kind, name = b.name, to = { b.to }, point = onMap(b) }
+  end
   return out
 end
 
@@ -39,7 +43,9 @@ ns.SourceAdapters.RestedXPTravel = {
     if not data then return false, "no RestedXP travel data in Tauracle_Data (node tools/data.mjs)" end
     local flights = 0
     for _, times in pairs(data.flights or {}) do
-      for _ in pairs(times) do flights = flights + 1 end
+      for _ in pairs(times) do
+        flights = flights + 1
+      end
     end
     return true, "flight masters=" .. flights
   end,

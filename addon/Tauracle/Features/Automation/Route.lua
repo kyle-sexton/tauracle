@@ -17,7 +17,9 @@ local function matching(window, ctx, kind)
   for _, item in ipairs(window) do
     if item.part == 1 then
       for _, element in ipairs(item.step.elements) do
-        if element.kind == kind and ns.RouteFilter.Applies(element.filter, ctx) then out[#out + 1], steps[#out + 1] = element, item.step end
+        if element.kind == kind and ns.RouteFilter.Applies(element.filter, ctx) then
+          out[#out + 1], steps[#out + 1] = element, item.step
+        end
       end
     end
   end
@@ -51,7 +53,9 @@ end
 local function wanted()
   local route = ns.Facade.Route
   local window, ctx, _, current
-  if route then window, ctx, _, current = route:Window() end
+  if route then
+    window, ctx, _, current = route:Window()
+  end
   if not window then return nil, nil, nil, "no-route" end
   if current.inserted then return nil, nil, current.value, "inserted" end
   local found, steps = matching(window, ctx, "fly")
@@ -136,7 +140,10 @@ ns.Events:On("TAXIMAP_OPENED", function()
         Automation:Done("fly", node.name)
         ns.Journal:Append("route-fly", node.name, { why = "guide", step = step.id, location = location })
         if ns.Facade.Route then
-          ns.Facade.Route:FlightNote("Flying to " .. node.name .. ": the guide's step says to fly there (hold Ctrl at the flight master to skip)", true)
+          ns.Facade.Route:FlightNote(
+            "Flying to " .. node.name .. ": the guide's step says to fly there (hold Ctrl at the flight master to skip)",
+            true
+          )
         end
         return
       end

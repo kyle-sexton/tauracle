@@ -29,14 +29,18 @@ local MINIMAP_NEAR, MINIMAP_FAR = 70, 400
 local LAYER_ORDER = { "route", "turnins", "quests", "objectives", "dangers", "townsfolk", "gathering" }
 
 local rank = {}
-for i, layer in ipairs(LAYER_ORDER) do rank[layer] = i end
+for i, layer in ipairs(LAYER_ORDER) do
+  rank[layer] = i
+end
 local function layerRank(layer) return rank[(string.gsub(layer, ":.*$", ""))] or #LAYER_ORDER + 1 end
 
 local function pinLines(pin)
   local lines = {}
   if type(pin.lines) == "function" then pin.lines = pin.lines() end
   if pin.lines then
-    for _, line in ipairs(pin.lines) do lines[#lines + 1] = line end
+    for _, line in ipairs(pin.lines) do
+      lines[#lines + 1] = line
+    end
   else
     lines[#lines + 1] = { pin.title or pin.label }
     if pin.label ~= "" and pin.title then lines[#lines + 1] = { "Level " .. pin.label, 1, 1, 1 } end
@@ -84,7 +88,9 @@ local function tooltipLines(group)
     if b > 1 then out[#out + 1] = { " " } end
     for i, line in ipairs(block.lines) do
       local n = block.counts[i]
-      if i == 1 and block.repeats > 1 then line = { line[1] .. " (" .. block.repeats .. ")", line[2], line[3], line[4] } end
+      if i == 1 and block.repeats > 1 then
+        line = { line[1] .. " (" .. block.repeats .. ")", line[2], line[3], line[4] }
+      end
       if n > 1 and not line.once then
         line = { string.format("%s (%d spots)", line[1], n), line[2], line[3], line[4] }
       end
@@ -131,18 +137,23 @@ local function acquire(self)
   frame:SetScript("OnEnter", function(f)
     local tip = api.Global("GameTooltip")
     tip:SetOwner(f, "ANCHOR_RIGHT")
-    for _, line in ipairs(tooltipLines(ns.MapPins.Group(f.pin))) do tip:AddLine(line[1], line[2], line[3], line[4]) end
+    for _, line in ipairs(tooltipLines(ns.MapPins.Group(f.pin))) do
+      tip:AddLine(line[1], line[2], line[3], line[4])
+    end
     tip:Show()
   end)
   frame:SetScript("OnLeave", function() api.Global("GameTooltip"):Hide() end)
-  frame:SetScript("OnMouseUp", api.Protect("map pin menu", function(f, button)
-    if button ~= "RightButton" or not f.pin then return end
-    local title, items = ns.MapPins.Menu(f.pin)
-    if items then
-      api.Global("GameTooltip"):Hide()
-      api.ContextMenu(f, title, items)
-    end
-  end))
+  frame:SetScript(
+    "OnMouseUp",
+    api.Protect("map pin menu", function(f, button)
+      if button ~= "RightButton" or not f.pin then return end
+      local title, items = ns.MapPins.Menu(f.pin)
+      if items then
+        api.Global("GameTooltip"):Hide()
+        api.ContextMenu(f, title, items)
+      end
+    end)
+  )
   return frame
 end
 
@@ -194,7 +205,9 @@ function hbdRenderer:Draw(layer, pin)
   self.used[layer] = used
   used[#used + 1] = place(self, pin)
   local wx, wy, inst = nil, nil, nil
-  if pin.spread and api.MapToWorld then wx, wy, inst = api.MapToWorld(p.uiMapId, p.x, p.y) end
+  if pin.spread and api.MapToWorld then
+    wx, wy, inst = api.MapToWorld(p.uiMapId, p.x, p.y)
+  end
   if wx and pins.AddWorldMapIconWorld then
     pins:AddWorldMapIconWorld(self, used[#used], inst, wx, wy, CONTINENT)
   else
@@ -254,21 +267,25 @@ function hbdRenderer:DrawLines(segments)
     line:SetEndPoint("TOPLEFT", frame, s[3] * w, -s[4] * h)
     line:Show()
   end
-  for i = #segments + 1, #self.lineObjects do self.lineObjects[i]:Hide() end
+  for i = #segments + 1, #self.lineObjects do
+    self.lineObjects[i]:Hide()
+  end
 end
 
 function hbdRenderer:Highlight()
   for _, frames in pairs(self.used) do
-    for _, frame in ipairs(frames) do frame.glow:SetShown(frame.pin.highlighted == true) end
+    for _, frame in ipairs(frames) do
+      frame.glow:SetShown(frame.pin.highlighted == true)
+    end
   end
   for _, frames in pairs(self.minimap) do
-    for _, frame in pairs(frames) do frame.glow:SetShown(frame.pin.highlighted == true) end
+    for _, frame in pairs(frames) do
+      frame.glow:SetShown(frame.pin.highlighted == true)
+    end
   end
 end
 
-local function matches(pinKey, key)
-  return key ~= nil and (pinKey == key or string.sub(pinKey, 1, #key) == key)
-end
+local function matches(pinKey, key) return key ~= nil and (pinKey == key or string.sub(pinKey, 1, #key) == key) end
 
 local function groupMatches(pin, key)
   if matches(pin.key, key) then return true end
@@ -279,8 +296,16 @@ local function groupMatches(pin, key)
 end
 
 local MapPins = {
-  renderer = hbdRenderer, HbdRenderer = hbdRenderer, layers = {}, drawn = {}, shown = {}, listeners = {},
-  MERGE_RADIUS = MERGE_RADIUS, MINIMAP_NEAR = MINIMAP_NEAR, MINIMAP_FAR = MINIMAP_FAR, TooltipLines = tooltipLines,
+  renderer = hbdRenderer,
+  HbdRenderer = hbdRenderer,
+  layers = {},
+  drawn = {},
+  shown = {},
+  listeners = {},
+  MERGE_RADIUS = MERGE_RADIUS,
+  MINIMAP_NEAR = MINIMAP_NEAR,
+  MINIMAP_FAR = MINIMAP_FAR,
+  TooltipLines = tooltipLines,
 }
 
 function MapPins.MinimapVisible(yards, near, far)
@@ -289,7 +314,9 @@ end
 
 function MapPins.Group(pin)
   local group = { pin }
-  for _, member in ipairs(pin.members or {}) do group[#group + 1] = member end
+  for _, member in ipairs(pin.members or {}) do
+    group[#group + 1] = member
+  end
   return group
 end
 
@@ -322,7 +349,9 @@ local function merge(layers)
   local switch = ns.Settings and ns.Settings:Option("mapPinMerge") and ns.Features
   local radius = (switch and not switch:IsOn("mapPinMerge")) and 0 or MERGE_RADIUS
   local names = {}
-  for layer in pairs(layers) do names[#names + 1] = layer end
+  for layer in pairs(layers) do
+    names[#names + 1] = layer
+  end
   table.sort(names, function(a, b)
     local ra, rb = layerRank(a), layerRank(b)
     if ra ~= rb then return ra < rb end
@@ -354,7 +383,9 @@ local function layerSignature(pins)
   local keys = {}
   for i, pin in ipairs(pins or {}) do
     local members = {}
-    for j, member in ipairs(pin.members or {}) do members[j] = member.key end
+    for j, member in ipairs(pin.members or {}) do
+      members[j] = member.key
+    end
     keys[i] = pin.key .. "+" .. table.concat(members, "+") .. (pin.highlighted and "!" or "")
   end
   return table.concat(keys, "|")
@@ -363,17 +394,25 @@ end
 local function redraw(self, changed)
   local fronts = merge(self.layers)
   local layers = {}
-  for layer in pairs(self.layers) do layers[layer] = true end
-  for layer in pairs(self.drawn) do layers[layer] = true end
+  for layer in pairs(self.layers) do
+    layers[layer] = true
+  end
+  for layer in pairs(self.drawn) do
+    layers[layer] = true
+  end
   for layer in pairs(layers) do
     local pins = fronts[layer] or {}
-    for _, pin in ipairs(pins) do pin.highlighted = groupMatches(pin, self.highlighted) end
+    for _, pin in ipairs(pins) do
+      pin.highlighted = groupMatches(pin, self.highlighted)
+    end
     local signature = layerSignature(pins)
     if layer == changed or signature ~= self.signatures[layer] then
       self.signatures[layer] = signature
       self.renderer:Clear(layer)
       self.shown[layer] = {}
-      for _, pin in ipairs(pins) do self.renderer:Draw(layer, pin) end
+      for _, pin in ipairs(pins) do
+        self.renderer:Draw(layer, pin)
+      end
     end
     self.drawn[layer] = pins
   end
@@ -416,7 +455,9 @@ function MapPins:UpdateMinimap(yardsTo)
     if count ~= (self.minimapCounts or {})[layer] then
       self.minimapCounts = self.minimapCounts or {}
       self.minimapCounts[layer] = count
-      for _, fn in ipairs(self.listeners[layer] or {}) do fn(count) end
+      for _, fn in ipairs(self.listeners[layer] or {}) do
+        fn(count)
+      end
     end
   end
 end
@@ -436,7 +477,9 @@ function MapPins.Segments(lineLayers, uiMapId)
   local out = {}
   if not uiMapId then return out end
   local names = {}
-  for layer in pairs(lineLayers) do names[#names + 1] = layer end
+  for layer in pairs(lineLayers) do
+    names[#names + 1] = layer
+  end
   table.sort(names)
   for _, layer in ipairs(names) do
     for _, line in ipairs(lineLayers[layer]) do
@@ -489,9 +532,12 @@ if not api.Library(PINS_LIB) then ns.Boot:Step("missing:" .. PINS_LIB) end
 if ns.Events and api.Ticker then
   ns.Events:On("PLAYER_ENTERING_WORLD", function()
     if MapPins.ticker then return end
-    MapPins.ticker = api.Ticker(2, api.Protect("minimap pins", function()
-      if not api.InCombat() then MapPins:UpdateMinimap() end
-    end))
+    MapPins.ticker = api.Ticker(
+      2,
+      api.Protect("minimap pins", function()
+        if not api.InCombat() then MapPins:UpdateMinimap() end
+      end)
+    )
   end)
 end
 ns.Boot:Step("Display\\MapPins.lua")

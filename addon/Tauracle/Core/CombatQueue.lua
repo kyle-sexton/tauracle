@@ -13,7 +13,9 @@ end
 ns.Events:On("PLAYER_REGEN_ENABLED", function()
   local pending = CombatQueue.pending
   CombatQueue.pending = {}
-  for _, change in ipairs(pending) do ns.ClientApi.Protect("combat queue", change)() end
+  for _, change in ipairs(pending) do
+    ns.ClientApi.Protect("combat queue", change)()
+  end
 end)
 
 ns.CombatQueue = CombatQueue

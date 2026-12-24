@@ -4,7 +4,8 @@ local OptionsView = {}
 
 local FOREVERDB_CREDIT = "Data from ForeverDB.net (https://foreverdb.net)"
 
-local TARGETS = { { value = "account", label = "All characters" }, { value = "character", label = "This character only" } }
+local TARGETS =
+  { { value = "account", label = "All characters" }, { value = "character", label = "This character only" } }
 
 --- { target, groups = { { name, options = { { key, kind?, label, description, value, choices?, status, note, useAccount } }, reset } },
 --- actions }: the "Change settings for" choice (`target`, "account" unless given), groups in menu order, each with
@@ -17,8 +18,15 @@ function OptionsView.Model(settings, target)
   target = target or "account"
   local groups = {}
   local function entryOf(o)
-    local entry = { key = o.key, kind = o.kind, label = o.label, description = o.description, value = settings:Value(o.key, target),
-      choices = o.choices and o.choices(), status = settings:Status(o.key) }
+    local entry = {
+      key = o.key,
+      kind = o.kind,
+      label = o.label,
+      description = o.description,
+      value = settings:Value(o.key, target),
+      choices = o.choices and o.choices(),
+      status = settings:Status(o.key),
+    }
     if target == "character" and settings:Overridden(o.key) then
       entry.note = "(this character)"
       entry.useAccount = { label = "Use account setting", method = "UseAccount", arg = o.key }
@@ -30,7 +38,8 @@ function OptionsView.Model(settings, target)
     for _, o in ipairs(settings:Options(name)) do
       if not o.shown or o.shown() then options[#options + 1] = entryOf(o) end
     end
-    groups[#groups + 1] = { name = name, options = options, reset = { label = "Reset this group", method = "Reset", arg = name } }
+    groups[#groups + 1] =
+      { name = name, options = options, reset = { label = "Reset this group", method = "Reset", arg = name } }
   end
   return {
     target = { label = "Change settings for", value = target, choices = TARGETS, method = "SetTarget" },

@@ -49,7 +49,11 @@ local function fake(kind)
   object.Hide = function(self) self.shown = false end
   object.CreateFontString = function() return fake("FontString") end
   object.CreateTexture = function() return fake("Texture") end
-  return setmetatable(object, { __index = function() return function() end end })
+  return setmetatable(object, {
+    __index = function()
+      return function() end
+    end,
+  })
 end
 api.CreateFrame = function() return fake("Frame") end
 api.Global = function() return fake("UIParent") end
@@ -83,10 +87,34 @@ TauracleJournal = nil
 ns.Journal:Init()
 
 local npcs = {
-  { id = 3153, name = "Frang", subName = "Warrior Trainer", friendly = "H", points = { { uiMapId = 1411, x = 0.42, y = 0.69 } } },
-  { id = 3354, name = "Sorek", subName = "Warrior Trainer", friendly = "H", points = { { uiMapId = 1454, x = 0.80, y = 0.32 } } },
-  { id = 5885, name = "Deino", subName = "Mage Trainer", friendly = "H", points = { { uiMapId = 1411, x = 0.50, y = 0.50 } } },
-  { id = 913, name = "Lyria Du Lac", subName = "Warrior Trainer", friendly = "A", points = { { uiMapId = 1411, x = 0.50, y = 0.51 } } },
+  {
+    id = 3153,
+    name = "Frang",
+    subName = "Warrior Trainer",
+    friendly = "H",
+    points = { { uiMapId = 1411, x = 0.42, y = 0.69 } },
+  },
+  {
+    id = 3354,
+    name = "Sorek",
+    subName = "Warrior Trainer",
+    friendly = "H",
+    points = { { uiMapId = 1454, x = 0.80, y = 0.32 } },
+  },
+  {
+    id = 5885,
+    name = "Deino",
+    subName = "Mage Trainer",
+    friendly = "H",
+    points = { { uiMapId = 1411, x = 0.50, y = 0.50 } },
+  },
+  {
+    id = 913,
+    name = "Lyria Du Lac",
+    subName = "Warrior Trainer",
+    friendly = "A",
+    points = { { uiMapId = 1411, x = 0.50, y = 0.51 } },
+  },
 }
 local registry = ns.SourceRegistry.New()
 registry:Register(ns.SourceAdapters.RestedXP)
@@ -105,33 +133,46 @@ ns.Events:Dispatch("PLAYER_LOGIN")
 
 local function lastStep()
   local found
-  for _, e in ipairs(TauracleJournal.entries) do if e.kind == "route-step" then found = e end end
+  for _, e in ipairs(TauracleJournal.entries) do
+    if e.kind == "route-step" then found = e end
+  end
   return found
 end
 
 describe("A trainer spell clicked in the Training tab", function()
-  it("puts the nearest friendly trainer of the player's class ahead of the route, and points the arrow at him", function()
-    Route:Refresh()
-    local guided = Route:Current().value.id
-    expect(Route:Train("Charge").id).to_equal("tauracle:chosen-train:3153")
-    local current = Route:Current()
-    expect({ current.value.text, current.inserted, current.guided.id }).to_equal({ "Train at Frang", true, guided })
-    expect(ns.Arrow.target).to_equal({ uiMapId = 1411, x = 0.42, y = 0.69 })
-    expect(ns.Notices:Recent()[1].text).to_equal("Tauracle: next step: Train at Frang.")
-  end)
+  it(
+    "puts the nearest friendly trainer of the player's class ahead of the route, and points the arrow at him",
+    function()
+      Route:Refresh()
+      local guided = Route:Current().value.id
+      expect(Route:Train("Charge").id).to_equal("tauracle:chosen-train:3153")
+      local current = Route:Current()
+      expect({ current.value.text, current.inserted, current.guided.id }).to_equal({ "Train at Frang", true, guided })
+      expect(ns.Arrow.target).to_equal({ uiMapId = 1411, x = 0.42, y = 0.69 })
+      expect(ns.Notices:Recent()[1].text).to_equal("Tauracle: next step: Train at Frang.")
+    end
+  )
 
   it("pins him on the map, and journals his place as the step's, beside the player's", function()
     local pins = ns.MapPins.layers.route or {}
     expect(#pins > 0 and pins[1].point or false).to_equal({ uiMapId = 1411, x = 0.42, y = 0.69 })
     local e = lastStep()
-    expect({ e.subject, e.data.uiMapId, e.data.x, e.data.y, e.data.at }).to_equal({ "tauracle:chosen-train:3153", 1411, 0.42, 0.69, "1411:0.500,0.500" })
+    expect({ e.subject, e.data.uiMapId, e.data.x, e.data.y, e.data.at }).to_equal({
+      "tauracle:chosen-train:3153",
+      1411,
+      0.42,
+      0.69,
+      "1411:0.500,0.500",
+    })
   end)
 
   it("keeps him as the step through a /reload, from the character's saved state", function()
     local function copy(t)
       if type(t) ~= "table" then return t end
       local out = {}
-      for k, v in pairs(t) do out[copy(k)] = copy(v) end
+      for k, v in pairs(t) do
+        out[copy(k)] = copy(v)
+      end
       return out
     end
     TauracleCharacter, Route.chosen = copy(TauracleCharacter), nil
@@ -145,34 +186,42 @@ describe("A trainer spell clicked in the Training tab", function()
     expect(ns.Arrow.target).to_equal({ uiMapId = 1411, x = 0.42, y = 0.69 })
   end)
 
-  it("stays through a profession trainer's window, and goes back to the guide's step once a class trainer's opens", function()
-    classTrainer = false
-    ns.Events:Dispatch("TRAINER_SHOW")
-    expect(Route:Current().value.id).to_equal("tauracle:chosen-train:3153")
-    classTrainer = true
-    ns.Events:Dispatch("TRAINER_SHOW")
-    expect(Route:Current().inserted).to_be_nil()
-    local t = ns.Arrow.target
-    expect(t ~= nil and t.x == 0.42 and t.y == 0.69).to_equal(false)
-  end)
+  it(
+    "stays through a profession trainer's window, and goes back to the guide's step once a class trainer's opens",
+    function()
+      classTrainer = false
+      ns.Events:Dispatch("TRAINER_SHOW")
+      expect(Route:Current().value.id).to_equal("tauracle:chosen-train:3153")
+      classTrainer = true
+      ns.Events:Dispatch("TRAINER_SHOW")
+      expect(Route:Current().inserted).to_be_nil()
+      local t = ns.Arrow.target
+      expect(t ~= nil and t.x == 0.42 and t.y == 0.69).to_equal(false)
+    end
+  )
 
-  it("shows though the training stop at that trainer was skipped, and a skip of it lets it go and forgets the skip", function()
-    local skipped = ns.RouteChoices:Skipped()
-    skipped["tauracle:train:3153"] = true
-    expect(Route:Train("Charge").id).to_equal("tauracle:chosen-train:3153")
-    expect(ns.RouteChoices:Skip(Route:Current().value)).to_equal(true)
-    Route:Refresh()
-    expect(Route:Current().inserted).to_be_nil()
-    expect({ skipped["tauracle:train:3153"], skipped["tauracle:chosen-train:3153"] }).to_equal({ true, nil })
-    expect(Route:Train("Charge").id).to_equal("tauracle:chosen-train:3153")
-    skipped["tauracle:train:3153"] = nil
-    ns.Events:Dispatch("TRAINER_SHOW")
-  end)
+  it(
+    "shows though the training stop at that trainer was skipped, and a skip of it lets it go and forgets the skip",
+    function()
+      local skipped = ns.RouteChoices:Skipped()
+      skipped["tauracle:train:3153"] = true
+      expect(Route:Train("Charge").id).to_equal("tauracle:chosen-train:3153")
+      expect(ns.RouteChoices:Skip(Route:Current().value)).to_equal(true)
+      Route:Refresh()
+      expect(Route:Current().inserted).to_be_nil()
+      expect({ skipped["tauracle:train:3153"], skipped["tauracle:chosen-train:3153"] }).to_equal({ true, nil })
+      expect(Route:Train("Charge").id).to_equal("tauracle:chosen-train:3153")
+      skipped["tauracle:train:3153"] = nil
+      ns.Events:Dispatch("TRAINER_SHOW")
+    end
+  )
 
   it("says the arrow cannot point at the trainer while the route shows no step", function()
     ns.Settings:Set("routeLine", false)
     expect(Route:Train("Charge")).to_be_nil()
-    expect(ns.Notices:Recent()[1].text).to_equal("Tauracle: the route shows no step now (switched off, ended, or the trainer's zone set aside), so the arrow cannot point at your trainer.")
+    expect(ns.Notices:Recent()[1].text).to_equal(
+      "Tauracle: the route shows no step now (switched off, ended, or the trainer's zone set aside), so the arrow cannot point at your trainer."
+    )
     expect(Route:Chosen()).to_be_nil()
     ns.Settings:Set("routeLine", true)
   end)

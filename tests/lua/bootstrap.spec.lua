@@ -38,15 +38,23 @@ local registered = {}
 api.CreateFrame = function()
   return { RegisterEvent = function(_, e) registered[e] = true end, SetScript = function() end }
 end
-ns.SourceAdapters = { Fake = { id = "Fake", trust = "verified", probe = function() return true, "ok" end,
-  provides = { QuestSource = { QuestsOn = function() return { { id = 2 } } end } } } }
+ns.SourceAdapters = {
+  Fake = {
+    id = "Fake",
+    trust = "verified",
+    probe = function() return true, "ok" end,
+    provides = { QuestSource = { QuestsOn = function() return { { id = 2 } } end } },
+  },
+}
 
 local aceCalls = {}
-local aceDB = { New = function(_, name, defaults, defaultProfile)
-  aceCalls[#aceCalls + 1] = { name = name, defaults = defaults, defaultProfile = defaultProfile }
-  _G[name] = _G[name] or { global = {}, char = { ["Turok - PvE"] = {} } }
-  return { global = _G[name].global, char = _G[name].char["Turok - PvE"] }
-end }
+local aceDB = {
+  New = function(_, name, defaults, defaultProfile)
+    aceCalls[#aceCalls + 1] = { name = name, defaults = defaults, defaultProfile = defaultProfile }
+    _G[name] = _G[name] or { global = {}, char = { ["Turok - PvE"] = {} } }
+    return { global = _G[name].global, char = _G[name].char["Turok - PvE"] }
+  end,
+}
 local withAceDB = false
 api.Library = function(name) return withAceDB and name == "AceDB-3.0" and aceDB or nil end
 TauracleCharacter = { features = { questPins = false } }
@@ -84,7 +92,9 @@ describe("Bootstrap", function()
     local steps = table.concat(ns.Boot.steps, ",")
     expect(string.find(steps, "missing:AceDB-3.0", 1, true) ~= nil).to_equal(true)
     local migrated
-    for _, e in ipairs(TauracleJournal.entries) do if e.kind == "settings-migrated" then migrated = e end end
+    for _, e in ipairs(TauracleJournal.entries) do
+      if e.kind == "settings-migrated" then migrated = e end
+    end
     expect(migrated.kind).to_equal("settings-migrated")
     expect(migrated.data).to_equal({ moved = 1 })
   end)
@@ -107,7 +117,15 @@ describe("Bootstrap", function()
     ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
     local last = TauracleJournal.entries[#TauracleJournal.entries]
     expect(last.kind).to_equal("load")
-    expect(last.data).to_equal({ class = "DRUID", level = 12, sources = 1, errors = 2, wizardDone = false, mode = "fast", safe = false })
+    expect(last.data).to_equal({
+      class = "DRUID",
+      level = 12,
+      sources = 1,
+      errors = 2,
+      wizardDone = false,
+      mode = "fast",
+      safe = false,
+    })
     ns.Events:Dispatch("PLAYER_ENTERING_WORLD", false, true)
     expect(TauracleJournal.entries[#TauracleJournal.entries]).to_equal(last)
   end)
@@ -128,16 +146,19 @@ describe("Bootstrap", function()
     Report = function(_, tab, title, lines) shown[#shown + 1] = { tab = tab, title = title, lines = lines } end,
   }
 
-  it("toggles the window on a bare /taur, and opens the tab a command or a tab's name names, printing nothing", function()
-    shown, printed = {}, {}
-    slash["/taur"]("")
-    slash["/taur"]("options")
-    slash["/taur"]("status")
-    slash["/taur"]("Gathering")
-    slash["/taur"]("talents")
-    expect(shown).to_equal({ "toggle", "open settings", "open tools", "open gathering", "open training" })
-    expect(#printed).to_equal(0)
-  end)
+  it(
+    "toggles the window on a bare /taur, and opens the tab a command or a tab's name names, printing nothing",
+    function()
+      shown, printed = {}, {}
+      slash["/taur"]("")
+      slash["/taur"]("options")
+      slash["/taur"]("status")
+      slash["/taur"]("Gathering")
+      slash["/taur"]("talents")
+      expect(shown).to_equal({ "toggle", "open settings", "open tools", "open gathering", "open training" })
+      expect(#printed).to_equal(0)
+    end
+  )
 
   it("answers an unknown command with the command list in the Tools tab", function()
     shown = {}
@@ -152,7 +173,11 @@ describe("Bootstrap", function()
     local last = TauracleJournal.entries[#TauracleJournal.entries]
     expect(last.kind).to_equal("dump-quests")
     expect(last.data.rows).to_equal({ { id = 2 } })
-    expect(shown[1]).to_equal({ tab = "tools", title = "Dump", lines = { "Saved 1 quests for map 1438. /reload to write them to disk." } })
+    expect(shown[1]).to_equal({
+      tab = "tools",
+      title = "Dump",
+      lines = { "Saved 1 quests for map 1438. /reload to write them to disk." },
+    })
   end)
 
   it("starts the all-maps dump with /taur dump quests all", function()
@@ -166,14 +191,20 @@ describe("Bootstrap", function()
     local asked
     local step = { id = "10-17 The Barrens#1", variant = "aggregate" }
     ns.Facade.Route = {
-      Preview = function(_, level) asked = level return { { step = step, position = 1 } } end,
+      Preview = function(_, level)
+        asked = level
+        return { { step = step, position = 1 } }
+      end,
       View = function() return { text = "Accept - Raptor Hunt" } end,
     }
     ns.RouteLine = { Text = function(view) return "Route: " .. view.text end }
     shown = {}
     slash["/taur"]("route preview 30")
     expect(asked).to_equal(30)
-    expect(shown[1]).to_equal({ tab = "now", title = "Route preview at level 30",
-      lines = { "1. 10-17 The Barrens#1 (aggregate)", "Route: Accept - Raptor Hunt" } })
+    expect(shown[1]).to_equal({
+      tab = "now",
+      title = "Route preview at level 30",
+      lines = { "1. 10-17 The Barrens#1 (aggregate)", "Route: Accept - Raptor Hunt" },
+    })
   end)
 end)

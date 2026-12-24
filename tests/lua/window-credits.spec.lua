@@ -18,12 +18,14 @@ end
 
 local CREDITS = {
   { "Tauracle", "GPL-3.0" },
-  { "QuestieDB", "Questie team" }, { "QuestieDB", "GPL-3.0" },
+  { "QuestieDB", "Questie team" },
+  { "QuestieDB", "GPL-3.0" },
   { "ForeverDB", "https://foreverdb.net" },
   { "RestedXP", "CC BY-NC-SA 4.0" },
   { "Wowhead", "Wowhead" },
   { "Next Step", "Seratur" },
-  { "WhatsTraining", "MIT" }, { "GatherLite", "MIT" },
+  { "WhatsTraining", "MIT" },
+  { "GatherLite", "MIT" },
 }
 
 describe("About and credits, on the Tools tab", function()
@@ -34,10 +36,15 @@ describe("About and credits, on the Tools tab", function()
     expect(sections[#sections].title).to_equal("About Tauracle and credits")
   end)
 
-  it("says what Tauracle is and where this page is", function()
-    expect(section.lines[1]).to_equal("Tauracle advises your leveling (the route, quests, gear, training and talents) and acts for you only through the automations in its settings, each with its own switch. "
-      .. "This page is the last section of the Tools tab in the Tauracle window, opened from its minimap button or /taur.")
-  end)
+  it(
+    "says what Tauracle is and where this page is",
+    function()
+      expect(section.lines[1]).to_equal(
+        "Tauracle advises your leveling (the route, quests, gear, training and talents) and acts for you only through the automations in its settings, each with its own switch. "
+          .. "This page is the last section of the Tools tab in the Tauracle window, opened from its minimap button or /taur."
+      )
+    end
+  )
 
   for _, c in ipairs(CREDITS) do
     it("credits " .. c[1] .. " with " .. c[2] .. " on the same line", function()
@@ -49,7 +56,8 @@ describe("About and credits, on the Tools tab", function()
     end)
   end
 
-  it("shows ForeverDB's link as text, with nothing to click or fetch", function()
-    expect({ has(section.lines, "https://foreverdb.net"), section.actions }).to_equal({ true, nil })
-  end)
+  it(
+    "shows ForeverDB's link as text, with nothing to click or fetch",
+    function() expect({ has(section.lines, "https://foreverdb.net"), section.actions }).to_equal({ true, nil }) end
+  )
 end)

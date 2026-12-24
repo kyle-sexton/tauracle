@@ -9,13 +9,15 @@ local QuestPins = {}
 local function quests() return ns.Facade.Quests end
 
 local function filters()
-  return { trivial = ns.Features:IsOn("questTrivial"), repeatable = ns.Features:IsOn("questRepeatable"),
-    group = ns.Features:IsOn("questGroup"), greenRange = api.QuestGreenRange and api.QuestGreenRange() or nil }
+  return {
+    trivial = ns.Features:IsOn("questTrivial"),
+    repeatable = ns.Features:IsOn("questRepeatable"),
+    group = ns.Features:IsOn("questGroup"),
+    greenRange = api.QuestGreenRange and api.QuestGreenRange() or nil,
+  }
 end
 
-local function xpOf(id, level)
-  return ns.Features:IsOn("questXp") and quests():Xp(id, level) or 0
-end
+local function xpOf(id, level) return ns.Features:IsOn("questXp") and quests():Xp(id, level) or 0 end
 
 local function nameOf(q) return q.name or ("quest " .. q.id) end
 
@@ -47,7 +49,9 @@ local function lines(q, r, xp, tag, extra)
     local children = r and r.children or {}
     if #children > 0 then
       local names = {}
-      for i, id in ipairs(children) do names[i] = questName(id) end
+      for i, id in ipairs(children) do
+        names[i] = questName(id)
+      end
       out[#out + 1] = { "Leads to " .. table.concat(names, ", "), 1, 0.82, 0 }
     end
     return out
@@ -58,15 +62,21 @@ local middles = {}
 
 local function startsOn(q, uiMapId)
   local here = {}
-  for _, p in ipairs(q.starts) do if p.uiMapId == uiMapId then here[#here + 1] = p end end
+  for _, p in ipairs(q.starts) do
+    if p.uiMapId == uiMapId then here[#here + 1] = p end
+  end
   if not q.startItem or #here < 2 then return here end
   local key = q.id .. ":" .. uiMapId .. ":" .. #here
   if middles[key] then return { middles[key] }, #here end
   local middle, least
   for _, a in ipairs(here) do
     local sum = 0
-    for _, b in ipairs(here) do sum = sum + math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
-    if not least or sum < least then middle, least = a, sum end
+    for _, b in ipairs(here) do
+      sum = sum + math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
+    end
+    if not least or sum < least then
+      middle, least = a, sum
+    end
   end
   middles[key] = middle
   return { middle }, #here
@@ -84,12 +94,22 @@ function QuestPins:PinsFor(uiMapId)
     local tag, xp = quests():Tag(q.id), xpOf(q.id, level)
     local label = tostring(q.level or "?") .. ns.QuestRules.TagSuffix(tag) .. (xp > 0 and (" " .. xp .. "xp") or "")
     local starts, places = startsOn(q, uiMapId)
-    local tip = lines(q, sourced.rules, xp, tag, spell and ("Teaches " .. spell) or places and ("The middle of " .. places .. " places it is seen"))
+    local tip = lines(
+      q,
+      sourced.rules,
+      xp,
+      tag,
+      spell and ("Teaches " .. spell) or places and ("The middle of " .. places .. " places it is seen")
+    )
     for _, p in ipairs(starts) do
       pins[#pins + 1] = {
         key = string.format("quest:%d:%d:%.3f:%.3f", q.id, uiMapId, p.x, p.y),
-        point = p, label = label, title = spell and string.format("%s (teaches %s)", nameOf(q), spell) or nameOf(q),
-        lines = tip, provenance = sourced.provenance, noSource = true,
+        point = p,
+        label = label,
+        title = spell and string.format("%s (teaches %s)", nameOf(q), spell) or nameOf(q),
+        lines = tip,
+        provenance = sourced.provenance,
+        noSource = true,
       }
     end
   end
@@ -106,7 +126,12 @@ function QuestPins:TurnInPinsFor(uiMapId)
       if p.uiMapId == uiMapId then
         pins[#pins + 1] = {
           key = string.format("turnin:%d:%d:%.3f:%.3f", q.id, uiMapId, p.x, p.y),
-          point = p, label = xp > 0 and (xp .. "xp") or "", title = nameOf(q), icon = TURNIN_ICON, provenance = sourced.provenance, noSource = true,
+          point = p,
+          label = xp > 0 and (xp .. "xp") or "",
+          title = nameOf(q),
+          icon = TURNIN_ICON,
+          provenance = sourced.provenance,
+          noSource = true,
           lines = lines(q, nil, xp, quests():Tag(q.id), "Ready to turn in"),
         }
       end
@@ -152,21 +177,34 @@ function QuestPins:Refresh()
 end
 
 function QuestPins:View(uiMapId)
-  local other = uiMapId and uiMapId ~= api.PlayerMapId() and api.MapType(uiMapId) == ZONE and ns.Features:IsOn("questPins")
+  local other = uiMapId
+    and uiMapId ~= api.PlayerMapId()
+    and api.MapType(uiMapId) == ZONE
+    and ns.Features:IsOn("questPins")
   local pins = other and self:PinsFor(uiMapId) or {}
   ns.CombatQueue:Run(function() ns.MapPins:Replace("quests:view", pins) end)
 end
 
 local function refresh() QuestPins:Refresh() end
-for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "PLAYER_LEVEL_UP" }) do
+for _, event in ipairs({
+  "PLAYER_ENTERING_WORLD",
+  "ZONE_CHANGED_NEW_AREA",
+  "QUEST_ACCEPTED",
+  "QUEST_TURNED_IN",
+  "PLAYER_LEVEL_UP",
+}) do
   ns.Events:On(event, refresh)
 end
-for _, key in ipairs({ "questPins", "questXp", "questTrivial", "questRepeatable", "questGroup" }) do ns.Features:OnChange(key, refresh) end
+for _, key in ipairs({ "questPins", "questXp", "questTrivial", "questRepeatable", "questGroup" }) do
+  ns.Features:OnChange(key, refresh)
+end
 
 ns.Events:On("QUEST_LOG_UPDATE", api.Coalesced(0.2, function() refreshTurnIns() end))
 
 if api.WatchWorldMap then
-  ns.Events:On("PLAYER_LOGIN", function() api.WatchWorldMap(function(uiMapId) QuestPins:View(uiMapId) end) end)
+  ns.Events:On("PLAYER_LOGIN", function()
+    api.WatchWorldMap(function(uiMapId) QuestPins:View(uiMapId) end)
+  end)
 end
 
 ns.QuestPins = QuestPins

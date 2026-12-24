@@ -12,7 +12,9 @@ local INTROS = {
 
 local function tabsText(tabs)
   local parts = {}
-  for i, tab in ipairs(tabs) do parts[i] = string.format("%s %d", tostring(tab.name), tab.points or 0) end
+  for i, tab in ipairs(tabs) do
+    parts[i] = string.format("%s %d", tostring(tab.name), tab.points or 0)
+  end
   return #parts > 0 and ("Talent points: " .. table.concat(parts, ", ")) or "Talent points: none yet"
 end
 
@@ -25,7 +27,9 @@ end
 
 local function mostOptions(groups)
   local most = 0
-  for _, group in ipairs(groups) do most = math.max(most, #group.options) end
+  for _, group in ipairs(groups) do
+    most = math.max(most, #group.options)
+  end
   return most
 end
 
@@ -34,16 +38,37 @@ local function build(model, rows)
   local protect = function(fn) return ns.ClientApi.Protect("TauracleWizard", fn) end
   Wizard.stepLine = d:Text("")
   Wizard.introLine = d:Text("")
-  Wizard.mode = d:Dropdown("Goal", model.modes, protect(function(goal) Wizard:Edit(function(f) f:SetGoal(goal) end) end))
+  Wizard.mode = d:Dropdown(
+    "Goal",
+    model.modes,
+    protect(function(goal)
+      Wizard:Edit(function(f) f:SetGoal(goal) end)
+    end)
+  )
   Wizard.classLine = d:Text("")
   Wizard.tabsLine = d:Text("")
-  Wizard.spec = d:Dropdown("Spec", model.specs, protect(function(spec) Wizard:Edit(function(f) f:SetSpec(spec) end) end))
-  Wizard.keep = d:Check(protect(function(on) Wizard:Edit(function(f) f:SetKeep(on) end) end))
+  Wizard.spec = d:Dropdown(
+    "Spec",
+    model.specs,
+    protect(function(spec)
+      Wizard:Edit(function(f) f:SetSpec(spec) end)
+    end)
+  )
+  Wizard.keep = d:Check(protect(function(on)
+    Wizard:Edit(function(f) f:SetKeep(on) end)
+  end))
   Wizard.rows, Wizard.keys = {}, {}
   for i = 1, rows do
-    Wizard.rows[i] = d:Check(protect(function(on) Wizard:Edit(function(f) f:SetValue(Wizard.keys[i], on) end) end))
+    Wizard.rows[i] = d:Check(protect(function(on)
+      Wizard:Edit(function(f) f:SetValue(Wizard.keys[i], on) end)
+    end))
   end
-  Wizard.back = d:Button("Back", protect(function() Wizard:Edit(function(f) f:Back() end) end))
+  Wizard.back = d:Button(
+    "Back",
+    protect(function()
+      Wizard:Edit(function(f) f:Back() end)
+    end)
+  )
   Wizard.skip = d:Button("Skip", protect(function() Wizard:Advance(Wizard.flow:Skip()) end))
   Wizard.next = d:Button("Next", protect(function() Wizard:Advance(Wizard.flow:Next()) end), "right")
   return d
@@ -62,8 +87,11 @@ function Wizard:Render()
   self.spec.Show(onSpec)
   self.spec.Set(step.spec)
   self.keep.Show(onSpec and step.canKeep)
-  self.keep.Set(step.keep, "Keep my current settings",
-    "They apply to all your characters. Untick to review each group with the values recommended for your goal.")
+  self.keep.Set(
+    step.keep,
+    "Keep my current settings",
+    "They apply to all your characters. Untick to review each group with the values recommended for your goal."
+  )
   for i, row in ipairs(self.rows) do
     local o = kind == "group" and step.options[i]
     row.Show(o and true or false)

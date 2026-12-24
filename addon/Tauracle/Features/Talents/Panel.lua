@@ -9,7 +9,12 @@ local function render()
   if not panel then
     panel = api.CreateFrame("Frame", "TauracleTalentPlan", api.Global("UIParent"), "BackdropTemplate")
     panel:SetSize(260, 40 + LINES * 14)
-    panel:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+    panel:SetBackdrop({
+      bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+      edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+      edgeSize = 12,
+      insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
     panel:SetBackdropColor(0, 0, 0, 0.85)
     panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     panel.title:SetPoint("TOPLEFT", 10, -10)
@@ -20,10 +25,13 @@ local function render()
     panel.spend = api.CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     panel.spend:SetSize(240, 22)
     panel.spend:SetPoint("BOTTOMLEFT", 10, 8)
-    panel.spend:SetScript("OnClick", api.Protect("TalentSpend", function()
-      ns.Facade.Talents:Spend("click")
-      render()
-    end))
+    panel.spend:SetScript(
+      "OnClick",
+      api.Protect("TalentSpend", function()
+        ns.Facade.Talents:Spend("click")
+        render()
+      end)
+    )
   end
   local lines = ns.Facade.Talents:PlanLines(LINES)
   panel.body:SetText(#lines > 0 and table.concat(lines, "\n") or "No talent plan for this spec yet.")
@@ -43,7 +51,9 @@ local function showBeside(talentFrame)
     frame.beside = talentFrame
     frame:Show()
     if not talentFrame.tauracleHidden then
-      talentFrame:HookScript("OnHide", function() if frame.beside == talentFrame then frame:Hide() end end)
+      talentFrame:HookScript("OnHide", function()
+        if frame.beside == talentFrame then frame:Hide() end
+      end)
       talentFrame.tauracleHidden = true
     end
   end)
@@ -77,7 +87,11 @@ ns.Events:On("SPELLS_CHANGED", queueTraining)
 ns.Events:On("SKILL_LINES_CHANGED", queueTraining)
 ns.Features:OnChange("talentPlan", function()
   if not panel or not panel:IsShown() then return end
-  if ns.Features:IsOn("talentPlan") then render() else panel:Hide() end
+  if ns.Features:IsOn("talentPlan") then
+    render()
+  else
+    panel:Hide()
+  end
 end)
 ns.Events:On("CHARACTER_POINTS_CHANGED", function()
   if ns.Facade.Talents:Notify() then levelPointUntold = false end

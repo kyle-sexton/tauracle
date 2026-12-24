@@ -20,8 +20,14 @@ local ns = __addon_ns
 local RouteLine = ns.RouteLine
 local DIM = "|cff9d9d9d"
 
-local names = { [1] = "Cycle of Rebirth", [2] = "Gerenzo Wrenchwhistle", [3] = "Further Instructions", [4] = "Jin'Zil's Forest Magic",
-  [5] = "Ziz Fizziks", [6] = "Elemental War" }
+local names = {
+  [1] = "Cycle of Rebirth",
+  [2] = "Gerenzo Wrenchwhistle",
+  [3] = "Further Instructions",
+  [4] = "Jin'Zil's Forest Magic",
+  [5] = "Ziz Fizziks",
+  [6] = "Elemental War",
+}
 local function look(waits, inLog)
   return {
     status = function(e)
@@ -33,7 +39,9 @@ local function look(waits, inLog)
     waits = function(q) return waits[q] end,
     inLog = function(q) return inLog[q] == true end,
     objectives = function(q) return q == 1 and 1 or 0 end,
-    progress = function(q, i) if q == 1 and i == 1 then return "Gaea Seed: 0/10", 0, 10 end end,
+    progress = function(q, i)
+      if q == 1 and i == 1 then return "Gaea Seed: 0/10", 0, 10 end
+    end,
   }
 end
 
@@ -51,24 +59,103 @@ local NOTE = "Train Bear Form once you have 1s (need 40c more)"
 
 local function step(elements, extra)
   local s = { index = 11, text = GUIDE, elements = elements }
-  for k, v in pairs(extra or {}) do s[k] = v end
+  for k, v in pairs(extra or {}) do
+    s[k] = v
+  end
   return s
 end
 
 local CASES = {
   { "no reason", step({ SEEDS }), {}, {}, nil, nil, nil, {} },
-  { "an accept that needs another quest first", step({ SEEDS, GERENZO }), { [2] = { needs = 3 } }, {}, nil, nil, nil, { NEEDS } },
-  { "an accept that opens after a turn-in", step({ SEEDS, GERENZO }), { [2] = { needs = 3 } }, { [3] = true }, nil, nil, nil, { OPENS } },
-  { "an accept closed by a quest taken instead", step({ SEEDS, ZIZ }), { [5] = { took = 4 } }, {}, nil, nil, nil, { TOOK } },
-  { "two closed accepts", step({ SEEDS, GERENZO, ZIZ }), { [2] = { needs = 3 }, [5] = { took = 4 } }, {}, nil, nil, nil, { NEEDS, TOOK } },
+  {
+    "an accept that needs another quest first",
+    step({ SEEDS, GERENZO }),
+    { [2] = { needs = 3 } },
+    {},
+    nil,
+    nil,
+    nil,
+    { NEEDS },
+  },
+  {
+    "an accept that opens after a turn-in",
+    step({ SEEDS, GERENZO }),
+    { [2] = { needs = 3 } },
+    { [3] = true },
+    nil,
+    nil,
+    nil,
+    { OPENS },
+  },
+  {
+    "an accept closed by a quest taken instead",
+    step({ SEEDS, ZIZ }),
+    { [5] = { took = 4 } },
+    {},
+    nil,
+    nil,
+    nil,
+    { TOOK },
+  },
+  {
+    "two closed accepts",
+    step({ SEEDS, GERENZO, ZIZ }),
+    { [2] = { needs = 3 }, [5] = { took = 4 } },
+    {},
+    nil,
+    nil,
+    nil,
+    { NEEDS, TOOK },
+  },
   { "an accept passed on the way", step({ SEEDS }), { [6] = { needs = 3 } }, {}, { WAR }, nil, nil, { WAR_NEEDS } },
   { "the route's note", step({ SEEDS }), {}, {}, nil, NOTE, NOTE, { NOTE } },
-  { "the route's note beside a closed accept", step({ SEEDS, GERENZO }), { [2] = { needs = 3 } }, {}, nil, NOTE, NOTE, { NEEDS, NOTE } },
-  { "an inserted stop's reason", { index = 0, variant = "inserted", label = "Train", text = "Train at Gennia Runetotem", reason = TRAIN,
-    elements = {} }, {}, {}, nil, nil, TRAIN, { TRAIN } },
-  { "a stop's reason beside a closed accept", step({ SEEDS, GERENZO }, { reason = TRAIN }), { [2] = { needs = 3 } }, {}, nil, nil, TRAIN,
-    { TRAIN, NEEDS } },
-  { "a step with nothing open but a closed accept", step({ GERENZO }), { [2] = { needs = 3 } }, {}, nil, nil, NEEDS, { NEEDS } },
+  {
+    "the route's note beside a closed accept",
+    step({ SEEDS, GERENZO }),
+    { [2] = { needs = 3 } },
+    {},
+    nil,
+    NOTE,
+    NOTE,
+    { NEEDS, NOTE },
+  },
+  {
+    "an inserted stop's reason",
+    {
+      index = 0,
+      variant = "inserted",
+      label = "Train",
+      text = "Train at Gennia Runetotem",
+      reason = TRAIN,
+      elements = {},
+    },
+    {},
+    {},
+    nil,
+    nil,
+    TRAIN,
+    { TRAIN },
+  },
+  {
+    "a stop's reason beside a closed accept",
+    step({ SEEDS, GERENZO }, { reason = TRAIN }),
+    { [2] = { needs = 3 } },
+    {},
+    nil,
+    nil,
+    TRAIN,
+    { TRAIN, NEEDS },
+  },
+  {
+    "a step with nothing open but a closed accept",
+    step({ GERENZO }),
+    { [2] = { needs = 3 } },
+    {},
+    nil,
+    nil,
+    NEEDS,
+    { NEEDS },
+  },
 }
 
 local function dimmed(text)
@@ -83,11 +170,14 @@ end
 describe("The step frame's reasons", function()
   for _, c in ipairs(CASES) do
     local name, s, waits, inLog, waiting, note, frame, hover = c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8]
-    it("with " .. name .. ": the frame says " .. (frame and "it" or "none") .. ", the hover every reason once", function()
-      local m = RouteLine.Describe(s, { text = s.text or "" }, look(waits, inLog), waiting, note)
-      expect(dimmed(RouteLine.Compact(m))).to_equal(frame and { frame } or {})
-      expect(dimmed(RouteLine.Detail(m))).to_equal(hover)
-    end)
+    it(
+      "with " .. name .. ": the frame says " .. (frame and "it" or "none") .. ", the hover every reason once",
+      function()
+        local m = RouteLine.Describe(s, { text = s.text or "" }, look(waits, inLog), waiting, note)
+        expect(dimmed(RouteLine.Compact(m))).to_equal(frame and { frame } or {})
+        expect(dimmed(RouteLine.Detail(m))).to_equal(hover)
+      end
+    )
   end
 end)
 
@@ -99,7 +189,9 @@ describe("The step frame's class quest for later", function()
       local m = RouteLine.Describe(s, { text = s.text or "" }, look(waits, inLog), waiting, note)
       m.later = LATER
       local framed, hovered = frame and { frame, LATER } or { LATER }, {}
-      for i, h in ipairs(hover) do hovered[i] = h end
+      for i, h in ipairs(hover) do
+        hovered[i] = h
+      end
       hovered[#hovered + 1] = LATER
       expect(dimmed(RouteLine.Compact(m))).to_equal(framed)
       expect(dimmed(RouteLine.Detail(m))).to_equal(hovered)
@@ -109,12 +201,20 @@ end)
 
 describe("A step that accepts a quest too dangerous for now", function()
   it("says to take it and when to do it, only while the accept is open", function()
-    local s = { index = 1, elements = { { kind = "accept", questId = 5147, text = "Accept Arnak" }, { kind = "accept", questId = 4821, text = "Accept Alien Egg" } } }
+    local s = {
+      index = 1,
+      elements = {
+        { kind = "accept", questId = 5147, text = "Accept Arnak" },
+        { kind = "accept", questId = 4821, text = "Accept Alien Egg" },
+      },
+    }
     local l = look({}, {})
     l.name = function(q) return q == 5147 and "Arnak" or "Alien Egg" end
     l.status = function() return "open" end
     l.held = function(q) return q == 5147 and 30 or nil end
-    expect(ns.RouteLine.Describe(s, { text = "" }, l).why).to_equal({ "Take Arnak now, do it at level 30: too dangerous before" })
+    expect(ns.RouteLine.Describe(s, { text = "" }, l).why).to_equal({
+      "Take Arnak now, do it at level 30: too dangerous before",
+    })
     l.held = function(q) return q == 5147 and true or nil end
     expect(ns.RouteLine.Describe(s, { text = "" }, l).why).to_equal({ "Take Arnak now, do it only with help" })
     l.status = function() return "done" end

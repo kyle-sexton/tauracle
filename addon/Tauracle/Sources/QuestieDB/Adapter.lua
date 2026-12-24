@@ -23,7 +23,9 @@ local function dropTables(lib)
   for _, field in ipairs({ "wowheadData", "cmangosData" }) do
     local chunk = support and type(support[field]) == "string" and (loadstring or load)(support[field])
     local ok, data = false, nil
-    if chunk then ok, data = pcall(chunk) end
+    if chunk then
+      ok, data = pcall(chunk)
+    end
     if ok and type(data) == "table" then drops[#drops + 1] = data end
   end
   return drops

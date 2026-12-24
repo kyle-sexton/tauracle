@@ -48,8 +48,19 @@ Fill.BASIS = {
   band = "the walk's own bounds: quests below the gray range or more than RoutePort.REALIGN_RED above are left (RoutePort.Element)",
 }
 
-local ZERO_DIFFERENCE = { { 7, 5 }, { 9, 6 }, { 11, 7 }, { 15, 8 }, { 19, 9 }, { 29, 11 }, { 39, 12 }, { 44, 13 }, { 49, 14 },
-  { 54, 15 }, { 59, 16 } }
+local ZERO_DIFFERENCE = {
+  { 7, 5 },
+  { 9, 6 },
+  { 11, 7 },
+  { 15, 8 },
+  { 19, 9 },
+  { 29, 11 },
+  { 39, 12 },
+  { 44, 13 },
+  { 49, 14 },
+  { 54, 15 },
+  { 59, 16 },
+}
 local ELITE = { elite = true, rareelite = true, boss = true }
 
 local function zeroDifference(level)
@@ -87,9 +98,7 @@ function Fill.LongGrind(toGo, level) return toGo > Fill.LONG_KILLS * Fill.MobXp(
 
 function Fill.Rested(kills, pool) return kills + math.min(kills, (pool or 0) / 2) end
 
-local function grindMinutes(rate, pool, toGo)
-  return (toGo - math.min(pool, toGo) / 2) / rate
-end
+local function grindMinutes(rate, pool, toGo) return (toGo - math.min(pool, toGo) / 2) / rate end
 
 function Fill.RestedMinutes(rate, pool, toGo) return grindMinutes(rate, pool or 0, toGo) end
 
@@ -114,7 +123,8 @@ function Fill.KillSeconds(mobLevel, level, base)
 end
 
 local function guardSeconds(m, level, base)
-  return Fill.KillSeconds(mobLevel(m), level, base) * ns.Threat.Health({ rank = m.rank, level = math.max(level, mobLevel(m)) }, level)
+  return Fill.KillSeconds(mobLevel(m), level, base)
+    * ns.Threat.Health({ rank = m.rank, level = math.max(level, mobLevel(m)) }, level)
 end
 
 local function guardMax() return ns.ThreatHolds and ns.ThreatHolds:Max() or ns.Threat.SOLO_MAX end
@@ -124,13 +134,17 @@ Fill.LEVEL_SPAN = 5
 local function soloable(m, level)
   local T = ns.Threat
   local low, high = m.minLevel or m.maxLevel or 0, m.maxLevel or m.minLevel or 0
-  return not T or T.Score({ { level = high - low <= Fill.LEVEL_SPAN and high or mobLevel(m), rank = m.rank } }, level) <= T.SOLO_MAX
+  return not T
+    or T.Score({ { level = high - low <= Fill.LEVEL_SPAN and high or mobLevel(m), rank = m.rank } }, level)
+      <= T.SOLO_MAX
 end
 
 local OTHER_SIDE = { Horde = "Alliance", Alliance = "Horde" }
 local function hostile(m, faction) return m ~= nil and m.react ~= nil and m.react[faction] == "hostile" end
 local function townsfolk(m, faction) return m.react[OTHER_SIDE[faction]] == "friendly" end
-local function grindable(m, faction, level) return not townsfolk(m, faction) and (m.rank or "normal") == "normal" and soloable(m, level) end
+local function grindable(m, faction, level)
+  return not townsfolk(m, faction) and (m.rank or "normal") == "normal" and soloable(m, level)
+end
 
 function Fill.EvenRate(level, base)
   return Fill.MobXp(level, level, "normal") * 60 / Fill.KillSeconds(level, level, base)
@@ -140,8 +154,10 @@ function Fill.GrindRate(spawns, input)
   local total, seconds, count = 0, 0, 0
   for _, s in ipairs(spawns or {}) do
     local m = input.mob(s.npcId)
-    local xp = hostile(m, input.faction) and grindable(m, input.faction, input.level)
-      and Fill.MobXp(mobLevel(m), input.level, m.rank) or 0
+    local xp = hostile(m, input.faction)
+        and grindable(m, input.faction, input.level)
+        and Fill.MobXp(mobLevel(m), input.level, m.rank)
+      or 0
     if xp > 0 then
       total, count = total + xp, count + 1
       seconds = seconds + guardSeconds(m, input.level, input.killSeconds)
@@ -157,8 +173,12 @@ function Fill.GrindAt(input)
   local w, h = input.size(uiMapId)
   if not (w and h) then return nil end
   local spawns = source:Near(uiMapId, x, y, Fill.GRIND_YARDS / w, Fill.GRIND_YARDS / h)
-  return Fill.GrindRate(spawns, { level = input.level, faction = input.faction, killSeconds = input.killSeconds,
-    mob = function(npcId) return source:Mob(npcId) end })
+  return Fill.GrindRate(spawns, {
+    level = input.level,
+    faction = input.faction,
+    killSeconds = input.killSeconds,
+    mob = function(npcId) return source:Mob(npcId) end,
+  })
 end
 
 Fill.RESPAWN_SECONDS, Fill.CAMP_SPAWNS, Fill.CAMPS_TRIED, Fill.WALK_SPEED, Fill.RARES_NAMED = 300, 8, 12, 7, 2
@@ -170,8 +190,13 @@ local function raresBeside(input, point, w, h)
   for _, s in ipairs(input.source:Near(point.uiMapId, point.x, point.y, reach / w, reach / h) or {}) do
     local m = input.source:Mob(s.npcId)
     local d = ((s.x - point.x) * w) ^ 2 + ((s.y - point.y) * h) ^ 2
-    if d <= reach ^ 2 and hostile(m, input.faction) and RARE[m.rank] and (not ns.Threat or m.maxLevel < ns.Threat.UNKNOWN_LEVEL)
-      and Fill.MobXp(mobLevel(m), input.level, m.rank) > 0 then
+    if
+      d <= reach ^ 2
+      and hostile(m, input.faction)
+      and RARE[m.rank]
+      and (not ns.Threat or m.maxLevel < ns.Threat.UNKNOWN_LEVEL)
+      and Fill.MobXp(mobLevel(m), input.level, m.rank) > 0
+    then
       local r = seen[s.npcId]
       if not r then
         r = { name = m.name, level = m.maxLevel, rank = m.rank, d = d }
@@ -181,8 +206,13 @@ local function raresBeside(input, point, w, h)
       end
     end
   end
-  table.sort(out, function(a, b) if a.d ~= b.d then return a.d < b.d end return a.name < b.name end)
-  for _, r in ipairs(out) do r.d = nil end
+  table.sort(out, function(a, b)
+    if a.d ~= b.d then return a.d < b.d end
+    return a.name < b.name
+  end)
+  for _, r in ipairs(out) do
+    r.d = nil
+  end
   return out
 end
 
@@ -190,7 +220,9 @@ local function campMob(m, input)
   local faction, level = input.faction, input.level
   if not hostile(m, faction) then return false end
   local worth = Fill.MobXp(mobLevel(m), level, m.rank)
-  if worth > 0 and grindable(m, faction, level) then return { mob = m, xp = worth, seconds = guardSeconds(m, level, input.killSeconds) } end
+  if worth > 0 and grindable(m, faction, level) then
+    return { mob = m, xp = worth, seconds = guardSeconds(m, level, input.killSeconds) }
+  end
   return { mob = m, xp = 0, deadly = not soloable(m, level) or (worth > 0 and (townsfolk(m, faction) or ELITE[m.rank])) }
 end
 
@@ -226,14 +258,23 @@ function Fill.GrindCamp(input)
   for _, c in ipairs(list) do
     if #c.spots >= Fill.CAMP_SPAWNS and not c.deadly then
       local x, y = 0, 0
-      for _, s in ipairs(c.spots) do x, y = x + s.x / #c.spots, y + s.y / #c.spots end
+      for _, s in ipairs(c.spots) do
+        x, y = x + s.x / #c.spots, y + s.y / #c.spots
+      end
       c.top = {}
-      for _, n in pairs(c.names) do c.top[#c.top + 1] = n end
-      table.sort(c.top, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.name < b.name end)
+      for _, n in pairs(c.names) do
+        c.top[#c.top + 1] = n
+      end
+      table.sort(c.top, function(a, b)
+        if a.n ~= b.n then return a.n > b.n end
+        return a.name < b.name
+      end)
       local least
       for _, s in ipairs(c.top[1].spots) do
         local d = ((s.x - x) * w) ^ 2 + ((s.y - y) * h) ^ 2
-        if not least or d < least then least, c.x, c.y = d, s.x, s.y end
+        if not least or d < least then
+          least, c.x, c.y = d, s.x, s.y
+        end
       end
       c.rate = math.min(c.xp * 60 / c.seconds, c.xp * 60 / Fill.RESPAWN_SECONDS)
       local away = math.sqrt(((c.x - input.x) * w) ^ 2 + ((c.y - input.y) * h) ^ 2)
@@ -250,11 +291,20 @@ function Fill.GrindCamp(input)
     local point = { uiMapId = uiMapId, x = c.x, y = c.y }
     if not input.risky(point) then
       local top, second = c.top[1], c.top[2]
-      local camp = { point = point, name = top.name, min = top.min, max = top.max, each = c.xp / #c.spots, rate = c.rate,
-        grind = input.toGo / c.rate, rares = raresBeside(input, point, w, h) }
+      local camp = {
+        point = point,
+        name = top.name,
+        min = top.min,
+        max = top.max,
+        each = c.xp / #c.spots,
+        rate = c.rate,
+        grind = input.toGo / c.rate,
+        rares = raresBeside(input, point, w, h),
+      }
       if second and top.n * 2 <= #c.spots then
         camp.name = top.name .. " and " .. second.name
-        camp.min, camp.max = math.min(top.min or second.min, second.min or top.min), math.max(top.max or second.max, second.max or top.max)
+        camp.min, camp.max =
+          math.min(top.min or second.min, second.min or top.min), math.max(top.max or second.max, second.max or top.max)
       end
       return camp
     end
@@ -289,9 +339,16 @@ function Fill.Grind(step, ctx, state)
   else
     local amount = (xp < 1) and math.floor(xp * (needed or 0)) or xp
     toGo = now >= level and amount - (into or 0) or rest + amount
-    need = (xp < 1) and string.format("needs %d%% into %d", math.floor(xp * 100), level) or string.format("needs %d xp into %d", xp, level)
+    need = (xp < 1) and string.format("needs %d%% into %d", math.floor(xp * 100), level)
+      or string.format("needs %d xp into %d", xp, level)
   end
-  return { level = level, xp = xp, toGo = math.max(0, toGo), need = need, firstTo = level > now + 1 and string.format("%d to level %d", rest, now + 1) or nil }
+  return {
+    level = level,
+    xp = xp,
+    toGo = math.max(0, toGo),
+    need = need,
+    firstTo = level > now + 1 and string.format("%d to level %d", rest, now + 1) or nil,
+  }
 end
 
 local function nearest(points, from, look)
@@ -299,7 +356,9 @@ local function nearest(points, from, look)
   for _, p in ipairs(points or {}) do
     local w = look.world(p)
     local d = w and w.inst == from.inst and (w.x - from.x) ^ 2 + (w.y - from.y) ^ 2
-    if d and (not bestYards or d < bestYards) then best, bestWorld, bestYards = p, w, d end
+    if d and (not bestYards or d < bestYards) then
+      best, bestWorld, bestYards = p, w, d
+    end
   end
   local seconds = best and look.travel(from, bestWorld)
   if not seconds then return nil end
@@ -308,7 +367,9 @@ end
 
 local function addPoints(out, rows)
   for _, row in ipairs(rows or {}) do
-    for _, p in ipairs(row.points or {}) do out[#out + 1] = p end
+    for _, p in ipairs(row.points or {}) do
+      out[#out + 1] = p
+    end
   end
   return out
 end
@@ -319,7 +380,9 @@ local function bestDrop(o, look)
   local npc, best
   for _, id in ipairs(o.npcs or {}) do
     local rate = look.dropRate and o.id and look.dropRate(o.id, id)
-    if rate and rate > 0 and (not best or rate > best) then npc, best = id, rate end
+    if rate and rate > 0 and (not best or rate > best) then
+      npc, best = id, rate
+    end
   end
   return npc, best
 end
@@ -334,10 +397,13 @@ local function guardAt(p, input)
   local T, look, level = ns.Threat, input.look, input.ctx.level
   local w, h = look.size(p.uiMapId)
   if not (w and h) then return nil end
-  local pull = T.Standing({ spot = p, width = w, height = h, level = level, faction = input.ctx.faction, source = look.source })
+  local pull =
+    T.Standing({ spot = p, width = w, height = h, level = level, faction = input.ctx.faction, source = look.source })
   if not pull then return { score = 0, mobs = {} } end
   local mobs = { pull.target }
-  for _, a in ipairs(pull.adds) do mobs[#mobs + 1] = a.mob end
+  for _, a in ipairs(pull.adds) do
+    mobs[#mobs + 1] = a.mob
+  end
   return { score = T.PullScore(pull, level), mobs = mobs, pull = pull }
 end
 
@@ -357,7 +423,9 @@ end
 local function work(o, left, input)
   local look = input.look
   local npc, rate = nil, nil
-  if o.kind == "item" then npc, rate = bestDrop(o, look) end
+  if o.kind == "item" then
+    npc, rate = bestDrop(o, look)
+  end
   npc = npc or (o.npcs and o.npcs[1])
   local m = npc and look.mob and look.mob(npc)
   local kill = Fill.KillSeconds(m and mobLevel(m), input.ctx.level, input.killSeconds)
@@ -404,7 +472,9 @@ local function candidate(q, kind, info, input)
       local left = kind == "complete" and progress[i] and progress[i].left or (kind == "accept" and Fill.Amount(o)) or 0
       if left > 0 then
         jobs[#jobs + 1] = { o = o, left = left }
-        for _, p in ipairs(placesOf(o)) do places[#places + 1] = p end
+        for _, p in ipairs(placesOf(o)) do
+          places[#places + 1] = p
+        end
       end
     end
     if #jobs > 0 and not go(places) then return nil end
@@ -422,8 +492,19 @@ local function candidate(q, kind, info, input)
   local direct = back and look.travel(input.player, input.back)
   if direct then seconds = seconds - moved + math.max(0, moved + back - direct) end
   local warning = worst and ns.Threat.Warning(worst.pull, input.ctx.level, input.ctx.level) or nil
-  return { questId = q, kind = kind, name = info.name or ("quest " .. q), xp = math.floor(xp), plain = plain, fought = fought, seconds = seconds,
-    perMinute = xp * 60 / seconds, warning = warning, point = first, zone = first and look.zone and look.zone(first.uiMapId) or nil }
+  return {
+    questId = q,
+    kind = kind,
+    name = info.name or ("quest " .. q),
+    xp = math.floor(xp),
+    plain = plain,
+    fought = fought,
+    seconds = seconds,
+    perMinute = xp * 60 / seconds,
+    warning = warning,
+    point = first,
+    zone = first and look.zone and look.zone(first.uiMapId) or nil,
+  }
 end
 
 Fill.Candidate = candidate
@@ -435,7 +516,11 @@ function Fill.Candidates(input)
   local function add(q, kind)
     if seen[q] then return end
     seen[q] = true
-    if (ctx.skipped and ctx.skipped[ns.RoutePort.Key({ elements = { { kind = kind, questId = q } } })]) or look.held(q) then return end
+    if
+      (ctx.skipped and ctx.skipped[ns.RoutePort.Key({ elements = { { kind = kind, questId = q } } })]) or look.held(q)
+    then
+      return
+    end
     local info = look.quest(q)
     local c = info and candidate(q, kind, info, input)
     if c then out[#out + 1] = c end
@@ -449,8 +534,13 @@ function Fill.Candidates(input)
       for _, step in ipairs(guide.steps or {}) do
         for _, e in ipairs(step.elements or {}) do
           local q = e.questId
-          if e.kind == "accept" and q and not seen[q] and ns.RoutePort.Element(e, ctx, state) == "open"
-            and ns.RoutePort.Applies(step, ctx, state) then
+          if
+            e.kind == "accept"
+            and q
+            and not seen[q]
+            and ns.RoutePort.Element(e, ctx, state) == "open"
+            and ns.RoutePort.Applies(step, ctx, state)
+          then
             local info = look.quest(q)
             if info and look.doable(q, info) then add(q, "accept") end
           end
@@ -474,23 +564,43 @@ function Fill.Plan(input, rate)
       plain, fought = plain + c.plain, fought + c.fought
     end
   end
-  return { all = all, better = better, best = better[1], rate = rate and math.floor(Fill.RestedRate(rate, input.rested, input.toGo)),
-    cover = math.floor(plain + Fill.Rested(fought, input.rested)), spot = input.back ~= nil }
+  return {
+    all = all,
+    better = better,
+    best = better[1],
+    rate = rate and math.floor(Fill.RestedRate(rate, input.rested, input.toGo)),
+    cover = math.floor(plain + Fill.Rested(fought, input.rested)),
+    spot = input.back ~= nil,
+  }
 end
 
 function Fill.Stop(plan, grind)
   local best = plan.best
   if not best then return nil end
-  local reason = string.format("%s (%s); quests cover %d xp", grind.need, grind.firstTo or string.format("%d to go", grind.toGo), plan.cover)
+  local reason = string.format(
+    "%s (%s); quests cover %d xp",
+    grind.need,
+    grind.firstTo or string.format("%d to go", grind.toGo),
+    plan.cover
+  )
   local element = { kind = best.kind, questId = best.questId, text = "Instead of grinding: " .. best.name }
-  local stop = ns.RoutePort.Inserted("tauracle:fill:" .. best.questId, "Instead of grinding", nil, reason, best.point, { element })
+  local stop =
+    ns.RoutePort.Inserted("tauracle:fill:" .. best.questId, "Instead of grinding", nil, reason, best.point, { element })
   local notes = {}
   for i = 1, math.min(Fill.LIST, #plan.better) do
     local c = plan.better[i]
-    notes[i] = string.format("%d. %s: %d xp, %d xp/min%s", i, c.name, c.xp, math.floor(c.perMinute), c.zone and (" (" .. c.zone .. ")") or "")
+    notes[i] = string.format(
+      "%d. %s: %d xp, %d xp/min%s",
+      i,
+      c.name,
+      c.xp,
+      math.floor(c.perMinute),
+      c.zone and (" (" .. c.zone .. ")") or ""
+    )
   end
   local where = plan.spot and "Grinding at the guide's spot" or "Grinding here"
-  notes[#notes + 1] = plan.rate and string.format("%s: about %d xp/min", where, plan.rate) or (where .. ": no estimate (no mob to grind nearby)")
+  notes[#notes + 1] = plan.rate and string.format("%s: about %d xp/min", where, plan.rate)
+    or (where .. ": no estimate (no mob to grind nearby)")
   stop.xp, stop.zone, stop.notes, stop.warnings = best.xp, best.zone, notes, { best.warning }
   return stop
 end

@@ -30,7 +30,9 @@ local function fake()
   function f:IsShown() return self.shown end
   function f:IsVisible() return self.shown end
   function f:SetScript(name, fn) self.scripts[name] = fn end
-  function f:SetSize(w, h) self.width, self.height = w, h end
+  function f:SetSize(w, h)
+    self.width, self.height = w, h
+  end
   function f:SetWidth(w) self.width = w end
   function f:GetWidth() return self.width end
   function f:SetHeight(h) self.height = h end
@@ -45,7 +47,13 @@ local function fake()
     self.textures[#self.textures + 1] = t
     return t
   end
-  return setmetatable(f, { __index = function(_, key) if key:match("^%u") then return function() end end end })
+  return setmetatable(f, {
+    __index = function(_, key)
+      if key:match("^%u") then
+        return function() end
+      end
+    end,
+  })
 end
 api.CreateFrame = function() return fake() end
 api.InCombat = function() return false end
@@ -65,13 +73,20 @@ end
 local moonfire, wrath = fake(), fake()
 local book = fake()
 api.BookSpells = function() return { { id = 5176, name = "Wrath" }, { id = 8921, name = "Moonfire" } } end
-api.ActionAt = function(slot) if slot == 1 then return { kind = "spell", id = 5176, name = "Wrath" } end end
+api.ActionAt = function(slot)
+  if slot == 1 then return { kind = "spell", id = 5176, name = "Wrath" } end
+end
 api.SpellBookItems = function() return { { button = wrath, name = "Wrath" }, { button = moonfire, name = "Moonfire" } } end
 api.SpellBookState = function() return { tab = 1, searching = false, beside = book } end
 local changeHandler
 api.OnSpellBookChange = function(_, fn) changeHandler = fn end
 local listed
-ns.Facade.Training = { List = function(_, _, filter) listed = filter or "" return { groups = {} } end }
+ns.Facade.Training = {
+  List = function(_, _, filter)
+    listed = filter or ""
+    return { groups = {} }
+  end,
+}
 
 describe("The spellbook's training tab", function()
   it("adds the tab to a paged spellbook, journals it, and glows each spell no bar holds", function()
@@ -84,18 +99,23 @@ describe("The spellbook's training tab", function()
     expect(View.root.shown).to_equal(false)
   end)
 
-  it("covers the pages with the Training list when its tab is clicked, and hands them back on a category tab", function()
-    View.launcher.scripts.OnClick(View.launcher)
-    expect(View.root.shown).to_equal(true)
-    expect(listed).to_equal("")
-    expect(View.canvas.pools.heading[1].text).to_equal("What can I train?")
-    api.SpellBookState = function() return { tab = 2, searching = false, beside = book } end
-    changeHandler()
-    expect(View.root.shown).to_equal(false)
-  end)
+  it(
+    "covers the pages with the Training list when its tab is clicked, and hands them back on a category tab",
+    function()
+      View.launcher.scripts.OnClick(View.launcher)
+      expect(View.root.shown).to_equal(true)
+      expect(listed).to_equal("")
+      expect(View.canvas.pools.heading[1].text).to_equal("What can I train?")
+      api.SpellBookState = function() return { tab = 2, searching = false, beside = book } end
+      changeHandler()
+      expect(View.root.shown).to_equal(false)
+    end
+  )
 
   it("drops a glow once the spell is on a bar", function()
-    api.ActionAt = function(slot) if slot <= 2 then return { kind = "spell", name = slot == 1 and "Wrath" or "Moonfire" } end end
+    api.ActionAt = function(slot)
+      if slot <= 2 then return { kind = "spell", name = slot == 1 and "Wrath" or "Moonfire" } end
+    end
     changeHandler()
     expect(moonfire.textures[1].shown).to_equal(false)
   end)

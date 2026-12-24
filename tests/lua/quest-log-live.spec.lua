@@ -49,7 +49,9 @@ local entries = ns.TestJournal.Entries
 local function runTimers()
   local due = timers
   timers = {}
-  for _, t in ipairs(due) do t.fn() end
+  for _, t in ipairs(due) do
+    t.fn()
+  end
 end
 
 describe("ClientApi.QuestLogEntries", function()
@@ -60,7 +62,12 @@ describe("ClientApi.QuestLogEntries", function()
   }
 
   it("lists each quest in the log with its title, level and state, headers left out", function()
-    rows = { header("Mulgore"), quest(747, "The Hunt Begins", 2), quest(750, "The Hunt Continues", 3), quest(752, "A Humble Task", 2) }
+    rows = {
+      header("Mulgore"),
+      quest(747, "The Hunt Begins", 2),
+      quest(750, "The Hunt Continues", 3),
+      quest(752, "A Humble Task", 2),
+    }
     complete, failed = { [747] = true }, { [752] = true }
     expect(api.QuestLogEntries()).to_equal(LISTED)
   end)
@@ -94,12 +101,23 @@ describe("The live quest log saved for the character", function()
     objectives[752] = {}
     ns.Events:Dispatch("PLAYER_LOGIN")
     expect(table.concat(errors, "; ")).to_equal("")
-    expect(TauracleCharacter.questLog).to_equal({ at = 1000, quests = {
-      { id = 747, title = "The Hunt Begins", level = 2, complete = false, failed = false, objectives = {
-        { text = "Plainstrider Meat", done = false, have = 3, need = 7 },
-        { text = "Plainstrider Feather", done = true, have = 7, need = 7 } } },
-      { id = 752, title = "A Humble Task", level = 2, complete = true, failed = false, objectives = {} },
-    } })
+    expect(TauracleCharacter.questLog).to_equal({
+      at = 1000,
+      quests = {
+        {
+          id = 747,
+          title = "The Hunt Begins",
+          level = 2,
+          complete = false,
+          failed = false,
+          objectives = {
+            { text = "Plainstrider Meat", done = false, have = 3, need = 7 },
+            { text = "Plainstrider Feather", done = true, have = 7, need = 7 },
+          },
+        },
+        { id = 752, title = "A Humble Task", level = 2, complete = true, failed = false, objectives = {} },
+      },
+    })
   end)
 
   it("journals the first log as every quest added", function()
@@ -108,7 +126,12 @@ describe("The live quest log saved for the character", function()
   end)
 
   it("writes at most once a second, then once more when the second is up", function()
-    rows = { header("Mulgore"), quest(747, "The Hunt Begins", 2), quest(752, "A Humble Task", 2), quest(750, "The Hunt Continues", 3) }
+    rows = {
+      header("Mulgore"),
+      quest(747, "The Hunt Begins", 2),
+      quest(752, "A Humble Task", 2),
+      quest(750, "The Hunt Continues", 3),
+    }
     objectives[750] = { row("Prairie Wolf Paw: 0/6", "item", 0, 6) }
     ns.Events:Dispatch("QUEST_ACCEPTED", 3, 750)
     ns.Events:Dispatch("QUEST_LOG_UPDATE")
@@ -128,7 +151,9 @@ describe("The live quest log saved for the character", function()
     rows = { header("Mulgore"), quest(747, "The Hunt Begins", 2), quest(750, "The Hunt Continues", 3) }
     ns.Events:Dispatch("QUEST_TURNED_IN", 752, 0, 0)
     local ids = {}
-    for i, q in ipairs(TauracleCharacter.questLog.quests) do ids[i] = q.id end
+    for i, q in ipairs(TauracleCharacter.questLog.quests) do
+      ids[i] = q.id
+    end
     expect(ids).to_equal({ 747, 750 })
     expect(TauracleCharacter.questLog.at).to_equal(1005)
     expect(#entries("quest-log")).to_equal(3)
@@ -139,7 +164,12 @@ describe("The live quest log saved for the character", function()
     clock = 1010
     objectives[747] = { row("Plainstrider Meat: 7/7", "item", 7, 7), row("Plainstrider Feather: 7/7", "item", 7, 7) }
     ns.Events:Dispatch("QUEST_LOG_UPDATE")
-    expect(TauracleCharacter.questLog.quests[1].objectives[1]).to_equal({ text = "Plainstrider Meat", done = true, have = 7, need = 7 })
+    expect(TauracleCharacter.questLog.quests[1].objectives[1]).to_equal({
+      text = "Plainstrider Meat",
+      done = true,
+      have = 7,
+      need = 7,
+    })
     expect(#entries("quest-log")).to_equal(3)
     expect(table.concat(errors, "; ")).to_equal("")
   end)

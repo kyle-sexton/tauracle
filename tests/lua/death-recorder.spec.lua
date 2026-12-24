@@ -54,18 +54,24 @@ api.GroupSnapshot = function() return fixture.group or { grouped = false } end
 api.UnitBrief = function(unit) return fixture.briefs[unit] end
 api.SpellName = function(id) return ({ [5185] = "Healing Touch", [774] = "Rejuvenation" })[id] end
 api.PlayerWorldPosition = function() return 100, 100, 1 end
-ns.Plan.Get = function() return { macros = { { name = "TAUR_Heal", body = "#showtooltip\n/cast [mod:shift,@player] {774}; [@player] {5185}" } } } end
+ns.Plan.Get = function()
+  return {
+    macros = { { name = "TAUR_Heal", body = "#showtooltip\n/cast [mod:shift,@player] {774}; [@player] {5185}" } },
+  }
+end
 ns.Plan.Spec = function() return "feral" end
-ns.Sources = { Ask = function(_, port, method, arg)
-  if port == "QuestSource" and method == "Npc" then
-    local npc = fixture.npcs[tostring(arg)]
-    return npc and { value = npc } or nil
-  end
-  if port == "TravelSource" and method == "SpiritHealers" and arg == 1 then
-    return { value = { { x = 100, y = 240, name = "Spirit Healer" } } }
-  end
-  return nil
-end }
+ns.Sources = {
+  Ask = function(_, port, method, arg)
+    if port == "QuestSource" and method == "Npc" then
+      local npc = fixture.npcs[tostring(arg)]
+      return npc and { value = npc } or nil
+    end
+    if port == "TravelSource" and method == "SpiritHealers" and arg == 1 then
+      return { value = { { x = 100, y = 240, name = "Spirit Healer" } } }
+    end
+    return nil
+  end,
+}
 
 local function start(f)
   fixture = f
@@ -99,17 +105,47 @@ describe("The death recorder", function()
     expect(r.causes).to_equal({ "over-level", "multi-pull", "add" })
     expect({ r.seconds, r.taken, r.hits, r.healed, r.log }).to_equal({ 30, 995, 8, 300, 14 })
     local a = r.attackers
-    expect({ #a, a[1].name, a[1].level, a[1].from, a[1].damage, a[1].hits, a[1].biggest, a[1].spell, a[1].first })
-      .to_equal({ 3, "Steelsnap", 30, "unit", 740, 5, 240, "Bite", 0 })
-    expect({ a[2].damage, a[2].hits, a[2].biggest, a[2].spell, a[2].first, a[2].level, a[2].from, a[2].rank })
-      .to_equal({ 165, 2, 85, "melee", 16, 29, "db", "normal" })
+    expect({ #a, a[1].name, a[1].level, a[1].from, a[1].damage, a[1].hits, a[1].biggest, a[1].spell, a[1].first }).to_equal({
+      3,
+      "Steelsnap",
+      30,
+      "unit",
+      740,
+      5,
+      240,
+      "Bite",
+      0,
+    })
+    expect({ a[2].damage, a[2].hits, a[2].biggest, a[2].spell, a[2].first, a[2].level, a[2].from, a[2].rank }).to_equal({
+      165,
+      2,
+      85,
+      "melee",
+      16,
+      29,
+      "db",
+      "normal",
+    })
     expect({ a[3].damage, a[3].first, a[3].npcId }).to_equal({ 90, 18, 9002 })
     expect(r.killer).to_equal({ name = "Steelsnap", spell = "Bite", amount = 240, overkill = 45 })
     expect(r.pressed).to_equal({ panic = 0, heal = 1 })
-    expect(r.casts).to_equal({ { name = "Claw", n = 1 }, { name = "Healing Touch", n = 1 }, { name = "Rip", n = 0, failed = 1 } })
+    expect(r.casts).to_equal({
+      { name = "Claw", n = 1 },
+      { name = "Healing Touch", n = 1 },
+      { name = "Rip", n = 0, failed = 1 },
+    })
     expect(r.debuffs).to_equal({ { name = "Rend", from = "Pesterhide Snarler" } })
-    expect({ r.level, r.class, r.spec, r.form, r.zone, r.subzone, r.healthMax, r.healerYards, r.group.kind })
-      .to_equal({ 28, "DRUID", "feral", "Cat Form", "Thousand Needles", "Darkcloud Pinnacle", 1200, 140, "solo" })
+    expect({ r.level, r.class, r.spec, r.form, r.zone, r.subzone, r.healthMax, r.healerYards, r.group.kind }).to_equal({
+      28,
+      "DRUID",
+      "feral",
+      "Cat Form",
+      "Thousand Needles",
+      "Darkcloud Pinnacle",
+      1200,
+      140,
+      "solo",
+    })
   end)
 
   it("keeps only the last 20 seconds in the timeline, seconds before the death", function()
@@ -132,17 +168,46 @@ describe("The death recorder", function()
     local r = play(GROUP_DEATH)
     expect(r.verdict).to_equal("1 mob: Ogre Brute (22, +2, elite); 12 s fight; Panic used 1x; in a party of 3")
     expect(r.causes).to_equal({ "over-level", "elite", "group" })
-    expect(r.group).to_equal({ kind = "party", size = 3, members = {
-      { level = 21, class = "PRIEST", health = 40 }, { level = 19, class = "MAGE", dead = true } } })
-    expect({ r.taken, r.healed, r.attackers[1].damage, r.attackers[1].rank, r.pressed.panic, r.pressed.heal })
-      .to_equal({ 1070, 160, 1070, "elite", 1, 0 })
+    expect(r.group).to_equal({
+      kind = "party",
+      size = 3,
+      members = {
+        { level = 21, class = "PRIEST", health = 40 },
+        { level = 19, class = "MAGE", dead = true },
+      },
+    })
+    expect({ r.taken, r.healed, r.attackers[1].damage, r.attackers[1].rank, r.pressed.panic, r.pressed.heal }).to_equal({
+      1070,
+      160,
+      1070,
+      "elite",
+      1,
+      0,
+    })
   end)
 
   it("starts a new fight after leaving combat, so an old fight's mobs are not blamed", function()
     start(OVER_LEVEL_PULL)
     log(OVER_LEVEL_PULL.events[2])
     ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
-    log({ "CLEU", 995, "ENVIRONMENTAL_DAMAGE", false, "", "", 0, 0, "Player-1-0000AAAA", "Turok", 1297, 0, "LAVA", 500, 20, 4 })
+    log({
+      "CLEU",
+      995,
+      "ENVIRONMENTAL_DAMAGE",
+      false,
+      "",
+      "",
+      0,
+      0,
+      "Player-1-0000AAAA",
+      "Turok",
+      1297,
+      0,
+      "LAVA",
+      500,
+      20,
+      4,
+    })
     local r = Recorder:Close()
     expect({ #r.attackers, r.taken, r.verdict, r.causes[1] }).to_equal({ 0, 500, "Killed by lava", "environment" })
   end)
@@ -150,7 +215,24 @@ describe("The death recorder", function()
   it("keeps one fight when combat starts again before the next hit, and starts a new one once combat ended", function()
     start(OVER_LEVEL_PULL)
     local function lava(t)
-      log({ "CLEU", t, "ENVIRONMENTAL_DAMAGE", false, "", "", 0, 0, "Player-1-0000AAAA", "Turok", 1297, 0, "LAVA", 100, 0, 4 })
+      log({
+        "CLEU",
+        t,
+        "ENVIRONMENTAL_DAMAGE",
+        false,
+        "",
+        "",
+        0,
+        0,
+        "Player-1-0000AAAA",
+        "Turok",
+        1297,
+        0,
+        "LAVA",
+        100,
+        0,
+        4,
+      })
     end
     ns.Events:Dispatch("PLAYER_REGEN_DISABLED")
     lava(1000)
@@ -167,17 +249,50 @@ describe("The death recorder", function()
   it("lists attackers by damage when the ones who hit first did the least", function()
     start(OVER_LEVEL_PULL)
     for i = 1, 6 do
-      log({ "CLEU", 1000 + i, "SWING_DAMAGE", false, "Creature-0-1-1-1-910" .. i .. "-0000000001", "Mob " .. i, 2632, 0,
-        "Player-1-0000AAAA", "Turok", 1297, 0, i * 10, -1, 1 })
+      log({
+        "CLEU",
+        1000 + i,
+        "SWING_DAMAGE",
+        false,
+        "Creature-0-1-1-1-910" .. i .. "-0000000001",
+        "Mob " .. i,
+        2632,
+        0,
+        "Player-1-0000AAAA",
+        "Turok",
+        1297,
+        0,
+        i * 10,
+        -1,
+        1,
+      })
     end
     local damage = {}
-    for i, a in ipairs(Recorder:Close().attackers) do damage[i] = a.damage end
+    for i, a in ipairs(Recorder:Close().attackers) do
+      damage[i] = a.damage
+    end
     expect(damage).to_equal({ 60, 50, 40, 30, 20, 10 })
   end)
 
   it("ignores events between other units", function()
     start(OVER_LEVEL_PULL)
-    log({ "CLEU", 1000, "SWING_DAMAGE", false, "Creature-0-1-1-1-9001-0000000001", "Steelsnap", 2632, 0, "Player-1-0000DDDD", "Other", 1297, 0, 99, -1, 1 })
+    log({
+      "CLEU",
+      1000,
+      "SWING_DAMAGE",
+      false,
+      "Creature-0-1-1-1-9001-0000000001",
+      "Steelsnap",
+      2632,
+      0,
+      "Player-1-0000DDDD",
+      "Other",
+      1297,
+      0,
+      99,
+      -1,
+      1,
+    })
     expect({ Recorder.count, Recorder.fight }).to_equal({ 0, nil })
   end)
 end)
@@ -187,8 +302,26 @@ describe("The recorder's memory", function()
     start(OVER_LEVEL_PULL)
     local function hits(from, n)
       for i = from, from + n - 1 do
-        log({ "CLEU", i * 0.01, "SPELL_DAMAGE", false, "Creature-0-1-1-1-9100-" .. (i % 40), "Mob " .. (i % 40), 2632, 0,
-          "Player-1-0000AAAA", "Turok", 1297, 0, 1, "Strike " .. (i % 7), 1, 10, -1, 1 })
+        log({
+          "CLEU",
+          i * 0.01,
+          "SPELL_DAMAGE",
+          false,
+          "Creature-0-1-1-1-9100-" .. (i % 40),
+          "Mob " .. (i % 40),
+          2632,
+          0,
+          "Player-1-0000AAAA",
+          "Turok",
+          1297,
+          0,
+          1,
+          "Strike " .. (i % 7),
+          1,
+          10,
+          -1,
+          1,
+        })
       end
     end
     hits(1, 1000)
@@ -206,19 +339,44 @@ describe("The Tools tab's Deaths section", function()
   local clock = function(t) return "t" .. t end
   it("lists the newest deaths first with their verdicts, skipping deaths recorded without one", function()
     local entries = {
-      { time = 1, kind = "death", data = { record = { zone = "Mulgore", subzone = "Red Rocks", verdict = "Fell: 312 falling damage" } } },
+      {
+        time = 1,
+        kind = "death",
+        data = { record = { zone = "Mulgore", subzone = "Red Rocks", verdict = "Fell: 312 falling damage" } },
+      },
       { time = 2, kind = "death", data = {} },
       { time = 3, kind = "level-up", data = {} },
-      { time = 4, kind = "death", data = { record = { zone = "The Barrens", subzone = "", verdict = "1 mob: Ogre Brute (22, +2, elite)" } } },
+      {
+        time = 4,
+        kind = "death",
+        data = { record = { zone = "The Barrens", subzone = "", verdict = "1 mob: Ogre Brute (22, +2, elite)" } },
+      },
     }
-    expect(Recorder:Sections(entries, clock)).to_equal({ { title = "Deaths", lines = {
-      "t4 The Barrens: 1 mob: Ogre Brute (22, +2, elite)", "t1 Red Rocks: Fell: 312 falling damage" } } })
+    expect(Recorder:Sections(entries, clock)).to_equal({
+      {
+        title = "Deaths",
+        lines = {
+          "t4 The Barrens: 1 mob: Ogre Brute (22, +2, elite)",
+          "t1 Red Rocks: Fell: 312 falling damage",
+        },
+      },
+    })
   end)
 
   it("lists a death saved without a record by its time and the danger near it", function()
-    local entries = { { time = 5, kind = "death", data = { danger = "none" } }, { time = 6, kind = "death", data = { danger = "3 centaurs (30)" } } }
-    expect(Recorder:Sections(entries, clock)).to_equal({ { title = "Deaths", lines = {
-      "t6: no fight details saved; nearby: 3 centaurs (30)", "t5: no fight details saved" } } })
+    local entries = {
+      { time = 5, kind = "death", data = { danger = "none" } },
+      { time = 6, kind = "death", data = { danger = "3 centaurs (30)" } },
+    }
+    expect(Recorder:Sections(entries, clock)).to_equal({
+      {
+        title = "Deaths",
+        lines = {
+          "t6: no fight details saved; nearby: 3 centaurs (30)",
+          "t5: no fight details saved",
+        },
+      },
+    })
   end)
 
   it("says the client hides the combat log when the recorder saw none of it", function()
@@ -227,7 +385,10 @@ describe("The Tools tab's Deaths section", function()
     expect(Recorder.Verdict({ log = 4 })).to_equal("No attacker seen")
   end)
 
-  it("says no deaths are recorded when none are", function()
-    expect(Recorder:Sections({}, clock)).to_equal({ { title = "Deaths", lines = { "No deaths recorded yet." } } })
-  end)
+  it(
+    "says no deaths are recorded when none are",
+    function()
+      expect(Recorder:Sections({}, clock)).to_equal({ { title = "Deaths", lines = { "No deaths recorded yet." } } })
+    end
+  )
 end)

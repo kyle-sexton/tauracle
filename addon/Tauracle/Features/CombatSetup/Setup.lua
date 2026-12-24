@@ -16,9 +16,7 @@ local HIGH = 0.95
 local QUIET = 8
 local changedAt = {}
 
-local function still(kind)
-  return changedAt[kind] == nil or api.Now() - changedAt[kind] >= QUIET
-end
+local function still(kind) return changedAt[kind] == nil or api.Now() - changedAt[kind] >= QUIET end
 
 local function sated()
   local health, maxHealth, healthHidden = api.PlayerHealth()
@@ -38,16 +36,20 @@ local function sated()
 end
 
 local function nextBuff()
-  local line, why, id = CS.NextBuff(ns.Plan:Get().buffs, { known = api.KnowsSpell, spellName = api.SpellName,
-    units = api.BuffUnits, hasAura = api.UnitHasAura })
+  local line, why, id = CS.NextBuff(
+    ns.Plan:Get().buffs,
+    { known = api.KnowsSpell, spellName = api.SpellName, units = api.BuffUnits, hasAura = api.UnitHasAura }
+  )
   return { line = line, why = why, id = id }
 end
 
 local function missing()
   local health, maxHealth, healthHidden = api.PlayerHealth()
   local mana, maxMana, manaHidden = api.PlayerMana()
-  return { food = not healthHidden and health and maxHealth and math.max(0, maxHealth - health) or nil,
-    drink = not manaHidden and mana and maxMana and maxMana > 0 and math.max(0, maxMana - mana) or nil }
+  return {
+    food = not healthHidden and health and maxHealth and math.max(0, maxHealth - health) or nil,
+    drink = not manaHidden and mana and maxMana and maxMana > 0 and math.max(0, maxMana - mana) or nil,
+  }
 end
 
 local function supplies() return ns.QuestiePolicy and ns.QuestiePolicy.supplies end
@@ -56,7 +58,9 @@ local function barRoles() return ns.GeneratedPlan and ns.GeneratedPlan.barRoles 
 
 local function planBody(name)
   local body
-  for _, m in ipairs(ns.Plan:Get().macros or {}) do if m.name == name then body = m.body end end
+  for _, m in ipairs(ns.Plan:Get().macros or {}) do
+    if m.name == name then body = m.body end
+  end
   return body
 end
 
@@ -66,17 +70,33 @@ local function env()
     bags = bags or api.BagConsumables()
     return bags
   end
-  return { level = api.PlayerLevel() or 1, known = api.KnowsSpell, spellName = api.SpellName, formIndex = api.FormIndex,
-    itemCount = api.ItemCount, itemName = function(id) return api.ItemName("item:" .. id) end, itemIcon = api.ItemIcon,
-    spellIcon = api.SpellIcon, consumables = consumables,
-    sated = sated(), buff = nextBuff(), missing = missing(), supplies = supplies() }
+  return {
+    level = api.PlayerLevel() or 1,
+    known = api.KnowsSpell,
+    spellName = api.SpellName,
+    formIndex = api.FormIndex,
+    itemCount = api.ItemCount,
+    itemName = function(id) return api.ItemName("item:" .. id) end,
+    itemIcon = api.ItemIcon,
+    spellIcon = api.SpellIcon,
+    consumables = consumables,
+    sated = sated(),
+    buff = nextBuff(),
+    missing = missing(),
+    supplies = supplies(),
+  }
 end
 
 local function picks(items)
   local body, out, need, list = planBody(EAT) or "", {}, missing(), supplies() or {}
   for _, kind in ipairs({ "food", "drink" }) do
-    local item, restore = CS.Choose(kind, CS.IdSet(string.match(body, kind .. ":([%d|]+)"), list[kind]), items,
-      api.PlayerLevel() or 1, need[kind])
+    local item, restore = CS.Choose(
+      kind,
+      CS.IdSet(string.match(body, kind .. ":([%d|]+)"), list[kind]),
+      items,
+      api.PlayerLevel() or 1,
+      need[kind]
+    )
     out[kind] = item and { name = item.name, restore = restore }
   end
   return out, need
@@ -84,14 +104,18 @@ end
 
 local function join(list, fn, sep)
   local parts = {}
-  for i, item in ipairs(list) do parts[i] = fn and fn(item) or item end
+  for i, item in ipairs(list) do
+    parts[i] = fn and fn(item) or item
+  end
   return table.concat(parts, sep or ",")
 end
 
 local function warnDropped(wanted)
   local parts = {}
   for _, m in ipairs(wanted) do
-    for _, w in ipairs(m.warnings or {}) do parts[#parts + 1] = m.name .. ":" .. w.form .. ":" .. w.why end
+    for _, w in ipairs(m.warnings or {}) do
+      parts[#parts + 1] = m.name .. ":" .. w.form .. ":" .. w.why
+    end
   end
   local text = table.concat(parts, ",")
   if text == "" and not (ns.Journal.store.last or {})["macro-branch"] then return end
@@ -116,8 +140,13 @@ function CS:Read()
     end
   end
   table.sort(obsolete)
-  return { wanted = wanted, skipped = skipped, current = current, obsolete = obsolete,
-    diff = self.Diff(wanted, current, macros.free + #obsolete, state().icons) }
+  return {
+    wanted = wanted,
+    skipped = skipped,
+    current = current,
+    obsolete = obsolete,
+    diff = self.Diff(wanted, current, macros.free + #obsolete, state().icons),
+  }
 end
 
 local function allowed()
@@ -128,9 +157,7 @@ local function allowed()
   return layout.MacroSlots(roles, api.PlayerClass(), plan, api.KnowsSpell, CS.DroppedForms(plan, forms))
 end
 
-local function slotLabel(slot)
-  return CS.SlotLabel(slot, CS.ClassPages(barRoles(), api.PlayerClass()))
-end
+local function slotLabel(slot) return CS.SlotLabel(slot, CS.ClassPages(barRoles(), api.PlayerClass())) end
 
 local function bars()
   local actions, slots = {}, {}
@@ -143,8 +170,12 @@ local function bars()
     end
   end
   local roles, class = barRoles(), api.PlayerClass()
-  return { actionAt = function(slot) return actions[slot] end, slotsOf = function(name) return slots[name] or {} end,
-    pagesOf = function(m) return CS.MacroPages(roles, class, api.KnowsSpell, m.pages, m.dropped) end, allowed = allowed() }
+  return {
+    actionAt = function(slot) return actions[slot] end,
+    slotsOf = function(name) return slots[name] or {} end,
+    pagesOf = function(m) return CS.MacroPages(roles, class, api.KnowsSpell, m.pages, m.dropped) end,
+    allowed = allowed(),
+  }
 end
 
 local function layoutFor(read, names, whole)
@@ -183,30 +214,71 @@ local function offerFor(read, whole, editsPending, keys)
     names[name] = true
     list[#list + 1] = name
   end
-  for _, m in ipairs(read.diff.create) do add(m.name) end
+  for _, m in ipairs(read.diff.create) do
+    add(m.name)
+  end
   if whole then
-    for _, m in ipairs(read.wanted) do if read.current[m.name] then add(m.name) end end
+    for _, m in ipairs(read.wanted) do
+      if read.current[m.name] then add(m.name) end
+    end
   end
   local isNew, isEdit = {}, {}
-  for _, m in ipairs(read.diff.create) do isNew[m.name] = true end
-  for _, m in ipairs(read.diff.edit) do isEdit[m.name] = true end
+  for _, m in ipairs(read.diff.create) do
+    isNew[m.name] = true
+  end
+  for _, m in ipairs(read.diff.edit) do
+    isEdit[m.name] = true
+  end
   if not whole and not keys and #read.diff.create == 0 and #read.obsolete == 0 then
-    return { names = names, list = list, isNew = isNew, isEdit = isEdit, obsolete = read.obsolete, whole = whole, empty = true }
+    return {
+      names = names,
+      list = list,
+      isNew = isNew,
+      isEdit = isEdit,
+      obsolete = read.obsolete,
+      whole = whole,
+      empty = true,
+    }
   end
   local layout = layoutFor(read, names, whole)
   local bindNames = names
   if keys then
     bindNames = {}
-    for _, m in ipairs(read.wanted) do bindNames[m.name] = names[m.name] or read.current[m.name] ~= nil end
+    for _, m in ipairs(read.wanted) do
+      bindNames[m.name] = names[m.name] or read.current[m.name] ~= nil
+    end
   end
-  local bindings = CS.Bindings(read.wanted, bindNames, whole, api.BindingAction,
-    { keyOf = keyOf, bound = boundKeys(read), keysOf = api.BindingKeys })
-  local key = table.concat({ join(list), join(bindings, function(b) return b.key .. "=" .. b.command end),
-    join(read.obsolete), join(layout.places, function(p) return p.name .. "@" .. p.slot end) }, "|")
-  local empty = #read.diff.create == 0 and not (editsPending and #read.diff.edit > 0) and #read.obsolete == 0
-    and #layout.places == 0 and #layout.clears == 0 and #bindings == 0
-  return { names = names, list = list, isNew = isNew, isEdit = isEdit, layout = layout, bindings = bindings,
-    obsolete = read.obsolete, whole = whole, key = key, empty = empty }
+  local bindings = CS.Bindings(
+    read.wanted,
+    bindNames,
+    whole,
+    api.BindingAction,
+    { keyOf = keyOf, bound = boundKeys(read), keysOf = api.BindingKeys }
+  )
+  local key = table.concat({
+    join(list),
+    join(bindings, function(b) return b.key .. "=" .. b.command end),
+    join(read.obsolete),
+    join(layout.places, function(p) return p.name .. "@" .. p.slot end),
+  }, "|")
+  local empty = #read.diff.create == 0
+    and not (editsPending and #read.diff.edit > 0)
+    and #read.obsolete == 0
+    and #layout.places == 0
+    and #layout.clears == 0
+    and #bindings == 0
+  return {
+    names = names,
+    list = list,
+    isNew = isNew,
+    isEdit = isEdit,
+    layout = layout,
+    bindings = bindings,
+    obsolete = read.obsolete,
+    whole = whole,
+    key = key,
+    empty = empty,
+  }
 end
 
 local function bindingName(command) return (string.gsub(command, "^MACRO ", "")) end
@@ -231,15 +303,28 @@ local function setupText(offer, read)
     end
     lines[#lines + 1] = line
   end
-  for _, c in ipairs(layout.clears) do lines[#lines + 1] = "  " .. slotLabel(c.slot) .. ": " .. c.name .. " -> empty" end
-  for _, u in ipairs(layout.unplaced) do
-    lines[#lines + 1] = u.slot and string.format("Not placed: %s (%s holds %s and the other bars have no empty slot)", u.name,
-      slotLabel(u.slot), u.was) or ("No empty bar slot for: " .. u.name)
+  for _, c in ipairs(layout.clears) do
+    lines[#lines + 1] = "  " .. slotLabel(c.slot) .. ": " .. c.name .. " -> empty"
   end
-  if #read.diff.full > 0 then lines[#lines + 1] = "No free character macro slot for: " .. table.concat(read.diff.full, ", ") end
+  for _, u in ipairs(layout.unplaced) do
+    lines[#lines + 1] = u.slot
+        and string.format(
+          "Not placed: %s (%s holds %s and the other bars have no empty slot)",
+          u.name,
+          slotLabel(u.slot),
+          u.was
+        )
+      or ("No empty bar slot for: " .. u.name)
+  end
+  if #read.diff.full > 0 then
+    lines[#lines + 1] = "No free character macro slot for: " .. table.concat(read.diff.full, ", ")
+  end
   if #offer.bindings > 0 then lines[#lines + 1] = "Mouse buttons:" end
   for _, b in ipairs(offer.bindings) do
-    lines[#lines + 1] = "  " .. CS.KeyLabel(b.key) .. ": " .. (b.unbind and "nothing" or b.label)
+    lines[#lines + 1] = "  "
+      .. CS.KeyLabel(b.key)
+      .. ": "
+      .. (b.unbind and "nothing" or b.label)
       .. (b.was ~= "" and (" (was " .. bindingName(b.was) .. ")") or "")
   end
   if #offer.bindings > 0 and api.AccountBindings() then
@@ -257,11 +342,15 @@ end
 
 local function renameFormer()
   local current = {}
-  for _, m in ipairs(api.Macros().list) do if m.name then current[m.name] = true end end
+  for _, m in ipairs(api.Macros().list) do
+    if m.name then current[m.name] = true end
+  end
   for _, m in ipairs(ns.Plan:Get().macros or {}) do
     if m.was and current[m.was] and not current[m.name] and api.RenameMacro(m.was, m.name) then
       local icons = state().icons
-      if icons then icons[m.name], icons[m.was] = icons[m.was], nil end
+      if icons then
+        icons[m.name], icons[m.was] = icons[m.was], nil
+      end
     end
   end
 end
@@ -282,7 +371,9 @@ local function applyEdits(read)
   return #edited, table.concat(edited, ","), #edited == #read.diff.edit
 end
 
-local function skippedText(read) return join(read.skipped, function(s) return s.name .. ":" .. s.reason end) end
+local function skippedText(read)
+  return join(read.skipped, function(s) return s.name .. ":" .. s.reason end)
+end
 
 local function snapshot()
   local bars = {}
@@ -295,8 +386,12 @@ end
 
 local function shown(offer, slot, was)
   local layout = offer.layout or {}
-  for _, p in ipairs(layout.places or {}) do if p.drop and p.slot == slot and p.was == was then return true end end
-  for _, c in ipairs(layout.clears or {}) do if c.slot == slot and c.name == was then return true end end
+  for _, p in ipairs(layout.places or {}) do
+    if p.drop and p.slot == slot and p.was == was then return true end
+  end
+  for _, c in ipairs(layout.clears or {}) do
+    if c.slot == slot and c.name == was then return true end
+  end
   return false
 end
 
@@ -354,16 +449,29 @@ function CS:Apply(offer)
   if #bound > 0 then api.SaveBindings() end
   for key, was in pairs(bindsBefore) do
     local now = api.BindingAction(key)
-    if now ~= was then bindsAfter[key] = now else bindsBefore[key] = nil end
+    if now ~= was then
+      bindsAfter[key] = now
+    else
+      bindsBefore[key] = nil
+    end
   end
   s.confirmed, s.declined = true, nil
   s.barsBefore, s.barsAfter = before, snapshot()
   s.bindsBefore, s.bindsAfter = bindsBefore, bindsAfter
   s.lootBefore, s.lootAfter = nil, nil
-  return { subject = "setup", data = {
-    created = join(created), edits = edits, placed = table.concat(placed, ","), moved = table.concat(moved, ","),
-    deleted = join(deleted), bindings = table.concat(bound, ","), skipped = skippedText(read), full = join(read.diff.full),
-  } }
+  return {
+    subject = "setup",
+    data = {
+      created = join(created),
+      edits = edits,
+      placed = table.concat(placed, ","),
+      moved = table.concat(moved, ","),
+      deleted = join(deleted),
+      bindings = table.concat(bound, ","),
+      skipped = skippedText(read),
+      full = join(read.diff.full),
+    },
+  }
 end
 
 local LOOT_NAMES = { autoLootDefault = "Auto loot", SoftTargetInteract = "Interact key" }
@@ -405,29 +513,41 @@ end
 
 local function report(lines)
   local window = ns.Facade.Window
-  if window then ns.ClientApi.Protect("CombatSetupReport", function() window:Report("tools", "Combat setup", lines) end)() end
+  if window then
+    ns.ClientApi.Protect("CombatSetupReport", function() window:Report("tools", "Combat setup", lines) end)()
+  end
 end
 local function tell(reason, line)
   if reason == "again" then report({ line }) end
 end
 
 function CS:Offer(reason)
-  if not ns.Features:IsOn("combatSetup") then return tell(reason, "Combat setup is off: turn it on in Settings, Combat.") end
+  if not ns.Features:IsOn("combatSetup") then
+    return tell(reason, "Combat setup is off: turn it on in Settings, Combat.")
+  end
   if not ns.Plan:WizardDone() then return tell(reason, "Finish the Tauracle setup first (/taur setup).") end
   ns.CombatQueue:Run(function()
     if not ns.Features:IsOn("combatSetup") then return end
     if ns.CombatSetupConfirm:IsShown() then return ns.CombatSetupConfirm:Raise() end
     local s = state()
-    if reason == "again" then s.declined, s.loot = nil, nil end
+    if reason == "again" then
+      s.declined, s.loot = nil, nil
+    end
     if s.confirmed then renameFormer() end
     local read = CS:Read()
     if s.confirmed then
       local edits, edited = applyEdits(read)
       if reason == "login" or edits > 0 then
-        ns.Journal:Append("combat-setup", "sync", { edits = edits, edited = edited, pending = join(read.diff.create, function(m) return m.name end), skipped = skippedText(read) })
+        ns.Journal:Append("combat-setup", "sync", {
+          edits = edits,
+          edited = edited,
+          pending = join(read.diff.create, function(m) return m.name end),
+          skipped = skippedText(read),
+        })
       end
     end
-    local offer = offerFor(read, reason == "again" or reason == "profile" or not s.confirmed, not s.confirmed, reason == "keys")
+    local offer =
+      offerFor(read, reason == "again" or reason == "profile" or not s.confirmed, not s.confirmed, reason == "keys")
     if offer.empty or offer.key == s.declined then
       tell(reason, "Combat setup is up to date.")
       return finish(nil)
@@ -463,8 +583,14 @@ function CS:SyncVitals()
   local s, path = sated()
   local buff = nextBuff()
   local pick = picks(api.BagConsumables())
-  local key = table.concat({ tostring(s.food), tostring(s.drink), tostring(buff.line), tostring(buff.why),
-    tostring(pick.food and pick.food.name), tostring(pick.drink and pick.drink.name) }, ",")
+  local key = table.concat({
+    tostring(s.food),
+    tostring(s.drink),
+    tostring(buff.line),
+    tostring(buff.why),
+    tostring(pick.food and pick.food.name),
+    tostring(pick.drink and pick.drink.name),
+  }, ",")
   if key == self.vitalsKey then
     lastSync = "cached"
     return
@@ -472,7 +598,13 @@ function CS:SyncVitals()
   local edits, edited, all = applyEdits(self:Read())
   if all then self.vitalsKey = key end
   lastSync = not all and "failed" or edits > 0 and "edited" or "same"
-  if edits > 0 then ns.Journal:Append("combat-setup", "vitals", { edits = edits, edited = edited, health = path.health, mana = path.mana }) end
+  if edits > 0 then
+    ns.Journal:Append(
+      "combat-setup",
+      "vitals",
+      { edits = edits, edited = edited, health = path.health, mana = path.mana }
+    )
+  end
 end
 
 local function ask(method, ...)
@@ -525,22 +657,31 @@ function CS:Undo()
     if not bars and not lootAfter then return report({ "No setup to undo." }) end
     local plan = bars and CS.Restore(s.barsBefore, s.barsAfter, api.ActionAt)
       or { clears = {}, places = {}, changed = {}, skipped = {} }
-    for _, slot in ipairs(plan.clears) do api.ClearAction(slot) end
+    for _, slot in ipairs(plan.clears) do
+      api.ClearAction(slot)
+    end
     local restored, failed = {}, {}
     for _, p in ipairs(plan.places) do
       local list = api.PlaceSaved(p.action, p.slot) and restored or failed
       list[#list + 1] = p.action.name .. "@" .. p.slot
     end
-    local keys = CS.RestoreBindings(type(s.bindsBefore) == "table" and s.bindsBefore or {},
-      type(s.bindsAfter) == "table" and s.bindsAfter or {}, api.BindingAction)
+    local keys = CS.RestoreBindings(
+      type(s.bindsBefore) == "table" and s.bindsBefore or {},
+      type(s.bindsAfter) == "table" and s.bindsAfter or {},
+      api.BindingAction
+    )
     local rebound, unbound, putBack = {}, {}, {}
     local function took(ok, key, command)
       local list = ok and rebound or unbound
       list[#list + 1] = key .. "=" .. command
       if ok then putBack[#putBack + 1] = key end
     end
-    for _, key in ipairs(keys.clears) do took(api.ClearBinding(key), key, "") end
-    for _, b in ipairs(keys.sets) do took(api.SetBinding(b.key, b.command), b.key, b.command) end
+    for _, key in ipairs(keys.clears) do
+      took(api.ClearBinding(key), key, "")
+    end
+    for _, b in ipairs(keys.sets) do
+      took(api.SetBinding(b.key, b.command), b.key, b.command)
+    end
     if #rebound > 0 then api.SaveBindings() end
     local loot = CS.RestoreLoot(type(s.lootBefore) == "table" and s.lootBefore or {}, lootAfter or {}, api.GetCVar)
     local cvars, cvarsFailed, lootBack = {}, {}, {}
@@ -553,7 +694,9 @@ function CS:Undo()
     s.barsBefore, s.barsAfter, s.bindsBefore, s.bindsAfter = nil, nil, nil, nil
     s.lootBefore, s.lootAfter = nil, nil
     local lines = { string.format("Undid the last setup: %d slots put back.", #restored) }
-    for _, f in ipairs(plan.skipped) do failed[#failed + 1] = f.name .. "@" .. f.slot end
+    for _, f in ipairs(plan.skipped) do
+      failed[#failed + 1] = f.name .. "@" .. f.slot
+    end
     if #failed > 0 then lines[#lines + 1] = "Could not put back: " .. table.concat(failed, ", ") end
     if #plan.changed > 0 then
       lines[#lines + 1] = "Left as you changed them since: " .. join(plan.changed, slotLabel)
@@ -561,20 +704,29 @@ function CS:Undo()
     if #putBack > 0 then lines[#lines + 1] = "Key bindings put back: " .. join(putBack, CS.KeyLabel, ", ") end
     if #unbound > 0 then lines[#lines + 1] = "Could not put back the key bindings: " .. table.concat(unbound, ", ") end
     if #keys.changed > 0 then
-      lines[#lines + 1] = "Key bindings left as you changed them since: "
-        .. join(keys.changed, CS.KeyLabel, ", ")
+      lines[#lines + 1] = "Key bindings left as you changed them since: " .. join(keys.changed, CS.KeyLabel, ", ")
     end
     if #lootBack > 0 then lines[#lines + 1] = "Loot settings put back: " .. table.concat(lootBack, ", ") end
-    if #cvarsFailed > 0 then lines[#lines + 1] = "Could not put back the loot settings: " .. table.concat(cvarsFailed, ", ") end
+    if #cvarsFailed > 0 then
+      lines[#lines + 1] = "Could not put back the loot settings: " .. table.concat(cvarsFailed, ", ")
+    end
     if #loot.changed > 0 then
       lines[#lines + 1] = "Loot settings left as you changed them since: "
         .. join(loot.changed, function(name) return LOOT_NAMES[name] end, ", ")
     end
     report(lines)
-    ns.Journal:Append("combat-setup", "undo", { restored = table.concat(restored, ","), cleared = #plan.clears,
-      failed = table.concat(failed, ","), changed = join(plan.changed), bindings = table.concat(rebound, ","),
-      bindingsFailed = table.concat(unbound, ","), bindingsChanged = table.concat(keys.changed, ","),
-      cvars = table.concat(cvars, ","), cvarsFailed = table.concat(cvarsFailed, ","), cvarsChanged = table.concat(loot.changed, ",") })
+    ns.Journal:Append("combat-setup", "undo", {
+      restored = table.concat(restored, ","),
+      cleared = #plan.clears,
+      failed = table.concat(failed, ","),
+      changed = join(plan.changed),
+      bindings = table.concat(rebound, ","),
+      bindingsFailed = table.concat(unbound, ","),
+      bindingsChanged = table.concat(keys.changed, ","),
+      cvars = table.concat(cvars, ","),
+      cvarsFailed = table.concat(cvarsFailed, ","),
+      cvarsChanged = table.concat(loot.changed, ","),
+    })
   end)
 end
 
@@ -637,7 +789,11 @@ local seen = { health = {}, mana = {} }
 local function count(kind, now)
   local n = 0
   for at, c in pairs(seen[kind]) do
-    if now - at >= 60 then seen[kind][at] = nil else n = n + c end
+    if now - at >= 60 then
+      seen[kind][at] = nil
+    else
+      n = n + c
+    end
   end
   return n
 end
@@ -665,22 +821,46 @@ function CS:ProbeVitals(login)
   local parts = {}
   for _, item in ipairs(items) do
     local said = CS.Restores(item.text)
-    parts[#parts + 1] = string.format("%s:%s:%s:%s/%s", item.id, tostring(item.subclass), tostring(item.spell),
-      tostring(said.health), tostring(said.mana))
+    parts[#parts + 1] = string.format(
+      "%s:%s:%s:%s/%s",
+      item.id,
+      tostring(item.subclass),
+      tostring(item.spell),
+      tostring(said.health),
+      tostring(said.mana)
+    )
   end
-  ns.Journal:Append("vitals-probe", login and "login" or "minute", { health = count("health", now), mana = count("mana", now),
-    healthAgo = changedAt.health and now - changedAt.health or -1, healthHidden = healthHidden == true,
-    manaHidden = manaHidden == true, food = s.food == true, drink = s.drink == true, combat = api.InCombat(),
-    sync = lastSync, line = eatBody and string.match(eatBody, "^[^\n]*") or "none",
-    foodItem = pick.food and pick.food.name or "none", foodRestore = pick.food and pick.food.restore or -1,
-    foodMissing = need.food or "hidden", drinkItem = pick.drink and pick.drink.name or "none",
-    drinkRestore = pick.drink and pick.drink.restore or -1, drinkMissing = need.drink or "hidden", bags = table.concat(parts, ",") })
+  ns.Journal:Append("vitals-probe", login and "login" or "minute", {
+    health = count("health", now),
+    mana = count("mana", now),
+    healthAgo = changedAt.health and now - changedAt.health or -1,
+    healthHidden = healthHidden == true,
+    manaHidden = manaHidden == true,
+    food = s.food == true,
+    drink = s.drink == true,
+    combat = api.InCombat(),
+    sync = lastSync,
+    line = eatBody and string.match(eatBody, "^[^\n]*") or "none",
+    foodItem = pick.food and pick.food.name or "none",
+    foodRestore = pick.food and pick.food.restore or -1,
+    foodMissing = need.food or "hidden",
+    drinkItem = pick.drink and pick.drink.name or "none",
+    drinkRestore = pick.drink and pick.drink.restore or -1,
+    drinkMissing = need.drink or "hidden",
+    bags = table.concat(parts, ","),
+  })
 end
-ns.Events:On("UNIT_HEALTH", function(unit) if unit == "player" then changed("health") end end)
-ns.Events:On("UNIT_POWER_UPDATE", function(unit, powerType) if unit == "player" and powerType == "MANA" then changed("mana") end end)
+ns.Events:On("UNIT_HEALTH", function(unit)
+  if unit == "player" then changed("health") end
+end)
+ns.Events:On("UNIT_POWER_UPDATE", function(unit, powerType)
+  if unit == "player" and powerType == "MANA" then changed("mana") end
+end)
 ns.Events:On("PLAYER_REGEN_ENABLED", queueVitals)
 local BUFF_UNITS = { player = true, party1 = true, party2 = true, party3 = true, party4 = true, target = true }
-ns.Events:On("UNIT_AURA", function(unit) if BUFF_UNITS[unit] then queueVitals() end end)
+ns.Events:On("UNIT_AURA", function(unit)
+  if BUFF_UNITS[unit] then queueVitals() end
+end)
 ns.Events:On("GROUP_ROSTER_UPDATE", queueVitals)
 ns.Events:On("PLAYER_TARGET_CHANGED", queueVitals)
 

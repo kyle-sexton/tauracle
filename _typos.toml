@@ -15,7 +15,7 @@ extend-ignore-re = [
   "-- licence: ",
   "\"grey\"",
   "\\w=grey\\b",
-  "\\{ grey = (counts\\.grey|\\d+), ",
+  "\\{\\s+grey = (counts\\.grey|\\d+),",
   "\\bgrey(, \\d+ xp)?, off the route",
   "\\bnot grey \\(level ",
 ]

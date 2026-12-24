@@ -29,7 +29,10 @@ local function tokenize(text)
       depth = depth + 1
       tokens[#tokens + 1] = c
     elseif c == ")" then
-      if depth > 0 then depth = depth - 1; tokens[#tokens + 1] = c end
+      if depth > 0 then
+        depth = depth - 1
+        tokens[#tokens + 1] = c
+      end
     elseif c == "/" then
       tokens[#tokens + 1] = c
     end
@@ -46,7 +49,10 @@ local function allOf(tokens, pos, ctx)
     local token = tokens[pos]
     if token == nil or token == "/" or token == ")" then return holds and terms > 0, pos end
     local negate = token == "!"
-    if negate then pos = pos + 1; token = tokens[pos] end
+    if negate then
+      pos = pos + 1
+      token = tokens[pos]
+    end
     local hit
     if token == "(" then
       hit, pos = anyOf(tokens, pos + 1, ctx)

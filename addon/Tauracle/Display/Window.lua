@@ -27,9 +27,15 @@ function WindowView.Rows(sections, widthOf, room)
     end
     if s.choice then rows[#rows + 1] = { kind = "choice", choice = s.choice } end
     if s.search then rows[#rows + 1] = { kind = "search", search = s.search } end
-    for _, spell in ipairs(s.spells or {}) do rows[#rows + 1] = { kind = "spell", spell = spell, tone = s.tone } end
-    for _, quest in ipairs(s.quests or {}) do rows[#rows + 1] = { kind = "quest", quest = quest } end
-    for _, line in ipairs(s.lines or {}) do rows[#rows + 1] = { kind = "line", text = (string.gsub(line, "^Tauracle: ", "")) } end
+    for _, spell in ipairs(s.spells or {}) do
+      rows[#rows + 1] = { kind = "spell", spell = spell, tone = s.tone }
+    end
+    for _, quest in ipairs(s.quests or {}) do
+      rows[#rows + 1] = { kind = "quest", quest = quest }
+    end
+    for _, line in ipairs(s.lines or {}) do
+      rows[#rows + 1] = { kind = "line", text = (string.gsub(line, "^Tauracle: ", "")) }
+    end
     local plain
     for _, a in ipairs(s.actions or {}) do
       if a.input then
@@ -52,12 +58,19 @@ end
 
 local SPELL_H, ICON, RIGHT_W = 20, 18, 110
 local QUEST_H, QUEST_RIGHT, CONTROL = 18, 150, 16
-local FIXED = { gap = GAP, heading = 20, toggle = 20, actions = BUTTON_H + 6, input = BUTTON_H + 6, choice = 32,
-  search = BUTTON_H + 6, spell = SPELL_H, quest = QUEST_H }
+local FIXED = {
+  gap = GAP,
+  heading = 20,
+  toggle = 20,
+  actions = BUTTON_H + 6,
+  input = BUTTON_H + 6,
+  choice = 32,
+  search = BUTTON_H + 6,
+  spell = SPELL_H,
+  quest = QUEST_H,
+}
 
-function WindowView.RowHeight(row, measure)
-  return FIXED[row.kind] or (math.max(measure(row.text), 12) + 3)
-end
+function WindowView.RowHeight(row, measure) return FIXED[row.kind] or (math.max(measure(row.text), 12) + 3) end
 
 local function pool(self, kind, make)
   local p = self.pools[kind]
@@ -78,7 +91,9 @@ end
 
 local function hideAll(self)
   for _, p in pairs(self.pools) do
-    for i = 1, #p do p[i]:Hide() end
+    for i = 1, #p do
+      p[i]:Hide()
+    end
     p.used = 0
   end
 end
@@ -95,14 +110,16 @@ local function fontString(self, kind, template)
 end
 
 local function button(self)
-  local b = pool(self, "button", function() return api.CreateFrame("Button", nil, self.content, "UIPanelButtonTemplate") end)
+  local b = pool(
+    self,
+    "button",
+    function() return api.CreateFrame("Button", nil, self.content, "UIPanelButtonTemplate") end
+  )
   b:SetSize(BUTTON_W - 6, BUTTON_H)
   return b
 end
 
-local function run(action, input)
-  ns.Facade.Window:Run(action, input)
-end
+local function run(action, input) ns.Facade.Window:Run(action, input) end
 
 local TONES = { now = { 0.25, 1, 0.25 }, soon = { 0.4, 0.7, 1 }, later = { 1, 0.35, 0.35 } }
 local NO_ICON = 134400
@@ -166,7 +183,11 @@ local function placeSearch(self, row, y)
     e:SetSize(240, 20)
     e:SetScript("OnTextChanged", function(f, typed)
       if not typed then return end
-      if self.onFilter then self.onFilter(f:GetText()) else ns.Facade.Window:SetTrainingFilter(f:GetText()) end
+      if self.onFilter then
+        self.onFilter(f:GetText())
+      else
+        ns.Facade.Window:SetTrainingFilter(f:GetText())
+      end
     end)
     e:SetScript("OnEnterPressed", function(f) f:ClearFocus() end)
     e:SetScript("OnEscapePressed", function(f) f:ClearFocus() end)
@@ -176,8 +197,13 @@ local function placeSearch(self, row, y)
   if box:GetText() ~= row.search.value then box:SetText(row.search.value) end
 end
 
-local DIFFICULTY = { trivial = { 0.753, 0.753, 0.753 }, easy = { 0.251, 0.753, 0.251 }, fair = { 1, 1, 0 },
-  difficult = { 1, 0.502, 0.251 }, impossible = { 1, 0.102, 0.102 } }
+local DIFFICULTY = {
+  trivial = { 0.753, 0.753, 0.753 },
+  easy = { 0.251, 0.753, 0.251 },
+  fair = { 1, 1, 0 },
+  difficult = { 1, 0.502, 0.251 },
+  impossible = { 1, 0.102, 0.102 },
+}
 local KEPT, NOT_KEPT = "Interface\\Buttons\\UI-CheckBox-Check", "Interface\\Buttons\\UI-CheckBox-Check-Disabled"
 local ABANDON = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
 
@@ -305,15 +331,25 @@ local function placeChoice(self, row, y)
   label:SetText(c.label)
   label:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -(y + 7))
   local values = {}
-  for i, choice in ipairs(c.choices) do values[i] = choice.value end
+  for i, choice in ipairs(c.choices) do
+    values[i] = choice.value
+  end
   local key = table.concat(values, ",")
   self.choiceValue, self.choiceAction = c.value, c.action
   if self.choiceKey ~= key then
     if self.dropdown then self.dropdown:Hide() end
-    self.dropdown = api.RadioDropdown(self.content, c.choices, function(value) return self.choiceValue == value end,
+    self.dropdown = api.RadioDropdown(
+      self.content,
+      c.choices,
+      function(value) return self.choiceValue == value end,
       function(value)
-        if self.choiceAction then run(self.choiceAction, value) else ns.Facade.Window:ShowKind(value) end
-      end)
+        if self.choiceAction then
+          run(self.choiceAction, value)
+        else
+          ns.Facade.Window:ShowKind(value)
+        end
+      end
+    )
     self.dropdown:SetWidth(220)
     self.choiceKey = key
   end
@@ -323,8 +359,17 @@ local function placeChoice(self, row, y)
   self.dropdown:Show()
 end
 
-local PLACE = { heading = placeText, line = placeText, spell = placeSpell, quest = placeQuest, toggle = placeToggle,
-  search = placeSearch, actions = placeActions, input = placeInput, choice = placeChoice }
+local PLACE = {
+  heading = placeText,
+  line = placeText,
+  spell = placeSpell,
+  quest = placeQuest,
+  toggle = placeToggle,
+  search = placeSearch,
+  actions = placeActions,
+  input = placeInput,
+  choice = placeChoice,
+}
 
 local function place(self, row, y)
   local fn = PLACE[row.kind]
@@ -362,7 +407,9 @@ function WindowView:Build()
   frame:SetBackdropColor(0.05, 0.05, 0.05, 0.92)
   if not api.RestorePosition(frame, ns.Settings:Remembered("window")) then frame:SetPoint("CENTER") end
   api.MakeDraggable(frame, savePosition)
-  frame:SetScript("OnShow", function(f) if ns.Arrow then ns.Arrow:Cover(true, f) end end)
+  frame:SetScript("OnShow", function(f)
+    if ns.Arrow then ns.Arrow:Cover(true, f) end
+  end)
   frame:SetScript("OnHide", function()
     if ns.Arrow then ns.Arrow:Cover(false) end
     closeMenu(self)
@@ -445,7 +492,8 @@ local function size(self, contentHeight)
 end
 
 local function openMenu(self)
-  local gui, dialog, registry = api.Library("AceGUI-3.0"), api.Library("AceConfigDialog-3.0"), api.Library("AceConfigRegistry-3.0")
+  local gui, dialog, registry =
+    api.Library("AceGUI-3.0"), api.Library("AceConfigDialog-3.0"), api.Library("AceConfigRegistry-3.0")
   if not (gui and dialog and registry) then return false end
   local s = ns.Dialog.Size(math.huge, api.ScreenHeight(), TOP + BOTTOM)
   if not s.scroll then s = ns.Dialog.Size(480, nil, TOP + BOTTOM) end
@@ -472,7 +520,9 @@ end
 
 function WindowView:Show(tab, sections)
   self:Build()
-  for id, b in pairs(self.tabs) do b:SetEnabled(id ~= tab) end
+  for id, b in pairs(self.tabs) do
+    b:SetEnabled(id ~= tab)
+  end
   if self.dropdown then self.dropdown:Hide() end
   local onSettings = tab == "settings" and openMenu(self)
   self.scroll:SetShown(not onSettings)
@@ -480,7 +530,14 @@ function WindowView:Show(tab, sections)
     hideAll(self)
   else
     closeMenu(self)
-    if tab == "settings" then sections = { { title = "Settings", lines = { "The menu needs AceConfig-3.0, which did not load. Open it from the game's AddOns settings." } } } end
+    if tab == "settings" then
+      sections = {
+        {
+          title = "Settings",
+          lines = { "The menu needs AceConfig-3.0, which did not load. Open it from the game's AddOns settings." },
+        },
+      }
+    end
     size(self, WindowView.Draw(self, sections))
   end
   self.frame:Show()

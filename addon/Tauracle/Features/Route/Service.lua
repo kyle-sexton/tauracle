@@ -1,7 +1,8 @@
 local _, ns = ...
 
 local api, Route, State, Trips, Stops = ns.ClientApi, ns.Facade.Route, ns.RouteState, ns.RouteTrips, ns.RouteStops
-local state, ask, questInfo, questName, questing = State.Player, State.Ask, State.QuestInfo, State.QuestName, State.Questing
+local state, ask, questInfo, questName, questing =
+  State.Player, State.Ask, State.QuestInfo, State.QuestName, State.Questing
 local marks, redPassed, logUnread, abandoned = State.Marks, State.RedPassed, State.LogUnread, State.Abandoned
 local turnedIn, failed, setLoggingIn, setLevelUp = State.TurnedIn, State.Failed, State.SetLoggingIn, State.SetLevelUp
 local zoneOf, world, playerPoint, secondsFrom = Trips.ZoneOf, Trips.World, Trips.PlayerPoint, Trips.SecondsFrom
@@ -12,10 +13,22 @@ function Route:Context()
   local safe, choices = ns.Plan:Safe(), ns.RouteChoices
   local uiMapId, x, y = api.PlayerMapPosition()
   return {
-    class = api.PlayerClass(), race = api.PlayerRaceFile(), faction = api.PlayerFaction(), level = state:Level(),
-    game = "FOREVER", gender = api.PlayerGender(), locale = api.Locale(), uiMapId = uiMapId, x = x, y = y,
-    mode = ns.Plan:Mode(), safe = safe, variant = safe and "survival" or "standard",
-    skipped = choices and choices:Skipped(), excluded = choices and choices:Excluded(), state = state,
+    class = api.PlayerClass(),
+    race = api.PlayerRaceFile(),
+    faction = api.PlayerFaction(),
+    level = state:Level(),
+    game = "FOREVER",
+    gender = api.PlayerGender(),
+    locale = api.Locale(),
+    uiMapId = uiMapId,
+    x = x,
+    y = y,
+    mode = ns.Plan:Mode(),
+    safe = safe,
+    variant = safe and "survival" or "standard",
+    skipped = choices and choices:Skipped(),
+    excluded = choices and choices:Excluded(),
+    state = state,
   }
 end
 
@@ -23,8 +36,12 @@ local function stepZone(step) return step.point and zoneOf(step.point.uiMapId) o
 
 local function finishes(step, ctx, st)
   local route = questing()
-  if not ns.RouteFill.Grind(step, ctx, st) and stepZone(step) and stepZone(step) == route.questsZone then return true end
-  if ctx.uiMapId and not logUnread() then route.questsFrom, route.questsZone = nil, nil end
+  if not ns.RouteFill.Grind(step, ctx, st) and stepZone(step) and stepZone(step) == route.questsZone then
+    return true
+  end
+  if ctx.uiMapId and not logUnread() then
+    route.questsFrom, route.questsZone = nil, nil
+  end
   return false
 end
 
@@ -43,10 +60,14 @@ function Route:Current(ctx, st)
   if ctx.mode == "complete" or not ns.Sources then return nil end
   if ctx.mark == nil then ctx.mark = self:Mark(ctx.variant) or {} end
   if ctx.state == nil then ctx.state = st end
-  if st == state then ctx.led, ctx.lead, ctx.unread = self.ledBy or "none", questing().lead, logUnread() end
+  if st == state then
+    ctx.led, ctx.lead, ctx.unread = self.ledBy or "none", questing().lead, logUnread()
+  end
   local function leads(current)
     if st == state then self.ledBy = current.provenance and current.provenance.sourceId end
-    if st == state and ctx.uiMapId and not ctx.unread then questing().lead = current.value.variant == "aggregate" and ns.RoutePort.LeadKey(current.value) or nil end
+    if st == state and ctx.uiMapId and not ctx.unread then
+      questing().lead = current.value.variant == "aggregate" and ns.RoutePort.LeadKey(current.value) or nil
+    end
     return self:Prioritize(current, ctx, st)
   end
   local guided, finishing, answered
@@ -54,8 +75,16 @@ function Route:Current(ctx, st)
     answered = answered or (answer.value[1] and answer.value[1].variant == "aggregate")
     if ns.RoutePort.Serves(answer.value, ctx.level) then
       local step, position, waiting, skipped, start = ns.RoutePort.Current(answer.value, ctx, st)
-      local current = step and { value = step, position = position, provenance = answer.provenance, steps = answer.value, waiting = waiting,
-        skipped = skipped, start = start }
+      local current = step
+        and {
+          value = step,
+          position = position,
+          provenance = answer.provenance,
+          steps = answer.value,
+          waiting = waiting,
+          skipped = skipped,
+          start = start,
+        }
       if current and not guided then
         local own = step.variant == "aggregate"
         local over = not own and handsOver(answer.value, step, ctx, st)
@@ -110,9 +139,14 @@ local function remember(current)
   mark.from, mark.undo = known and old.id or nil, old and old.undo or nil
   saved[step.variant] = mark
   local red = redPassed()
-  for q, reason in pairs(ns.RoutePort.Passed(current.steps, current.start, at, Route:Context(), state)) do red[q] = red[q] or reason end
-  ns.Journal:Append("route-mark", step.id, { from = old and old.id or nil, to = mark.id, why = why,
-    level = state:Level() })
+  for q, reason in pairs(ns.RoutePort.Passed(current.steps, current.start, at, Route:Context(), state)) do
+    red[q] = red[q] or reason
+  end
+  ns.Journal:Append(
+    "route-mark",
+    step.id,
+    { from = old and old.id or nil, to = mark.id, why = why, level = state:Level() }
+  )
   local left = current.skipped or {}
   if #left > 0 then
     local counts, first = {}, {}
@@ -120,8 +154,14 @@ local function remember(current)
       counts[s.why] = (counts[s.why] or 0) + 1
       if i <= SKIP_NAMED then first[#first + 1] = s.id .. "=" .. s.why end
     end
-    ns.Journal:Append("route-skip", step.id, { grey = counts.grey, red = counts.red, abandoned = counts.abandoned, section = counts.section, threat = counts.threat,
-      first = table.concat(first, "; ") })
+    ns.Journal:Append("route-skip", step.id, {
+      grey = counts.grey,
+      red = counts.red,
+      abandoned = counts.abandoned,
+      section = counts.section,
+      threat = counts.threat,
+      first = table.concat(first, "; "),
+    })
   end
 end
 
@@ -138,12 +178,17 @@ end
 --- Shows `text` as the current step's travel leg (the flight automation took a flight, or none, and says why) until the
 --- flight master's map closes, or with `landing` (a flight taken) until the player has control again; nil clears it.
 function Route:FlightNote(text, landing)
-  self.flightNote = text and { id = self.current and self.current.value.id, text = text, landing = landing == true } or nil
+  self.flightNote = text and { id = self.current and self.current.value.id, text = text, landing = landing == true }
+    or nil
   self.guideKey = nil
   self:Schedule()
 end
-ns.Events:On("TAXIMAP_CLOSED", function() if Route.flightNote and not Route.flightNote.landing then Route:FlightNote(nil) end end)
-ns.Events:On("PLAYER_CONTROL_GAINED", function() if Route.flightNote and Route.flightNote.landing then Route:FlightNote(nil) end end)
+ns.Events:On("TAXIMAP_CLOSED", function()
+  if Route.flightNote and not Route.flightNote.landing then Route:FlightNote(nil) end
+end)
+ns.Events:On("PLAYER_CONTROL_GAINED", function()
+  if Route.flightNote and Route.flightNote.landing then Route:FlightNote(nil) end
+end)
 
 --- The reward the guide picks when it hands in `questId` (`.turnin id,N`), from the first route that names one
 --- for this character; nil when none does. Shown beside Tauracle's own pick, never clicked.
@@ -153,8 +198,13 @@ function Route:GuideReward(questId, ctx)
   for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
     for _, step in ipairs(answer.value) do
       for _, element in ipairs(step.elements) do
-        if element.reward and element.kind == "turnin" and element.questId == questId and ns.RouteFilter.Applies(element.filter, ctx)
-          and ns.RouteFilter.Applies(step.filter, ctx) then
+        if
+          element.reward
+          and element.kind == "turnin"
+          and element.questId == questId
+          and ns.RouteFilter.Applies(element.filter, ctx)
+          and ns.RouteFilter.Applies(step.filter, ctx)
+        then
           return element.reward
         end
       end
@@ -178,18 +228,30 @@ function Route:Guide(step)
   if not guide then return point and { kind = "step", arrow = point, key = "step" } or nil end
   self.flightChoice = nil
   local planned, seconds
-  if step.trip ~= "hearth" then planned, seconds = self:Flight(step, point) end
-  if step.trip ~= "hearth" and not (planned and step.trip == "fly") then planned = self:Voyage(point, seconds) or planned end
+  if step.trip ~= "hearth" then
+    planned, seconds = self:Flight(step, point)
+  end
+  if step.trip ~= "hearth" and not (planned and step.trip == "fly") then
+    planned = self:Voyage(point, seconds) or planned
+  end
   if planned then self:WalkFirst(planned) end
   planned = planned or self:Plan(point, spot)
   local crossing = planned and (planned.kind == "crossing" or planned.kind == "dock")
   if crossing and step.travel and step.trip ~= "fly" then
     planned.text = step.travel
   elseif crossing and step.variant == "inserted" and point then
-    planned.text = string.format("%s (the stop is at %s %.1f, %.1f)", planned.text, api.MapName(point.uiMapId) or "?", point.x * 100, point.y * 100)
+    planned.text = string.format(
+      "%s (the stop is at %s %.1f, %.1f)",
+      planned.text,
+      api.MapName(point.uiMapId) or "?",
+      point.x * 100,
+      point.y * 100
+    )
   end
   local note = self.flightNote
-  if planned and note and note.id == step.id then planned.text, planned.key = note.text, planned.key .. ":note" end
+  if planned and note and note.id == step.id then
+    planned.text, planned.key = note.text, planned.key .. ":note"
+  end
   if planned and aim then
     planned.path = aim.path
     if planned.kind == "step" then
@@ -215,7 +277,9 @@ local function deathskip(current, ctx)
 end
 
 function Route:Death(current)
-  if not (ns.Features:IsOn("deathArrow") and api.PlayerGhost and api.PlayerGhost() and ns.RouteGuide) then return nil end
+  if not (ns.Features:IsOn("deathArrow") and api.PlayerGhost and api.PlayerGhost() and ns.RouteGuide) then
+    return nil
+  end
   local input = { ghost = true, corpse = api.CorpsePoint() }
   local px, py, pinst = api.PlayerWorldPosition()
   if px then
@@ -229,7 +293,9 @@ end
 local function roadFirst(careful, danger)
   if not danger then return careful end
   local out = { danger }
-  for _, line in ipairs(careful or {}) do out[#out + 1] = line end
+  for _, line in ipairs(careful or {}) do
+    out[#out + 1] = line
+  end
   return out
 end
 
@@ -306,7 +372,8 @@ function Route:Worth(q, ctx, current)
   if not (current and player and ns.Facade.Quests and ns.Facade.Quests.Xp) then return nil end
   local w = weighing(current, ctx, player)
   local item = sideWorth(q, ctx, player, w)
-  return ns.RoutePort.Worth(item, item.bar, ns.Plan:Goal()), { perMinute = item.perMinute, risky = item.risky, bar = item.bar }
+  return ns.RoutePort.Worth(item, item.bar, ns.Plan:Goal()),
+    { perMinute = item.perMinute, risky = item.risky, bar = item.bar }
 end
 
 function Route:Orphans(ctx, st)
@@ -329,7 +396,9 @@ function Route:Path(count)
     if w then out[#out + 1] = w end
   end
   if current.inserted then add(current.value) end
-  for _, item in ipairs(ns.RoutePort.Upcoming(current.steps, ctx, state, count)) do add(item.step) end
+  for _, item in ipairs(ns.RoutePort.Upcoming(current.steps, ctx, state, count)) do
+    add(item.step)
+  end
   return out
 end
 
@@ -347,10 +416,13 @@ function Route:Realignment(ctx)
   for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
     local steps = answer.value
     if ns.RoutePort.Serves(steps, ctx.level) and not (steps[1] and steps[1].variant == "aggregate") then
-      local look = { greenRange = api.QuestGreenRange and api.QuestGreenRange() or 5, level = function(q)
-        local info = questInfo(q)
-        return info and tonumber(info.level) or nil
-      end }
+      local look = {
+        greenRange = api.QuestGreenRange and api.QuestGreenRange() or 5,
+        level = function(q)
+          local info = questInfo(q)
+          return info and tonumber(info.level) or nil
+        end,
+      }
       local saved = self:Mark(ctx.variant)
       local from = saved and ns.RoutePort.Find(steps, saved.id)
       if not from then
@@ -367,7 +439,9 @@ function Route:Realignment(ctx)
         look.seconds = secondsFrom(playerPoint())
       end
       local position, step, why, behind = ns.RoutePort.Realign(steps, ctx, state, look)
-      if position == from or position == shown then position, step, why = nil, nil, nil end
+      if position == from or position == shown then
+        position, step, why = nil, nil, nil
+      end
       local aside, names, seen = {}, {}, {}
       for _, b in ipairs(behind or {}) do
         for _, q in ipairs(b.quests) do
@@ -378,11 +452,29 @@ function Route:Realignment(ctx)
       end
       if not position and #aside == 0 then return nil end
       local line = position
-        and string.format("Realign: move from %s to %s — %s%s", guideLabel(steps, shown), guideLabel(steps, position), stepWords(step),
-          why == "log" and " (a quest in your log)" or "")
-        or string.format("Realign: on the way, %s (in your log); the route stays at %s", table.concat(names, ", "), guideLabel(steps, shown))
-      return { variant = ctx.variant, id = step and step.id, steps = steps, position = position, step = step, from = from, why = why,
-        aside = aside, line = line }
+          and string.format(
+            "Realign: move from %s to %s — %s%s",
+            guideLabel(steps, shown),
+            guideLabel(steps, position),
+            stepWords(step),
+            why == "log" and " (a quest in your log)" or ""
+          )
+        or string.format(
+          "Realign: on the way, %s (in your log); the route stays at %s",
+          table.concat(names, ", "),
+          guideLabel(steps, shown)
+        )
+      return {
+        variant = ctx.variant,
+        id = step and step.id,
+        steps = steps,
+        position = position,
+        step = step,
+        from = from,
+        why = why,
+        aside = aside,
+        line = line,
+      }
     end
   end
   return nil
@@ -401,13 +493,19 @@ function Route:Realign(trigger)
     for q, reason in pairs(ns.RoutePort.Passed(plan.steps, plan.from, plan.position, self:Context(), state)) do
       if reason == "held" or reason == "waits" then red[q] = red[q] or reason end
     end
-    ns.Journal:Append("route-mark", plan.id, { from = undo.id, to = plan.id, why = "realign", target = plan.why, level = state:Level(),
-      trigger = trigger })
+    ns.Journal:Append(
+      "route-mark",
+      plan.id,
+      { from = undo.id, to = plan.id, why = "realign", target = plan.why, level = state:Level(), trigger = trigger }
+    )
   end
   questing().aside = #plan.aside > 0 and plan.aside or nil
   if #plan.aside > 0 then
-    ns.Journal:Append("route-aside", table.concat(plan.aside, ","), { at = plan.steps[plan.from] and plan.steps[plan.from].id,
-      trigger = trigger, level = state:Level() })
+    ns.Journal:Append(
+      "route-aside",
+      table.concat(plan.aside, ","),
+      { at = plan.steps[plan.from] and plan.steps[plan.from].id, trigger = trigger, level = state:Level() }
+    )
   end
   self:Redraw()
   return plan
@@ -422,7 +520,11 @@ function Route:Unrealign(variant)
   if not undo then return false end
   saved[variant] = not undo.none and { id = undo.id, from = undo.from } or nil
   ns.Plan:Character().route.aside = nil
-  ns.Journal:Append("route-mark", tostring(undo.id or "none"), { from = m.id, to = undo.id, why = "undo", level = state:Level() })
+  ns.Journal:Append(
+    "route-mark",
+    tostring(undo.id or "none"),
+    { from = m.id, to = undo.id, why = "undo", level = state:Level() }
+  )
   self:Redraw()
   return true
 end
@@ -441,7 +543,11 @@ function Route:Unskipped(keys)
         local step = steps[i]
         if keys[ns.RoutePort.Key(step)] or keys[step.id] then
           marks()[ctx.variant] = { id = step.id, undo = saved.undo }
-          ns.Journal:Append("route-mark", step.id, { from = saved.id, to = step.id, why = "unskip", level = state:Level() })
+          ns.Journal:Append(
+            "route-mark",
+            step.id,
+            { from = saved.id, to = step.id, why = "unskip", level = state:Level() }
+          )
           return true
         end
       end
@@ -479,12 +585,25 @@ function Route:Draw(current, plan)
   local target = plan and (plan.death or ns.Features:IsOn("routeArrow")) and plan.arrow or nil
   if target and plan.kind ~= "step" then
     local a = target
-    target = { uiMapId = a.uiMapId, instance = a.instance, x = a.x, y = a.y, area = a.area, trail = a.trail, sight = a.sight,
-      leg = { kind = plan.kind, name = plan.into } }
+    target = {
+      uiMapId = a.uiMapId,
+      instance = a.instance,
+      x = a.x,
+      y = a.y,
+      area = a.area,
+      trail = a.trail,
+      sight = a.sight,
+      leg = { kind = plan.kind, name = plan.into },
+    }
   end
   local near = self.nearby
   if target and near and near.point and self.nearbyAimed == near.id and not plan.death then
-    target = { uiMapId = near.point.uiMapId, x = near.point.x, y = near.point.y, leg = { kind = "fp", name = "Flight path: " .. near.name } }
+    target = {
+      uiMapId = near.point.uiMapId,
+      x = near.point.x,
+      y = near.point.y,
+      leg = { kind = "fp", name = "Flight path: " .. near.name },
+    }
   end
   ns.Arrow:SetTarget(target)
   local path = plan and plan.path or nil
@@ -504,7 +623,9 @@ function Route:Follow()
   end
   local plan = self:Death(current) or self:Guide(current.value)
   local nearMoved = self:NearbyFlight(current)
-  if nearMoved or (plan and plan.key or nil) ~= self.guideKey or (plan and self:RoadDanger(plan) ~= self.drawnRoad) then self:Draw(current, plan) end
+  if nearMoved or (plan and plan.key or nil) ~= self.guideKey or (plan and self:RoadDanger(plan) ~= self.drawnRoad) then
+    self:Draw(current, plan)
+  end
 end
 
 --- The flight master near the player whose path the character lacks (Flights:Nearby, under `routeFlightPaths`), on the
@@ -518,9 +639,13 @@ function Route:NearbyFlight(current)
     near, why, weighed, yards = ns.Flights:Nearby(playerPoint(), current.value.elements)
   end
   local id = weighed and weighed.id or nil
-  ns.Journal:AppendChanged("fp-nearby", weighed and weighed.name or "none",
-    { id = id, why = why, yards = yards and math.floor(yards + 0.5) or nil, place = weighed and weighed.town or nil, step = current and current.value.id or nil },
-    tostring(id) .. "|" .. why)
+  ns.Journal:AppendChanged("fp-nearby", weighed and weighed.name or "none", {
+    id = id,
+    why = why,
+    yards = yards and math.floor(yards + 0.5) or nil,
+    place = weighed and weighed.town or nil,
+    step = current and current.value.id or nil,
+  }, tostring(id) .. "|" .. why)
   local moved = (near and near.id) ~= (self.nearby and self.nearby.id)
   self.nearby = near
   if moved then self.nearbyAimed = nil end
@@ -533,7 +658,11 @@ end
 function Route:AimNearby()
   local near = self.nearby
   self.nearbyAimed = near and self.nearbyAimed ~= near.id and near.id or nil
-  ns.Journal:Append("fp-nearby-aim", near and near.name or "none", { id = near and near.id, aimed = self.nearbyAimed ~= nil })
+  ns.Journal:Append(
+    "fp-nearby-aim",
+    near and near.name or "none",
+    { id = near and near.id, aimed = self.nearbyAimed ~= nil }
+  )
   if self.current then self:Draw(self.current, self.plan) end
   return self.nearbyAimed ~= nil
 end
@@ -572,9 +701,16 @@ function Route:Refresh()
   local character = ns.Plan:Character()
   local ctx = onTaxi and self:Context()
   local shown = onTaxi and self.current and not settled(self.current.value, ctx) and self.current or nil
-  local kept = onTaxi and type(character.heldStep) == "table" and character.heldStep.id and not settled(character.heldStep, ctx)
-    and character.heldStep or nil
-  local held = onTaxi and ns.Features:IsOn("routeLine") and (shown or (not self.current and kept and heldAs(self, kept))) or nil
+  local kept = onTaxi
+      and type(character.heldStep) == "table"
+      and character.heldStep.id
+      and not settled(character.heldStep, ctx)
+      and character.heldStep
+    or nil
+  local held = onTaxi
+      and ns.Features:IsOn("routeLine")
+      and (shown or (not self.current and kept and heldAs(self, kept)))
+    or nil
   local current = held or (ns.Features:IsOn("routeLine") and self:Current()) or nil
   if current and not held and not logUnread() then remember(current) end
   self.current = current
@@ -591,11 +727,18 @@ function Route:Refresh()
   local choice = self.flightChoice
   if choice and current and choice.step == current.value.id then
     local leg = plan and plan.kind == "flight" and ("fly:" .. tostring(plan.to)) or "no flight"
-    ns.Journal:AppendChanged("travel-flight", choice.step, { leg = leg, masters = choice.masters }, choice.step .. "|" .. leg .. "|" .. choice.masters)
+    ns.Journal:AppendChanged(
+      "travel-flight",
+      choice.step,
+      { leg = leg, masters = choice.masters },
+      choice.step .. "|" .. leg .. "|" .. choice.masters
+    )
   end
   if not moved then
     if laterMoved then
-      for _, fn in ipairs(stepListeners) do fn() end
+      for _, fn in ipairs(stepListeners) do
+        fn()
+      end
       self:Draw(current, plan)
     elseif nearMoved or key ~= self.guideKey or (current and viewNow(self, current).text ~= self.drawnText) then
       self:Draw(current, plan)
@@ -603,18 +746,32 @@ function Route:Refresh()
     return current
   end
   self.lastId = id
-  for _, fn in ipairs(stepListeners) do fn() end
+  for _, fn in ipairs(stepListeners) do
+    fn()
+  end
   local highlight
   if current then
     local step, ctx = current.value, self:Context()
     local point, pmap, px, py = self:Point(step), api.PlayerMapPosition()
     local a = plan and plan.arrow
     ns.Journal:Append("route-step", step.id, {
-      guide = step.guide, index = step.index, variant = step.variant, level = ctx.level, quests = questIds(step),
-      text = step.text, source = current.provenance.sourceId, uiMapId = point and point.uiMapId, x = point and point.x, y = point and point.y,
+      guide = step.guide,
+      index = step.index,
+      variant = step.variant,
+      level = ctx.level,
+      quests = questIds(step),
+      text = step.text,
+      source = current.provenance.sourceId,
+      uiMapId = point and point.uiMapId,
+      x = point and point.x,
+      y = point and point.y,
       at = pmap and string.format("%s:%.3f,%.3f", tostring(pmap), px or 0, py or 0) or nil,
-      arrow = a and (a.uiMapId and string.format("%s:%.3f,%.3f", tostring(a.uiMapId), a.x, a.y)
-        or string.format("world%s:%.1f,%.1f", tostring(a.instance), a.x, a.y)) or nil,
+      arrow = a and (a.uiMapId and string.format("%s:%.3f,%.3f", tostring(a.uiMapId), a.x, a.y) or string.format(
+        "world%s:%.1f,%.1f",
+        tostring(a.instance),
+        a.x,
+        a.y
+      )) or nil,
     })
     highlight = ns.RoutePort.Highlight(step, ctx, state)
   end
@@ -638,8 +795,20 @@ end
 Route.Schedule = api.Coalesced(0.2, function() Route:Refresh() end)
 
 local function schedule() Route:Schedule() end
-for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "QUEST_ACCEPTED",
-  "QUEST_REMOVED", "QUEST_LOG_UPDATE", "PLAYER_XP_UPDATE", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_CONTROL_GAINED" }) do
+for _, event in ipairs({
+  "PLAYER_ENTERING_WORLD",
+  "ZONE_CHANGED_NEW_AREA",
+  "ZONE_CHANGED",
+  "ZONE_CHANGED_INDOORS",
+  "QUEST_ACCEPTED",
+  "QUEST_REMOVED",
+  "QUEST_LOG_UPDATE",
+  "PLAYER_XP_UPDATE",
+  "PLAYER_DEAD",
+  "PLAYER_ALIVE",
+  "PLAYER_UNGHOST",
+  "PLAYER_CONTROL_GAINED",
+}) do
   ns.Events:On(event, schedule)
 end
 ns.Events:On("BAG_UPDATE_DELAYED", function()
@@ -692,12 +861,22 @@ ns.Events:On("PLAYER_LEVEL_UP", function(level)
 end)
 
 function Route:Loading()
-  return (ns.RouteData ~= nil and ns.RouteData:Loading()) or (self.current == nil and ns.ThreatHolds ~= nil and ns.ThreatHolds.warming == true)
+  return (ns.RouteData ~= nil and ns.RouteData:Loading())
+    or (self.current == nil and ns.ThreatHolds ~= nil and ns.ThreatHolds.warming == true)
 end
 
 local function redraw() Route:Redraw() end
-for _, option in ipairs({ "routeLine", "routeArrow", "deathArrow", "trainingStops", "classQuests", "routeTurnIns", "routeGroupQuests",
-  "routeGrindFill", "routeFlightPaths" }) do
+for _, option in ipairs({
+  "routeLine",
+  "routeArrow",
+  "deathArrow",
+  "trainingStops",
+  "classQuests",
+  "routeTurnIns",
+  "routeGroupQuests",
+  "routeGrindFill",
+  "routeFlightPaths",
+}) do
   ns.Features:OnChange(option, redraw)
 end
 if ns.RouteData then ns.RouteData:OnLoaded(redraw) end

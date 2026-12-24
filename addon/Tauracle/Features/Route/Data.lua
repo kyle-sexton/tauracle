@@ -10,7 +10,11 @@ function Data:Loading() return self.state == "waiting" or self.state == "loading
 
 function Data:Missing()
   if self:Loading() then return "route loading" end
-  return string.format("%s did not load (%s); run node tools/route.mjs and node tools/link.mjs", tostring(self.addon), tostring(self.reason))
+  return string.format(
+    "%s did not load (%s); run node tools/route.mjs and node tools/link.mjs",
+    tostring(self.addon),
+    tostring(self.reason)
+  )
 end
 
 function Data:Receive(data) self.received = data end
@@ -25,9 +29,14 @@ local function finish(self, state, fields)
   self.state = state
   fields.status = state
   ns.Journal:Append("route-data", self.addon, fields)
-  api.After(0, api.Protect("route data", function()
-    for _, fn in ipairs(self.listeners) do fn() end
-  end))
+  api.After(
+    0,
+    api.Protect("route data", function()
+      for _, fn in ipairs(self.listeners) do
+        fn()
+      end
+    end)
+  )
 end
 
 function Data:Load()
@@ -43,16 +52,22 @@ function Data:Load()
       reprobe("Aggregate")
       return finish(self, "failed", { reason = self.reason })
     end
-    api.After(0, api.Protect("route data", function()
-      ns.GeneratedRoute = data.route
-      reprobe("RestedXP")
-      api.After(0, api.Protect("route data", function()
-        ns.GeneratedAggregate = data.aggregate
-        reprobe("Aggregate")
-        self.received = nil
-        finish(self, "loaded", { route = data.route ~= nil, aggregate = data.aggregate ~= nil })
-      end))
-    end))
+    api.After(
+      0,
+      api.Protect("route data", function()
+        ns.GeneratedRoute = data.route
+        reprobe("RestedXP")
+        api.After(
+          0,
+          api.Protect("route data", function()
+            ns.GeneratedAggregate = data.aggregate
+            reprobe("Aggregate")
+            self.received = nil
+            finish(self, "loaded", { route = data.route ~= nil, aggregate = data.aggregate ~= nil })
+          end)
+        )
+      end)
+    )
   end)
 end
 

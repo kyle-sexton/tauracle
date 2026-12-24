@@ -26,20 +26,23 @@ describe("ClientApi.QuestDifficulty", function()
     expect({ api.QuestDifficulty(6442), api.QuestDifficulty(6563) }).to_equal({ "trivial", "fair" })
   end)
 
-  it("is nil before the game has the quest's data, for a value it does not name, or on a client without the call", function()
-    cached[1062], difficulty[1062] = false, 40
-    cached[899], difficulty[899] = true, 99
-    expect({ api.QuestDifficulty(1062), api.QuestDifficulty(899) }).to_equal({})
-    C_PlayerInfo = nil
-    expect(api.QuestDifficulty(6442)).to_be_nil()
-    install()
-    Enum = nil
-    expect(api.QuestDifficulty(6442)).to_be_nil()
-    install()
-    HaveQuestData = nil
-    expect(api.QuestDifficulty(6442)).to_be_nil()
-    install()
-  end)
+  it(
+    "is nil before the game has the quest's data, for a value it does not name, or on a client without the call",
+    function()
+      cached[1062], difficulty[1062] = false, 40
+      cached[899], difficulty[899] = true, 99
+      expect({ api.QuestDifficulty(1062), api.QuestDifficulty(899) }).to_equal({})
+      C_PlayerInfo = nil
+      expect(api.QuestDifficulty(6442)).to_be_nil()
+      install()
+      Enum = nil
+      expect(api.QuestDifficulty(6442)).to_be_nil()
+      install()
+      HaveQuestData = nil
+      expect(api.QuestDifficulty(6442)).to_be_nil()
+      install()
+    end
+  )
 end)
 
 describe("Rules.IsGray", function()
@@ -52,8 +55,12 @@ describe("Rules.IsGray", function()
 
   it("uses the level rule when the game gives no difficulty", function()
     cached[30] = false
-    expect({ Rules.IsGray(30, 16, 27, 5), Rules.IsGray(30, 22, 27, 5), Rules.IsGray(30, 21, 27, 5), Rules.IsGray(nil, 16, 27, 5) })
-      .to_equal({ true, false, true, true })
+    expect({
+      Rules.IsGray(30, 16, 27, 5),
+      Rules.IsGray(30, 22, 27, 5),
+      Rules.IsGray(30, 21, 27, 5),
+      Rules.IsGray(nil, 16, 27, 5),
+    }).to_equal({ true, false, true, true })
     expect({ Rules.IsGray(30, nil, 27, 5), Rules.IsGray(30, 0, 27, 5) }).to_equal({ false, false })
   end)
 
@@ -69,9 +76,18 @@ end)
 describe("Triage reads the game's difficulty", function()
   local who = { level = 27, greenRange = 5, needed = 30000 }
   local function q(fields)
-    local t = { id = 6442, name = "Naga at the Zoram Strand", level = 25, xp = 2000, onRoute = false, followers = {},
-      reward = { value = 0 } }
-    for k, v in pairs(fields) do t[k] = v end
+    local t = {
+      id = 6442,
+      name = "Naga at the Zoram Strand",
+      level = 25,
+      xp = 2000,
+      onRoute = false,
+      followers = {},
+      reward = { value = 0 },
+    }
+    for k, v in pairs(fields) do
+      t[k] = v
+    end
     return t
   end
 

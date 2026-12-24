@@ -33,9 +33,17 @@ local function signature(read)
 end
 
 local function entry(read, edits, edited, why)
-  return { context = Context.Label(read.ctx, roles()), size = read.ctx.size, mode = read.eff.mode or "none",
-    by = read.eff.by, key = read.key or "none", spec = read.tab or "none", edits = edits or 0, macros = edited or "",
-    why = why or "" }
+  return {
+    context = Context.Label(read.ctx, roles()),
+    size = read.ctx.size,
+    mode = read.eff.mode or "none",
+    by = read.eff.by,
+    key = read.key or "none",
+    spec = read.tab or "none",
+    edits = edits or 0,
+    macros = edited or "",
+    why = why or "",
+  }
 end
 
 local inspectNext
@@ -58,7 +66,9 @@ function Context:Settle(reason)
   local edits, edited, why
   if cs and cs.SyncBodies then
     edits, edited = cs:SyncBodies()
-    if edits == nil then why, edited = edited, "" end
+    if edits == nil then
+      why, edited = edited, ""
+    end
   else
     why = "no combat setup"
   end
@@ -135,24 +145,39 @@ end
 function Context:NowSections()
   local line = self:LineText()
   if not line then return {} end
-  local lines = { line, "Next mode cycles Auto, Solo, Group and your profiles; Settings, Combat turns auto switching off." }
+  local lines =
+    { line, "Next mode cycles Auto, Solo, Group and your profiles; Settings, Combat turns auto switching off." }
   local cs = ns.Facade.CombatSetup
   local s = ns.Plan:Character().combatSetup
   if not (cs and ns.Features:IsOn("combatSetup") and type(s) == "table" and s.confirmed) then
     lines[#lines + 1] = "The macros change once combat setup is done."
   end
-  return { { title = "Play mode", lines = lines,
-    actions = { { label = "Next mode", run = api.Protect("ContextNext", function() Context:NextChoice() end) } } } }
+  return {
+    {
+      title = "Play mode",
+      lines = lines,
+      actions = { { label = "Next mode", run = api.Protect("ContextNext", function() Context:NextChoice() end) } },
+    },
+  }
 end
 
-local function settleSoon() ns.CombatQueue:Run(function() Context:Settle("setting") end) end
+local function settleSoon()
+  ns.CombatQueue:Run(function() Context:Settle("setting") end)
+end
 
 ns.Events:On("PLAYER_ENTERING_WORLD", function(isLogin, isReload)
-  if isLogin or isReload then return ns.CombatQueue:Run(function() Context:Settle("load") end) end
+  if isLogin or isReload then
+    return ns.CombatQueue:Run(function() Context:Settle("load") end)
+  end
   Context:Queue("zone")
 end)
-for _, event in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "ZONE_CHANGED_NEW_AREA", "PLAYER_TALENT_UPDATE",
-  "CHARACTER_POINTS_CHANGED" }) do
+for _, event in ipairs({
+  "GROUP_ROSTER_UPDATE",
+  "PLAYER_ROLES_ASSIGNED",
+  "ZONE_CHANGED_NEW_AREA",
+  "PLAYER_TALENT_UPDATE",
+  "CHARACTER_POINTS_CHANGED",
+}) do
   ns.Events:On(event, function() Context:Queue(event) end)
 end
 ns.Settings:OnChange("playMode", settleSoon)

@@ -52,7 +52,9 @@ end
 function ClientApi.Locale() return GetLocale() end
 
 function ClientApi.HostileTarget()
-  return plain(UnitExists("target")) == true and plain(UnitCanAttack("player", "target")) == true and plain(UnitIsDead("target")) ~= true
+  return plain(UnitExists("target")) == true
+    and plain(UnitCanAttack("player", "target")) == true
+    and plain(UnitIsDead("target")) ~= true
 end
 
 function ClientApi.NameplateUnits()
@@ -119,13 +121,15 @@ function ClientApi.Protect(where, fn)
   end
 end
 
-function ClientApi.HandlerTrace()
-  return table.concat(running, ">", 1, math.max(#running - 1, 0)), startedBefore
-end
+function ClientApi.HandlerTrace() return table.concat(running, ">", 1, math.max(#running - 1, 0)), startedBefore end
 
 function ClientApi.BlockedContext()
   local stack = debugstack and debugstack(2, 12, 0) or ""
-  return { combat = ClientApi.InCombat(), dead = plain(UnitIsDeadOrGhost("player")) == true, stack = string.sub(stack, 1, 1200) }
+  return {
+    combat = ClientApi.InCombat(),
+    dead = plain(UnitIsDeadOrGhost("player")) == true,
+    stack = string.sub(stack, 1, 1200),
+  }
 end
 
 function ClientApi.ErrorCount() return errorCount end
@@ -147,7 +151,9 @@ end
 
 function ClientApi.EachBagSlot(fn)
   for bag = 0, 4 do
-    for slot = 1, C_Container.GetContainerNumSlots(bag) do fn(bag, slot) end
+    for slot = 1, C_Container.GetContainerNumSlots(bag) do
+      fn(bag, slot)
+    end
   end
 end
 
@@ -171,7 +177,9 @@ function ClientApi.ShowTooltip(owner, fill, lines)
   if not tip then return end
   tip:SetOwner(owner, "ANCHOR_RIGHT")
   fill(tip)
-  for _, line in ipairs(lines or {}) do tip:AddLine(line, 0.8, 0.8, 0.8, true) end
+  for _, line in ipairs(lines or {}) do
+    tip:AddLine(line, 0.8, 0.8, 0.8, true)
+  end
   tip:Show()
 end
 

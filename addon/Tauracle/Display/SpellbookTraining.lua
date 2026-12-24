@@ -40,7 +40,9 @@ function View:Draw()
   local width = math.max(300, (self.root:GetWidth() or 0) - 2 * INSET - SCROLLBAR)
   if self.canvas.width ~= width then
     for _, p in pairs(self.canvas.pools or {}) do
-      for i = 1, #p do p[i]:Hide() end
+      for i = 1, #p do
+        p[i]:Hide()
+      end
     end
     self.canvas.pools, self.canvas.probe = {}, nil
     self.canvas.width = width
@@ -67,7 +69,11 @@ function View:Sync()
   else
     self.active = false
   end
-  if self.active then self.launcher:LockHighlight() else self.launcher:UnlockHighlight() end
+  if self.active then
+    self.launcher:LockHighlight()
+  else
+    self.launcher:UnlockHighlight()
+  end
   local was = self.root:IsShown()
   self.root:SetShown(self.active == true)
   if self.active and not was then self:Draw() end
@@ -94,7 +100,10 @@ function View:BuildTab()
     if self.active then self.tab = api.SpellBookState(book).tab end
     self:Sync()
   end)
-  launcher:SetScript("OnEnter", function(f) tooltip(f, "What can I train?", "Tauracle's Training list, here in the spellbook.") end)
+  launcher:SetScript(
+    "OnEnter",
+    function(f) tooltip(f, "What can I train?", "Tauracle's Training list, here in the spellbook.") end
+  )
   launcher:SetScript("OnLeave", function() api.HideTooltip() end)
   local since = 0
   launcher:SetScript("OnUpdate", function(_, elapsed)
@@ -121,10 +130,13 @@ function View:BuildTab()
   content:SetSize(300, 1)
   scroll:SetScrollChild(content)
   self.root, self.scroll = root, scroll
-  self.canvas = { content = content, onFilter = function(text)
-    self.filter = text
-    self:Draw()
-  end }
+  self.canvas = {
+    content = content,
+    onFilter = function(text)
+      self.filter = text
+      self:Draw()
+    end,
+  }
   root:SetScript("OnSizeChanged", function() self:Draw() end)
   root:Hide()
 end
@@ -135,7 +147,10 @@ function View:BuildButton()
   b:SetPoint("TOPRIGHT", self.book, "TOPRIGHT", -40, -30)
   b:SetText("What can I train?")
   b:SetScript("OnClick", function() ns.Facade.Window:Open("training") end)
-  b:SetScript("OnEnter", function(f) tooltip(f, "What can I train?", "Opens Tauracle's window on its Training tab.") end)
+  b:SetScript(
+    "OnEnter",
+    function(f) tooltip(f, "What can I train?", "Opens Tauracle's window on its Training tab.") end
+  )
   b:SetScript("OnLeave", function() api.HideTooltip() end)
   self.button = b
 end
@@ -167,7 +182,9 @@ local changed = api.Coalesced(0.2, function()
 end)
 
 ns.Events:On("PLAYER_LOGIN", function()
-  api.OnSpellBookLoaded(function() ns.CombatQueue:Run(function() View:Attach() end) end)
+  api.OnSpellBookLoaded(function()
+    ns.CombatQueue:Run(function() View:Attach() end)
+  end)
 end)
 ns.Events:On("ACTIONBAR_SLOT_CHANGED", changed)
 ns.Events:On("SPELLS_CHANGED", changed)

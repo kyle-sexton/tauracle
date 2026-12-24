@@ -36,7 +36,9 @@ describe("Pull score: damage taken killing the pull one at a time, an even norma
   for _, c in ipairs(CASES) do
     it(c[1], function()
       local mobs = {}
-      for _, m in ipairs(c[2]) do mobs[#mobs + 1] = { level = m[1], rank = m[2] } end
+      for _, m in ipairs(c[2]) do
+        mobs[#mobs + 1] = { level = m[1], rank = m[2] }
+      end
       local score = T.Score(mobs, 28)
       expect({ c[1], near(score, c[3]) and c[3] or score }).to_equal({ c[1], c[3] })
     end)
@@ -45,24 +47,42 @@ end)
 
 describe("The expected pull around the target", function()
   local AROUND = {
-    { 1, 0.5, 0.5 }, { 1, 0.505, 0.5 },
-    { 2, 0.515, 0.5 }, { 2, 0.5, 0.52 }, { 2, 0.53, 0.5 },
+    { 1, 0.5, 0.5 },
+    { 1, 0.505, 0.5 },
+    { 2, 0.515, 0.5 },
+    { 2, 0.5, 0.52 },
+    { 2, 0.53, 0.5 },
     { 3, 0.5, 0.48 },
     { 4, 0.5, 0.501 },
     { 5, 0.5, 0.491 },
     { 6, 0.509, 0.5 },
   }
   local CASES = {
-    { "Horde at 28: two Snarlers in aggro range, the gray Pup by its kin; not the Galak at 20 yards, the gray Scout, the Brave or Steelsnap's other spawn",
-      input(AROUND, 28), { "Pesterhide Pup", "Pesterhide Snarler", "Pesterhide Snarler" } },
-    { "Alliance at 28: the Brave at the target is hostile to them",
-      input(AROUND, 28, "Alliance"), { "Freewind Brave", "Pesterhide Pup", "Pesterhide Snarler", "Pesterhide Snarler" } },
-    { "Horde at 30: the Snarler at 20 yards is out of its 19-yard reach",
-      input(AROUND, 30), { "Pesterhide Pup", "Pesterhide Snarler" } },
-    { "Horde at 26: the Galak (27) reaches 21 yards",
-      input(AROUND, 26), { "Galak Mauler", "Pesterhide Pup", "Pesterhide Snarler", "Pesterhide Snarler" } },
-    { "a target that is not unique: its other spawn 5 yards off is one more",
-      input(AROUND, 28, "Horde", false), { "Pesterhide Pup", "Pesterhide Snarler", "Pesterhide Snarler", "Steelsnap" } },
+    {
+      "Horde at 28: two Snarlers in aggro range, the gray Pup by its kin; not the Galak at 20 yards, the gray Scout, the Brave or Steelsnap's other spawn",
+      input(AROUND, 28),
+      { "Pesterhide Pup", "Pesterhide Snarler", "Pesterhide Snarler" },
+    },
+    {
+      "Alliance at 28: the Brave at the target is hostile to them",
+      input(AROUND, 28, "Alliance"),
+      { "Freewind Brave", "Pesterhide Pup", "Pesterhide Snarler", "Pesterhide Snarler" },
+    },
+    {
+      "Horde at 30: the Snarler at 20 yards is out of its 19-yard reach",
+      input(AROUND, 30),
+      { "Pesterhide Pup", "Pesterhide Snarler" },
+    },
+    {
+      "Horde at 26: the Galak (27) reaches 21 yards",
+      input(AROUND, 26),
+      { "Galak Mauler", "Pesterhide Pup", "Pesterhide Snarler", "Pesterhide Snarler" },
+    },
+    {
+      "a target that is not unique: its other spawn 5 yards off is one more",
+      input(AROUND, 28, "Horde", false),
+      { "Pesterhide Pup", "Pesterhide Snarler", "Pesterhide Snarler", "Steelsnap" },
+    },
   }
   for _, c in ipairs(CASES) do
     it(c[1], function()
@@ -87,28 +107,67 @@ describe("The expected pull around the target", function()
 end)
 
 describe("A patrol counts in the pull when its path passes within its reach of the spot", function()
-  MOBS[8] = { id = 8, name = "Rok'Alim the Pounder", minLevel = 30, maxLevel = 30, rank = "normal", family = "Giant", react = HOSTILE }
-  MOBS[9] = { id = 9, name = "Freewind Patrol", minLevel = 30, maxLevel = 30, rank = "normal", family = "Humanoid", react = { Horde = "friendly", Alliance = "hostile" } }
+  MOBS[8] = {
+    id = 8,
+    name = "Rok'Alim the Pounder",
+    minLevel = 30,
+    maxLevel = 30,
+    rank = "normal",
+    family = "Giant",
+    react = HOSTILE,
+  }
+  MOBS[9] = {
+    id = 9,
+    name = "Freewind Patrol",
+    minLevel = 30,
+    maxLevel = 30,
+    rank = "normal",
+    family = "Humanoid",
+    react = { Horde = "friendly", Alliance = "hostile" },
+  }
   local TARGET = { { 1, 0.5, 0.5 } }
-  local function with(spawns, patrols, level)
-    return input(spawns, level or 28, nil, nil, patrols)
-  end
+  local function with(spawns, patrols, level) return input(spawns, level or 28, nil, nil, patrols) end
   local CASES = {
-    { "a level 30 patrol walking 15 yards off: inside the 22 yards a +2 mob reaches at 28",
-      with(TARGET, { { 8, 0.4, 0.515, 0.6, 0.515 } }), { "Rok'Alim the Pounder" } },
+    {
+      "a level 30 patrol walking 15 yards off: inside the 22 yards a +2 mob reaches at 28",
+      with(TARGET, { { 8, 0.4, 0.515, 0.6, 0.515 } }),
+      { "Rok'Alim the Pounder" },
+    },
     { "the same path 25 yards off: outside its 22 yards", with(TARGET, { { 8, 0.4, 0.525, 0.6, 0.525 } }), {} },
-    { "a path 23 yards off: outside its reach at 28, inside the 24 yards it reaches at 26", with(TARGET, { { 8, 0.4, 0.523, 0.6, 0.523 } }, 26), { "Rok'Alim the Pounder" } },
+    {
+      "a path 23 yards off: outside its reach at 28, inside the 24 yards it reaches at 26",
+      with(TARGET, { { 8, 0.4, 0.523, 0.6, 0.523 } }, 26),
+      { "Rok'Alim the Pounder" },
+    },
     { "the 23-yard path at 28", with(TARGET, { { 8, 0.4, 0.523, 0.6, 0.523 } }), {} },
-    { "both ends 100 yards away, the leg between passes 10 yards off", with(TARGET, { { 8, 0.4, 0.51, 0.6, 0.51 } }), { "Rok'Alim the Pounder" } },
-    { "a path of many legs counts once", with(TARGET, { { 8, 0.4, 0.51, 0.5, 0.51, 0.6, 0.51, 0.5, 0.49, 0.4, 0.51 } }), { "Rok'Alim the Pounder" } },
-    { "a gray patrol of the target's family 8 yards off joins by kin", with(TARGET, { { 5, 0.4, 0.508, 0.6, 0.508 } }), { "Pesterhide Pup" } },
+    {
+      "both ends 100 yards away, the leg between passes 10 yards off",
+      with(TARGET, { { 8, 0.4, 0.51, 0.6, 0.51 } }),
+      { "Rok'Alim the Pounder" },
+    },
+    {
+      "a path of many legs counts once",
+      with(TARGET, { { 8, 0.4, 0.51, 0.5, 0.51, 0.6, 0.51, 0.5, 0.49, 0.4, 0.51 } }),
+      { "Rok'Alim the Pounder" },
+    },
+    {
+      "a gray patrol of the target's family 8 yards off joins by kin",
+      with(TARGET, { { 5, 0.4, 0.508, 0.6, 0.508 } }),
+      { "Pesterhide Pup" },
+    },
     { "a gray patrol of another family 8 yards off does not", with(TARGET, { { 6, 0.4, 0.508, 0.6, 0.508 } }), {} },
     { "a patrol friendly to the player is no add", with(TARGET, { { 9, 0.4, 0.505, 0.6, 0.505 } }), {} },
     { "the target's own patrol is the target, not an add", with(TARGET, { { 1, 0.4, 0.505, 0.6, 0.505 } }), {} },
-    { "a patrol whose mob already stands in reach as a spawn is that mob, counted once",
-      with({ { 1, 0.5, 0.5 }, { 8, 0.51, 0.5 } }, { { 8, 0.4, 0.505, 0.6, 0.505 } }), { "Rok'Alim the Pounder" } },
-    { "two patrols of one mob are two mobs", with(TARGET, { { 8, 0.4, 0.51, 0.6, 0.51 }, { 8, 0.4, 0.49, 0.6, 0.49 } }),
-      { "Rok'Alim the Pounder", "Rok'Alim the Pounder" } },
+    {
+      "a patrol whose mob already stands in reach as a spawn is that mob, counted once",
+      with({ { 1, 0.5, 0.5 }, { 8, 0.51, 0.5 } }, { { 8, 0.4, 0.505, 0.6, 0.505 } }),
+      { "Rok'Alim the Pounder" },
+    },
+    {
+      "two patrols of one mob are two mobs",
+      with(TARGET, { { 8, 0.4, 0.51, 0.6, 0.51 }, { 8, 0.4, 0.49, 0.6, 0.49 } }),
+      { "Rok'Alim the Pounder", "Rok'Alim the Pounder" },
+    },
   }
   for _, c in ipairs(CASES) do
     it(c[1], function() expect(names(T.Pull(c[2]))).to_equal(c[3]) end)
@@ -117,7 +176,11 @@ describe("A patrol counts in the pull when its path passes within its reach of t
   it("a patrol add is placed at the nearest point of its path, its distance the leg's", function()
     local pull = T.Pull(with(TARGET, { { 8, 0.4, 0.51, 0.6, 0.51 } }))
     local a = pull.adds[1]
-    expect({ math.floor(a.yards + 0.5), math.floor(a.x * 1000 + 0.5), math.floor(a.y * 1000 + 0.5) }).to_equal({ 10, 500, 510 })
+    expect({ math.floor(a.yards + 0.5), math.floor(a.x * 1000 + 0.5), math.floor(a.y * 1000 + 0.5) }).to_equal({
+      10,
+      500,
+      510,
+    })
   end)
 
   it("a source with no patrols still assesses the spawns", function()
@@ -128,27 +191,48 @@ end)
 
 describe("The hostile mobs within reach of a spot count patrols too", function()
   it("a level 30 patrol 15 yards off is within reach at 28; 25 yards off it is not", function()
-    local function around(y)
-      return T.Around(place(0.5, 0.5, 28, "Horde", source({}, { { 8, 0.4, y, 0.6, y } }))).text
-    end
-    expect({ around(0.515), around(0.525) }).to_equal({ "1 hostile mob within reach: 1 Rok'Alim the Pounder (30)", "no hostile mob within reach" })
+    local function around(y) return T.Around(place(0.5, 0.5, 28, "Horde", source({}, { { 8, 0.4, y, 0.6, y } }))).text end
+    expect({ around(0.515), around(0.525) }).to_equal({
+      "1 hostile mob within reach: 1 Rok'Alim the Pounder (30)",
+      "no hostile mob within reach",
+    })
   end)
 end)
 
 describe("Hold and warning", function()
   local TWO_ADDS = { { 1, 0.5, 0.5 }, { 2, 0.505, 0.5 }, { 2, 0.5, 0.505 } }
   local CASES = {
-    { "a +2 target with two +1 adds at 28 is held until 32", input(TWO_ADDS, 28), 32,
-      "Steelsnap is level 30 (+2) with 2 Pesterhide Snarler (29) close by: likely a 3-mob pull. Come back at 32, pull the Pesterhide Snarlers first, or bring help." },
-    { "at 31 it still holds for 32", input(TWO_ADDS, 31), 32,
-      "Steelsnap is level 30 (-1) with 2 Pesterhide Snarler (29) close by: likely a 3-mob pull. Come back at 32, pull the Pesterhide Snarlers first, or bring help." },
-    { "at 32 it is released and still warns of the pull", input(TWO_ADDS, 32), 32,
-      "Steelsnap is level 30 (-2) with 2 Pesterhide Snarler (29) close by: likely a 3-mob pull. Pull the Pesterhide Snarlers first." },
+    {
+      "a +2 target with two +1 adds at 28 is held until 32",
+      input(TWO_ADDS, 28),
+      32,
+      "Steelsnap is level 30 (+2) with 2 Pesterhide Snarler (29) close by: likely a 3-mob pull. Come back at 32, pull the Pesterhide Snarlers first, or bring help.",
+    },
+    {
+      "at 31 it still holds for 32",
+      input(TWO_ADDS, 31),
+      32,
+      "Steelsnap is level 30 (-1) with 2 Pesterhide Snarler (29) close by: likely a 3-mob pull. Come back at 32, pull the Pesterhide Snarlers first, or bring help.",
+    },
+    {
+      "at 32 it is released and still warns of the pull",
+      input(TWO_ADDS, 32),
+      32,
+      "Steelsnap is level 30 (-2) with 2 Pesterhide Snarler (29) close by: likely a 3-mob pull. Pull the Pesterhide Snarlers first.",
+    },
     { "the target alone at +2 is no hold and no warning", input({ { 1, 0.5, 0.5 } }, 28), 28, nil },
-    { "the target alone at +3 is no hold but a warning", input({ { 1, 0.5, 0.5 } }, 27), 27,
-      "Steelsnap is level 30 (+3): start it at full health." },
-    { "the target alone at +4 is held until +3, the red rule's edge", input({ { 1, 0.5, 0.5 } }, 26), 27,
-      "Steelsnap is level 30 (+4). Come back at 27 or bring help." },
+    {
+      "the target alone at +3 is no hold but a warning",
+      input({ { 1, 0.5, 0.5 } }, 27),
+      27,
+      "Steelsnap is level 30 (+3): start it at full health.",
+    },
+    {
+      "the target alone at +4 is held until +3, the red rule's edge",
+      input({ { 1, 0.5, 0.5 } }, 26),
+      27,
+      "Steelsnap is level 30 (+4). Come back at 27 or bring help.",
+    },
   }
   for _, c in ipairs(CASES) do
     it(c[1], function()
@@ -159,7 +243,15 @@ describe("Hold and warning", function()
   end
 
   it("an elite pull out of reach within the look-ahead says to skip it or bring help", function()
-    MOBS[7] = { id = 7, name = "Fury Elite", minLevel = 40, maxLevel = 40, rank = "elite", family = "Demon", react = { Horde = "hostile" } }
+    MOBS[7] = {
+      id = 7,
+      name = "Fury Elite",
+      minLevel = 40,
+      maxLevel = 40,
+      rank = "elite",
+      family = "Demon",
+      react = { Horde = "hostile" },
+    }
     local i = input({ { 7, 0.5, 0.5 } }, 28)
     i.target = 7
     expect(T.HoldUntil(i)).to_be_nil()
@@ -169,8 +261,12 @@ end)
 
 describe("A quest's threat: the median spot of each kill objective, the worst objective deciding", function()
   local SPOTS = {
-    { 1, 0.2, 0.2 }, { 2, 0.205, 0.2 }, { 2, 0.2, 0.205 },
-    { 1, 0.5, 0.5 }, { 2, 0.505, 0.5 }, { 2, 0.5, 0.505 },
+    { 1, 0.2, 0.2 },
+    { 2, 0.205, 0.2 },
+    { 2, 0.2, 0.205 },
+    { 1, 0.5, 0.5 },
+    { 2, 0.505, 0.5 },
+    { 2, 0.5, 0.505 },
     { 1, 0.8, 0.8 },
     { 3, 0.3, 0.7 },
   }
@@ -181,7 +277,13 @@ describe("A quest's threat: the median spot of each kill objective, the worst ob
     { "two of three Steelsnap spots hold two Snarlers: held until 32", { STEELSNAP }, 28, 32, 3 },
     { "the Galak alone is no hold", { GALAK }, 28, 28, 1 },
     { "with the Galak too, Steelsnap's objective decides", { GALAK, STEELSNAP }, 28, 32, 3 },
-    { "on a map the size of which is unknown nothing is assessed", { { npcs = { 1 }, need = 1, points = { { uiMapId = 7, x = 0.2, y = 0.2 } } } }, 28, nil, nil },
+    {
+      "on a map the size of which is unknown nothing is assessed",
+      { { npcs = { 1 }, need = 1, points = { { uiMapId = 7, x = 0.2, y = 0.2 } } } },
+      28,
+      nil,
+      nil,
+    },
   }
   for _, c in ipairs(CASES) do
     it(c[1], function()
@@ -201,33 +303,80 @@ describe("A quest's threat: the median spot of each kill objective, the worst ob
     expect(T.Quest({ lone }, c).back).to_equal(32)
   end)
 
-  it("the level a held quest names is the first at which the whole quest is released, though its median spot moves (28: A 6.22, B 8.73, C 7.55; 29: C's add out of reach, A 4.32 the median; 30: A 3)", function()
-    MOBS[10] = { id = 10, name = "Even Giant", minLevel = 30, maxLevel = 30, rank = "normal", family = "Giant", react = { Horde = "hostile" } }
-    MOBS[11] = { id = 11, name = "Galak Brute", minLevel = 28, maxLevel = 28, rank = "elite", family = "Humanoid", react = { Horde = "hostile" } }
-    MOBS[12] = { id = 12, name = "High Wyvern", minLevel = 31, maxLevel = 31, rank = "normal", family = "Wyvern", react = { Horde = "hostile" } }
-    local spawns = { { 1, 0.25, 0.5 }, { 10, 0.253, 0.5 }, { 1, 0.5, 0.5 }, { 11, 0.516, 0.5 }, { 1, 0.75, 0.5 }, { 12, 0.7725, 0.5 } }
-    local o = { { npcs = { 1 }, need = 1, points = { P(0.25, 0.5), P(0.5, 0.5), P(0.75, 0.5) } } }
-    local function at(level)
-      local q = T.Quest(o, questCtx(level, spawns))
-      return { q.held, q.back }
+  it(
+    "the level a held quest names is the first at which the whole quest is released, though its median spot moves (28: A 6.22, B 8.73, C 7.55; 29: C's add out of reach, A 4.32 the median; 30: A 3)",
+    function()
+      MOBS[10] = {
+        id = 10,
+        name = "Even Giant",
+        minLevel = 30,
+        maxLevel = 30,
+        rank = "normal",
+        family = "Giant",
+        react = { Horde = "hostile" },
+      }
+      MOBS[11] = {
+        id = 11,
+        name = "Galak Brute",
+        minLevel = 28,
+        maxLevel = 28,
+        rank = "elite",
+        family = "Humanoid",
+        react = { Horde = "hostile" },
+      }
+      MOBS[12] = {
+        id = 12,
+        name = "High Wyvern",
+        minLevel = 31,
+        maxLevel = 31,
+        rank = "normal",
+        family = "Wyvern",
+        react = { Horde = "hostile" },
+      }
+      local spawns = {
+        { 1, 0.25, 0.5 },
+        { 10, 0.253, 0.5 },
+        { 1, 0.5, 0.5 },
+        { 11, 0.516, 0.5 },
+        { 1, 0.75, 0.5 },
+        { 12, 0.7725, 0.5 },
+      }
+      local o = { { npcs = { 1 }, need = 1, points = { P(0.25, 0.5), P(0.5, 0.5), P(0.75, 0.5) } } }
+      local function at(level)
+        local q = T.Quest(o, questCtx(level, spawns))
+        return { q.held, q.back }
+      end
+      expect({ at(28), at(29), at(30) }).to_equal({ { true, 30 }, { true, 30 }, { false, 30 } })
     end
-    expect({ at(28), at(29), at(30) }).to_equal({ { true, 30 }, { true, 30 }, { false, 30 } })
-  end)
+  )
 
   it("an item dropped by two mobs is assessed per dropper, each with its own spots", function()
-    local q = T.Quest({ { npcs = { 3, 1 }, need = 1, mobs = { { points = { P(0.3, 0.7) } },
-      { points = { P(0.5, 0.5) } } } } }, ctx(28))
+    local q = T.Quest(
+      { { npcs = { 3, 1 }, need = 1, mobs = { { points = { P(0.3, 0.7) } }, { points = { P(0.5, 0.5) } } } } },
+      ctx(28)
+    )
     expect({ q.pull.target.name, q.back }).to_equal({ "Galak Mauler", 28 })
   end)
 end)
 
 describe("The hostile mobs within reach of a spot, with no target (the death record)", function()
-  local SPOTS = { { 1, 0.5, 0.5 }, { 2, 0.505, 0.5 }, { 2, 0.5, 0.505 }, { 2, 0.53, 0.5 }, { 4, 0.5, 0.501 }, { 6, 0.509, 0.5 } }
+  local SPOTS =
+    { { 1, 0.5, 0.5 }, { 2, 0.505, 0.5 }, { 2, 0.5, 0.505 }, { 2, 0.53, 0.5 }, { 4, 0.5, 0.501 }, { 6, 0.509, 0.5 } }
   local CASES = {
-    { "Horde at 28: Steelsnap and two Snarlers; not the far Snarler, the Brave or the gray Scout", 28, "Horde",
-      "3 hostile mobs within reach: 1 Steelsnap (30), 2 Pesterhide Snarler (29)", 9.8496 },
-    { "Alliance at 28: the Brave too", 28, "Alliance",
-      "4 hostile mobs within reach: 1 Freewind Brave (elite, 30), 1 Steelsnap (30), 2 Pesterhide Snarler (29)", nil },
+    {
+      "Horde at 28: Steelsnap and two Snarlers; not the far Snarler, the Brave or the gray Scout",
+      28,
+      "Horde",
+      "3 hostile mobs within reach: 1 Steelsnap (30), 2 Pesterhide Snarler (29)",
+      9.8496,
+    },
+    {
+      "Alliance at 28: the Brave too",
+      28,
+      "Alliance",
+      "4 hostile mobs within reach: 1 Freewind Brave (elite, 30), 1 Steelsnap (30), 2 Pesterhide Snarler (29)",
+      nil,
+    },
   }
   for _, c in ipairs(CASES) do
     it(c[1], function()
@@ -244,19 +393,32 @@ describe("The hostile mobs within reach of a spot, with no target (the death rec
 end)
 
 describe("An NPC whose data spans more than SCALED_SPAN levels takes the level of the mob it stands by", function()
-  MOBS[12] = { id = 12, name = "Imp Minion", minLevel = 10, maxLevel = 58, rank = "normal", family = "Demon", react = HOSTILE }
+  MOBS[12] =
+    { id = 12, name = "Imp Minion", minLevel = 10, maxLevel = 58, rank = "normal", family = "Demon", react = HOSTILE }
   local SPOT = { { 1, 0.5, 0.5 }, { 12, 0.51, 0.5 } }
 
-  it("is clamped into its range, a narrow one keeps its top", function()
-    expect({ T.Level(MOBS[12], 34), T.Level(MOBS[12], 5), T.Level(MOBS[12], 70), T.Level(MOBS[2], 20), T.Level(MOBS[12]) })
-      .to_equal({ 34, 10, 58, 29, 58 })
-  end)
+  it(
+    "is clamped into its range, a narrow one keeps its top",
+    function()
+      expect({
+        T.Level(MOBS[12], 34),
+        T.Level(MOBS[12], 5),
+        T.Level(MOBS[12], 70),
+        T.Level(MOBS[2], 20),
+        T.Level(MOBS[12]),
+      }).to_equal({ 34, 10, 58, 29, 58 })
+    end
+  )
 
   it("scores and names a scaled add at the target's level, not its data's top", function()
     local pull = T.Pull(input(SPOT, 28))
     expect(names(pull)).to_equal({ "Imp Minion" })
-    expect(near(T.PullScore(pull, 28), T.Score({ { level = 30, rank = "normal" }, { level = 30, rank = "normal" } }, 28))).to_equal(true)
-    expect(T.Warning(pull, 28, 31)).to_equal("Steelsnap is level 30 (+2) with 1 Imp Minion (30) close by: likely a 2-mob pull. Come back at 31, pull the Imp Minion first, or bring help.")
+    expect(
+      near(T.PullScore(pull, 28), T.Score({ { level = 30, rank = "normal" }, { level = 30, rank = "normal" } }, 28))
+    ).to_equal(true)
+    expect(T.Warning(pull, 28, 31)).to_equal(
+      "Steelsnap is level 30 (+2) with 1 Imp Minion (30) close by: likely a 2-mob pull. Come back at 31, pull the Imp Minion first, or bring help."
+    )
   end)
 
   it("reads at the player's level in the danger text", function()

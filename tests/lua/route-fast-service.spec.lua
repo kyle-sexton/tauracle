@@ -78,9 +78,16 @@ reset()
 local LEVELS = { [747] = 1, [752] = 1, [753] = 3 }
 local registry = ns.SourceRegistry.New()
 registry:Register(ns.SourceAdapters.RestedXP)
-registry:Register({ id = "Levels", trust = "verified", probe = function() return true end, provides = { QuestSource = {
-  Quest = function(_, id) return LEVELS[id] and { id = id, name = "Quest " .. id, level = LEVELS[id] } or nil end,
-} } })
+registry:Register({
+  id = "Levels",
+  trust = "verified",
+  probe = function() return true end,
+  provides = {
+    QuestSource = {
+      Quest = function(_, id) return LEVELS[id] and { id = id, name = "Quest " .. id, level = LEVELS[id] } or nil end,
+    },
+  },
+})
 registry:Load()
 ns.Sources = registry
 
@@ -110,7 +117,12 @@ describe("Fast route service: abandoned quests", function()
     Route.guideKey = "step"
     ns.Events:Dispatch("QUEST_LOG_UPDATE")
     expect(Route.guideKey).to_be_nil()
-    local escort = { id = "x", elements = { { kind = "complete", questId = 747 }, { kind = "use", text = "Use the flare" } }, guards = {}, warnings = {} }
+    local escort = {
+      id = "x",
+      elements = { { kind = "complete", questId = 747 }, { kind = "use", text = "Use the flare" } },
+      guards = {},
+      warnings = {},
+    }
     expect(Route:View(escort).how).to_equal("You failed Quest 747: abandon it, then take it again")
     expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#3")
     game.log[747] = nil
@@ -130,9 +142,20 @@ describe("Fast route service: abandoned quests", function()
     reset(1)
     local current, show, objectives, shown = Route.Current, ns.RouteLine.Show, api.QuestObjectives, {}
     api.QuestObjectives = function() return { { finished = false } } end
-    local step = { id = "two", index = 1, variant = "standard", guards = {}, warnings = {}, elements = {
-      { kind = "accept", questId = 753, text = "Accept Quest 753" }, { kind = "turnin", questId = 752, text = "Turn in Quest 752" } } }
-    Route.Current = function() return { value = step, steps = { step }, position = 1, start = 1, provenance = { sourceId = "test" } } end
+    local step = {
+      id = "two",
+      index = 1,
+      variant = "standard",
+      guards = {},
+      warnings = {},
+      elements = {
+        { kind = "accept", questId = 753, text = "Accept Quest 753" },
+        { kind = "turnin", questId = 752, text = "Turn in Quest 752" },
+      },
+    }
+    Route.Current = function()
+      return { value = step, steps = { step }, position = 1, start = 1, provenance = { sourceId = "test" } }
+    end
     ns.RouteLine.Show = function(_, view) shown[#shown + 1] = view.text end
     game.log[752] = true
     Route:Refresh()

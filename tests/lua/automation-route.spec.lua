@@ -45,19 +45,50 @@ local RouteWorld = ns.RouteWorld
 local s = RouteWorld.Step
 ns.GeneratedRoute = {
   rxp = { version = "spec", hash = "0" },
-  guides = { { name = "1-10 Mulgore", faction = "Horde", variant = "standard", defaultfor = "Tauren", steps = {
-    s({ point = { uiMapId = 1412, instance = 1, x = 1, y = 1, zx = 0.5, zy = 0.5, space = "world" },
-      elements = { { kind = "accept", questId = 100 } } }),
-    s({ completewith = "next", elements = { { kind = "fly", location = "Crossroads", text = "Fly to The Crossroads" },
-      { kind = "target", name = "Bragok" } } }),
-    s({ elements = { { kind = "home", areaId = 380, text = "Set your Hearthstone to Crossroads" },
-      { kind = "target", name = "Innkeeper Boorand Plainswind" }, { kind = "target", name = "Orc Only", filter = "Orc" } } }),
-    s({ elements = { { kind = "accept", questId = 101 }, { kind = "gossip", options = { 95406 } }, { kind = "target", name = "Grull Hawkwind" } } }),
-    s({ elements = { { kind = "use", itemId = 5185 }, { kind = "hs", text = "Hearth" } } }),
-    s({ elements = { { kind = "accept", questId = 102 } } }),
-    s({ elements = { { kind = "accept", questId = 103 } } }),
-    s({ elements = { { kind = "turnin", questId = 101, reward = 2 }, { kind = "turnin", questId = 102, reward = 3, filter = "Orc" } } }),
-  } } },
+  guides = {
+    {
+      name = "1-10 Mulgore",
+      faction = "Horde",
+      variant = "standard",
+      defaultfor = "Tauren",
+      steps = {
+        s({
+          point = { uiMapId = 1412, instance = 1, x = 1, y = 1, zx = 0.5, zy = 0.5, space = "world" },
+          elements = { { kind = "accept", questId = 100 } },
+        }),
+        s({
+          completewith = "next",
+          elements = {
+            { kind = "fly", location = "Crossroads", text = "Fly to The Crossroads" },
+            { kind = "target", name = "Bragok" },
+          },
+        }),
+        s({
+          elements = {
+            { kind = "home", areaId = 380, text = "Set your Hearthstone to Crossroads" },
+            { kind = "target", name = "Innkeeper Boorand Plainswind" },
+            { kind = "target", name = "Orc Only", filter = "Orc" },
+          },
+        }),
+        s({
+          elements = {
+            { kind = "accept", questId = 101 },
+            { kind = "gossip", options = { 95406 } },
+            { kind = "target", name = "Grull Hawkwind" },
+          },
+        }),
+        s({ elements = { { kind = "use", itemId = 5185 }, { kind = "hs", text = "Hearth" } } }),
+        s({ elements = { { kind = "accept", questId = 102 } } }),
+        s({ elements = { { kind = "accept", questId = 103 } } }),
+        s({
+          elements = {
+            { kind = "turnin", questId = 101, reward = 2 },
+            { kind = "turnin", questId = 102, reward = 3, filter = "Orc" },
+          },
+        }),
+      },
+    },
+  },
 }
 
 local did, game
@@ -76,10 +107,19 @@ api.QuestWindowsOpen = function() return false end
 api.AcceptQuest = function() did[#did + 1] = "accept:" .. game.questId end
 api.GossipQuests = function() return {}, {} end
 api.GossipOptions = function() return game.options end
-api.PickGossipOption = function(o) did[#did + 1] = "option:" .. tostring(o.id) return true end
+api.PickGossipOption = function(o)
+  did[#did + 1] = "option:" .. tostring(o.id)
+  return true
+end
 api.TaxiNodes = function() return game.nodes end
-api.FlyToNode = function(i) did[#did + 1] = "fly:" .. i return true end
-api.ConfirmHearth = function() did[#did + 1] = "bind" return true end
+api.FlyToNode = function(i)
+  did[#did + 1] = "fly:" .. i
+  return true
+end
+api.ConfirmHearth = function()
+  did[#did + 1] = "bind"
+  return true
+end
 local place = { zone = "", subzone = "" }
 api.ZoneText = function() return place.zone end
 api.SubZoneText = function() return place.subzone end
@@ -90,7 +130,9 @@ api.ItemCount = function(id) return game.items[id] or 0 end
 api.ItemIcon = function() return 1 end
 api.BagItems = function()
   local out = {}
-  for id, n in pairs(game.items) do if n > 0 then out[#out + 1] = { id = id, spell = "Use" } end end
+  for id, n in pairs(game.items) do
+    if n > 0 then out[#out + 1] = { id = id, spell = "Use" } end
+  end
   return out
 end
 api.QuestLogEntries = function() return {} end
@@ -104,13 +146,19 @@ api.CreateMacro = function(name, body)
 end
 api.EditMacro = function(name, body)
   if game.combat then return false end
-  for _, m in ipairs(game.macros) do if m.name == name then m.body = body end end
+  for _, m in ipairs(game.macros) do
+    if m.name == name then m.body = body end
+  end
   did[#did + 1] = "edit:" .. name
   return true
 end
 api.CreateFrame = function()
   local f = { attributes = {}, shown = false }
-  local mt = { __index = function() return function() end end }
+  local mt = {
+    __index = function()
+      return function() end
+    end,
+  }
   f.SetAttribute = function(self, k, v) self.attributes[k] = v end
   f.Show = function(self) self.shown = true end
   f.Hide = function(self) self.shown = false end
@@ -143,7 +191,11 @@ describe("Route-scoped auto-accept in Level fast", function()
     end
     expect(did).to_equal({ "accept:101", "accept:102" })
     local journal = autos()
-    expect({ journal[before + 1], journal[before + 2], journal[before + 3] }).to_equal({ "accept:101", "accept:102", nil })
+    expect({ journal[before + 1], journal[before + 2], journal[before + 3] }).to_equal({
+      "accept:101",
+      "accept:102",
+      nil,
+    })
   end)
 
   it("accepts every quest in Complete everything", function()
@@ -159,8 +211,11 @@ end)
 describe("Flight automation", function()
   it("flies to the reachable node the route step names, once, skipping the node the player stands at", function()
     reset()
-    game.nodes = { { index = 1, name = "Crossroads, The Barrens", kind = "CURRENT" }, { index = 2, name = "Thunder Bluff, Mulgore", kind = "REACHABLE" },
-      { index = 3, name = "The Crossroads, The Barrens", kind = "REACHABLE" } }
+    game.nodes = {
+      { index = 1, name = "Crossroads, The Barrens", kind = "CURRENT" },
+      { index = 2, name = "Thunder Bluff, Mulgore", kind = "REACHABLE" },
+      { index = 3, name = "The Crossroads, The Barrens", kind = "REACHABLE" },
+    }
     E:Dispatch("TAXIMAP_OPENED")
     E:Dispatch("TAXIMAP_OPENED")
     expect(did).to_equal({ "fly:3" })
@@ -174,32 +229,46 @@ describe("Flight automation on a training stop put ahead of the guide", function
   local function stop(fly, id)
     Route.Prioritize = function(_, current)
       current.guided, current.inserted = current.value, true
-      current.value = { id = id or "tauracle:train:3034", variant = "inserted", label = "Train", elements = {}, guards = {}, warnings = {},
-        text = "Train at Sheal Runetotem", fly = fly }
+      current.value = {
+        id = id or "tauracle:train:3034",
+        variant = "inserted",
+        label = "Train",
+        elements = {},
+        guards = {},
+        warnings = {},
+        text = "Train at Sheal Runetotem",
+        fly = fly,
+      }
       return current
     end
   end
   local notes
   local note = Route.FlightNote
   Route.FlightNote = function(_, text) notes[#notes + 1] = text end
-  local nodes = { { index = 1, name = "Camp Taurajo, The Barrens", kind = "CURRENT" }, { index = 2, name = "Crossroads, The Barrens", kind = "REACHABLE" },
-    { index = 3, name = "Thunder Bluff, Mulgore", kind = "REACHABLE" } }
+  local nodes = {
+    { index = 1, name = "Camp Taurajo, The Barrens", kind = "CURRENT" },
+    { index = 2, name = "Crossroads, The Barrens", kind = "REACHABLE" },
+    { index = 3, name = "Thunder Bluff, Mulgore", kind = "REACHABLE" },
+  }
 
-  it("takes no flight for the stop or the guide's flight behind it, opens no flight map for it, and journals why", function()
-    reset()
-    notes = {}
-    table.insert(current().elements, { kind = "fly", location = "Crossroads" })
-    stop({ to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" })
-    game.options = { { id = 9, order = 0, name = "Show me where I can fly.", kind = "taxi" } }
-    E:Dispatch("GOSSIP_SHOW")
-    game.nodes = nodes
-    E:Dispatch("TAXIMAP_OPENED")
-    expect(did).to_equal({})
-    expect(notes).to_equal({})
-    local last = TauracleJournal.entries[#TauracleJournal.entries]
-    expect({ last.kind, last.data.why }).to_equal({ "route-fly", "inserted" })
-    Route.Prioritize = prioritize
-  end)
+  it(
+    "takes no flight for the stop or the guide's flight behind it, opens no flight map for it, and journals why",
+    function()
+      reset()
+      notes = {}
+      table.insert(current().elements, { kind = "fly", location = "Crossroads" })
+      stop({ to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" })
+      game.options = { { id = 9, order = 0, name = "Show me where I can fly.", kind = "taxi" } }
+      E:Dispatch("GOSSIP_SHOW")
+      game.nodes = nodes
+      E:Dispatch("TAXIMAP_OPENED")
+      expect(did).to_equal({})
+      expect(notes).to_equal({})
+      local last = TauracleJournal.entries[#TauracleJournal.entries]
+      expect({ last.kind, last.data.why }).to_equal({ "route-fly", "inserted" })
+      Route.Prioritize = prioritize
+    end
+  )
 
   it("takes no flight when the stop has no flight master of its own either, and says nothing", function()
     reset()
@@ -221,7 +290,10 @@ describe("Flight automation on a training stop put ahead of the guide", function
     local draw = Route.Draw
     Route.Draw = function(self) self.plan = { kind = "flight", to = "Sun Rock Retreat, Stonetalon Mountains" } end
     Route.plan = { kind = "flight", to = "Sun Rock Retreat, Stonetalon Mountains" }
-    game.nodes = { { index = 1, name = "Thunder Bluff, Mulgore", kind = "CURRENT" }, { index = 4, name = "Sun Rock Retreat, Stonetalon Mountains", kind = "REACHABLE" } }
+    game.nodes = {
+      { index = 1, name = "Thunder Bluff, Mulgore", kind = "CURRENT" },
+      { index = 4, name = "Sun Rock Retreat, Stonetalon Mountains", kind = "REACHABLE" },
+    }
     E:Dispatch("TAXIMAP_OPENED")
     Route.Draw = draw
     expect(did).to_equal({})
@@ -232,7 +304,9 @@ describe("Flight automation on a training stop put ahead of the guide", function
     reset()
     notes = {}
     Route.Prioritize = function(_, current)
-      current.inserted, current.value = true, { id = "tauracle:train:5", elements = {}, fly = { to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" } }
+      current.inserted, current.value =
+        true,
+        { id = "tauracle:train:5", elements = {}, fly = { to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" } }
       return current
     end
     game.nodes, game.ctrl = nodes, true
@@ -248,7 +322,8 @@ end)
 describe("Gossip and hearth automation", function()
   it("picks the option the route step names, and does it once", function()
     reset()
-    game.options = { { id = 1, order = 0, name = "Tell me about this place" }, { id = 95406, order = 1, name = "Start the escort" } }
+    game.options =
+      { { id = 1, order = 0, name = "Tell me about this place" }, { id = 95406, order = 1, name = "Start the escort" } }
     E:Dispatch("GOSSIP_SHOW")
     E:Dispatch("GOSSIP_SHOW")
     expect(did).to_equal({ "option:95406" })
@@ -294,19 +369,32 @@ describe("Binding the hearth only at the inn the step names", function()
     expect(visit(text, nil, "The Barrens", "Ratchet", "Ratchet")).to_equal({})
   end)
 
-  it("binds in an inn with a name of its own when the game offers the named town", function()
-    expect(visit("Set your Hearthstone to Brill", 1420, "Tirisfal Glades", "Gallows' End Tavern", "Brill")).to_equal({ "option:9", "bind" })
-  end)
+  it(
+    "binds in an inn with a name of its own when the game offers the named town",
+    function()
+      expect(visit("Set your Hearthstone to Brill", 1420, "Tirisfal Glades", "Gallows' End Tavern", "Brill")).to_equal({
+        "option:9",
+        "bind",
+      })
+    end
+  )
 
   it("takes Stormwind for Stormwind City", function()
-    expect(visit("Set your Hearthstone to Stormwind", nil, "Stormwind City", "Old Town", "Stormwind City")).to_equal({ "option:9", "bind" })
-    expect(visit("Set your hearthstone in Stormwind", 1453, "Stormwind City", "Old Town", "Stormwind City")).to_equal({ "option:9", "bind" })
+    expect(visit("Set your Hearthstone to Stormwind", nil, "Stormwind City", "Old Town", "Stormwind City")).to_equal({
+      "option:9",
+      "bind",
+    })
+    expect(visit("Set your hearthstone in Stormwind", 1453, "Stormwind City", "Old Town", "Stormwind City")).to_equal({
+      "option:9",
+      "bind",
+    })
     expect(visit("Set your hearthstone in Stormwind", 1453, "Ironforge", "The Commons", "Ironforge")).to_equal({})
   end)
 
-  it("binds as before when the game names no place", function()
-    expect(visit("Set your Hearthstone to Freewind Post", 1441, "", "")).to_equal({ "option:9", "bind" })
-  end)
+  it(
+    "binds as before when the game names no place",
+    function() expect(visit("Set your Hearthstone to Freewind Post", 1441, "", "")).to_equal({ "option:9", "bind" }) end
+  )
 end)
 
 describe("Ctrl and the switches on the route automations", function()
@@ -330,18 +418,14 @@ describe("Ctrl and the switches on the route automations", function()
     skipsUntilOn("routeFlight", function()
       table.insert(ns.GeneratedRoute.guides[1].steps[3].elements, { kind = "fly", location = "Thunder Bluff" })
       game.nodes = { { index = 2, name = "Thunder Bluff, Mulgore", kind = "REACHABLE" } }
-    end, function()
-      E:Dispatch("TAXIMAP_OPENED")
-    end, { "fly:2" })
+    end, function() E:Dispatch("TAXIMAP_OPENED") end, { "fly:2" })
   end)
 
   it("skip the named gossip option while Ctrl is held or routeGossip is off", function()
     skipsUntilOn("routeGossip", function()
       table.insert(current().elements, { kind = "gossip", options = { 777 } })
       game.options = { { id = 777, order = 0, name = "Tell me more" } }
-    end, function()
-      E:Dispatch("GOSSIP_SHOW")
-    end, { "option:777" })
+    end, function() E:Dispatch("GOSSIP_SHOW") end, { "option:777" })
   end)
 
   it("skip the bind option and its confirm while Ctrl is held or routeHearth is off", function()
@@ -386,14 +470,19 @@ describe("Skipping gossip chat lines", function()
 end)
 
 describe("Route helpers", function()
-  it("show the step's quest item on the secure button and write TAUR_Target with its targets, first name last", function()
-    reset()
-    game.items = { [5185] = 1 }
-    Helpers:Refresh()
-    expect(Helpers.buttons == nil or Helpers.buttons[1] == nil or Helpers.buttons[1].shown == false).to_equal(true)
-    expect(game.macros[1].name).to_equal("TAUR_Target")
-    expect(game.macros[1].body).to_equal("/targetexact Grull Hawkwind\n/targetexact Innkeeper Boorand Plainswind\n/targetexact Bragok")
-  end)
+  it(
+    "show the step's quest item on the secure button and write TAUR_Target with its targets, first name last",
+    function()
+      reset()
+      game.items = { [5185] = 1 }
+      Helpers:Refresh()
+      expect(Helpers.buttons == nil or Helpers.buttons[1] == nil or Helpers.buttons[1].shown == false).to_equal(true)
+      expect(game.macros[1].name).to_equal("TAUR_Target")
+      expect(game.macros[1].body).to_equal(
+        "/targetexact Grull Hawkwind\n/targetexact Innkeeper Boorand Plainswind\n/targetexact Bragok"
+      )
+    end
+  )
 
   it("change nothing in combat and apply the change once combat ends", function()
     reset()
@@ -433,8 +522,12 @@ describe("Route helpers", function()
     game.items = { [6948] = 1 }
     place.bound, place.ready, place.zone = "Splintertree Post", true, "Ashenvale"
     local shown = {}
-    for i, visit in ipairs({ { "ZONE_CHANGED", "Satyrnaar" }, { "ZONE_CHANGED", "Splintertree Post" },
-      { "ZONE_CHANGED", "Satyrnaar" }, { "ZONE_CHANGED_INDOORS", "Splintertree Post" } }) do
+    for i, visit in ipairs({
+      { "ZONE_CHANGED", "Satyrnaar" },
+      { "ZONE_CHANGED", "Splintertree Post" },
+      { "ZONE_CHANGED", "Satyrnaar" },
+      { "ZONE_CHANGED_INDOORS", "Splintertree Post" },
+    }) do
       place.subzone = visit[2]
       E:Dispatch(visit[1])
       shown[i] = Helpers.buttons[1].shown
@@ -468,60 +561,99 @@ end)
 describe("The item and target helpers as pure functions", function()
   local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 5, game = "FOREVER" }
   it("fall back to the hearthstone on a hearth step, and leave the button empty without one in the bags", function()
-    local window = { { part = 1, step = { elements = { { kind = "hs", text = "Hearth to Thunder Bluff" }, { kind = "use", itemId = 5185 } } } } }
+    local window = {
+      {
+        part = 1,
+        step = { elements = { { kind = "hs", text = "Hearth to Thunder Bluff" }, { kind = "use", itemId = 5185 } } },
+      },
+    }
     place.bound, place.ready = "Thunder Bluff", true
     expect(Helpers.ButtonItem(window, ctx, function(id) return id == 6948 and 1 or 0 end)).to_equal(6948)
     expect(Helpers.ButtonItem(window, ctx, function(id) return id == 5185 and 1 or 0 end)).to_equal(5185)
     expect(Helpers.ButtonItem(window, ctx, function() return 0 end)).to_be_nil()
   end)
 
-  it("offer the hearthstone only when it is ready and bound to the place the step names, away from that place", function()
-    local CASES = {
-      { "Hearth to Thunder Bluff", "Splintertree Post", true, "Thousand Needles", "Freewind Post", nil },
-      { "Hearth to Thunder Bluff", "Thunder Bluff", false, "Thousand Needles", "Freewind Post", nil },
-      { "Hearth to Thunder Bluff", "Thunder Bluff", nil, "Thousand Needles", "Freewind Post", nil },
-      { "Hearth to Thunder Bluff", "Thunder Bluff", true, "Thunder Bluff", "Lower Rise", nil },
-      { "Hearth to Thunder Bluff", nil, true, "Thousand Needles", "", nil },
-      { "Hearth to Thunder Bluff", "Thunder Bluff", true, "Thousand Needles", "Freewind Post", 6948 },
-      { "Hearth to Crossroads", "The Crossroads", true, "Ashenvale", "Splintertree Post", 6948 },
-      { "Hearth to The Crossroads", "The Crossroads", true, "The Barrens", "The Crossroads", nil },
-      { "Hearth to Splintertree Post", "Splintertree Post", true, "Ashenvale", "Splintertree Post", nil },
-    }
-    for _, c in ipairs(CASES) do
-      place.bound, place.ready, place.zone, place.subzone = c[2], c[3], c[4], c[5]
-      local window = { { part = 1, step = { elements = { { kind = "hs", text = c[1] } } } } }
-      expect({ c[1], c[2], c[4], (Helpers.ButtonItem(window, ctx, function() return 1 end)) }).to_equal({ c[1], c[2], c[4], c[6] })
+  it(
+    "offer the hearthstone only when it is ready and bound to the place the step names, away from that place",
+    function()
+      local CASES = {
+        { "Hearth to Thunder Bluff", "Splintertree Post", true, "Thousand Needles", "Freewind Post", nil },
+        { "Hearth to Thunder Bluff", "Thunder Bluff", false, "Thousand Needles", "Freewind Post", nil },
+        { "Hearth to Thunder Bluff", "Thunder Bluff", nil, "Thousand Needles", "Freewind Post", nil },
+        { "Hearth to Thunder Bluff", "Thunder Bluff", true, "Thunder Bluff", "Lower Rise", nil },
+        { "Hearth to Thunder Bluff", nil, true, "Thousand Needles", "", nil },
+        { "Hearth to Thunder Bluff", "Thunder Bluff", true, "Thousand Needles", "Freewind Post", 6948 },
+        { "Hearth to Crossroads", "The Crossroads", true, "Ashenvale", "Splintertree Post", 6948 },
+        { "Hearth to The Crossroads", "The Crossroads", true, "The Barrens", "The Crossroads", nil },
+        { "Hearth to Splintertree Post", "Splintertree Post", true, "Ashenvale", "Splintertree Post", nil },
+      }
+      for _, c in ipairs(CASES) do
+        place.bound, place.ready, place.zone, place.subzone = c[2], c[3], c[4], c[5]
+        local window = { { part = 1, step = { elements = { { kind = "hs", text = c[1] } } } } }
+        expect({ c[1], c[2], c[4], (Helpers.ButtonItem(window, ctx, function() return 1 end)) }).to_equal({
+          c[1],
+          c[2],
+          c[4],
+          c[6],
+        })
+      end
+      place.zone, place.subzone = "", ""
     end
-    place.zone, place.subzone = "", ""
-  end)
+  )
 
   it("target first the one of several named NPCs the arrow leads to", function()
     local elements = { { kind = "target", name = "Elu" }, { kind = "target", name = "Hagar Lightninghoof" } }
     local window = { { part = 1, step = { elements = elements } } }
-    local function aim(name, mode) return function() return { mode = mode or "spawn", name = name } end end
-    expect(Helpers.MacroBody(window, ctx, aim("Hagar Lightninghoof"))).to_equal("/targetexact Elu\n/targetexact Hagar Lightninghoof")
+    local function aim(name, mode)
+      return function() return { mode = mode or "spawn", name = name } end
+    end
+    expect(Helpers.MacroBody(window, ctx, aim("Hagar Lightninghoof"))).to_equal(
+      "/targetexact Elu\n/targetexact Hagar Lightninghoof"
+    )
     expect(Helpers.MacroBody(window, ctx, aim("Elu"))).to_equal("/targetexact Hagar Lightninghoof\n/targetexact Elu")
-    expect(Helpers.MacroBody(window, ctx, aim("Someone Else"))).to_equal("/targetexact Hagar Lightninghoof\n/targetexact Elu")
+    expect(Helpers.MacroBody(window, ctx, aim("Someone Else"))).to_equal(
+      "/targetexact Hagar Lightninghoof\n/targetexact Elu"
+    )
   end)
 
-  it("target the mob or NPC the arrow aims at when the step names no .target, and nobody for a guide waypoint", function()
-    local window = { { part = 1, step = { elements = { { kind = "complete", questId = 5 } } } }, { part = 2, step = { elements = {} } } }
-    local asked = 0
-    local function aim(mode) return function() asked = asked + 1 return { mode = mode, name = "Kodo Matriarch" } end end
-    expect(Helpers.MacroBody(window, ctx, aim("spawn"))).to_equal("/targetexact Kodo Matriarch")
-    expect(asked).to_equal(1)
-    expect(Helpers.MacroBody(window, ctx, aim("loop"))).to_equal("")
-    local named = { { part = 1, step = { elements = { { kind = "target", name = "Bragok" } } } } }
-    expect(Helpers.MacroBody(named, ctx, aim("spawn"))).to_equal("/targetexact Bragok")
-    expect(asked).to_equal(2)
-  end)
+  it(
+    "target the mob or NPC the arrow aims at when the step names no .target, and nobody for a guide waypoint",
+    function()
+      local window = {
+        { part = 1, step = { elements = { { kind = "complete", questId = 5 } } } },
+        { part = 2, step = { elements = {} } },
+      }
+      local asked = 0
+      local function aim(mode)
+        return function()
+          asked = asked + 1
+          return { mode = mode, name = "Kodo Matriarch" }
+        end
+      end
+      expect(Helpers.MacroBody(window, ctx, aim("spawn"))).to_equal("/targetexact Kodo Matriarch")
+      expect(asked).to_equal(1)
+      expect(Helpers.MacroBody(window, ctx, aim("loop"))).to_equal("")
+      local named = { { part = 1, step = { elements = { { kind = "target", name = "Bragok" } } } } }
+      expect(Helpers.MacroBody(named, ctx, aim("spawn"))).to_equal("/targetexact Bragok")
+      expect(asked).to_equal(2)
+    end
+  )
 
   it("cut the macro by whole lines at 255 characters, keeping the first names", function()
     local elements = {}
-    for i = 1, 20 do elements[i] = { kind = "target", name = string.format("Target Number %02d", i) } end
+    for i = 1, 20 do
+      elements[i] = { kind = "target", name = string.format("Target Number %02d", i) }
+    end
     local body = Helpers.MacroBody({ { part = 1, step = { elements = elements } } }, ctx)
     local lines = {}
-    for line in string.gmatch(body, "[^\n]+") do lines[#lines + 1] = line end
-    expect({ #lines, lines[1], lines[8], #body }).to_equal({ 8, "/targetexact Target Number 08", "/targetexact Target Number 01", 239 })
+    for line in string.gmatch(body, "[^\n]+") do
+      lines[#lines + 1] = line
+    end
+    expect({ #lines, lines[1], lines[8], #body }).to_equal({
+      8,
+      "/targetexact Target Number 08",
+      "/targetexact Target Number 01",
+      239,
+    })
   end)
 end)

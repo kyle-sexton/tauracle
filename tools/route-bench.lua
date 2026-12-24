@@ -37,7 +37,9 @@ local function npcPlaces(ids)
   local out = {}
   for _, id in ipairs(ids or {}) do
     local n = E.npcInfo(id)
-    for _, p in ipairs(n and n.points or {}) do out[#out + 1] = p end
+    for _, p in ipairs(n and n.points or {}) do
+      out[#out + 1] = p
+    end
   end
   return out
 end
@@ -45,9 +47,21 @@ local function objectivePlaces(o)
   local src = o.kind == "item" and Rules.ItemSource(o, E.npcInfo)
   local rows = src and ((src.kind == "object" and src.objects) or (src.kind ~= "object" and src.npcs))
   local list = {}
-  for _, r in ipairs(rows or {}) do for _, p in ipairs(r.points or {}) do list[#list + 1] = p end end
-  if #list == 0 then for _, p in ipairs(o.points or {}) do list[#list + 1] = p end end
-  if #list == 0 then for _, p in ipairs(npcPlaces(o.npcs)) do list[#list + 1] = p end end
+  for _, r in ipairs(rows or {}) do
+    for _, p in ipairs(r.points or {}) do
+      list[#list + 1] = p
+    end
+  end
+  if #list == 0 then
+    for _, p in ipairs(o.points or {}) do
+      list[#list + 1] = p
+    end
+  end
+  if #list == 0 then
+    for _, p in ipairs(npcPlaces(o.npcs)) do
+      list[#list + 1] = p
+    end
+  end
   return list
 end
 local function stepPlaces(step)
@@ -78,7 +92,9 @@ if OPT.ahead then Port.REALIGN_RED = OPT.ahead end
 
 local own
 if OPT.holds or OPT.chains then
-  for _, read in ipairs({ "PlayerRaceFile", "PlayerGender", "Locale" }) do api[read] = function() return nil end end
+  for _, read in ipairs({ "PlayerRaceFile", "PlayerGender", "Locale" }) do
+    api[read] = function() return nil end
+  end
   if OPT.holds then ns.ThreatHolds = E.holds end
   if OPT.chains then ns.SourceAdapters.TauracleData.provides.QuestSource.Prerequisites = E.prerequisites end
   own = ns.Facade.Route:Context().state
@@ -88,11 +104,23 @@ local KILL, NEEDS_EVENT = { item = true, creature = true, killcredit = true }, 2
 
 local function run(spec)
   E.setClass(spec.class)
-  local ctx = { class = spec.class, race = spec.race, faction = __faction, game = "FOREVER", gender = "MALE", locale = "enUS",
-    variant = "standard", mode = "fast", skipped = {} }
+  local ctx = {
+    class = spec.class,
+    race = spec.race,
+    faction = __faction,
+    game = "FOREVER",
+    gender = "MALE",
+    locale = "enUS",
+    variant = "standard",
+    mode = "fast",
+    skipped = {},
+  }
   local S = { done = {}, inLog = {}, complete = {}, obj = {}, level = spec.from, into = 0, acceptedAt = {} }
   E.log.done, E.log.inLog, E.log.complete, E.log.objDone = S.done, S.inLog, S.complete, S.obj
-  local function objectives(q) local i = E.info(q) return i and i.objectives or {} end
+  local function objectives(q)
+    local i = E.info(q)
+    return i and i.objectives or {}
+  end
   local state = {
     Done = function(_, q) return S.done[q] == true end,
     InLog = function(_, q) return S.inLog[q] == true end,
@@ -102,7 +130,10 @@ local function run(spec)
     Level = function() return S.level end,
     Xp = function() return S.into, NEED[S.level] or 1 end,
     QuestLevel = function(_, q) return questLevel(q) end,
-    RequiredLevel = function(_, q) local i = E.info(q) return i and tonumber(i.requiredLevel) end,
+    RequiredLevel = function(_, q)
+      local i = E.info(q)
+      return i and tonumber(i.requiredLevel)
+    end,
     Gray = function(_, q) return Rules.IsGray(nil, questLevel(q), S.level) end,
     GrayAt = function(_, q, level) return Rules.IsGray(nil, questLevel(q), level) end,
     GroupQuests = function() return spec.groups == true end,
@@ -114,7 +145,9 @@ local function run(spec)
   end
   local function logged()
     local n = 0
-    for _ in pairs(S.inLog) do n = n + 1 end
+    for _ in pairs(S.inLog) do
+      n = n + 1
+    end
     return n
   end
   if OPT.holds or OPT.pace then api.KnownSpell = knows end
@@ -128,12 +161,17 @@ local function run(spec)
   ctx.state = state
   local steps, source
   local c = {}
-  for k, v in pairs(ctx) do c[k] = v end
+  for k, v in pairs(ctx) do
+    c[k] = v
+  end
   c.level = 1
   local chain = Port.Chain(__routes.route, c)
   if not spec.startMap then
     for _, s in ipairs(chain) do
-      if s.point and s.point.uiMapId then spec.startMap = s.point.uiMapId break end
+      if s.point and s.point.uiMapId then
+        spec.startMap = s.point.uiMapId
+        break
+      end
     end
   end
   if spec.source == "route" then
@@ -146,7 +184,9 @@ local function run(spec)
     for _, g in ipairs(__routes.aggregate) do
       for _, step in ipairs(g.steps) do
         local hidden = false
-        for _, guard in ipairs(step.guards or {}) do if guard.kind == "group" and not spec.groups then hidden = true end end
+        for _, guard in ipairs(step.guards or {}) do
+          if guard.kind == "group" and not spec.groups then hidden = true end
+        end
         for _, e in ipairs(hidden and {} or step.elements) do
           local l = e.questId and questLevel(e.questId)
           if l and l < spec.from then S.done[e.questId] = true end
@@ -155,22 +195,57 @@ local function run(spec)
     end
   end
 
-  local out = { levels = {}, quests = {}, trace = {}, ended = nil, iterations = 0, startMap = spec.startMap, skipped = {}, fullest = 0 }
+  local out = {
+    levels = {},
+    quests = {},
+    trace = {},
+    ended = nil,
+    iterations = 0,
+    startMap = spec.startMap,
+    skipped = {},
+    fullest = 0,
+  }
   local turninTop = {}
   local function indexTurnin(step, top)
     for _, e in ipairs(step.elements) do
-      if e.kind == "turnin" and e.questId and top and (turninTop[e.questId] or -1) < top then turninTop[e.questId] = top end
+      if e.kind == "turnin" and e.questId and top and (turninTop[e.questId] or -1) < top then
+        turninTop[e.questId] = top
+      end
     end
   end
   if steps then
-    for _, step in ipairs(steps) do indexTurnin(step, step.top) end
+    for _, step in ipairs(steps) do
+      indexTurnin(step, step.top)
+    end
   else
-    for _, g in ipairs(__routes.aggregate) do for _, step in ipairs(g.steps) do indexTurnin(step, g.to) end end
+    for _, g in ipairs(__routes.aggregate) do
+      for _, step in ipairs(g.steps) do
+        indexTurnin(step, g.to)
+      end
+    end
   end
   local function at(level)
-    out.levels[level] = out.levels[level] or { seconds = 0, travel = 0, work = 0, quest = 0, kill = 0, grind = 0, grindSeconds = 0,
-      turnins = 0, stops = 0, zones = 0, crossings = 0, held = 0, flights = 0, accepts = 0,
-      overHold = 0, overSolo = 0, deaths = 0, death = 0 }
+    out.levels[level] = out.levels[level]
+      or {
+        seconds = 0,
+        travel = 0,
+        work = 0,
+        quest = 0,
+        kill = 0,
+        grind = 0,
+        grindSeconds = 0,
+        turnins = 0,
+        stops = 0,
+        zones = 0,
+        crossings = 0,
+        held = 0,
+        flights = 0,
+        accepts = 0,
+        overHold = 0,
+        overSolo = 0,
+        deaths = 0,
+        death = 0,
+      }
     return out.levels[level]
   end
   local function gain(n, field)
@@ -181,7 +256,9 @@ local function run(spec)
       local l = at(S.level)
       l[field] = l[field] + take
       S.into, n = S.into + take, n - take
-      if S.into >= NEED[S.level] then S.level, S.into = S.level + 1, 0 end
+      if S.into >= NEED[S.level] then
+        S.level, S.into = S.level + 1, 0
+      end
     end
   end
   local spent = { travel = 0, work = 0, grindSeconds = 0, death = 0 }
@@ -202,7 +279,9 @@ local function run(spec)
     local best, d
     for i, m in ipairs(flightMasters()) do
       local y = known[i] and yards(m.world, w)
-      if y and (not d or y < d) then best, d = m, y end
+      if y and (not d or y < d) then
+        best, d = m, y
+      end
     end
     return best, d
   end
@@ -210,8 +289,16 @@ local function run(spec)
     if not OPT.pace then return y / WALK end
     local riding = S.level >= M.mountLevel
     local swiftness = 0
-    for _, level in ipairs(M.swiftnessLevels) do if S.level >= level then swiftness = swiftness + 1 end end
-    local who = { knows = knows, riding = riding and M.riding or 0, mounts = riding and { { type = M.mountType } } or {}, faction = __faction, swiftness = swiftness }
+    for _, level in ipairs(M.swiftnessLevels) do
+      if S.level >= level then swiftness = swiftness + 1 end
+    end
+    local who = {
+      knows = knows,
+      riding = riding and M.riding or 0,
+      mounts = riding and { { type = M.mountType } } or {},
+      faction = __faction,
+      swiftness = swiftness,
+    }
     return Pace.Seconds(y, Pace.Speed(who, WALK), WALK, nil, Pace.BUILDS[spec.race])
   end
   local function travel(w)
@@ -226,7 +313,9 @@ local function run(spec)
       local to, b = nearestKnown(w)
       if from and to and from ~= to then
         local s = (OPT.pace and leg(a) + leg(b) or (a + b) / WALK) + Flights.Seconds(from, to)
-        if s < best then best, flew = s, true end
+        if s < best then
+          best, flew = s, true
+        end
       end
     end
     return best, false, flew
@@ -237,7 +326,9 @@ local function run(spec)
       local w = E.worldOf(p)
       if w then
         local s = travel(w)
-        if not bs or s < bs then best, bw, bs = p, w, s end
+        if not bs or s < bs then
+          best, bw, bs = p, w, s
+        end
       end
     end
     return best, bw
@@ -270,14 +361,24 @@ local function run(spec)
   end
   local function risk(q, o, count, seconds)
     local i = E.info(q)
-    if not (KILL[o.kind] and o.npcs and #o.npcs > 0) or math.floor((i.special or 0) / NEEDS_EVENT) % 2 == 1 then return end
-    local worst = Threat.Objective({ npcs = o.npcs, need = o.required or count, points = o.points, mobs = o.mobs }, { level = S.level, faction = __faction,
-      source = ns.Mobs, size = api.MapSize, spawns = function(_, npcId) return ns.Mobs:Spawns(npcId) end })
+    if not (KILL[o.kind] and o.npcs and #o.npcs > 0) or math.floor((i.special or 0) / NEEDS_EVENT) % 2 == 1 then
+      return
+    end
+    local worst = Threat.Objective({ npcs = o.npcs, need = o.required or count, points = o.points, mobs = o.mobs }, {
+      level = S.level,
+      faction = __faction,
+      source = ns.Mobs,
+      size = api.MapSize,
+      spawns = function(_, npcId) return ns.Mobs:Spawns(npcId) end,
+    })
     local solo = Threat.SOLO_MAX * Threat.TankShare(spec.class, knows)
     if not worst or worst.score <= solo then return end
     local kin = 1
-    for _, a in ipairs(worst.pull.adds) do if a.mob.id == worst.pull.target.id then kin = kin + 1 end end
-    local pulls = worst.input.unique and 1 or math.max(1, math.ceil(seconds / Fill.KillSeconds(worst.pull.target.maxLevel, S.level) / kin))
+    for _, a in ipairs(worst.pull.adds) do
+      if a.mob.id == worst.pull.target.id then kin = kin + 1 end
+    end
+    local pulls = worst.input.unique and 1
+      or math.max(1, math.ceil(seconds / Fill.KillSeconds(worst.pull.target.maxLevel, S.level) / kin))
     local l = at(S.level)
     local deaths = pulls * M.deathShare * (1 - solo / worst.score)
     l.overSolo, l.deaths = l.overSolo + pulls, l.deaths + deaths
@@ -291,7 +392,9 @@ local function run(spec)
     r.seconds = r.seconds + moveTo(#places > 0 and places or objectivePlaces(o), q)
     local named = __counts[q] and o.name and __counts[q][string.lower(o.name)]
     local s, xp = Fill.Work(o, o.count or named or Fill.COUNT, { look = look, ctx = { level = S.level } })
-    if s > M.objectiveCap then s, xp = M.objectiveCap, xp * M.objectiveCap / s end
+    if s > M.objectiveCap then
+      s, xp = M.objectiveCap, xp * M.objectiveCap / s
+    end
     risk(q, o, o.count or named or Fill.COUNT, s)
     spend(s, "work")
     r.seconds, r.xp = r.seconds + s, r.xp + xp
@@ -323,10 +426,15 @@ local function run(spec)
       if S.level > e.level then return 0 end
       local need = NEED[S.level]
       local target
-      if e.xp == nil then target = S.level < e.level and need or 0
-      elseif e.xp < 0 then target = S.level < e.level - 1 and need or (S.level == e.level - 1 and need + e.xp or 0)
-      elseif e.xp < 1 then target = S.level < e.level and need or math.floor(e.xp * need)
-      else target = S.level < e.level and need or e.xp end
+      if e.xp == nil then
+        target = S.level < e.level and need or 0
+      elseif e.xp < 0 then
+        target = S.level < e.level - 1 and need or (S.level == e.level - 1 and need + e.xp or 0)
+      elseif e.xp < 1 then
+        target = S.level < e.level and need or math.floor(e.xp * need)
+      else
+        target = S.level < e.level and need or e.xp
+      end
       return math.max(0, target - S.into)
     end
     local guard = 0
@@ -344,7 +452,10 @@ local function run(spec)
     local e
     for _, x in ipairs(step.elements) do
       local st = Port.Element(x, ctx, state)
-      if st == "open" or (st == "unfinished" and not x.skipIfIncomplete) then e = x break end
+      if st == "open" or (st == "unfinished" and not x.skipIfIncomplete) then
+        e = x
+        break
+      end
     end
     if not e then return false end
     local key = tostring(step.id) .. ":" .. e.kind .. ":" .. tostring(e.questId) .. ":" .. tostring(e.objective)
@@ -372,7 +483,9 @@ local function run(spec)
       if e.objective and list[e.objective] then
         doObjective(q, e.objective, list[e.objective], places)
         local all = true
-        for i = 1, #list do if not (S.obj[q] and S.obj[q][i]) then all = false end end
+        for i = 1, #list do
+          if not (S.obj[q] and S.obj[q][i]) then all = false end
+        end
         if all then S.complete[q] = true end
       else
         finishObjectives(q, places)
@@ -388,15 +501,24 @@ local function run(spec)
       gain(reward, "quest")
       S.done[q], S.inLog[q], S.complete[q] = true, nil, nil
     end
-    out.trace[#out.trace + 1] = { step = step.id, kind = e.kind, questId = q, level = S.level, zone = zone,
-      travel = math.floor(spent.travel), work = math.floor(spent.work + spent.grindSeconds) }
+    out.trace[#out.trace + 1] = {
+      step = step.id,
+      kind = e.kind,
+      questId = q,
+      level = S.level,
+      zone = zone,
+      travel = math.floor(spent.travel),
+      work = math.floor(spent.work + spent.grindSeconds),
+    }
     spent.travel, spent.work, spent.grindSeconds = 0, 0, 0
     return true
   end
   while S.level < spec.to and out.iterations < 30000 do
     out.iterations = out.iterations + 1
     ctx.level, ctx.uiMapId = S.level, zone or spec.startMap
-    if here then ctx.x, ctx.y = api.WorldToMap(here.inst, here.x, here.y, zone) end
+    if here then
+      ctx.x, ctx.y = api.WorldToMap(here.inst, here.x, here.y, zone)
+    end
     if OPT.holds then E.log.level = S.level end
     local list = steps or source:StepsFor(ctx)
     local step = Port.Current(list, ctx, state)
@@ -421,5 +543,7 @@ local function run(spec)
 end
 
 local results = {}
-for i, spec in ipairs(__runs) do results[i] = run(spec) end
+for i, spec in ipairs(__runs) do
+  results[i] = run(spec)
+end
 __bench = results

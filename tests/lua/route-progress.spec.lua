@@ -8,13 +8,24 @@ local ns = __addon_ns
 local Port = ns.RoutePort
 
 local function context(skipped)
-  return { class = "DRUID", race = "Tauren", faction = "Horde", level = 23, game = "FOREVER", variant = "standard", skipped = skipped }
+  return {
+    class = "DRUID",
+    race = "Tauren",
+    faction = "Horde",
+    level = 23,
+    game = "FOREVER",
+    variant = "standard",
+    skipped = skipped,
+  }
 end
 
 local state = {
-  Done = function(_, q) return q == 101 end, InLog = function(_, q) return q == 100 end,
-  Complete = function(_, q) return q == 100 end, Objective = function(_, q, i) return q == 100 and i == 1 end,
-  Level = function() return 23 end, Xp = function() return 600, 1000 end,
+  Done = function(_, q) return q == 101 end,
+  InLog = function(_, q) return q == 100 end,
+  Complete = function(_, q) return q == 100 end,
+  Objective = function(_, q, i) return q == 100 and i == 1 end,
+  Level = function() return 23 end,
+  Xp = function() return 600, 1000 end,
   KnowsFlight = function(_, location) return location == "Crossroads" or location == "Camp Taurajo" end,
 }
 
@@ -49,12 +60,21 @@ describe("Route progress past a done element a later step names again", function
     { "accept then its turn-in", { kind = "accept", questId = 101 }, { kind = "turnin", questId = 101 } },
     { "another objective", { kind = "complete", questId = 100 }, { kind = "complete", questId = 100, objective = 1 } },
     { "a higher level", { kind = "xp", level = 20 }, { kind = "xp", level = 22 } },
-    { "the same element filtered out before", { kind = "accept", questId = 100, filter = "Hunter" }, { kind = "accept", questId = 100 } },
+    {
+      "the same element filtered out before",
+      { kind = "accept", questId = 100, filter = "Hunter" },
+      { kind = "accept", questId = 100 },
+    },
   }
   for _, case in ipairs(LATER) do
     local name, first, later = case[1], case[2], case[3]
     it(name .. ": a later done element with another key leaves the route on the untaken earlier quest", function()
-      local route = { step("untaken", OPEN), step("first", first), step("later", later), step("next", { kind = "accept", questId = 300 }) }
+      local route = {
+        step("untaken", OPEN),
+        step("first", first),
+        step("later", later),
+        step("next", { kind = "accept", questId = 300 }),
+      }
       expect(Port.Current(route, context(), state).id).to_equal("untaken")
       local skipping = context({ [Port.Key(route[1])] = true })
       skipping.mark = { id = "untaken" }
@@ -63,8 +83,12 @@ describe("Route progress past a done element a later step names again", function
   end
 
   it("another flight path: later known flight paths leave the route on the untaken earlier quest", function()
-    local route = { step("untaken", OPEN), step("first", { kind = "fp", location = "Crossroads" }),
-      step("later", { kind = "fp", location = "Camp Taurajo" }), step("next", { kind = "accept", questId = 300 }) }
+    local route = {
+      step("untaken", OPEN),
+      step("first", { kind = "fp", location = "Crossroads" }),
+      step("later", { kind = "fp", location = "Camp Taurajo" }),
+      step("next", { kind = "accept", questId = 300 }),
+    }
     expect(Port.Current(route, context(), state).id).to_equal("untaken")
   end)
 end)

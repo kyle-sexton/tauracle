@@ -6,17 +6,72 @@
 local ns = __addon_ns
 local api = ns.ClientApi
 ns.RXPStatWeights = {
-  { class = "DRUID", spec = "Balance", kind = "Speedrun", min = 10, max = 19, title = "Druid Speedrun 10-19", weights = { STAT_SPELLDAMAGE = 2 } },
-  { class = "DRUID", spec = "Feral Combat", kind = "Speedrun", min = 10, max = 19, title = "Druid Speedrun 10-19",
-    weights = { ITEM_MOD_STRENGTH_SHORT = 2, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10 } },
-  { class = "DRUID", spec = "Feral Combat", kind = "Speedrun", min = 20, max = 29, title = "Druid Speedrun 20-29",
-    weights = { ITEM_MOD_STRENGTH_SHORT = 3 } },
-  { class = "DRUID", spec = "Feral Combat", kind = "Hardcore", min = 10, max = 19, title = "Druid Hardcore 10-19",
-    weights = { ITEM_MOD_STAMINA_SHORT = 4 } },
-  { class = "HUNTER", kind = "Speedrun", min = 10, max = 19, title = "Hunter Speedrun 10-19",
-    weights = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 1, ITEM_MOD_DAMAGE_PER_SECOND_SHORT_RANGED = 5, ITEM_MOD_CR_SPEED_SHORT_RANGED = 2 } },
-  { class = "WARRIOR", spec = "Arms/Fury", kind = "Speedrun", min = 10, max = 19, title = "Warrior 10-19", weights = { ITEM_MOD_STRENGTH_SHORT = 2 } },
-  { class = "WARRIOR", spec = "Protection", kind = "Speedrun", min = 10, max = 19, title = "Warrior 10-19", weights = { ITEM_MOD_STAMINA_SHORT = 2 } },
+  {
+    class = "DRUID",
+    spec = "Balance",
+    kind = "Speedrun",
+    min = 10,
+    max = 19,
+    title = "Druid Speedrun 10-19",
+    weights = { STAT_SPELLDAMAGE = 2 },
+  },
+  {
+    class = "DRUID",
+    spec = "Feral Combat",
+    kind = "Speedrun",
+    min = 10,
+    max = 19,
+    title = "Druid Speedrun 10-19",
+    weights = { ITEM_MOD_STRENGTH_SHORT = 2, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10 },
+  },
+  {
+    class = "DRUID",
+    spec = "Feral Combat",
+    kind = "Speedrun",
+    min = 20,
+    max = 29,
+    title = "Druid Speedrun 20-29",
+    weights = { ITEM_MOD_STRENGTH_SHORT = 3 },
+  },
+  {
+    class = "DRUID",
+    spec = "Feral Combat",
+    kind = "Hardcore",
+    min = 10,
+    max = 19,
+    title = "Druid Hardcore 10-19",
+    weights = { ITEM_MOD_STAMINA_SHORT = 4 },
+  },
+  {
+    class = "HUNTER",
+    kind = "Speedrun",
+    min = 10,
+    max = 19,
+    title = "Hunter Speedrun 10-19",
+    weights = {
+      ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 1,
+      ITEM_MOD_DAMAGE_PER_SECOND_SHORT_RANGED = 5,
+      ITEM_MOD_CR_SPEED_SHORT_RANGED = 2,
+    },
+  },
+  {
+    class = "WARRIOR",
+    spec = "Arms/Fury",
+    kind = "Speedrun",
+    min = 10,
+    max = 19,
+    title = "Warrior 10-19",
+    weights = { ITEM_MOD_STRENGTH_SHORT = 2 },
+  },
+  {
+    class = "WARRIOR",
+    spec = "Protection",
+    kind = "Speedrun",
+    min = 10,
+    max = 19,
+    title = "Warrior 10-19",
+    weights = { ITEM_MOD_STAMINA_SHORT = 2 },
+  },
 }
 local class, level = "DRUID", 15
 api.PlayerClass = function() return class end
@@ -27,7 +82,10 @@ local function feral() useScale(11, 2, "Feral (Damage)") end
 feral()
 local V = ns.SourceAdapters.RestedXPWeights.provides.LevelingValue
 
-local sword = { equipLoc = "INVTYPE_2HWEAPON", stats = { ITEM_MOD_STRENGTH_SHORT = 5, ITEM_MOD_STAMINA_SHORT = 2, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 8 } }
+local sword = {
+  equipLoc = "INVTYPE_2HWEAPON",
+  stats = { ITEM_MOD_STRENGTH_SHORT = 5, ITEM_MOD_STAMINA_SHORT = 2, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 8 },
+}
 
 describe("RestedXP leveling weights", function()
   it("pick the set for the class, level band and the spec the plan's scale names", function()
@@ -74,15 +132,28 @@ describe("RestedXP leveling weights", function()
   it("match a spec by whole words: a name that only begins another spec's name is not that spec", function()
     local all, safe = ns.RXPStatWeights, ns.Plan:Get().scale
     ns.RXPStatWeights = {
-      { class = "DRUID", spec = "Beast Mastery/Marksmanship", kind = "Speedrun", min = 10, max = 19, title = "T", weights = {} },
+      {
+        class = "DRUID",
+        spec = "Beast Mastery/Marksmanship",
+        kind = "Speedrun",
+        min = 10,
+        max = 19,
+        title = "T",
+        weights = {},
+      },
       { class = "DRUID", spec = "Balanced Feral", kind = "Speedrun", min = 10, max = 19, title = "T", weights = {} },
     }
     local function label(name)
       useScale(11, 1, name)
       return V:Label()
     end
-    expect({ label("Beast Mastery"), label("Marksmanship") }).to_equal({ "T Beast Mastery/Marksmanship", "T Beast Mastery/Marksmanship" })
-    for _, name in ipairs({ "Mark", "Beast Slaying", "Balance", "Feral (Damage)" }) do expect(label(name)).to_be_nil() end
+    expect({ label("Beast Mastery"), label("Marksmanship") }).to_equal({
+      "T Beast Mastery/Marksmanship",
+      "T Beast Mastery/Marksmanship",
+    })
+    for _, name in ipairs({ "Mark", "Beast Slaying", "Balance", "Feral (Damage)" }) do
+      expect(label(name)).to_be_nil()
+    end
     ns.RXPStatWeights = all
     ns.Plan:Use({ scale = safe })
   end)

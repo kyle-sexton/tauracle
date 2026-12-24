@@ -1,8 +1,26 @@
 local _, ns = ...
 
-local Journal = { version = 1, cap = 500, loggedCap = 2000, kept = { ["route-step"] = 3000, ["route-mark"] = 3000,
-  ["route-skip"] = 1000, ["level-up"] = 100, ["quest-log"] = 3000, ["quest-xp"] = 3000, ["auto"] = 3000, ["death"] = 50, ["blocked-action"] = 50,
-  ["kill-xp"] = 3000, ["flight"] = 300, ["bars"] = 5, ["bar-layout-preview"] = 5, ["macro-branch"] = 5 } }
+local Journal = {
+  version = 1,
+  cap = 500,
+  loggedCap = 2000,
+  kept = {
+    ["route-step"] = 3000,
+    ["route-mark"] = 3000,
+    ["route-skip"] = 1000,
+    ["level-up"] = 100,
+    ["quest-log"] = 3000,
+    ["quest-xp"] = 3000,
+    ["auto"] = 3000,
+    ["death"] = 50,
+    ["blocked-action"] = 50,
+    ["kill-xp"] = 3000,
+    ["flight"] = 300,
+    ["bars"] = 5,
+    ["bar-layout-preview"] = 5,
+    ["macro-branch"] = 5,
+  },
+}
 
 function Journal:Init()
   if type(TauracleJournal) ~= "table" or TauracleJournal.version ~= self.version then
@@ -39,7 +57,9 @@ function Journal:Append(kind, subject, data)
       entries[j] = e
     end
   end
-  for i = #entries, j + 1, -1 do entries[i] = nil end
+  for i = #entries, j + 1, -1 do
+    entries[i] = nil
+  end
 end
 
 local function loggedSet(self)
@@ -58,7 +78,9 @@ function Journal:MarkLogged(key)
   if logged.keys[key] then return end
   logged.keys[key] = true
   logged.order[#logged.order + 1] = key
-  while #logged.order > self.loggedCap do logged.keys[table.remove(logged.order, 1)] = nil end
+  while #logged.order > self.loggedCap do
+    logged.keys[table.remove(logged.order, 1)] = nil
+  end
 end
 
 function Journal:AppendChanged(kind, subject, data, signature)
@@ -74,7 +96,10 @@ function Journal:AppendChanged(kind, subject, data, signature)
 end
 
 if ns.Events then
-  ns.Events:On("PLAYER_LOGOUT", function() Journal:Append("session", "logout", { errors = ns.ClientApi.ErrorCount() }) end)
+  ns.Events:On(
+    "PLAYER_LOGOUT",
+    function() Journal:Append("session", "logout", { errors = ns.ClientApi.ErrorCount() }) end
+  )
 end
 
 ns.Journal = Journal

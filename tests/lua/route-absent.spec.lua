@@ -90,17 +90,28 @@ reset()
 local GRULL = 2981
 local registry = ns.SourceRegistry.New()
 registry:Register(ns.SourceAdapters.RestedXP)
-registry:Register({ id = "Quests", trust = "verified", probe = function() return true end, provides = { QuestSource = {
-  Quest = function(_, id)
-    if id == 747 then return { id = 747, name = "The Hunt Begins", level = 1, flags = 2, special = 2, starters = { GRULL } } end
-    return { id = id, name = "Quest " .. id, level = 1 }
-  end,
-  Npc = function(_, id)
-    if id == BRAVE then return { id = BRAVE, name = "Brave Wildrunner", friendly = "H", points = {} } end
-    if id == 3035 then return { id = 3035, name = "Flatland Cougar", points = {} } end
-    return id == GRULL and { id = GRULL, name = "Grull Hawkwind", points = { { uiMapId = 1412, x = 0.4492, y = 0.7712 } } } or nil
-  end,
-} } })
+registry:Register({
+  id = "Quests",
+  trust = "verified",
+  probe = function() return true end,
+  provides = {
+    QuestSource = {
+      Quest = function(_, id)
+        if id == 747 then
+          return { id = 747, name = "The Hunt Begins", level = 1, flags = 2, special = 2, starters = { GRULL } }
+        end
+        return { id = id, name = "Quest " .. id, level = 1 }
+      end,
+      Npc = function(_, id)
+        if id == BRAVE then return { id = BRAVE, name = "Brave Wildrunner", friendly = "H", points = {} } end
+        if id == 3035 then return { id = 3035, name = "Flatland Cougar", points = {} } end
+        return id == GRULL
+            and { id = GRULL, name = "Grull Hawkwind", points = { { uiMapId = 1412, x = 0.4492, y = 0.7712 } } }
+          or nil
+      end,
+    },
+  },
+})
 registry:Load()
 ns.Sources = registry
 
@@ -144,7 +155,14 @@ describe("D47: an absent escort giver", function()
     Route:Refresh()
     local current = Route:Current()
     expect(current.value.label).to_equal("Meanwhile")
-    expect(string.find(current.value.reason, "Grull Hawkwind is not here (escort under way or respawning). Meanwhile: Talk to Chief Hawkwind", 1, true)).to_equal(1)
+    expect(
+      string.find(
+        current.value.reason,
+        "Grull Hawkwind is not here (escort under way or respawning). Meanwhile: Talk to Chief Hawkwind",
+        1,
+        true
+      )
+    ).to_equal(1)
     expect(current.guided.id).to_equal("1-6 Mulgore#2")
     expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#2")
     expect(absentLines()).to_equal({ { "Grull Hawkwind", "unseen", "escort", nil } })
@@ -185,7 +203,14 @@ describe("D47: an absent escort giver", function()
     ns.Events:Dispatch("GOSSIP_SHOW")
     expect(Route:Current().value.label).to_equal("Meanwhile")
     expect(absentLines()[1][2]).to_equal("taken")
-    expect(string.find(Route:Current().value.reason, "Grull Hawkwind does not offer the quest now (escort under way or respawning)", 1, true)).to_equal(1)
+    expect(
+      string.find(
+        Route:Current().value.reason,
+        "Grull Hawkwind does not offer the quest now (escort under way or respawning)",
+        1,
+        true
+      )
+    ).to_equal(1)
   end)
 
   it("never calls him away while no friendly NPC has shown a nameplate", function()
@@ -207,38 +232,48 @@ describe("D47: an absent escort giver", function()
     reset()
     local function glowingShard(id)
       if id ~= 9001 then return nil end
-      return { id = 9001, name = "The Glowing Shard", level = 23, objectives = { { name = "Sputtervalve", points = { { uiMapId = 1412, x = 0.4492, y = 0.8012 } } } } }
+      return {
+        id = 9001,
+        name = "The Glowing Shard",
+        level = 23,
+        objectives = { { name = "Sputtervalve", points = { { uiMapId = 1412, x = 0.4492, y = 0.8012 } } } },
+      }
     end
     withLoggedQuest(glowingShard, function() return { 9001 } end, function()
       local current = Route:Current()
       expect(current.value.id).to_equal("tauracle:work:9001")
       expect(current.value.reason).to_equal("Finish The Glowing Shard: Sputtervalve (not on the route; on your way)")
       local offers = {}
-      for _, e in ipairs(TauracleJournal.entries) do if e.kind == "route-offer" then offers[#offers + 1] = e.data.why end end
+      for _, e in ipairs(TauracleJournal.entries) do
+        if e.kind == "route-offer" then offers[#offers + 1] = e.data.why end
+      end
       expect(offers).to_equal({ "off-route" })
     end)
   end)
 
-  it("names a target on a border by the player's own map, and a place that is only on the next map by that map", function()
-    reset()
-    local wanted, points = 9001, nil
-    local function wantedQuest(id)
-      if id ~= wanted then return nil end
-      return { id = id, name = "Wanted", level = 23, objectives = { { name = "Arnak", points = points } } }
-    end
-    withLoggedQuest(wantedQuest, function() return { wanted } end, function()
-      local function shownMap(places)
-        wanted, points = wanted + 1, places
-        local step = Route:Current().value
-        expect(step.id).to_equal("tauracle:work:" .. wanted)
-        return step.point.uiMapId
+  it(
+    "names a target on a border by the player's own map, and a place that is only on the next map by that map",
+    function()
+      reset()
+      local wanted, points = 9001, nil
+      local function wantedQuest(id)
+        if id ~= wanted then return nil end
+        return { id = id, name = "Wanted", level = 23, objectives = { { name = "Arnak", points = points } } }
       end
-      local beyond = { uiMapId = 1413, x = 0.4492, y = 0.8012 }
-      expect(shownMap({ beyond, { uiMapId = 1412, x = 0.4532, y = 0.8052 } })).to_equal(1412)
-      expect(shownMap({ beyond, { uiMapId = 1412, x = 0.4892, y = 0.8012 } })).to_equal(1413)
-      expect(shownMap({ beyond })).to_equal(1413)
-    end)
-  end)
+      withLoggedQuest(wantedQuest, function() return { wanted } end, function()
+        local function shownMap(places)
+          wanted, points = wanted + 1, places
+          local step = Route:Current().value
+          expect(step.id).to_equal("tauracle:work:" .. wanted)
+          return step.point.uiMapId
+        end
+        local beyond = { uiMapId = 1413, x = 0.4492, y = 0.8012 }
+        expect(shownMap({ beyond, { uiMapId = 1412, x = 0.4532, y = 0.8052 } })).to_equal(1412)
+        expect(shownMap({ beyond, { uiMapId = 1412, x = 0.4892, y = 0.8012 } })).to_equal(1413)
+        expect(shownMap({ beyond })).to_equal(1413)
+      end)
+    end
+  )
 
   it("says once what friendly nameplates are for, and nothing while they are on", function()
     reset()
@@ -260,24 +295,48 @@ describe("D47: an absent escort giver", function()
 end)
 
 describe("The step text says each thing once", function()
-  local MEANWHILE = "Grull Hawkwind is not here (escort under way or respawning). Meanwhile: Talk to Chief Hawkwind - Accept 752"
-  local function plainStep(text, elements) return { id = "x", guide = "g", index = 1, text = text, elements = elements, guards = {}, warnings = {} } end
+  local MEANWHILE =
+    "Grull Hawkwind is not here (escort under way or respawning). Meanwhile: Talk to Chief Hawkwind - Accept 752"
+  local function plainStep(text, elements)
+    return { id = "x", guide = "g", index = 1, text = text, elements = elements, guards = {}, warnings = {} }
+  end
   local cases = {
-    { "an absent giver's meanwhile stop quotes the next step once", function()
-      showFriendlyPlate()
-      Route:Current()
-      now = now + 15
-      return Route:Current().value
-    end, MEANWHILE },
-    { "an inserted stop whose reason repeats its text", function()
-      return ns.RoutePort.Inserted("tauracle:test", "On the way", "Kill Plainstriders", "Kill Plainstriders (on your way)", nil, {})
-    end, "Kill Plainstriders (on your way)" },
-    { "a guide step's text and its quest stay", function()
-      return plainStep("Talk to Grull Hawkwind", { { kind = "accept", questId = 747, text = "Accept 747" } })
-    end, "Talk to Grull Hawkwind - Accept 747" },
-    { "a guide step whose text is its quest's", function()
-      return plainStep("Accept 747", { { kind = "accept", questId = 747, text = "Accept 747" } })
-    end, "Accept 747" },
+    {
+      "an absent giver's meanwhile stop quotes the next step once",
+      function()
+        showFriendlyPlate()
+        Route:Current()
+        now = now + 15
+        return Route:Current().value
+      end,
+      MEANWHILE,
+    },
+    {
+      "an inserted stop whose reason repeats its text",
+      function()
+        return ns.RoutePort.Inserted(
+          "tauracle:test",
+          "On the way",
+          "Kill Plainstriders",
+          "Kill Plainstriders (on your way)",
+          nil,
+          {}
+        )
+      end,
+      "Kill Plainstriders (on your way)",
+    },
+    {
+      "a guide step's text and its quest stay",
+      function()
+        return plainStep("Talk to Grull Hawkwind", { { kind = "accept", questId = 747, text = "Accept 747" } })
+      end,
+      "Talk to Grull Hawkwind - Accept 747",
+    },
+    {
+      "a guide step whose text is its quest's",
+      function() return plainStep("Accept 747", { { kind = "accept", questId = 747, text = "Accept 747" } }) end,
+      "Accept 747",
+    },
   }
   for _, case in ipairs(cases) do
     it(case[1], function()

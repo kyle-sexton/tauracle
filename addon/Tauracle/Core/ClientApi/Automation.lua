@@ -45,8 +45,20 @@ function ClientApi.AbandonQuest(questId)
   else
     return false
   end
-  if SetAbandonQuest then SetAbandonQuest() elseif C_QuestLog.SetAbandonQuest then C_QuestLog.SetAbandonQuest() else return false end
-  if AbandonQuest then AbandonQuest() elseif C_QuestLog.AbandonQuest then C_QuestLog.AbandonQuest() else return false end
+  if SetAbandonQuest then
+    SetAbandonQuest()
+  elseif C_QuestLog.SetAbandonQuest then
+    C_QuestLog.SetAbandonQuest()
+  else
+    return false
+  end
+  if AbandonQuest then
+    AbandonQuest()
+  elseif C_QuestLog.AbandonQuest then
+    C_QuestLog.AbandonQuest()
+  else
+    return false
+  end
   return true
 end
 
@@ -63,7 +75,15 @@ function ClientApi.StageTalent(node)
 end
 
 local function savedConfig(configId)
-  if not (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization and C_ClassTalents.GetLastSelectedSavedConfigID) then return nil end
+  if
+    not (
+      C_SpecializationInfo
+      and C_SpecializationInfo.GetSpecialization
+      and C_ClassTalents.GetLastSelectedSavedConfigID
+    )
+  then
+    return nil
+  end
   local spec = plain(C_SpecializationInfo.GetSpecialization())
   local specId = spec and plain(C_SpecializationInfo.GetSpecializationInfo(spec))
   if not specId then return nil end

@@ -54,45 +54,110 @@ api.IsQuestComplete = function(id) return id == 5 end
 api.HasBit = function() return true end
 local drawn, turnins = {}, {}
 ns.MapPins.renderer = {
-  Clear = function(_, layer) if layer == "turnins" then turnins = {} else drawn = {} end end,
-  Draw = function(_, layer, pin) local list = layer == "turnins" and turnins or drawn list[#list + 1] = pin end,
+  Clear = function(_, layer)
+    if layer == "turnins" then
+      turnins = {}
+    else
+      drawn = {}
+    end
+  end,
+  Draw = function(_, layer, pin)
+    local list = layer == "turnins" and turnins or drawn
+    list[#list + 1] = pin
+  end,
 }
 
 TauracleJournal = nil
 ns.Journal:Init()
 local registry = ns.SourceRegistry.New()
-registry:Register({ id = "Snapshot", trust = "verified", probe = function() return true end, provides = { QuestSource = {
-  QuestsOn = function(_, map)
-    if map == 1440 then return { { id = 4, name = "Read the Tome", level = 30, starts = { { uiMapId = 1440, x = 0.4, y = 0.4 } },
-      startItem = { id = 6775, name = "Tome of Divinity", from = { { kind = "quest", name = "The Tome of Divinity" } }, rewardOf = { 1641 } } } } end
-    if map == 1439 then return { { id = 3, name = "Far Quest", level = 30, starts = { { uiMapId = 1439, x = 0.2, y = 0.2 } },
-      startItem = { id = 1307, name = "Gold Pickup Schedule", from = { { kind = "npc", name = "Riverpaw Runt" }, { kind = "npc", name = "Riverpaw Outrunner" } } } } } end
-    return { { id = 2, name = "Sharptalon's Claw", level = 30, starts = { { uiMapId = 1438, x = 0.5, y = 0.25 } } } }
-  end,
-  Xp = function(_, id) if id == 2 then return { level = 30, xp = 2000 } end end,
-  Rules = function(_, id) if id == 2 then return { reputation = { { 76, 250 } }, children = { 6 } } end return {} end,
-  Quest = function(_, id) return { id = id, name = "Quest " .. id, level = 7, starts = {}, ends = { { uiMapId = 1438, x = 0.3, y = 0.4 }, { uiMapId = 1, x = 0, y = 0 } } } end,
-} } })
+registry:Register({
+  id = "Snapshot",
+  trust = "verified",
+  probe = function() return true end,
+  provides = {
+    QuestSource = {
+      QuestsOn = function(_, map)
+        if map == 1440 then
+          return {
+            {
+              id = 4,
+              name = "Read the Tome",
+              level = 30,
+              starts = { { uiMapId = 1440, x = 0.4, y = 0.4 } },
+              startItem = {
+                id = 6775,
+                name = "Tome of Divinity",
+                from = { { kind = "quest", name = "The Tome of Divinity" } },
+                rewardOf = { 1641 },
+              },
+            },
+          }
+        end
+        if map == 1439 then
+          return {
+            {
+              id = 3,
+              name = "Far Quest",
+              level = 30,
+              starts = { { uiMapId = 1439, x = 0.2, y = 0.2 } },
+              startItem = {
+                id = 1307,
+                name = "Gold Pickup Schedule",
+                from = { { kind = "npc", name = "Riverpaw Runt" }, { kind = "npc", name = "Riverpaw Outrunner" } },
+              },
+            },
+          }
+        end
+        return { { id = 2, name = "Sharptalon's Claw", level = 30, starts = { { uiMapId = 1438, x = 0.5, y = 0.25 } } } }
+      end,
+      Xp = function(_, id)
+        if id == 2 then return { level = 30, xp = 2000 } end
+      end,
+      Rules = function(_, id)
+        if id == 2 then return { reputation = { { 76, 250 } }, children = { 6 } } end
+        return {}
+      end,
+      Quest = function(_, id)
+        return {
+          id = id,
+          name = "Quest " .. id,
+          level = 7,
+          starts = {},
+          ends = { { uiMapId = 1438, x = 0.3, y = 0.4 }, { uiMapId = 1, x = 0, y = 0 } },
+        }
+      end,
+    },
+  },
+})
 registry:Load()
 ns.Sources = registry
 
 local function withView(fn)
   local view = {}
   local renderer = ns.MapPins.renderer
-  ns.MapPins.renderer = { Clear = function(_, layer) if layer == "quests:view" then view = {} end end,
-    Draw = function(_, layer, pin) if layer == "quests:view" then view[#view + 1] = pin end end }
+  ns.MapPins.renderer = {
+    Clear = function(_, layer)
+      if layer == "quests:view" then view = {} end
+    end,
+    Draw = function(_, layer, pin)
+      if layer == "quests:view" then view[#view + 1] = pin end
+    end,
+  }
   local ok, err = pcall(fn, function() return view end)
   ns.MapPins.renderer = renderer
   if not ok then error(err, 0) end
 end
 
 describe("Quest pins", function()
-  it("draws a pin per quest start on the player's map, labeled with the quest level and the experience it gives", function()
-    ns.QuestPins:Refresh()
-    expect(#drawn).to_equal(1)
-    expect(drawn[1].label).to_equal("30 2000xp")
-    expect(drawn[1].title).to_equal("Sharptalon's Claw")
-  end)
+  it(
+    "draws a pin per quest start on the player's map, labeled with the quest level and the experience it gives",
+    function()
+      ns.QuestPins:Refresh()
+      expect(#drawn).to_equal(1)
+      expect(drawn[1].label).to_equal("30 2000xp")
+      expect(drawn[1].title).to_equal("Sharptalon's Claw")
+    end
+  )
 
   it("records what it drew in the Journal", function()
     local last = TauracleJournal.entries[#TauracleJournal.entries]
@@ -113,8 +178,13 @@ describe("Quest pins", function()
   it("draws one pin, in the middle, for a quest whose item drops from a mob seen in many places", function()
     local real = ns.Facade.Quests.AvailableOn
     local function at(x, y, map) return { uiMapId = map or 1438, x = x, y = y } end
-    local q = { id = 4881, name = "Assassination Plot", level = 28, startItem = { id = 12564, name = "Assassination Note" },
-      starts = { at(0.1, 0.2), at(0.3, 0.3), at(0.2, 0.25), at(0.21, 0.25, 1439) } }
+    local q = {
+      id = 4881,
+      name = "Assassination Plot",
+      level = 28,
+      startItem = { id = 12564, name = "Assassination Note" },
+      starts = { at(0.1, 0.2), at(0.3, 0.3), at(0.2, 0.25), at(0.21, 0.25, 1439) },
+    }
     ns.Facade.Quests.AvailableOn = function() return { { value = q, rules = {} } } end
     local pins = ns.QuestPins:PinsFor(1438)
     local tip = pins[1].lines()
@@ -163,12 +233,19 @@ describe("Quest pins", function()
   end)
 
   it("tags the title, and lists the experience, the reputation and the quests it leads to in the tooltip", function()
-    api.FactionStanding = function(id) if id == 76 then return 4, "Orgrimmar" end end
+    api.FactionStanding = function(id)
+      if id == 76 then return 4, "Orgrimmar" end
+    end
     api.QuestRewardMoney = function(id) return id == 2 and 150 or 0 end
     api.MoneyText = function(copper) return copper .. "c" end
     ns.QuestPins:Refresh()
-    expect(drawn[1].lines()).to_equal({ { "[30] Sharptalon's Claw" }, { "2000 experience", 0.6, 0.8, 1 }, { "150c", 1, 1, 1 },
-      { "+250 reputation with Orgrimmar", 0.4, 1, 0.4 }, { "Leads to Quest 6", 1, 0.82, 0 } })
+    expect(drawn[1].lines()).to_equal({
+      { "[30] Sharptalon's Claw" },
+      { "2000 experience", 0.6, 0.8, 1 },
+      { "150c", 1, 1, 1 },
+      { "+250 reputation with Orgrimmar", 0.4, 1, 0.4 },
+      { "Leads to Quest 6", 1, 0.82, 0 },
+    })
     api.QuestTagId = function(id) return id == 2 and 1 or nil end
     ns.QuestPins:Refresh()
     expect(drawn[1].label).to_equal("30+ 2000xp")
@@ -211,8 +288,13 @@ describe("Quest pins", function()
       api.ItemCount = function() return 0 end
       ns.QuestPins:View(1440)
       expect(#view()).to_equal(0)
-      expect(ns.QuestRules.Why({ id = 4, startItem = { id = 6775, name = "Tome of Divinity", rewardOf = { 1641 } } }, {}, ns.Facade.Quests:Player())[1])
-        .to_equal({ "item", "needs Tome of Divinity, the reward of quest 1641" })
+      expect(
+        ns.QuestRules.Why(
+          { id = 4, startItem = { id = 6775, name = "Tome of Divinity", rewardOf = { 1641 } } },
+          {},
+          ns.Facade.Quests:Player()
+        )[1]
+      ).to_equal({ "item", "needs Tome of Divinity, the reward of quest 1641" })
     end)
     api.ItemCount = itemCount
   end)

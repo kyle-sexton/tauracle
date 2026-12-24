@@ -2,41 +2,86 @@ local _, ns = ...
 
 local ALL = { fast = true, safe = true, complete = true }
 
-ns.Settings:Define({ key = "questPins", group = "Questing", label = "Quest pins on the map",
+ns.Settings:Define({
+  key = "questPins",
+  group = "Questing",
+  label = "Quest pins on the map",
   description = "Marks where to pick up the quests you can take, with the experience each gives.",
-  default = true, recommended = ALL })
+  default = true,
+  recommended = ALL,
+})
 
-ns.Settings:Define({ key = "questObjectives", group = "Questing", label = "Objective areas on the map",
+ns.Settings:Define({
+  key = "questObjectives",
+  group = "Questing",
+  label = "Objective areas on the map",
   description = "Marks where the mobs, objects and drops for the quests in your log are, until each objective is done.",
-  default = true, recommended = ALL })
+  default = true,
+  recommended = ALL,
+})
 
-ns.Settings:Define({ key = "questXp", group = "Questing", label = "Quest experience on pins",
+ns.Settings:Define({
+  key = "questXp",
+  group = "Questing",
+  label = "Quest experience on pins",
   description = "Shows on quest pins and the step frame the experience a quest gives at your level.",
-  default = true, recommended = ALL })
+  default = true,
+  recommended = ALL,
+})
 
-ns.Settings:Define({ key = "questTrivial", group = "Questing", label = "Gray quests",
+ns.Settings:Define({
+  key = "questTrivial",
+  group = "Questing",
+  label = "Gray quests",
   description = "Also marks quests so far below your level that they give little experience.",
-  default = false, recommended = { fast = false, safe = false, complete = true } })
+  default = false,
+  recommended = { fast = false, safe = false, complete = true },
+})
 
-ns.Settings:Define({ key = "questRepeatable", group = "Questing", label = "Repeatable quests",
+ns.Settings:Define({
+  key = "questRepeatable",
+  group = "Questing",
+  label = "Repeatable quests",
   description = "Also marks daily, weekly and other repeatable quests.",
-  default = false, recommended = { fast = false, safe = false, complete = true } })
+  default = false,
+  recommended = { fast = false, safe = false, complete = true },
+})
 
-ns.Settings:Define({ key = "questGroup", group = "Questing", label = "Group, dungeon and raid quests",
+ns.Settings:Define({
+  key = "questGroup",
+  group = "Questing",
+  label = "Group, dungeon and raid quests",
   description = "Also marks elite group quests and quests for dungeons and raids.",
-  default = true, recommended = { fast = false, safe = false, complete = true } })
+  default = true,
+  recommended = { fast = false, safe = false, complete = true },
+})
 
-ns.Settings:Define({ key = "questTooltips", group = "Questing", label = "Quest lines on mob tooltips",
+ns.Settings:Define({
+  key = "questTooltips",
+  group = "Questing",
+  label = "Quest lines on mob tooltips",
   description = "Adds to a mob's tooltip the quests it is needed for, your progress and its drop chance.",
-  default = true, recommended = ALL })
+  default = true,
+  recommended = ALL,
+})
 
-ns.Settings:Define({ key = "questNameplates", group = "Questing", label = "Quest icon on nameplates",
+ns.Settings:Define({
+  key = "questNameplates",
+  group = "Questing",
+  label = "Quest icon on nameplates",
   description = "Puts a small quest icon over the nameplates of mobs a quest in your log needs.",
-  default = true, recommended = ALL })
+  default = true,
+  recommended = ALL,
+})
 
-ns.Settings:Define({ key = "breadcrumbWarning", group = "Questing", label = "Lost breadcrumb warning",
+ns.Settings:Define({
+  key = "breadcrumbWarning",
+  group = "Questing",
+  label = "Lost breadcrumb warning",
   description = "Notes once in the Now tab when you take a quest whose breadcrumb you have not done, so its experience is lost (in chat too with Chat notices on).",
-  default = true, recommended = ALL })
+  default = true,
+  recommended = ALL,
+})
 
 local MAP = "Map: towns and services"
 local NONE = { fast = false, safe = false, complete = false }
@@ -45,31 +90,83 @@ for _, s in ipairs({
   { "mapInnkeeper", "Innkeepers", "Marks innkeepers of your faction on the map.", true },
   { "mapFlightMaster", "Flight masters", "Marks flight masters of your faction on the map.", true },
   { "mapRepair", "Repair", "Marks the vendors of your faction who repair gear on the map.", true },
-  { "mapFood", "Food and drink", "Marks the vendors of your faction selling food and drink for your level on the map.", true },
-  { "mapGoods", "General goods and reagents", "Marks general goods and reagent vendors of your faction on the map.", false },
+  {
+    "mapFood",
+    "Food and drink",
+    "Marks the vendors of your faction selling food and drink for your level on the map.",
+    true,
+  },
+  {
+    "mapGoods",
+    "General goods and reagents",
+    "Marks general goods and reagent vendors of your faction on the map.",
+    false,
+  },
   { "mapClassTrainer", "Class trainers", "Marks the trainers of your class and faction on the map.", true },
-  { "mapProfessionTrainer", "Profession trainers", "Marks the trainers of your professions, and of First Aid, Cooking and Fishing, of your faction on the map.", false },
+  {
+    "mapProfessionTrainer",
+    "Profession trainers",
+    "Marks the trainers of your professions, and of First Aid, Cooking and Fishing, of your faction on the map.",
+    false,
+  },
   { "mapBanker", "Bankers", "Marks the bankers of your faction on the map.", false },
   { "mapAuctioneer", "Auction house", "Marks the auctioneers of your faction on the map.", false },
-  { "mapStableMaster", "Stable masters", "Marks the stable masters of your faction on the map, for hunters only.", false },
+  {
+    "mapStableMaster",
+    "Stable masters",
+    "Marks the stable masters of your faction on the map, for hunters only.",
+    false,
+  },
   { "mapSpiritHealer", "Spirit healers", "Marks spirit healers on the map.", true },
   { "mapBattlemaster", "Battlemasters", "Marks the battlemasters of your faction on the map.", false },
-  { "mapServicesWorld", "On the world map", "Shows the towns and services switched on above on the zone's world map.", true },
-  { "mapServicesMinimap", "On the minimap", "Shows the towns and services switched on above on the minimap, only those nearby.", true },
+  {
+    "mapServicesWorld",
+    "On the world map",
+    "Shows the towns and services switched on above on the zone's world map.",
+    true,
+  },
+  {
+    "mapServicesMinimap",
+    "On the minimap",
+    "Shows the towns and services switched on above on the minimap, only those nearby.",
+    true,
+  },
 }) do
-  ns.Settings:Define({ key = s[1], group = MAP, label = s[2], description = s[3], default = s[4], recommended = s[4] and ALL or NONE })
+  ns.Settings:Define({
+    key = s[1],
+    group = MAP,
+    label = s[2],
+    description = s[3],
+    default = s[4],
+    recommended = s[4] and ALL or NONE,
+  })
 end
 
-ns.Settings:Define({ key = "questObjectivesAll", group = "Questing", label = "Objective areas for every quest in your log",
+ns.Settings:Define({
+  key = "questObjectivesAll",
+  group = "Questing",
+  label = "Objective areas for every quest in your log",
   description = "Marks the objective areas of every quest in your log, those of quests off your current and next route steps dimmed; off marks the route's only. Without a route (Complete everything) every quest is marked anyway.",
-  default = true, recommended = ALL })
+  default = true,
+  recommended = ALL,
+})
 
-ns.Settings:Define({ key = "shareSpots", group = "Questing", label = "Share learned spots",
+ns.Settings:Define({
+  key = "shareSpots",
+  group = "Questing",
+  label = "Share learned spots",
   description = "Sends where you finish objectives to your group and guild, and takes theirs; a shared spot is used once two players agree on it and you have none of your own.",
-  default = true, recommended = ALL })
+  default = true,
+  recommended = ALL,
+})
 
-ns.Settings:Define({ key = "questAbandon", group = "Questing", label = "Offer to abandon quests not worth finishing (hold Ctrl to skip)",
+ns.Settings:Define({
+  key = "questAbandon",
+  group = "Questing",
+  label = "Offer to abandon quests not worth finishing (hold Ctrl to skip)",
   description = "The Quests tab marks the quests not worth finishing (gray, off the route, no chain worth it), puts an X on each quest to abandon it alone, and an Abandon all not worth finishing button on top; each asks first, out of combat.",
-  default = true, recommended = { fast = true, safe = true, complete = false } })
+  default = true,
+  recommended = { fast = true, safe = true, complete = false },
+})
 
 ns.Boot:Step("Features\\Quests\\Options.lua")

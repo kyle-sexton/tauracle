@@ -16,7 +16,13 @@ function Gathering.Tier(levels, skill)
   return "orange"
 end
 
-Gathering.TIER_COLORS = { red = { 1, 0, 0 }, orange = { 1, 0.5, 0 }, yellow = { 1, 1, 0 }, green = { 0.12, 1, 0 }, gray = { 0.62, 0.62, 0.62 } }
+Gathering.TIER_COLORS = {
+  red = { 1, 0, 0 },
+  orange = { 1, 0.5, 0 },
+  yellow = { 1, 1, 0 },
+  green = { 0.12, 1, 0 },
+  gray = { 0.62, 0.62, 0.62 },
+}
 
 function Gathering:Requirement(node)
   local skill = SKILL[node.kind]
@@ -29,7 +35,10 @@ end
 local function stateOf(kind)
   local switch, skill = SWITCH[kind], SKILL[kind]
   if switch and ns.Features and not ns.Features:IsOn(switch) then return { off = true } end
-  return { level = skill and api.GatheringSkill(skill), hideGray = ns.Features and ns.Features:IsOn("gatheringHideGrey") }
+  return {
+    level = skill and api.GatheringSkill(skill),
+    hideGray = ns.Features and ns.Features:IsOn("gatheringHideGrey"),
+  }
 end
 
 local function shown(node, ignored, states)
@@ -60,13 +69,19 @@ Gathering.WINDOW_YARDS = 300
 
 function Gathering:Anchors()
   local route, points = ns.Facade.Route, {}
-  local function add(p) if p then points[#points + 1] = p end end
+  local function add(p)
+    if p then points[#points + 1] = p end
+  end
   if route and route.current then
     local steps = { route.current.value }
-    for _, item in ipairs(route:Window() or {}) do steps[#steps + 1] = item.step end
+    for _, item in ipairs(route:Window() or {}) do
+      steps[#steps + 1] = item.step
+    end
     for _, step in ipairs(steps) do
       add(route:Point(step))
-      for _, raw in ipairs(step.points or {}) do add(ns.RoutePort and (ns.RoutePort.MapPoint(raw, api.MapPosFromWorld))) end
+      for _, raw in ipairs(step.points or {}) do
+        add(ns.RoutePort and (ns.RoutePort.MapPoint(raw, api.MapPosFromWorld)))
+      end
     end
   end
   local uiMapId, x, y = api.PlayerMapPosition()

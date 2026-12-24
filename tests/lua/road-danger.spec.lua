@@ -92,14 +92,20 @@ end
 
 local function at(npcId, ...)
   local out = {}
-  for i, x in ipairs({ ... }) do out[i] = { npcId = npcId, x = x, y = 0 } end
+  for i, x in ipairs({ ... }) do
+    out[i] = { npcId = npcId, x = x, y = 0 }
+  end
   return out
 end
 
 describe("The warning for mobs on the line to the arrow", function()
   local CASES = {
     { "names a group five levels up", at(1, 0.4, 0.41), "go round 2 x Guard (level 42) on the line to the arrow" },
-    { "names a single elite of his level or above", at(4, 0.4), "go round Ogre (level 32 elite) on the line to the arrow" },
+    {
+      "names a single elite of his level or above",
+      at(4, 0.4),
+      "go round Ogre (level 32 elite) on the line to the arrow",
+    },
     { "says nothing of one normal mob five levels up", at(1, 0.4) },
     { "says nothing of a mob whose level the data does not know", at(2, 0.4, 0.41) },
     { "says nothing of a mob recorded from below his level", at(3, 0.4, 0.41) },
@@ -109,14 +115,13 @@ describe("The warning for mobs on the line to the arrow", function()
     { "says nothing of mobs past the arrow", at(1, 0.9, 0.91) },
   }
   for _, c in ipairs(CASES) do
-    it(c[1], function()
-      expect(told(c[2]) or "none").to_equal(c[3] or "none")
-    end)
+    it(c[1], function() expect(told(c[2]) or "none").to_equal(c[3] or "none") end)
   end
 
-  it("leaves out what stands at the arrow: the step's own target", function()
-    expect(told(at(4, 0.8), 800)).to_be_nil()
-  end)
+  it(
+    "leaves out what stands at the arrow: the step's own target",
+    function() expect(told(at(4, 0.8), 800)).to_be_nil() end
+  )
 
   it("is drawn again when he walks up to it and when he has passed it, the arrow unmoved", function()
     local Route, drawn = ns.Facade.Route, 0
@@ -127,8 +132,11 @@ describe("The warning for mobs on the line to the arrow", function()
     local toMap, guide, death, nearby, draw = api.WorldToMap, Route.Guide, Route.Death, Route.NearbyFlight, Route.Draw
     api.WorldToMap = function(_, wx) return wx / 4000, 0 end
     ns.Mobs.Near = function(_, _, mx) return math.abs(mx * 4000 - 2400) < 40 and at(1, 0.4, 0.41) or {} end
-    Route.Guide, Route.Death, Route.NearbyFlight = function() return plan end, function() end, function() return false end
-    Route.Draw = function(self, _, p) drawn, self.guideKey, self.drawnRoad = drawn + 1, p.key, self:RoadDanger(p) end
+    Route.Guide, Route.Death, Route.NearbyFlight =
+      function() return plan end, function() end, function() return false end
+    Route.Draw = function(self, _, p)
+      drawn, self.guideKey, self.drawnRoad = drawn + 1, p.key, self:RoadDanger(p)
+    end
     Route.current = { value = {} }
     local counts = {}
     for i, at in ipairs({ 0, 500, 1200, 1300, 2600 }) do
@@ -136,11 +144,10 @@ describe("The warning for mobs on the line to the arrow", function()
       Route:Follow()
       counts[i] = drawn
     end
-    Route.Guide, Route.Death, Route.NearbyFlight, Route.Draw, Route.current, api.WorldToMap = guide, death, nearby, draw, nil, toMap
+    Route.Guide, Route.Death, Route.NearbyFlight, Route.Draw, Route.current, api.WorldToMap =
+      guide, death, nearby, draw, nil, toMap
     expect(counts).to_equal({ 1, 1, 2, 2, 3 })
   end)
 
-  it("says nothing on a walk shorter than 150 yards", function()
-    expect(told(at(1, 0.05, 0.06), 140)).to_be_nil()
-  end)
+  it("says nothing on a walk shorter than 150 yards", function() expect(told(at(1, 0.05, 0.06), 140)).to_be_nil() end)
 end)

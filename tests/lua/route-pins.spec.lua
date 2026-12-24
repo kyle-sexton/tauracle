@@ -27,15 +27,21 @@ ns.Journal:Init()
 local P = ns.RoutePins
 local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 10, game = "FOREVER" }
 local provenance = { sourceId = "RestedXP", trust = "verified" }
-local function convert(_, x, y, uiMapId) return uiMapId == 1432 and x / 10000 or nil, uiMapId == 1432 and y / 10000 or nil end
+local function convert(_, x, y, uiMapId)
+  return uiMapId == 1432 and x / 10000 or nil, uiMapId == 1432 and y / 10000 or nil
+end
 
 local step = {
-  text = "Run along the lake", point = { uiMapId = 1432, zx = 0.3, zy = 0.4, space = "map" },
+  text = "Run along the lake",
+  point = { uiMapId = 1432, zx = 0.3, zy = 0.4, space = "map" },
   points = {
     { uiMapId = 1432, instance = 0, x = 3001, y = 4002, space = "world" },
     { uiMapId = 1432, zx = 0.6, zy = 0.7, space = "map" },
   },
-  pins = { { uiMapId = 1432, x = 0.8, y = 0.2, label = "Tornado" }, { uiMapId = 1432, x = 0.1, y = 0.1, label = "Orc only", filter = "Orc" } },
+  pins = {
+    { uiMapId = 1432, x = 0.8, y = 0.2, label = "Tornado" },
+    { uiMapId = 1432, x = 0.1, y = 0.1, label = "Orc only", filter = "Orc" },
+  },
   lines = {
     { uiMapId = 1432, points = { { 0.1, 0.2 }, { 0.3, 0.4 }, { 0.5, 0.4 } } },
     { uiMapId = 1432, instance = 0, space = "world", points = { { 1000, 2000 }, { 3000, 2000 } } },
@@ -47,7 +53,9 @@ describe("The route step on the map", function()
   it("marks each waypoint once, numbered in the guide's order, and the guide's own marks that apply", function()
     local pins = P.For(step, ctx, convert, provenance)
     local seen = {}
-    for i, pin in ipairs(pins) do seen[i] = { pin.key, pin.point.x, pin.point.y, pin.label, pin.lines[2][1], pin.minimap } end
+    for i, pin in ipairs(pins) do
+      seen[i] = { pin.key, pin.point.x, pin.point.y, pin.label, pin.lines[2][1], pin.minimap }
+    end
     expect(seen).to_equal({
       { "route:1", 0.3, 0.4, "1", "Run along the lake", true },
       { "route:2", 0.6, 0.7, "3", "Run along the lake", true },
@@ -66,18 +74,37 @@ describe("The route step on the map", function()
   end)
 
   it("marks a step with one place with an unnumbered pin and draws nothing for it", function()
-    local pins, lines = P.For({ text = "Talk to Grull", point = { uiMapId = 1412, zx = 0.45, zy = 0.77, space = "map" } }, ctx, convert, provenance)
+    local pins, lines = P.For(
+      { text = "Talk to Grull", point = { uiMapId = 1412, zx = 0.45, zy = 0.77, space = "map" } },
+      ctx,
+      convert,
+      provenance
+    )
     expect({ #pins, pins[1].label, #lines }).to_equal({ 1, "", 0 })
   end)
 
   it("marks an inserted training stop at its trainer as any step, spread to the zone and continent maps", function()
-    local stop = { id = "tauracle:train:3034", index = 0, variant = "inserted", text = "Train at Sheal Runetotem",
-      reason = "Train: Ferocious Bite (key for your plan), 38s 70c", point = { uiMapId = 1456, zx = 0.771, zy = 0.27 } }
+    local stop = {
+      id = "tauracle:train:3034",
+      index = 0,
+      variant = "inserted",
+      text = "Train at Sheal Runetotem",
+      reason = "Train: Ferocious Bite (key for your plan), 38s 70c",
+      point = { uiMapId = 1456, zx = 0.771, zy = 0.27 },
+    }
     local pins = P.For(stop, ctx, convert, provenance)
-    expect({ #pins, pins[1].point, pins[1].spread, pins[1].lines[2][1] })
-      .to_equal({ 1, { uiMapId = 1456, x = 0.771, y = 0.27 }, true, "Train at Sheal Runetotem" })
-    local quest = P.For({ variant = "inserted", reason = "Class quest: Cat Form", point = { uiMapId = 1450, zx = 0.4, zy = 0.5 } },
-      ctx, convert, provenance)
+    expect({ #pins, pins[1].point, pins[1].spread, pins[1].lines[2][1] }).to_equal({
+      1,
+      { uiMapId = 1456, x = 0.771, y = 0.27 },
+      true,
+      "Train at Sheal Runetotem",
+    })
+    local quest = P.For(
+      { variant = "inserted", reason = "Class quest: Cat Form", point = { uiMapId = 1450, zx = 0.4, zy = 0.5 } },
+      ctx,
+      convert,
+      provenance
+    )
     expect(quest[1].lines[2][1]).to_equal("Class quest: Cat Form")
   end)
 
@@ -100,7 +127,10 @@ describe("The route layer", function()
   api.MapPosFromWorld = convert
   api.WatchWorldMap = function(fn) fn(1432) end
   local current = { value = step, provenance = provenance }
-  ns.Facade:Register("Route", { Current = function() return current end, Context = function() return ctx end, OnStep = function() end })
+  ns.Facade:Register(
+    "Route",
+    { Current = function() return current end, Context = function() return ctx end, OnStep = function() end }
+  )
 
   it("follows the current step on the maps and clears with no step or with the switch off", function()
     P:Refresh()
@@ -116,8 +146,14 @@ describe("The route layer", function()
   end)
 
   it("marks the class quest left for later, and clears it with none left or the switch off", function()
-    local later = { questId = 1688, questName = "Surena Caledon", zone = "Stormwind City", point = { uiMapId = 1453, x = 0.3, y = 0.7 },
-      more = 0, text = "Later: class quest Surena Caledon (Stormwind City)" }
+    local later = {
+      questId = 1688,
+      questName = "Surena Caledon",
+      zone = "Stormwind City",
+      point = { uiMapId = 1453, x = 0.3, y = 0.7 },
+      more = 0,
+      text = "Later: class quest Surena Caledon (Stormwind City)",
+    }
     current = { value = step, provenance = provenance, later = later }
     P:Refresh()
     expect(drawn.route).to_equal({ "route:1", "route:2", "route:3" })

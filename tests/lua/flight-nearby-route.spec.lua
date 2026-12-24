@@ -50,7 +50,11 @@ local function fake()
   object.IsShown = function(self) return self.shown end
   object.CreateFontString = function() return fake() end
   object.CreateTexture = function() return fake() end
-  return setmetatable(object, { __index = function() return function() end end })
+  return setmetatable(object, {
+    __index = function()
+      return function() end
+    end,
+  })
 end
 api.CreateFrame = function(_, name)
   local frame = fake()
@@ -68,16 +72,41 @@ end
 local npcs = {
   { id = 4317, name = "Nyse", friendly = "H", points = { { uiMapId = 1441, x = 0.4514, y = 0.4911 } } },
 }
-local times = { Horde = { ["Freewind Post, Thousand Needles"] = {}, ["Camp Taurajo, The Barrens"] = {}, ["Thunder Bluff, Mulgore"] = {} } }
+local times = {
+  Horde = {
+    ["Freewind Post, Thousand Needles"] = {},
+    ["Camp Taurajo, The Barrens"] = {},
+    ["Thunder Bluff, Mulgore"] = {},
+  },
+}
 
 local function guideStep(index, text, elements, x, y)
-  return { id = "26-30 Ashenvale / Thousand Needles#" .. index, guide = "26-30 Ashenvale / Thousand Needles", index = index,
-    variant = "standard", text = text, elements = elements, guards = {}, warnings = {},
-    point = { zone = "Thousand Needles", zx = x, zy = y, uiMapId = 1441, space = "map" } }
+  return {
+    id = "26-30 Ashenvale / Thousand Needles#" .. index,
+    guide = "26-30 Ashenvale / Thousand Needles",
+    index = index,
+    variant = "standard",
+    text = text,
+    elements = elements,
+    guards = {},
+    warnings = {},
+    point = { zone = "Thousand Needles", zx = x, zy = y, uiMapId = 1441, space = "map" },
+  }
 end
-local STEP96 = guideStep(96, "Talk to Elu", { { kind = "target", name = "Hagar Lightninghoof" }, { kind = "accept", questId = 4821, text = "Accept Alien Egg" } },
-  0.448, 0.491)
-local STEP98 = guideStep(98, nil, { { kind = "fp", location = "Freewind Post", text = "Get the Freewind Post flight path" } }, 0.451, 0.492)
+local STEP96 = guideStep(
+  96,
+  "Talk to Elu",
+  { { kind = "target", name = "Hagar Lightninghoof" }, { kind = "accept", questId = 4821, text = "Accept Alien Egg" } },
+  0.448,
+  0.491
+)
+local STEP98 = guideStep(
+  98,
+  nil,
+  { { kind = "fp", location = "Freewind Post", text = "Get the Freewind Post flight path" } },
+  0.451,
+  0.492
+)
 local STEP99 = guideStep(99, "Go into the Galak cave", { { kind = "complete", questId = 1197 } }, 0.44, 0.374)
 local onRoute = { STEP96, STEP98, STEP99 }
 local offRoute = { STEP96, STEP99 }
@@ -88,7 +117,9 @@ ns.Sources = {
     if port == "QuestSource" and method == "NpcFlags" then return { value = { FLIGHT_MASTER = 8 } } end
     if port == "QuestSource" and method == "NpcsWithFlags" then return { value = { FLIGHT_MASTER = npcs } } end
     if port == "TravelSource" and method == "FlightTimes" then return { value = times[faction] } end
-    if port == "TravelSource" and method == "FlightMasterIn" then return { value = "Freewind Post, Thousand Needles" } end
+    if port == "TravelSource" and method == "FlightMasterIn" then
+      return { value = "Freewind Post, Thousand Needles" }
+    end
     if port == "SpotSource" then return { value = {} } end
     return nil
   end,
@@ -113,8 +144,10 @@ api.OnTaxi = function() return false end
 api.InCombat = function() return false end
 api.Now = function() return 1 end
 api.After = function(_, fn) fn() end
-api.PlayerClass, api.PlayerRaceFile, api.PlayerFaction = function() return "DRUID" end, function() return "Tauren" end, function() return "Horde" end
-api.PlayerGender, api.Locale, api.PlayerLevel = function() return "MALE" end, function() return "enUS" end, function() return 26 end
+api.PlayerClass, api.PlayerRaceFile, api.PlayerFaction =
+  function() return "DRUID" end, function() return "Tauren" end, function() return "Horde" end
+api.PlayerGender, api.Locale, api.PlayerLevel =
+  function() return "MALE" end, function() return "enUS" end, function() return 26 end
 api.PlayerXP = function() return 0, 1000 end
 api.IsQuestCompleted = function() return false end
 api.IsQuestInLog = function(q) return accepted[q] == true end
@@ -130,10 +163,22 @@ local route = ns.Facade.Route
 
 local function near(yards) return { x = NYSE.x + yards, y = NYSE.y, inst = 1 } end
 local function turok(list, yards)
-  TauracleCharacter = { mode = "fast", flights = { seen = true, known = {
-    ["Ratchet, The Barrens"] = true, ["Orgrimmar, Durotar"] = true, ["Crossroads, The Barrens"] = true,
-    ["Camp Taurajo, The Barrens"] = true, ["Splintertree"] = true, ["Thunder Bluff, Mulgore"] = true,
-    ["Splintertree Post, Ashenvale"] = true, ["Sun Rock Retreat, Stonetalon Mountains"] = true } } }
+  TauracleCharacter = {
+    mode = "fast",
+    flights = {
+      seen = true,
+      known = {
+        ["Ratchet, The Barrens"] = true,
+        ["Orgrimmar, Durotar"] = true,
+        ["Crossroads, The Barrens"] = true,
+        ["Camp Taurajo, The Barrens"] = true,
+        ["Splintertree"] = true,
+        ["Thunder Bluff, Mulgore"] = true,
+        ["Splintertree Post, Ashenvale"] = true,
+        ["Sun Rock Retreat, Stonetalon Mountains"] = true,
+      },
+    },
+  }
   TauracleJournal = nil
   ns.Journal:Init()
   accepted = {}
@@ -145,33 +190,40 @@ end
 local function frameText() return frames.TauracleRouteLine.text.text end
 
 local function has(line)
-  for l in string.gmatch(frameText(), "[^\n]+") do if l == line then return true end end
+  for l in string.gmatch(frameText(), "[^\n]+") do
+    if l == line then return true end
+  end
   return false
 end
 local function nearbyEntries()
   local out = {}
   for _, e in ipairs(TauracleJournal.entries) do
-    if e.kind == "fp-nearby" then out[#out + 1] = e.subject .. " " .. tostring(e.data.why) .. " " .. tostring(e.data.yards) end
+    if e.kind == "fp-nearby" then
+      out[#out + 1] = e.subject .. " " .. tostring(e.data.why) .. " " .. tostring(e.data.yards)
+    end
   end
   return out
 end
 
 describe("Freewind Post's flight path near Turok", function()
-  it("is named on the step frame under step 96, on the route (step 98 gets it) and off it, and the arrow points at Nyse when asked", function()
-    for _, list in ipairs({ onRoute, offRoute }) do
-      turok(list, 35)
-      local current = route:Refresh()
-      expect(current.value.id).to_equal("26-30 Ashenvale / Thousand Needles#96")
-      expect(has(LINE)).to_equal(true)
-      expect(ns.Arrow.target.leg).to_be_nil()
-      expect(route:AimNearby()).to_equal(true)
-      local t = ns.Arrow.target
-      expect({ t.uiMapId, t.x, t.y, t.leg.name }).to_equal({ 1441, 0.4514, 0.4911, "Flight path: Nyse" })
-      expect(route:AimNearby()).to_equal(false)
-      expect(ns.Arrow.target.leg).to_be_nil()
-      expect(nearbyEntries()).to_equal({ "Nyse near 35" })
+  it(
+    "is named on the step frame under step 96, on the route (step 98 gets it) and off it, and the arrow points at Nyse when asked",
+    function()
+      for _, list in ipairs({ onRoute, offRoute }) do
+        turok(list, 35)
+        local current = route:Refresh()
+        expect(current.value.id).to_equal("26-30 Ashenvale / Thousand Needles#96")
+        expect(has(LINE)).to_equal(true)
+        expect(ns.Arrow.target.leg).to_be_nil()
+        expect(route:AimNearby()).to_equal(true)
+        local t = ns.Arrow.target
+        expect({ t.uiMapId, t.x, t.y, t.leg.name }).to_equal({ 1441, 0.4514, 0.4911, "Flight path: Nyse" })
+        expect(route:AimNearby()).to_equal(false)
+        expect(ns.Arrow.target.leg).to_be_nil()
+        expect(nearbyEntries()).to_equal({ "Nyse near 35" })
+      end
     end
-  end)
+  )
 
   it("learned at step 96, leaves the route on step 96, then passes step 98 as done", function()
     turok(onRoute, 35)

@@ -15,7 +15,11 @@ local function fake()
   object.IsShown = function(self) return self.shown end
   object.CreateFontString = function() return fake() end
   object.CreateTexture = function() return fake() end
-  return setmetatable(object, { __index = function() return function() end end })
+  return setmetatable(object, {
+    __index = function()
+      return function() end
+    end,
+  })
 end
 api.CreateFrame = function() return fake() end
 api.Global = function(name) return name == "TauracleData" and TauracleData or fake() end
@@ -35,7 +39,8 @@ TauracleJournal = nil
 ns.Journal:Init()
 ns.Journal.Append = function() end
 
-local checks, stats = {}, { runs = {}, plans = {}, unfit = {}, walked = 0, rendered = 0, reached = 0, contexts = 0, ms = {} }
+local checks, stats =
+  {}, { runs = {}, plans = {}, unfit = {}, walked = 0, rendered = 0, reached = 0, contexts = 0, ms = {} }
 local MAX_EXAMPLES = 10
 local function fail(name, example)
   local c = checks[name] or { count = 0, examples = {} }
@@ -52,7 +57,9 @@ do
   for _, guide in ipairs(__fitGuides) do
     for _, step in ipairs(guide.steps) do
       local all = { step.point }
-      for _, p in ipairs(step.points or {}) do all[#all + 1] = p end
+      for _, p in ipairs(step.points or {}) do
+        all[#all + 1] = p
+      end
       for _, p in ipairs(all) do
         if p and p.space == "world" and p.zx and p.zy and p.x and p.y and p.uiMapId then
           local s = sums[p.uiMapId] or { n = 0, inst = p.instance, xs = {}, ys = {} }
@@ -65,7 +72,9 @@ do
   end
   local function line(points)
     local n, sx, sy, sxx, sxy = #points, 0, 0, 0, 0
-    for _, q in ipairs(points) do sx, sy, sxx, sxy = sx + q[1], sy + q[2], sxx + q[1] * q[1], sxy + q[1] * q[2] end
+    for _, q in ipairs(points) do
+      sx, sy, sxx, sxy = sx + q[1], sy + q[2], sxx + q[1] * q[1], sxy + q[1] * q[2]
+    end
     local d = n * sxx - sx * sx
     if math.abs(d) < 1e-9 then return nil end
     local slope = (n * sxy - sx * sy) / d
@@ -112,7 +121,9 @@ local function yardsTo(inst, x, y)
 end
 local function standAt(uiMapId, x, y)
   local wx, wy, inst = api.MapToWorld(uiMapId, x, y)
-  if wx then player.x, player.y, player.inst, player.map = wx, wy, inst, uiMapId end
+  if wx then
+    player.x, player.y, player.inst, player.map = wx, wy, inst, uiMapId
+  end
 end
 local function standAtWorld(w, uiMapId)
   player.x, player.y, player.inst = w.x, w.y, w.inst
@@ -149,13 +160,17 @@ api.QuestObjectiveDone = function(q) return log.complete[q] == true end
 api.QuestObjectives = function(q)
   local info = __quests and __quests[q]
   local out = {}
-  for i = 1, math.max(1, #(info and info.objectives or {})) do out[i] = { fulfilled = 0, required = 1, finished = log.complete[q] == true } end
+  for i = 1, math.max(1, #(info and info.objectives or {})) do
+    out[i] = { fulfilled = 0, required = 1, finished = log.complete[q] == true }
+  end
   return out
 end
 api.QuestObjectiveProgress = function(q) return nil, log.complete[q] and 1 or 0, 1 end
 api.QuestLogIds = function()
   local out = {}
-  for q in pairs(log.inLog) do out[#out + 1] = q end
+  for q in pairs(log.inLog) do
+    out[#out + 1] = q
+  end
   table.sort(out)
   return out
 end
@@ -181,8 +196,12 @@ local st = {
   Waits = function(self, q)
     local p = __quests and __quests[q]
     if not p then return nil end
-    for _, id in ipairs(p.exclusiveTo or {}) do if self:Done(id) or self:InLog(id) then return { took = id } end end
-    for _, id in ipairs(p.preQuestGroup or {}) do if not self:Done(id) then return { needs = id } end end
+    for _, id in ipairs(p.exclusiveTo or {}) do
+      if self:Done(id) or self:InLog(id) then return { took = id } end
+    end
+    for _, id in ipairs(p.preQuestGroup or {}) do
+      if not self:Done(id) then return { needs = id } end
+    end
     local single = p.preQuestSingle or {}
     if #single == 0 then return nil end
     local needs = single[1]
@@ -196,7 +215,9 @@ local st = {
 ns.Facade.Quests = {
   Finished = function()
     local out = {}
-    for q in pairs(log.inLog) do if log.complete[q] then out[#out + 1] = q end end
+    for q in pairs(log.inLog) do
+      if log.complete[q] then out[#out + 1] = q end
+    end
     table.sort(out)
     return out
   end,
@@ -204,8 +225,12 @@ ns.Facade.Quests = {
 }
 
 local slice = {}
-local REPLAY = { id = "RestedXP", trust = "verified", probe = function() return true, "ok" end,
-  provides = { RouteSource = { StepsFor = function() return #slice > 0 and slice or nil end } } }
+local REPLAY = {
+  id = "RestedXP",
+  trust = "verified",
+  probe = function() return true, "ok" end,
+  provides = { RouteSource = { StepsFor = function() return #slice > 0 and slice or nil end } },
+}
 local LETTER = { Horde = "H", Alliance = "A" }
 local flightMasters = {}
 do
@@ -220,22 +245,35 @@ do
       local point = fp and name and Port.MapPoint(step.point, api.MapPosFromWorld)
       if point and not seen[name] then
         seen[name] = true
-        flightMasters[#flightMasters + 1] = { id = 900000 + #flightMasters, name = name, friendly = LETTER[__faction], points = { point } }
+        flightMasters[#flightMasters + 1] =
+          { id = 900000 + #flightMasters, name = name, friendly = LETTER[__faction], points = { point } }
       end
     end
   end
 end
-local QUESTIE = { id = "ReplayQuestie", trust = "verified", probe = function() return true, "ok" end, provides = { QuestSource = {
-  Quest = function(_, id) return __quests and __quests[id] end,
-  Npc = function(_, id) return __npcs and __npcs[id] end,
-  Prerequisites = function(_, id)
-    local q = __quests and __quests[id]
-    if not q then return nil end
-    return { name = q.name, single = q.preQuestSingle or {}, group = q.preQuestGroup or {}, exclusive = q.exclusiveTo or {} }
-  end,
-  NpcFlags = function() return { FLIGHT_MASTER = 8192 } end,
-  NpcsWithFlags = function(_, flags) return flags.FLIGHT_MASTER and { FLIGHT_MASTER = flightMasters } or {} end,
-} } }
+local QUESTIE = {
+  id = "ReplayQuestie",
+  trust = "verified",
+  probe = function() return true, "ok" end,
+  provides = {
+    QuestSource = {
+      Quest = function(_, id) return __quests and __quests[id] end,
+      Npc = function(_, id) return __npcs and __npcs[id] end,
+      Prerequisites = function(_, id)
+        local q = __quests and __quests[id]
+        if not q then return nil end
+        return {
+          name = q.name,
+          single = q.preQuestSingle or {},
+          group = q.preQuestGroup or {},
+          exclusive = q.exclusiveTo or {},
+        }
+      end,
+      NpcFlags = function() return { FLIGHT_MASTER = 8192 } end,
+      NpcsWithFlags = function(_, flags) return flags.FLIGHT_MASTER and { FLIGHT_MASTER = flightMasters } or {} end,
+    },
+  },
+}
 local registry = ns.SourceRegistry.New()
 registry:Register(REPLAY)
 registry:Register(QUESTIE)
@@ -246,13 +284,19 @@ ns.Sources = registry
 ns.Flights.ready = true
 
 local skipped = {}
-ns.RouteChoices = { Skipped = function() return skipped end, Excluded = function() return nil end, Note = function() return nil end,
-  Forget = function() end }
+ns.RouteChoices = {
+  Skipped = function() return skipped end,
+  Excluded = function() return nil end,
+  Note = function() return nil end,
+  Forget = function() end,
+}
 
 local function plain(text) return (string.gsub(string.gsub(text or "", "|c%x%x%x%x%x%x%x%x", ""), "|r", "")) end
 local function lines(text)
   local out = {}
-  for l in string.gmatch(plain(text), "[^\n]+") do out[#out + 1] = l end
+  for l in string.gmatch(plain(text), "[^\n]+") do
+    out[#out + 1] = l
+  end
   return out
 end
 local JOINERS = { " \194\183 ", " %- ", ", ", "; ", " to ", " in ", " at ", " from ", ": " }
@@ -262,9 +306,14 @@ local function repeated(line)
     local cut, len
     for _, j in ipairs(JOINERS) do
       local s, e = string.find(rest, j)
-      if s and (not cut or s < cut) then cut, len = s, e - s + 1 end
+      if s and (not cut or s < cut) then
+        cut, len = s, e - s + 1
+      end
     end
-    if not cut then parts[#parts + 1] = rest break end
+    if not cut then
+      parts[#parts + 1] = rest
+      break
+    end
     parts[#parts + 1] = string.sub(rest, 1, cut - 1)
     rest = string.sub(rest, cut + len)
   end
@@ -333,7 +382,9 @@ local function checkArrow(id, step, plan)
   end
   local text = label() or ""
   if LEGS[plan.kind] then
-    if not (target.leg and target.leg.kind == plan.kind) then fail("arrow: a travel leg's target does not name the leg", id .. " (" .. plan.kind .. ")") end
+    if not (target.leg and target.leg.kind == plan.kind) then
+      fail("arrow: a travel leg's target does not name the leg", id .. " (" .. plan.kind .. ")")
+    end
     if string.find(text, "here", 1, true) then fail("arrow: 'here' on a travel leg", id .. ": " .. text) end
     if plan.kind == "crossing" and not plan.into then fail("arrow: a crossing that names no zone", id) end
   end
@@ -345,7 +396,9 @@ local function checkArrow(id, step, plan)
     local at = label() or ""
     if LEGS[plan.kind] then
       if ns.Arrow.frame.arrived then fail("arrow: check mark on a travel leg", id .. " (" .. plan.kind .. ")") end
-      if string.find(at, "here", 1, true) then fail("arrow: 'here' on a travel leg", id .. " (" .. plan.kind .. "): " .. at) end
+      if string.find(at, "here", 1, true) then
+        fail("arrow: 'here' on a travel leg", id .. " (" .. plan.kind .. "): " .. at)
+      end
     elseif not (target.area or target.trail or target.sight) then
       if not ns.Arrow.frame.arrived then fail("arrow: no check mark at the step", id) end
       if not string.find(at, "here", 1, true) then fail("arrow: not 'here' at the step", id .. ": " .. at) end
@@ -360,39 +413,80 @@ local function checkArrow(id, step, plan)
   player.x, player.y, player.inst, player.map = back.x, back.y, back.inst, back.map
 end
 
-local RACES = { Alliance = { "Human", "Dwarf", "Gnome", "NightElf", "Skyborne" }, Horde = { "Orc", "Troll", "Tauren", "Scourge", "Skyborne" } }
+local RACES = {
+  Alliance = { "Human", "Dwarf", "Gnome", "NightElf", "Skyborne" },
+  Horde = { "Orc", "Troll", "Tauren", "Scourge", "Skyborne" },
+}
 local CLASSES = { "WARRIOR", "HUNTER", "ROGUE", "PRIEST", "MAGE", "WARLOCK", "DRUID", "SHAMAN", "PALADIN" }
 local contexts = {}
 for _, variant in ipairs({ "standard", "survival" }) do
   local races = RACES[__faction]
   for i = 1, math.max(#races, #CLASSES) do
-    contexts[#contexts + 1] = { class = CLASSES[(i - 1) % #CLASSES + 1], race = races[(i - 1) % #races + 1], faction = __faction,
-      game = "FOREVER", gender = "MALE", locale = "enUS", variant = variant, safe = variant == "survival" }
+    contexts[#contexts + 1] = {
+      class = CLASSES[(i - 1) % #CLASSES + 1],
+      race = races[(i - 1) % #races + 1],
+      faction = __faction,
+      game = "FOREVER",
+      gender = "MALE",
+      locale = "enUS",
+      variant = variant,
+      safe = variant == "survival",
+    }
   end
 end
 
 local reached = {}
 route.Context = function()
   local c = {}
-  for k, v in pairs(current_ctx) do c[k] = v end
+  for k, v in pairs(current_ctx) do
+    c[k] = v
+  end
   c.level, c.uiMapId, c.mode, c.skipped = log.level, player.map, "fast", skipped
   return c
 end
 
 local function chainOf(ctx)
   local c = {}
-  for k, v in pairs(ctx) do c[k] = v end
+  for k, v in pairs(ctx) do
+    c[k] = v
+  end
   c.level = 1
   return Port.Chain(__route.guides, c)
 end
 
 local upcoming, memo, memoKey, walkNo = Port.Upcoming, {}, nil, 0
-local function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
-local function sorted(t) local out = {} for q in pairs(t) do out[#out + 1] = q end table.sort(out) return table.concat(out, ",") end
+local function count(t)
+  local n = 0
+  for _ in pairs(t) do
+    n = n + 1
+  end
+  return n
+end
+local function sorted(t)
+  local out = {}
+  for q in pairs(t) do
+    out[#out + 1] = q
+  end
+  table.sort(out)
+  return table.concat(out, ",")
+end
 local function stateKey(ctx)
   local flights = TauracleCharacter.flights and TauracleCharacter.flights.known or {}
-  return table.concat({ walkNo, ctx.class, ctx.race, ctx.variant, tostring(ctx.level), log.level, count(log.done), sorted(log.inLog),
-    sorted(log.complete), count(flights), count(skipped), count(ctx.skipped or {}), count(ctx.excluded or {}) }, "|")
+  return table.concat({
+    walkNo,
+    ctx.class,
+    ctx.race,
+    ctx.variant,
+    tostring(ctx.level),
+    log.level,
+    count(log.done),
+    sorted(log.inLog),
+    sorted(log.complete),
+    count(flights),
+    count(skipped),
+    count(ctx.skipped or {}),
+    count(ctx.excluded or {}),
+  }, "|")
 end
 local function copy(items, n)
   local out = {}
@@ -404,7 +498,9 @@ local function copy(items, n)
 end
 local function memoized(steps, ctx, state, n)
   local key = tostring(state) .. "|" .. stateKey(ctx)
-  if key ~= memoKey then memo, memoKey = setmetatable({}, { __mode = "k" }), key end
+  if key ~= memoKey then
+    memo, memoKey = setmetatable({}, { __mode = "k" }), key
+  end
   local all = memo[steps] or upcoming(steps, ctx, state, math.huge)
   memo[steps] = all
   return copy(all, n)
@@ -414,20 +510,28 @@ local function finish(step, ctx)
   local n = 0
   for _, e in ipairs(step.elements) do
     local status = Port.Element(e, ctx, st)
-    if status == "unfinished" and e.kind == "turnin" and not e.skipIfIncomplete then log.complete[e.questId], status = true, "open" end
+    if status == "unfinished" and e.kind == "turnin" and not e.skipIfIncomplete then
+      log.complete[e.questId], status = true, "open"
+    end
     if status == "open" then
       n = n + 1
-      if e.kind == "accept" then log.inLog[e.questId] = true
-      elseif e.kind == "complete" then log.complete[e.questId] = true
-      elseif e.kind == "turnin" then log.done[e.questId], log.inLog[e.questId], log.complete[e.questId] = true, nil, nil
-      elseif e.kind == "xp" then log.level = math.max(log.level, e.level + (((e.xp or 0) > 0) and 1 or 0))
+      if e.kind == "accept" then
+        log.inLog[e.questId] = true
+      elseif e.kind == "complete" then
+        log.complete[e.questId] = true
+      elseif e.kind == "turnin" then
+        log.done[e.questId], log.inLog[e.questId], log.complete[e.questId] = true, nil, nil
+      elseif e.kind == "xp" then
+        log.level = math.max(log.level, e.level + (((e.xp or 0) > 0) and 1 or 0))
       elseif e.kind == "fp" then
         local known = ns.Plan:Character().flights.known
         known[e.location] = true
         for _, m in ipairs(ns.Flights:Masters()) do
           for _, name in ipairs(m.names) do
             if ns.Flights.Matches(name, e.location) or m.zone == e.location then
-              for _, n in ipairs(m.names) do known[n] = true end
+              for _, n in ipairs(m.names) do
+                known[n] = true
+              end
             end
           end
         end
@@ -450,7 +554,9 @@ end
 local function walk(ctx)
   current_ctx = ctx
   log.done, log.inLog, log.complete, log.level = {}, {}, {}, 1
-  for k in pairs(skipped) do skipped[k] = nil end
+  for k in pairs(skipped) do
+    skipped[k] = nil
+  end
   TauracleCharacter.flights = { seen = true, known = {} }
   TauracleCharacter.route = nil
   local chain = chainOf(ctx)
@@ -459,7 +565,9 @@ local function walk(ctx)
   local first = chain[1].point and Port.MapPoint(chain[1].point, api.MapPosFromWorld)
   if first then standAt(first.uiMapId, first.x, first.y) end
   slice = {}
-  for i, step in ipairs(chain) do slice[i] = step end
+  for i, step in ipairs(chain) do
+    slice[i] = step
+  end
   local from, lastId, guard, repeats = 1, nil, 0, 0
   while from <= #chain and guard < #chain * 3 do
     guard = guard + 1
@@ -471,25 +579,50 @@ local function walk(ctx)
       local ctx3, mark, left = route:Context(), 0, nil
       for i, s in ipairs(chain) do
         if Port.Applies(s, ctx3, st) then
-          for _, e in ipairs(s.elements) do if Port.Element(e, ctx3, st) == "done" then mark = i end end
+          for _, e in ipairs(s.elements) do
+            if Port.Element(e, ctx3, st) == "done" then mark = i end
+          end
         end
       end
       for i = from, #chain do
         local s = chain[i]
-        if not left and not s.optional and not s.completewith and not Port.Skipped(s, ctx3) and Port.Applies(s, ctx3, st) then
-          for _, e in ipairs(s.elements) do if Port.Element(e, ctx3, st) == "open" then left = { i, s, e } end end
+        if
+          not left
+          and not s.optional
+          and not s.completewith
+          and not Port.Skipped(s, ctx3)
+          and Port.Applies(s, ctx3, st)
+        then
+          for _, e in ipairs(s.elements) do
+            if Port.Element(e, ctx3, st) == "open" then left = { i, s, e } end
+          end
         end
       end
       if left then
-        fail("progress: the route ends with a step left to do", string.format("%s %s %s: %s (%s %s) at %d of %d, last done at %s",
-          ctx.variant, ctx.race, ctx.class, left[2].id, left[3].kind, tostring(left[3].questId or left[3].level or left[3].location), left[1],
-          #chain, tostring(chain[mark] and chain[mark].id)))
+        fail(
+          "progress: the route ends with a step left to do",
+          string.format(
+            "%s %s %s: %s (%s %s) at %d of %d, last done at %s",
+            ctx.variant,
+            ctx.race,
+            ctx.class,
+            left[2].id,
+            left[3].kind,
+            tostring(left[3].questId or left[3].level or left[3].location),
+            left[1],
+            #chain,
+            tostring(chain[mark] and chain[mark].id)
+          )
+        )
       end
       break
     end
     local step, id = current.value, current.value.id
     stats.walked = stats.walked + 1
-    if not reached[id] then reached[id] = true; stats.reached = stats.reached + 1 end
+    if not reached[id] then
+      reached[id] = true
+      stats.reached = stats.reached + 1
+    end
     local frame = ns.RouteLine.frame and ns.RouteLine.frame.text.text or ""
     local head = lines(frame)[1] or ""
     checkHeadline(id, step, head)
@@ -509,7 +642,14 @@ local function walk(ctx)
         local goal = next and worldOf(next)
         local detour = w and Guide.Detour({ x = player.x, y = player.y, inst = player.inst }, w, goal) or math.huge
         local function far(p) return math.sqrt((p.x - player.x) ^ 2 + (p.y - player.y) ^ 2) end
-        if detour > Port.TURNIN_DETOUR and not (w and w.inst == player.inst and (goal and goal.inst ~= player.inst or goal and far(w) <= far(goal) * 1.1)) then
+        if
+          detour > Port.TURNIN_DETOUR
+          and not (
+            w
+            and w.inst == player.inst
+            and (goal and goal.inst ~= player.inst or goal and far(w) <= far(goal) * 1.1)
+          )
+        then
           fail("flight path stop: farther than the goal", id .. string.format(" (%.0f yd out of the way)", detour))
         end
       end
@@ -523,7 +663,9 @@ local function walk(ctx)
       standAtWorld({ x = player.x + 300, y = player.y, inst = player.inst })
       route.lastId = false
       if protect("Refresh (ghost)", id, route.Refresh, route) and corpse then
-        if not (route.plan and (route.plan.kind == "corpse" or route.plan.kind == "healer")) then fail("arrow: a ghost's arrow is not on the corpse", id) end
+        if not (route.plan and (route.plan.kind == "corpse" or route.plan.kind == "healer")) then
+          fail("arrow: a ghost's arrow is not on the corpse", id)
+        end
         checkArrow(id, step, route.plan)
       end
       api.PlayerGhost, api.CorpsePoint = function() return false end, function() return nil end
@@ -534,14 +676,20 @@ local function walk(ctx)
     if flightStop then
       local known = ns.Plan:Character().flights.known
       for _, m in ipairs(ns.Flights:Masters()) do
-        if "tauracle:fp:" .. m.id == id then for _, n in ipairs(m.names) do known[n] = true end end
+        if "tauracle:fp:" .. m.id == id then
+          for _, n in ipairs(m.names) do
+            known[n] = true
+          end
+        end
       end
       did = did + 1
     end
     repeats = (id == lastId) and repeats + 1 or 0
     if did == 0 or repeats > 3 then
       local open = {}
-      for _, e in ipairs(step.elements) do open[#open + 1] = e.kind .. "=" .. tostring(Port.Element(e, ctx2, st)) end
+      for _, e in ipairs(step.elements) do
+        open[#open + 1] = e.kind .. "=" .. tostring(Port.Element(e, ctx2, st))
+      end
       fail("progress: a step the player cannot finish holds the route", id .. " [" .. table.concat(open, ",") .. "]")
       skipped[Port.Key(step)] = true
       skipped[id] = true
@@ -552,24 +700,45 @@ local function walk(ctx)
     if not current.inserted then from = current.position end
   end
   stats.ends = stats.ends or {}
-  stats.ends[#stats.ends + 1] = string.format("%s %s %s: %d of %d (%s, level %d)", ctx.variant, ctx.race, ctx.class, from, #chain,
-    tostring(chain[from] and chain[from].id), log.level)
+  stats.ends[#stats.ends + 1] = string.format(
+    "%s %s %s: %d of %d (%s, level %d)",
+    ctx.variant,
+    ctx.race,
+    ctx.class,
+    from,
+    #chain,
+    tostring(chain[from] and chain[from].id),
+    log.level
+  )
   local masters, settled, known = ns.Flights:Masters(), 0, count(TauracleCharacter.flights.known)
   for _, m in ipairs(masters) do
     if #m.names == 1 then settled = settled + 1 end
   end
-  stats.flights = string.format("masters=%d settled=%d known=%d landings=%d", #masters, settled, known, #ns.Flights:Landings(player.inst))
+  stats.flights = string.format(
+    "masters=%d settled=%d known=%d landings=%d",
+    #masters,
+    settled,
+    known,
+    #ns.Flights:Landings(player.inst)
+  )
 end
 
 local function render(ctx, guide)
   current_ctx = ctx
   for i, step in ipairs(guide.steps) do
-    log.done, log.inLog, log.complete, log.level = {}, {}, {}, math.max(1, tonumber(string.match(guide.name or "", "^(%d+)")) or 1)
+    log.done, log.inLog, log.complete, log.level =
+      {}, {}, {}, math.max(1, tonumber(string.match(guide.name or "", "^(%d+)")) or 1)
     for _, e in ipairs(step.elements) do
-      if e.kind == "turnin" then log.inLog[e.questId], log.complete[e.questId] = true, true end
+      if e.kind == "turnin" then
+        log.inLog[e.questId], log.complete[e.questId] = true, true
+      end
       if e.kind == "complete" then log.inLog[e.questId] = true end
     end
-    for _, e in ipairs(step.elements) do if e.kind == "accept" then log.inLog[e.questId], log.complete[e.questId] = nil, nil end end
+    for _, e in ipairs(step.elements) do
+      if e.kind == "accept" then
+        log.inLog[e.questId], log.complete[e.questId] = nil, nil
+      end
+    end
     local id = (guide.name or "?") .. "#" .. i
     step.id = step.id or id
     local prev = guide.steps[i - 1]
@@ -582,14 +751,18 @@ local function render(ctx, guide)
       local compact = ns.RouteLine.Compact(model)
       local head = lines(compact)[1] or ""
       local open = false
-      for _, e in ipairs(step.elements) do open = open or Port.Element(e, c, st) == "open" end
+      for _, e in ipairs(step.elements) do
+        open = open or Port.Element(e, c, st) == "open"
+      end
       if open then
         checkHeadline(id, step, head)
         checkText("step frame", id, compact)
         local hover = lines(ns.RouteLine.Detail(model, {}))
         checkText("hover panel", id, table.concat(hover, "\n"))
         for j = 2, #hover do
-          if string.find(hover[1], hover[j], 1, true) then fail("hover panel: a line its first line already says", id .. ": " .. hover[j]) end
+          if string.find(hover[1], hover[j], 1, true) then
+            fail("hover panel: a line its first line already says", id .. ": " .. hover[j])
+          end
         end
       end
     end
@@ -609,27 +782,73 @@ local function turnins()
         local info = e.kind == "turnin" and __quests and __quests[e.questId]
         if info then
           local by = nil
-          for _, npcId in ipairs(info.finishers or {}) do by = by or (__npcs[npcId] and __npcs[npcId].name) end
-          local made = Port.Priority({ turnIns = true, player = { x = 0, y = 0, inst = 1 }, detour = function() return 0 end,
-            turnins = { { questId = e.questId, questName = info.name, by = by, zone = "Zone", world = { x = 0, y = 0, inst = 1 } } } })
+          for _, npcId in ipairs(info.finishers or {}) do
+            by = by or (__npcs[npcId] and __npcs[npcId].name)
+          end
+          local made = Port.Priority({
+            turnIns = true,
+            player = { x = 0, y = 0, inst = 1 },
+            detour = function() return 0 end,
+            turnins = {
+              {
+                questId = e.questId,
+                questName = info.name,
+                by = by,
+                zone = "Zone",
+                world = { x = 0, y = 0, inst = 1 },
+              },
+            },
+          })
           local text = made and made.reason or ""
           ran("turn-in stop")
           local r = repeated(text)
           if r then fail("turn-in stop: words said twice", e.questId .. ": " .. text) end
-          if by and not string.find(text, by, 1, true) then fail("turn-in stop: does not name the finisher", e.questId .. ": " .. text) end
-          if not string.find(text, info.name, 1, true) then fail("turn-in stop: does not name the quest", e.questId .. ": " .. text) end
-          if not string.find(text, " in Zone", 1, true) then fail("turn-in stop: does not name the zone", e.questId .. ": " .. text) end
+          if by and not string.find(text, by, 1, true) then
+            fail("turn-in stop: does not name the finisher", e.questId .. ": " .. text)
+          end
+          if not string.find(text, info.name, 1, true) then
+            fail("turn-in stop: does not name the quest", e.questId .. ": " .. text)
+          end
+          if not string.find(text, " in Zone", 1, true) then
+            fail("turn-in stop: does not name the zone", e.questId .. ": " .. text)
+          end
         end
       end
     end
   end
 end
 
-local KNOWN = { Alliance = true, Horde = true, Human = true, Dwarf = true, Gnome = true, NightElf = true, Skyborne = true, Orc = true,
-  Troll = true, Tauren = true, Undead = true, Scourge = true }
-for _, c in ipairs(CLASSES) do KNOWN[string.sub(c, 1, 1) .. string.lower(string.sub(c, 2))] = true end
-local OFF = { skip = true, none = true, None = true, tbc = true, wotlk = true, sod = true, era = true, Sod = true, BloodElf = true,
-  Draenei = true, Blood = true, Elf = true }
+local KNOWN = {
+  Alliance = true,
+  Horde = true,
+  Human = true,
+  Dwarf = true,
+  Gnome = true,
+  NightElf = true,
+  Skyborne = true,
+  Orc = true,
+  Troll = true,
+  Tauren = true,
+  Undead = true,
+  Scourge = true,
+}
+for _, c in ipairs(CLASSES) do
+  KNOWN[string.sub(c, 1, 1) .. string.lower(string.sub(c, 2))] = true
+end
+local OFF = {
+  skip = true,
+  none = true,
+  None = true,
+  tbc = true,
+  wotlk = true,
+  sod = true,
+  era = true,
+  Sod = true,
+  BloodElf = true,
+  Draenei = true,
+  Blood = true,
+  Elf = true,
+}
 local function checkFilter(where, filter)
   if not filter then return end
   if string.find(filter, "--", 1, true) then fail("filter: holds a comment", where .. ": " .. filter) end
@@ -646,30 +865,61 @@ local function filters()
     for i, step in ipairs(guide.steps) do
       local id = guide.name .. "#" .. i
       checkFilter(id, step.filter)
-      for _, e in ipairs(step.elements) do checkFilter(id .. " " .. e.kind, e.filter) end
-      for _, g in ipairs(step.guards) do checkFilter(id .. " " .. g.kind, g.filter) end
-      for _, o in ipairs(step.optionalIf or {}) do checkFilter(id .. " optional", o.filter) end
+      for _, e in ipairs(step.elements) do
+        checkFilter(id .. " " .. e.kind, e.filter)
+      end
+      for _, g in ipairs(step.guards) do
+        checkFilter(id .. " " .. g.kind, g.filter)
+      end
+      for _, o in ipairs(step.optionalIf or {}) do
+        checkFilter(id .. " optional", o.filter)
+      end
     end
   end
 end
 
 local clock = os.clock
 local t = clock()
-for _, check in ipairs({ "step frame: no headline", "step frame: a line said twice", "step frame: words said twice in a line",
-  "hover panel: a line said twice", "hover panel: words said twice in a line", "step frame: shows a guide's NPC id",
-  "hover panel: shows a guide's NPC id", "arrow: a step with a place has no plan",
-  "arrow: a plan but no arrow target", "arrow: a travel leg's target does not name the leg", "arrow: 'here' on a travel leg",
-  "arrow: check mark on a travel leg", "arrow: no check mark at the step", "arrow: not 'here' at the step",
-  "arrow: still on a crossing the player stands at", "arrow: a crossing that names no zone", "arrow: a ghost's arrow is not on the corpse",
-  "progress: a step the player cannot finish holds the route", "progress: the route ends with a step left to do", "flight path stop: for a path the character knows",
-  "flight path stop: farther than the goal", "turn-in stop: words said twice", "turn-in stop: does not name the finisher",
-  "turn-in stop: does not name the quest", "turn-in stop: does not name the zone", "filter: holds a comment", "filter: a word no character matches" }) do pass(check) end
+for _, check in ipairs({
+  "step frame: no headline",
+  "step frame: a line said twice",
+  "step frame: words said twice in a line",
+  "hover panel: a line said twice",
+  "hover panel: words said twice in a line",
+  "step frame: shows a guide's NPC id",
+  "hover panel: shows a guide's NPC id",
+  "arrow: a step with a place has no plan",
+  "arrow: a plan but no arrow target",
+  "arrow: a travel leg's target does not name the leg",
+  "arrow: 'here' on a travel leg",
+  "arrow: check mark on a travel leg",
+  "arrow: no check mark at the step",
+  "arrow: not 'here' at the step",
+  "arrow: still on a crossing the player stands at",
+  "arrow: a crossing that names no zone",
+  "arrow: a ghost's arrow is not on the corpse",
+  "progress: a step the player cannot finish holds the route",
+  "progress: the route ends with a step left to do",
+  "flight path stop: for a path the character knows",
+  "flight path stop: farther than the goal",
+  "turn-in stop: words said twice",
+  "turn-in stop: does not name the finisher",
+  "turn-in stop: does not name the quest",
+  "turn-in stop: does not name the zone",
+  "filter: holds a comment",
+  "filter: a word no character matches",
+}) do
+  pass(check)
+end
 filters()
 turnins()
 stats.ms.static = math.floor((clock() - t) * 1000)
 t = clock()
 Port.Upcoming = memoized
-for _, ctx in ipairs(contexts) do walkNo = walkNo + 1; walk(ctx) end
+for _, ctx in ipairs(contexts) do
+  walkNo = walkNo + 1
+  walk(ctx)
+end
 Port.Upcoming = upcoming
 slice = {}
 stats.ms.walk = math.floor((clock() - t) * 1000)
@@ -683,9 +933,13 @@ for _, guide in ipairs(__route.guides) do
 end
 stats.ms.render = math.floor((clock() - t) * 1000)
 local unfit = {}
-for id in pairs(stats.unfit) do unfit[#unfit + 1] = id end
+for id in pairs(stats.unfit) do
+  unfit[#unfit + 1] = id
+end
 table.sort(unfit)
 stats.unfit = unfit
 stats.steps = 0
-for _, guide in ipairs(__route.guides) do stats.steps = stats.steps + #guide.steps end
+for _, guide in ipairs(__route.guides) do
+  stats.steps = stats.steps + #guide.steps
+end
 __replay = { checks = checks, stats = stats }

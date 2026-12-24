@@ -28,7 +28,11 @@ local function fake()
   object.SetScript = function(self, name, fn) self.scripts[name] = fn end
   object.SetBackdropColor = function(self, ...) self.ground = { ... } end
   object.CreateFontString = function() return fake() end
-  return setmetatable(object, { __index = function() return function() end end })
+  return setmetatable(object, {
+    __index = function()
+      return function() end
+    end,
+  })
 end
 api.CreateFrame = function() return fake() end
 api.Global = function() return fake() end
@@ -36,9 +40,10 @@ local screen = 768
 api.ScreenHeight = function() return screen end
 
 describe("Dialog size", function()
-  it("is the content's height plus the title and the button row directly under it", function()
-    expect(D.Size(200, 768)).to_equal({ height = 296, view = 200, scroll = false })
-  end)
+  it(
+    "is the content's height plus the title and the button row directly under it",
+    function() expect(D.Size(200, 768)).to_equal({ height = 296, view = 200, scroll = false }) end
+  )
 
   it("stops at 70% of the screen height and scrolls the content past that", function()
     expect(D.Size(800, 768)).to_equal({ height = 537, view = 441, scroll = true })
@@ -46,14 +51,16 @@ describe("Dialog size", function()
     expect(D.Size(442, 768)).to_equal({ height = 537, view = 441, scroll = true })
   end)
 
-  it("has no cap when the screen height is unknown", function()
-    expect(D.Size(900, nil)).to_equal({ height = 996, view = 900, scroll = false })
-  end)
+  it(
+    "has no cap when the screen height is unknown",
+    function() expect(D.Size(900, nil)).to_equal({ height = 996, view = 900, scroll = false }) end
+  )
 end)
 
 describe("Dialog rows", function()
   it("stack the shown rows top down and take no space for a hidden one", function()
-    local offsets, total = D.Stack({ { shown = true, height = 20 }, { shown = false, height = 30 }, { shown = true, height = 44 } })
+    local offsets, total =
+      D.Stack({ { shown = true, height = 20 }, { shown = false, height = 30 }, { shown = true, height = 44 } })
     expect(offsets).to_equal({ 0, false, 20 })
     expect(total).to_equal(64)
   end)
@@ -113,7 +120,9 @@ describe("Dialog rows", function()
   it("scroll a page taller than 70% of the screen", function()
     screen = 200
     local d = D.New("TestTall", "Tall", 400)
-    for _ = 1, 10 do d:Text("A|nB") end
+    for _ = 1, 10 do
+      d:Text("A|nB")
+    end
     d:Show()
     expect(d.frame.height).to_equal(140)
     expect(d.scrolling).to_equal(true)

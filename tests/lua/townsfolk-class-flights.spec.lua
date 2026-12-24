@@ -42,17 +42,26 @@ local FLIGHT_MASTER = {
   row(11800, "Silva Fil'naveth", "AH", 44.15, 45.23),
 }
 local registry = ns.SourceRegistry.New()
-registry:Register({ id = "Snapshot", trust = "verified", probe = function() return true end, provides = { QuestSource = {
-  NpcFlags = function() return { FLIGHT_MASTER = 8 } end,
-  NpcsWithFlags = function(_, masks)
-    local out = {}
-    for name in pairs(masks) do out[name] = name == "FLIGHT_MASTER" and FLIGHT_MASTER or {} end
-    return out
-  end,
-  ObjectsNamed = function() return { Mailbox = {} } end,
-  Npc = function() return nil end,
-  ItemVendors = function() return nil end,
-} } })
+registry:Register({
+  id = "Snapshot",
+  trust = "verified",
+  probe = function() return true end,
+  provides = {
+    QuestSource = {
+      NpcFlags = function() return { FLIGHT_MASTER = 8 } end,
+      NpcsWithFlags = function(_, masks)
+        local out = {}
+        for name in pairs(masks) do
+          out[name] = name == "FLIGHT_MASTER" and FLIGHT_MASTER or {}
+        end
+        return out
+      end,
+      ObjectsNamed = function() return { Mailbox = {} } end,
+      Npc = function() return nil end,
+      ItemVendors = function() return nil end,
+    },
+  },
+})
 registry:Load()
 ns.Sources = registry
 ns.QuestiePolicy = { supplies = { food = {}, drink = {} } }
@@ -60,7 +69,9 @@ ns.QuestiePolicy = { supplies = { food = {}, drink = {} } }
 local function flightPins()
   local pins = ns.Townsfolk:PinsFor(1450)
   local out = {}
-  for _, pin in ipairs(pins) do if pin.lines[2][1] == "Flight master" then out[#out + 1] = pin.title end end
+  for _, pin in ipairs(pins) do
+    if pin.lines[2][1] == "Flight master" then out[#out + 1] = pin.title end
+  end
   table.sort(out)
   return out
 end

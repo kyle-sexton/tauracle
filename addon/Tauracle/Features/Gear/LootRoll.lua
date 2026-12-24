@@ -22,11 +22,17 @@ function LootRoll:Show(rollId)
   local link = api.LootRollLink(rollId)
   local text = ns.Features:IsOn("gearVerdicts") and link and LootRoll.Text(ns.Facade.Gear:EvaluateItem(link))
   frame.tauracleVerdict:SetText(text or "")
-  if text then frame.tauracleVerdict:Show() else frame.tauracleVerdict:Hide() end
+  if text then
+    frame.tauracleVerdict:Show()
+  else
+    frame.tauracleVerdict:Hide()
+  end
 end
 
 local show = api.Protect("loot roll", function(rollId) LootRoll:Show(rollId) end)
-ns.Events:On("START_LOOT_ROLL", function(rollId) api.After(0, function() show(rollId) end) end)
+ns.Events:On("START_LOOT_ROLL", function(rollId)
+  api.After(0, function() show(rollId) end)
+end)
 
 ns.LootRoll = LootRoll
 ns.Boot:Step("Features\\Gear\\LootRoll.lua")

@@ -23,8 +23,6 @@ ns.SourceAdapters.Gathered = {
   id = "Gathered",
   trust = "verified",
   provides = { NodeSource = NodeSource },
-  probe = function()
-    return true, "learned=" .. #gathered()
-  end,
+  probe = function() return true, "learned=" .. #gathered() end,
 }
 ns.Boot:Step("Sources\\Gathered\\Adapter.lua")

@@ -12,7 +12,9 @@ local api = ns.ClientApi
 
 local function names(list)
   local out = {}
-  for i, s in ipairs(list) do out[i] = s.name end
+  for i, s in ipairs(list) do
+    out[i] = s.name
+  end
   return out
 end
 
@@ -30,8 +32,12 @@ end
 
 describe("Spells not on the bars", function()
   local book = {
-    { id = 1, name = "Wrath" }, { id = 2, name = "Moonfire" }, { id = 3, name = "Thorns" },
-    { id = 4, name = "Nature's Grace", passive = true }, { id = 5, name = "Rejuvenation" }, { id = 6, name = "Cat Form" },
+    { id = 1, name = "Wrath" },
+    { id = 2, name = "Moonfire" },
+    { id = 3, name = "Thorns" },
+    { id = 4, name = "Nature's Grace", passive = true },
+    { id = 5, name = "Rejuvenation" },
+    { id = 6, name = "Cat Form" },
   }
 
   it("lists the active spells no slot holds, in book order, and leaves out passive ones", function()
@@ -45,12 +51,18 @@ describe("Spells not on the bars", function()
     expect(names(unplaced)).to_equal({ "Wrath", "Thorns", "Rejuvenation", "Cat Form" })
   end)
 
-  it("places a spell only by its own button: a macro, even a TAUR one that casts it, an item or an empty slot places nothing", function()
-    local slots = { [2] = { kind = "macro", name = "My Heal" }, [3] = { kind = "item", id = 5, name = "Rejuvenation" },
-      [4] = { kind = "macro", name = "TAUR_Attack" } }
-    local unplaced = S.Unplaced(book, bars(slots))
-    expect(names(unplaced)).to_equal({ "Wrath", "Moonfire", "Thorns", "Rejuvenation", "Cat Form" })
-  end)
+  it(
+    "places a spell only by its own button: a macro, even a TAUR one that casts it, an item or an empty slot places nothing",
+    function()
+      local slots = {
+        [2] = { kind = "macro", name = "My Heal" },
+        [3] = { kind = "item", id = 5, name = "Rejuvenation" },
+        [4] = { kind = "macro", name = "TAUR_Attack" },
+      }
+      local unplaced = S.Unplaced(book, bars(slots))
+      expect(names(unplaced)).to_equal({ "Wrath", "Moonfire", "Thorns", "Rejuvenation", "Cat Form" })
+    end
+  )
 
   it("names each spell once, and none when every one is placed", function()
     local twice = { { id = 1, name = "Wrath" }, { id = 9, name = "Wrath" } }
@@ -58,39 +70,64 @@ describe("Spells not on the bars", function()
     expect(S.Unplaced(twice, bars({ [7] = { kind = "spell", id = 9, name = "Wrath" } }), {})).to_equal({})
   end)
 
-  it("reads the bars and the book without the plan's macros: a spell a TAUR macro casts and no button holds is listed", function()
-    local plan, unplaced = ns.Plan, nil
-    ns.Facade:Register("CombatSetup", { Covered = function() return { Wrath = true, Moonfire = true } end })
-    ns.Plan = { Get = function() return { macros = {} } end }
-    withBars(book, bars({ [1] = { kind = "macro", name = "TAUR_Attack" } }), {}, function() unplaced = S.Read() end)
-    ns.Plan = plan
-    expect(names(unplaced)).to_equal({ "Wrath", "Moonfire", "Thorns", "Rejuvenation", "Cat Form" })
-  end)
+  it(
+    "reads the bars and the book without the plan's macros: a spell a TAUR macro casts and no button holds is listed",
+    function()
+      local plan, unplaced = ns.Plan, nil
+      ns.Facade:Register("CombatSetup", { Covered = function() return { Wrath = true, Moonfire = true } end })
+      ns.Plan = { Get = function() return { macros = {} } end }
+      withBars(book, bars({ [1] = { kind = "macro", name = "TAUR_Attack" } }), {}, function() unplaced = S.Read() end)
+      ns.Plan = plan
+      expect(names(unplaced)).to_equal({ "Wrath", "Moonfire", "Thorns", "Rejuvenation", "Cat Form" })
+    end
+  )
 
   it("counts a form or stance on the stance bar as placed, by id or by name", function()
     local stance = { { id = 768, name = "Cat Form" }, { id = 71, name = "Defensive Stance" } }
-    local forms = { { id = 1, name = "Wrath" }, { id = 768, name = "Cat Form" }, { id = 71, name = "Defensive Stance" },
-      { id = 9634, name = "Dire Bear Form" } }
+    local forms = {
+      { id = 1, name = "Wrath" },
+      { id = 768, name = "Cat Form" },
+      { id = 71, name = "Defensive Stance" },
+      { id = 9634, name = "Dire Bear Form" },
+    }
     expect(names(S.Unplaced(forms, bars({}), { stance = stance }))).to_equal({ "Wrath", "Dire Bear Form" })
     expect(names(S.Unplaced({ { id = 99, name = "Cat Form" } }, bars({}), { stance = stance }))).to_equal({})
   end)
 
-  it("lists a racial or profession spell of the General line no bar holds, never Attack or the rest of the line", function()
-    local general = { { id = 6603, name = "Attack", general = true }, { id = 20549, name = "War Stomp", general = true },
-      { id = 2550, name = "Cooking", general = true }, { id = 668, name = "Language Orcish", general = true, passive = true },
-      { id = 5019, name = "Shoot", general = true }, { id = 1, name = "Wrath" } }
-    local keep = { ["War Stomp"] = true, Cooking = true }
-    expect(names(S.Unplaced(general, bars({ [26] = { kind = "spell", name = "Cooking" } }), { general = keep })))
-      .to_equal({ "War Stomp", "Wrath" })
-    expect(names(S.Unplaced(general, bars({}), {}))).to_equal({ "Wrath" })
-  end)
+  it(
+    "lists a racial or profession spell of the General line no bar holds, never Attack or the rest of the line",
+    function()
+      local general = {
+        { id = 6603, name = "Attack", general = true },
+        { id = 20549, name = "War Stomp", general = true },
+        { id = 2550, name = "Cooking", general = true },
+        { id = 668, name = "Language Orcish", general = true, passive = true },
+        { id = 5019, name = "Shoot", general = true },
+        { id = 1, name = "Wrath" },
+      }
+      local keep = { ["War Stomp"] = true, Cooking = true }
+      expect(names(S.Unplaced(general, bars({ [26] = { kind = "spell", name = "Cooking" } }), { general = keep }))).to_equal({
+        "War Stomp",
+        "Wrath",
+      })
+      expect(names(S.Unplaced(general, bars({}), {}))).to_equal({ "Wrath" })
+    end
+  )
 
   it("reads the stance bar, and the General line's racials and professions from the plan's bar roles", function()
-    local general = { { id = 6603, name = "Attack", general = true }, { id = 20549, name = "War Stomp", general = true },
-      { id = 18248, name = "Fishing", general = true }, { id = 768, name = "Cat Form" }, { id = 1, name = "Wrath" } }
+    local general = {
+      { id = 6603, name = "Attack", general = true },
+      { id = 20549, name = "War Stomp", general = true },
+      { id = 18248, name = "Fishing", general = true },
+      { id = 768, name = "Cat Form" },
+      { id = 1, name = "Wrath" },
+    }
     local plan, unplaced, without = ns.GeneratedPlan, nil, nil
-    ns.GeneratedPlan = { barRoles = { shared = { roles = { shared = { spells = { "War Stomp" } },
-      profession = { spells = { "Fishing" } } } } } }
+    ns.GeneratedPlan = {
+      barRoles = {
+        shared = { roles = { shared = { spells = { "War Stomp" } }, profession = { spells = { "Fishing" } } } },
+      },
+    }
     withBars(general, bars({}), { { id = 768, name = "Cat Form" } }, function()
       unplaced = S.Read()
       ns.GeneratedPlan = nil
@@ -107,9 +144,10 @@ describe("Spells not on the bars", function()
     expect(seen).to_equal(120)
   end)
 
-  it("gives a name set for the spellbook's marks", function()
-    expect(S.NameSet({ { id = 2, name = "Moonfire" } })).to_equal({ Moonfire = true })
-  end)
+  it(
+    "gives a name set for the spellbook's marks",
+    function() expect(S.NameSet({ { id = 2, name = "Moonfire" } })).to_equal({ Moonfire = true }) end
+  )
 end)
 
 describe("Which spellbook page Tauracle adds", function()
@@ -122,9 +160,27 @@ describe("Which spellbook page Tauracle adds", function()
 end)
 
 describe("The spell list in the window and the spellbook", function()
-  local list = { level = 10, total = "3s", groups = {
-    { id = "now", title = "Available Now", rows = { { spellId = 5232, name = "Mark of the Wild", subtext = "Rank 2", level = 10, cost = 300, price = "3s", notes = {} } } },
-  } }
+  local list = {
+    level = 10,
+    total = "3s",
+    groups = {
+      {
+        id = "now",
+        title = "Available Now",
+        rows = {
+          {
+            spellId = 5232,
+            name = "Mark of the Wild",
+            subtext = "Rank 2",
+            level = 10,
+            cost = 300,
+            price = "3s",
+            notes = {},
+          },
+        },
+      },
+    },
+  }
   local unplaced = { { id = 2, name = "Moonfire" }, { id = 3, name = "Thorns" } }
 
   it("says which spells are not on the bars under the spell list, and says nothing when every one is", function()
@@ -137,41 +193,68 @@ describe("The spell list in the window and the spellbook", function()
   it("draws the window's Training tab from the same sections, ahead of the extras and the talent plan", function()
     local window = M.Training({ { title = "Weapon skills", lines = { "Staves" } } }, {}, 0, nil, list, unplaced)
     local shared = M.SpellList(list, unplaced)
-    for i, s in ipairs(shared) do expect(window[i]).to_equal(s) end
+    for i, s in ipairs(shared) do
+      expect(window[i]).to_equal(s)
+    end
     expect(window[#shared + 1].title).to_equal("Weapon skills")
   end)
 
   it("gives the spellbook page the same sections and a footer naming its clicks", function()
     local page = M.SpellbookPage(list, unplaced)
     local shared = M.SpellList(list, unplaced)
-    for i, s in ipairs(shared) do expect(page[i]).to_equal(s) end
-    expect(page[#shared + 1]).to_equal({ lines = { "Hover a spell for details; Shift-click to link it; right-click to ignore it; click a trainer spell to point the arrow at your trainer, a quest spell for its map. A glow in the spellbook marks a spell not on your bars." } })
+    for i, s in ipairs(shared) do
+      expect(page[i]).to_equal(s)
+    end
+    expect(page[#shared + 1]).to_equal({
+      lines = {
+        "Hover a spell for details; Shift-click to link it; right-click to ignore it; click a trainer spell to point the arrow at your trainer, a quest spell for its map. A glow in the spellbook marks a spell not on your bars.",
+      },
+    })
   end)
 end)
 
 describe("The spellbook's spells as ClientApi reads them", function()
-  it("lists the learned spells, the General line's marked general, skipping hidden and off-spec lines and spells to come", function()
-    Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1, FutureSpell = 2 } }
-    local lines = { { itemIndexOffset = 0, numSpellBookItems = 1 }, { itemIndexOffset = 1, numSpellBookItems = 3 },
-      { itemIndexOffset = 4, numSpellBookItems = 1, offSpecID = 7 }, { itemIndexOffset = 5, numSpellBookItems = 1, shouldHide = true } }
-    local items = { { 1, 6603, "Attack" }, { 1, 5176, "Wrath" }, { 2, 8921, "Moonfire" }, { 1, 16814, "Nature's Grace", true },
-      { 1, 1, "Off" }, { 1, 2, "Hidden" } }
-    C_SpellBook = {
-      GetNumSpellBookSkillLines = function() return #lines end,
-      GetSpellBookSkillLineInfo = function(i) return lines[i] end,
-      GetSpellBookItemType = function(slot) return items[slot][1], items[slot][2], items[slot][2] end,
-      GetSpellBookItemName = function(slot) return items[slot][3] end,
-      IsSpellBookItemPassive = function(slot) return items[slot][4] == true end,
-    }
-    expect(ns.ClientApi.BookSpells()).to_equal({ { id = 6603, name = "Attack", passive = false, general = true },
-      { id = 5176, name = "Wrath", passive = false }, { id = 16814, name = "Nature's Grace", passive = true } })
-    C_SpellBook, Enum = nil, nil
-  end)
+  it(
+    "lists the learned spells, the General line's marked general, skipping hidden and off-spec lines and spells to come",
+    function()
+      Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1, FutureSpell = 2 } }
+      local lines = {
+        { itemIndexOffset = 0, numSpellBookItems = 1 },
+        { itemIndexOffset = 1, numSpellBookItems = 3 },
+        { itemIndexOffset = 4, numSpellBookItems = 1, offSpecID = 7 },
+        { itemIndexOffset = 5, numSpellBookItems = 1, shouldHide = true },
+      }
+      local items = {
+        { 1, 6603, "Attack" },
+        { 1, 5176, "Wrath" },
+        { 2, 8921, "Moonfire" },
+        { 1, 16814, "Nature's Grace", true },
+        { 1, 1, "Off" },
+        { 1, 2, "Hidden" },
+      }
+      C_SpellBook = {
+        GetNumSpellBookSkillLines = function() return #lines end,
+        GetSpellBookSkillLineInfo = function(i) return lines[i] end,
+        GetSpellBookItemType = function(slot) return items[slot][1], items[slot][2], items[slot][2] end,
+        GetSpellBookItemName = function(slot) return items[slot][3] end,
+        IsSpellBookItemPassive = function(slot) return items[slot][4] == true end,
+      }
+      expect(ns.ClientApi.BookSpells()).to_equal({
+        { id = 6603, name = "Attack", passive = false, general = true },
+        { id = 5176, name = "Wrath", passive = false },
+        { id = 16814, name = "Nature's Grace", passive = true },
+      })
+      C_SpellBook, Enum = nil, nil
+    end
+  )
 
   it("lists the spells of the stance bar's forms and stances, none without the calls", function()
     local forms = { { "icon", false, true, 768 }, { "icon", true, true, 5487 } }
     GetNumShapeshiftForms = function() return #forms end
-    GetShapeshiftFormInfo = function(i) local f = forms[i] return f[1], f[2], f[3], f[4] end
+    GetShapeshiftFormInfo = function(i)
+      local f = forms[i]
+      return f[1], f[2], f[3], f[4]
+    end
     local spellName = ns.ClientApi.SpellName
     ns.ClientApi.SpellName = function(id) return ({ [768] = "Cat Form", [5487] = "Bear Form" })[id] end
     expect(ns.ClientApi.StanceSpells()).to_equal({ { id = 768, name = "Cat Form" }, { id = 5487, name = "Bear Form" } })

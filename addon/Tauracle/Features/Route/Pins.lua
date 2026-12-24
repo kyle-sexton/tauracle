@@ -12,24 +12,42 @@ end
 function Pins.For(step, ctx, convert, provenance)
   local places = {}
   local waypoints = { step.point }
-  for _, p in ipairs(step.points or {}) do waypoints[#waypoints + 1] = p end
+  for _, p in ipairs(step.points or {}) do
+    waypoints[#waypoints + 1] = p
+  end
   for i, p in ipairs(waypoints) do
     local point = ns.RoutePort.MapPoint(p, convert)
-    if point then places[#places + 1] = { point = point, label = #waypoints > 1 and tostring(i) or "", title = step.text or step.reason } end
+    if point then
+      places[#places + 1] =
+        { point = point, label = #waypoints > 1 and tostring(i) or "", title = step.text or step.reason }
+    end
   end
   for _, p in ipairs(step.pins or {}) do
     if ns.RouteFilter.Applies(p.filter, ctx) then
-      places[#places + 1] = { point = { uiMapId = p.uiMapId, x = p.x, y = p.y }, label = "", title = p.label or step.text }
+      places[#places + 1] =
+        { point = { uiMapId = p.uiMapId, x = p.x, y = p.y }, label = "", title = p.label or step.text }
     end
   end
   local pins = {}
   for _, place in ipairs(places) do
     local taken = false
-    for _, pin in ipairs(pins) do taken = taken or near(pin.point, place.point) end
+    for _, pin in ipairs(pins) do
+      taken = taken or near(pin.point, place.point)
+    end
     if not taken then
-      pins[#pins + 1] = { key = "route:" .. #pins + 1, point = place.point, label = place.label, icon = Pins.ICON, minimap = true, spread = true,
-        lines = { { "Route step" .. (place.label ~= "" and (" (" .. place.label .. ")") or "") }, { place.title or "", 1, 1, 1 } },
-        provenance = provenance }
+      pins[#pins + 1] = {
+        key = "route:" .. #pins + 1,
+        point = place.point,
+        label = place.label,
+        icon = Pins.ICON,
+        minimap = true,
+        spread = true,
+        lines = {
+          { "Route step" .. (place.label ~= "" and (" (" .. place.label .. ")") or "") },
+          { place.title or "", 1, 1, 1 },
+        },
+        provenance = provenance,
+      }
     end
   end
   local lines = {}
@@ -54,8 +72,18 @@ end
 --- giver (or finisher), dimmed, on the world map only; {} with none or no point known.
 function Pins.Later(later, provenance)
   if not (later and later.point) then return {} end
-  return { { key = "route-later:" .. later.questId, point = later.point, label = "", minimap = false, spread = true, dim = true,
-    lines = { { later.title or "Class quest, later" }, { later.text, 1, 1, 1 } }, provenance = provenance } }
+  return {
+    {
+      key = "route-later:" .. later.questId,
+      point = later.point,
+      label = "",
+      minimap = false,
+      spread = true,
+      dim = true,
+      lines = { { later.title or "Class quest, later" }, { later.text, 1, 1, 1 } },
+      provenance = provenance,
+    },
+  }
 end
 
 --- Marks the current route step, and the class quest left for later, on the maps, or clears the marks (no step, or the
@@ -69,8 +97,11 @@ function Pins:Refresh()
     later = Pins.Later(current.later, current.provenance)
   end
   local first = pins[1] and pins[1].point
-  ns.Journal:Append("route-pins", current and current.value.id or "none", { count = #pins,
-    uiMapId = first and first.uiMapId, x = first and first.x, y = first and first.y })
+  ns.Journal:Append(
+    "route-pins",
+    current and current.value.id or "none",
+    { count = #pins, uiMapId = first and first.uiMapId, x = first and first.x, y = first and first.y }
+  )
   ns.CombatQueue:Run(function()
     ns.MapPins:Replace("route", pins)
     ns.MapPins:Replace("route:later", later)
