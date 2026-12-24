@@ -96,7 +96,7 @@ const UNSEEN = 'foreverdb-unseen';
 const bySeen = (bySource) =>
   Object.fromEntries(
     Object.entries(bySource).map(([s, f]) => [
-      s === 'foreverdb' && f?.seenInForever !== true ? UNSEEN : s,
+      s === 'foreverdb' && !f?.seenInForever ? UNSEEN : s,
       f,
     ]),
   );

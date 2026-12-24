@@ -150,7 +150,7 @@ test(
       for (const [q, level] of accepts) {
         const game = await h.assess(q, level);
         assert.deepEqual(
-          game.held === true ? { back: game.back ?? null } : undefined,
+          typeof game.held === 'boolean' && game.held ? { back: game.back ?? null } : undefined,
           audit.has(q) ? { back: audit.get(q).back ?? null } : undefined,
           `${q} at Turok's turn-in level ${level}: the addon (${game.text}) and the audit (${audit.get(q)?.threat}) disagree`,
         );

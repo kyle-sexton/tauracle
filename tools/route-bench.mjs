@@ -101,9 +101,10 @@ export const RULES = ['holds', 'logLimit', 'chains', 'pace', 'deathSeconds', 'ah
 export const AS_PLAYED = { holds: true, logLimit: MODEL.logLimit.value, chains: true, pace: true };
 const rulesOn = (rules = {}) =>
   Object.fromEntries(
-    RULES.filter(
-      (k) => rules[k] !== undefined && rules[k] !== false && (k === 'ahead' || rules[k]),
-    ).map((k) => [k, rules[k]]),
+    RULES.filter((k) => (k === 'ahead' ? typeof rules[k] === 'number' : rules[k])).map((k) => [
+      k,
+      rules[k],
+    ]),
   );
 
 export async function benchFaction(

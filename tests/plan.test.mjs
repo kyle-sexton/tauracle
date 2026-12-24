@@ -147,7 +147,7 @@ test("the plan carries the shared macros and its class's, and finisher point cou
     items,
   );
   assert.deepEqual(
-    priest.buffs.map((b) => b.self === true),
+    priest.buffs.map((b) => b.self ?? false),
     [false, true],
     'a self-only buff says so',
   );
@@ -242,6 +242,11 @@ test("the rendered Lua lists each class's specs with name and talent tab, for th
     2: { name: 'Feral (Damage)', tab: 2, primaryForTab: true },
     3: { name: 'Feral (Tank)', tab: 2, primaryForTab: false },
   });
+});
+
+test('a spec flag that is text does not mark the plan', () => {
+  const plan = buildPlan({ ...character, leveling: 'false', primaryForTab: 'false' }, research);
+  assert.deepEqual([plan.leveling, plan.primaryForTab], [false, false]);
 });
 
 test('shields count as usable armor when the research lists them', () => {

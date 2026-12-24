@@ -187,6 +187,8 @@ export function decide(rule, candidates, compare) {
     .filter((s) => placeOf(rule, s))
     .sort(bySourceRank(rule));
   if (!ranked.length) return null;
+  const differ = (a, b) => compare(a, b) ?? false;
+  const agree = (a, b) => !(compare(a, b) ?? true);
   const tierOf = (s) => {
     const [t] = placeOf(rule, s);
     return t < rule.tiers.length ? t : `unlisted:${s}`;
@@ -194,39 +196,35 @@ export function decide(rule, candidates, compare) {
   let winner = ranked[0];
   let basis = null;
   const topTier = ranked.filter((s) => tierOf(s) === tierOf(winner));
-  if (topTier.some((s) => s !== winner && compare(winner, s) === true)) {
+  if (topTier.some((s) => s !== winner && differ(winner, s))) {
     if (rule.agreement) {
       const support = (s) =>
-        ranked.filter((o) => o !== s && !rule.uncounted.includes(o) && compare(s, o) === false)
-          .length;
+        ranked.filter((o) => o !== s && !rule.uncounted.includes(o) && agree(s, o)).length;
       const scored = topTier.map((s) => [s, support(s)]);
       const best = Math.max(...scored.map(([, n]) => n));
       const leaders = scored.filter(([, n]) => n === best).map(([s]) => s);
       winner = leaders[0];
-      const tied = leaders.length > 1 && leaders.some((s) => compare(winner, s) === true);
+      const tied = leaders.length > 1 && leaders.some((s) => differ(winner, s));
       basis = tied ? 'preference' : 'agreement';
     } else basis = 'preference';
   }
   let tieBreak = null;
   for (const t of rule.tiebreak) {
-    if (winner !== t.over || !(t.prefer in candidates) || candidates[t.witness]?.[t.flag] !== true)
-      continue;
-    if (
-      compare(t.over, t.prefer) === true &&
-      compare(t.witness, t.prefer) === false &&
-      compare(t.witness, t.over) === true
-    ) {
+    const flag = candidates[t.witness]?.[t.flag];
+    const flagged = typeof flag === 'boolean' && flag;
+    if (winner !== t.over || !(t.prefer in candidates) || !flagged) continue;
+    if (differ(t.over, t.prefer) && agree(t.witness, t.prefer) && differ(t.witness, t.over)) {
       winner = t.prefer;
       tieBreak = t.label;
       basis = 'tiebreak';
       break;
     }
   }
-  const disagree = ranked.filter((s) => s !== winner && compare(winner, s) === true);
+  const disagree = ranked.filter((s) => s !== winner && differ(winner, s));
   basis ??= ranked.length === 1 ? 'single' : disagree.length ? 'authority' : 'unanimous';
   const base = rule.baseline;
   const changesBaseline =
-    base !== null && winner !== base && (!(base in candidates) || compare(winner, base) === true);
+    base !== null && winner !== base && (!(base in candidates) || differ(winner, base));
   return {
     winner,
     ranked,

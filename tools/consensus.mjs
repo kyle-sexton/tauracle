@@ -63,7 +63,7 @@ const CONSENSUS_NAME = {
   [UNSEEN]: 'foreverdb',
 };
 const authorityName = (source, candidate) =>
-  source === 'foreverdb' && candidate.seen !== true ? UNSEEN : SOURCES[source];
+  source === 'foreverdb' && !candidate.seen ? UNSEEN : SOURCES[source];
 const AUTHORITY = loadAuthority();
 
 const RADIUS = 3;
@@ -567,14 +567,13 @@ export function compareObjectives(a, b, { byName = false } = {}) {
 /** Two spot lists agree when any pair on the same uiMapId lies within RADIUS map percent; empty lists do not compare. */
 export function comparePoints(a, b) {
   if (!a?.length || !b?.length) return undefined;
-  const near = a.some((p) =>
+  return !a.some((p) =>
     b.some(
       (q) =>
         p.uiMapId === q.uiMapId &&
         Math.hypot((p.x - q.x) * 100, (p.y - q.y) * 100) <= RADIUS + 1e-9,
     ),
   );
-  return !near;
 }
 
 /** Start or end: the NPC/object id differs, or the spots disagree (same id beyond the radius, or no id on one side). */
@@ -685,6 +684,7 @@ export function decide(field, original, authority = AUTHORITY, uiMaps = null, se
   };
 }
 
+const sharePlace = (a, b) => !(comparePoints(a, b) ?? true);
 const ENDPOINTS = new Set(['start', 'end']);
 
 /**
@@ -696,7 +696,7 @@ const ENDPOINTS = new Set(['start', 'end']);
 function betterPlaced(value, winner, present, candidates, seenAt) {
   if (!TARGET_KINDS.has(value?.kind) || value.id == null) return null;
   const seen = seenAt(value);
-  if (comparePoints(seen, value.points) === false) return null;
+  if (sharePlace(seen, value.points)) return null;
   const oneMap = (points) => new Set((points ?? []).map((p) => p.uiMapId)).size === 1;
   return (
     present.find(
@@ -705,8 +705,8 @@ function betterPlaced(value, winner, present, candidates, seenAt) {
         oneMap(candidates[s].value.points) &&
         candidates[s].value.id === value.id &&
         candidates[s].value.kind === value.kind &&
-        comparePoints(candidates[s].value.points, value.points) === true &&
-        comparePoints(seen, candidates[s].value.points) === false,
+        comparePoints(candidates[s].value.points, value.points) &&
+        sharePlace(seen, candidates[s].value.points),
     ) ?? null
   );
 }
@@ -748,7 +748,7 @@ function filledEndpoint(winner, losers, fillPoints = false) {
   if (fillPoints) {
     const points = [...(out.points ?? [])];
     for (const p of twins.flatMap((v) => v.points ?? []))
-      if (comparePoints([p], points) !== false) points.push(p);
+      if (!sharePlace([p], points)) points.push(p);
     out.points = points;
   }
   return out;

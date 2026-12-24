@@ -92,11 +92,11 @@ export async function readCharacterState(wtfDir, character) {
         id: q.id,
         title: q.title,
         level: q.level,
-        complete: q.complete === true,
+        complete: q.complete ?? false,
         objectives: luaValues(q.objectives).map((o) => ({
           have: o.have ?? 0,
           need: o.need ?? 1,
-          done: o.done === true,
+          done: o.done ?? false,
         })),
       }))
       .sort((a, b) => a.id - b.id),

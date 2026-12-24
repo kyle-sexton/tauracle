@@ -283,6 +283,7 @@ test('witness tie-break: a flagged witness that agrees with the lower source and
   );
   for (const [why, values, flags] of [
     ['flag not true', { w: 'x', q: 'y', f: 'y' }, { f: { seen: null } }],
+    ['flag is text', { w: 'x', q: 'y', f: 'y' }, { f: { seen: 'false' } }],
     ['witness agrees with the winner', { w: 'x', q: 'y', f: 'x' }, { f: { seen: true } }],
     ['no disagreement to break', { w: 'x', q: 'x', f: 'x' }, { f: { seen: true } }],
   ])

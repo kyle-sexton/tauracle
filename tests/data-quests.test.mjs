@@ -191,6 +191,12 @@ test('tauracleDataRows reads the quest rows of a data addon for the faction aske
   assert.deepEqual(await summary('Alliance'), [{ ...zone, quests: [10] }, boar]);
 });
 
+test('only a mark of true puts the item objective first', () => {
+  const c = compiled();
+  const lua = renderQuestsLua(c.rows, { ...c, first: { itemObjectiveFirst: { 10: true, 11: 1 } } });
+  assert.match(lua, /^first = \{itemObjectiveFirst=\{\[10\]=true\}\},$/m);
+});
+
 test('points pack as four base-90 digits in tenths of a percent plus 10, halves rounding up and -1 kept', () => {
   assert.equal(packPoints([[45.67, -1]]), '(4##');
   assert.equal(packPoints([[73.95, 0]]), '+A#-');
