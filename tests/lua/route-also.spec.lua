@@ -26,12 +26,16 @@ local STEELSNAP_TEXT = "Keep an eye out for Steelsnap. He patrols around the zon
 local WYVERN_TEXT = "Loot Highperch Wyvern Eggs as you pass the nests."
 local BOAR_TEXT = "Kill Stonetusk Boars. Loot them for their [Chunks of Boar Meat]"
 
-local horde = { class = "DRUID", race = "Tauren", faction = "Horde", level = 28, game = "FOREVER", variant = "standard" }
-local alliance = { class = "WARRIOR", race = "Human", faction = "Alliance", level = 10, game = "FOREVER", variant = "standard" }
+local horde =
+  { class = "DRUID", race = "Tauren", faction = "Horde", level = 28, game = "FOREVER", variant = "standard" }
+local alliance =
+  { class = "WARRIOR", race = "Human", faction = "Alliance", level = 10, game = "FOREVER", variant = "standard" }
 
 local function step(id, elements, extra)
   local s = { id = id, guide = "G", elements = elements, guards = {}, warnings = {} }
-  for k, v in pairs(extra or {}) do s[k] = v end
+  for k, v in pairs(extra or {}) do
+    s[k] = v
+  end
   return s
 end
 local function at(map) return { uiMapId = map, zx = 0.5, zy = 0.5 } end
@@ -43,7 +47,8 @@ local function stateOf(inLog, done)
     InLog = function(_, q) return inLog[q] == true end,
     Complete = function() return false end,
     Objective = function(_, q, i) return done[q .. ":" .. i] == true end,
-    Level = function() return 28 end, Xp = function() return 0, 1000 end,
+    Level = function() return 28 end,
+    Xp = function() return 0, 1000 end,
   }
 end
 
@@ -59,7 +64,9 @@ end
 
 local function closed(turnin)
   local steps = needles("walk", "walk")
-  if turnin then steps[#steps + 1] = step("melor", { { kind = "turnin", questId = STEELSNAP } }, { point = at(BLUFF) }) end
+  if turnin then
+    steps[#steps + 1] = step("melor", { { kind = "turnin", questId = STEELSNAP } }, { point = at(BLUFF) })
+  end
   return steps
 end
 
@@ -90,37 +97,152 @@ local function elwynn()
 end
 
 local CASES = {
-  { name = "Horde: Steelsnap's hint behind the mark, in Thousand Needles, 0/1", steps = needles, ctx = horde,
-    inLog = { [STEELSNAP] = true }, mark = 5, map = NEEDLES, want = { "hint", STEELSNAP_TEXT } },
-  { name = "Horde: out of the zone (Thunder Bluff)", steps = needles, ctx = horde,
-    inLog = { [STEELSNAP] = true }, mark = 5, map = BLUFF, want = nil },
-  { name = "Horde: the objective is done", steps = needles, ctx = horde,
-    inLog = { [STEELSNAP] = true }, done = { [STEELSNAP .. ":1"] = true }, mark = 5, map = NEEDLES, want = nil },
-  { name = "Horde: the quest is not in the log", steps = needles, ctx = horde, inLog = {}, mark = 5, map = NEEDLES, want = nil },
-  { name = "Horde: its completewith target is reached", steps = function() return needles("search", "search") end, ctx = horde,
-    inLog = { [STEELSNAP] = true }, mark = 5, map = NEEDLES, want = nil },
-  { name = "Horde: closed, still 0/1, in its zone, its turn-in ahead (D69: so you don't miss the XP)", steps = function() return closed(true) end,
-    ctx = horde, inLog = { [STEELSNAP] = true }, mark = 5, map = NEEDLES, want = { "hint", STEELSNAP_TEXT } },
-  { name = "Horde: closed, its turn-in behind the mark (offered on the way once finished)", steps = closedTurninBehind, ctx = horde,
-    inLog = { [STEELSNAP] = true }, mark = 6, map = NEEDLES, want = { "hint", STEELSNAP_TEXT } },
-  { name = "Horde: closed with no turn-in on the route", steps = function() return closed(false) end, ctx = horde,
-    inLog = { [STEELSNAP] = true }, mark = 5, map = NEEDLES, want = nil },
-  { name = "Horde: closed and the objective done", steps = function() return closed(true) end, ctx = horde,
-    inLog = { [STEELSNAP] = true }, done = { [STEELSNAP .. ":1"] = true }, mark = 5, map = NEEDLES, want = nil },
-  { name = "Horde: closed and out of its zone", steps = function() return closed(true) end, ctx = horde,
-    inLog = { [STEELSNAP] = true }, mark = 5, map = BLUFF, want = nil },
-  { name = "Horde: an open hint wins over a more recent closed one", steps = closedAndOpen, ctx = horde,
-    inLog = { [STEELSNAP] = true, [WYVERN] = true }, mark = 6, map = NEEDLES, want = { "eggs", WYVERN_TEXT } },
-  { name = "Horde: its completewith target is ahead", steps = function() return needles("search", "search") end, ctx = horde,
-    inLog = { [STEELSNAP] = true }, mark = 3, map = NEEDLES, want = { "hint", STEELSNAP_TEXT } },
-  { name = "Horde: the hint is ahead of the mark", steps = needles, ctx = horde,
-    inLog = { [STEELSNAP] = true }, mark = 1, map = NEEDLES, want = nil },
-  { name = "Horde: two hints open, the most recent is the one line", steps = twoHints, ctx = horde,
-    inLog = { [STEELSNAP] = true, [WYVERN] = true }, mark = 6, map = NEEDLES, want = { "eggs", WYVERN_TEXT } },
-  { name = "Alliance: the boar meat hint in Elwynn Forest", steps = elwynn, ctx = alliance,
-    inLog = { [BOAR] = true }, mark = 3, map = ELWYNN, want = { "boars", BOAR_TEXT } },
-  { name = "Alliance: out of Elwynn Forest", steps = elwynn, ctx = alliance,
-    inLog = { [BOAR] = true }, mark = 3, map = 1436, want = nil },
+  {
+    name = "Horde: Steelsnap's hint behind the mark, in Thousand Needles, 0/1",
+    steps = needles,
+    ctx = horde,
+    inLog = { [STEELSNAP] = true },
+    mark = 5,
+    map = NEEDLES,
+    want = { "hint", STEELSNAP_TEXT },
+  },
+  {
+    name = "Horde: out of the zone (Thunder Bluff)",
+    steps = needles,
+    ctx = horde,
+    inLog = { [STEELSNAP] = true },
+    mark = 5,
+    map = BLUFF,
+    want = nil,
+  },
+  {
+    name = "Horde: the objective is done",
+    steps = needles,
+    ctx = horde,
+    inLog = { [STEELSNAP] = true },
+    done = { [STEELSNAP .. ":1"] = true },
+    mark = 5,
+    map = NEEDLES,
+    want = nil,
+  },
+  {
+    name = "Horde: the quest is not in the log",
+    steps = needles,
+    ctx = horde,
+    inLog = {},
+    mark = 5,
+    map = NEEDLES,
+    want = nil,
+  },
+  {
+    name = "Horde: its completewith target is reached",
+    steps = function() return needles("search", "search") end,
+    ctx = horde,
+    inLog = { [STEELSNAP] = true },
+    mark = 5,
+    map = NEEDLES,
+    want = nil,
+  },
+  {
+    name = "Horde: closed, still 0/1, in its zone, its turn-in ahead (D69: so you don't miss the XP)",
+    steps = function() return closed(true) end,
+    ctx = horde,
+    inLog = { [STEELSNAP] = true },
+    mark = 5,
+    map = NEEDLES,
+    want = { "hint", STEELSNAP_TEXT },
+  },
+  {
+    name = "Horde: closed, its turn-in behind the mark (offered on the way once finished)",
+    steps = closedTurninBehind,
+    ctx = horde,
+    inLog = { [STEELSNAP] = true },
+    mark = 6,
+    map = NEEDLES,
+    want = { "hint", STEELSNAP_TEXT },
+  },
+  {
+    name = "Horde: closed with no turn-in on the route",
+    steps = function() return closed(false) end,
+    ctx = horde,
+    inLog = { [STEELSNAP] = true },
+    mark = 5,
+    map = NEEDLES,
+    want = nil,
+  },
+  {
+    name = "Horde: closed and the objective done",
+    steps = function() return closed(true) end,
+    ctx = horde,
+    inLog = { [STEELSNAP] = true },
+    done = { [STEELSNAP .. ":1"] = true },
+    mark = 5,
+    map = NEEDLES,
+    want = nil,
+  },
+  {
+    name = "Horde: closed and out of its zone",
+    steps = function() return closed(true) end,
+    ctx = horde,
+    inLog = { [STEELSNAP] = true },
+    mark = 5,
+    map = BLUFF,
+    want = nil,
+  },
+  {
+    name = "Horde: an open hint wins over a more recent closed one",
+    steps = closedAndOpen,
+    ctx = horde,
+    inLog = { [STEELSNAP] = true, [WYVERN] = true },
+    mark = 6,
+    map = NEEDLES,
+    want = { "eggs", WYVERN_TEXT },
+  },
+  {
+    name = "Horde: its completewith target is ahead",
+    steps = function() return needles("search", "search") end,
+    ctx = horde,
+    inLog = { [STEELSNAP] = true },
+    mark = 3,
+    map = NEEDLES,
+    want = { "hint", STEELSNAP_TEXT },
+  },
+  {
+    name = "Horde: the hint is ahead of the mark",
+    steps = needles,
+    ctx = horde,
+    inLog = { [STEELSNAP] = true },
+    mark = 1,
+    map = NEEDLES,
+    want = nil,
+  },
+  {
+    name = "Horde: two hints open, the most recent is the one line",
+    steps = twoHints,
+    ctx = horde,
+    inLog = { [STEELSNAP] = true, [WYVERN] = true },
+    mark = 6,
+    map = NEEDLES,
+    want = { "eggs", WYVERN_TEXT },
+  },
+  {
+    name = "Alliance: the boar meat hint in Elwynn Forest",
+    steps = elwynn,
+    ctx = alliance,
+    inLog = { [BOAR] = true },
+    mark = 3,
+    map = ELWYNN,
+    want = { "boars", BOAR_TEXT },
+  },
+  {
+    name = "Alliance: out of Elwynn Forest",
+    steps = elwynn,
+    ctx = alliance,
+    inLog = { [BOAR] = true },
+    mark = 3,
+    map = 1436,
+    want = nil,
+  },
 }
 
 describe("Route Also: one guide step left open while the player quests its zone", function()
@@ -137,12 +259,19 @@ describe("Route Also: one guide step left open while the player quests its zone"
 end)
 
 describe("Route Also: the step frame's dimmed line", function()
-  local look = { progress = function(q, i) if q == STEELSNAP and i == 1 then return "Steelsnap's Rib: 0/1", 0, 1 end end }
+  local look = {
+    progress = function(q, i)
+      if q == STEELSNAP and i == 1 then return "Steelsnap's Rib: 0/1", 0, 1 end
+    end,
+  }
   local also = { text = STEELSNAP_TEXT, questId = STEELSNAP, objective = 1 }
 
-  it("is the guide's text and the live objective count", function()
-    expect(RouteLine.AlsoLine(also, look)).to_equal("Also: " .. STEELSNAP_TEXT .. " \194\183 Steelsnap's Rib 0/1")
-  end)
+  it(
+    "is the guide's text and the live objective count",
+    function()
+      expect(RouteLine.AlsoLine(also, look)).to_equal("Also: " .. STEELSNAP_TEXT .. " \194\183 Steelsnap's Rib 0/1")
+    end
+  )
 
   it("is one dimmed line under the frame's reason, which stays the stop's reason or route note (D33)", function()
     local model = RouteLine.Plain({ text = "Climb up the mountain" })

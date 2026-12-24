@@ -12,15 +12,26 @@ local api = ns.ClientApi
 
 local TRACKING = "Interface\\Minimap\\Tracking\\"
 local PROFESSIONS = {
-  [171] = { "Alchem" }, [164] = { "Blacksmith" }, [333] = { "Enchant" }, [202] = { "Engineer" }, [182] = { "Herbalis" },
-  [165] = { "Leatherwork" }, [186] = { "Mining", "Miner" }, [393] = { "Skinn" }, [197] = { "Tailor" },
-  [129] = { "First Aid" }, [185] = { "Cook", "Chef" }, [356] = { "Fish" },
+  [171] = { "Alchem" },
+  [164] = { "Blacksmith" },
+  [333] = { "Enchant" },
+  [202] = { "Engineer" },
+  [182] = { "Herbalis" },
+  [165] = { "Leatherwork" },
+  [186] = { "Mining", "Miner" },
+  [393] = { "Skinn" },
+  [197] = { "Tailor" },
+  [129] = { "First Aid" },
+  [185] = { "Cook", "Chef" },
+  [356] = { "Fish" },
 }
 local SECONDARY = { [129] = true, [185] = true, [356] = true }
 local GOODS = { "General Goods", "General Supplies", "Reagent", "Trade Supplies" }
 
 local function has(text, words)
-  for _, w in ipairs(words) do if text and string.find(text, w, 1, true) then return true end end
+  for _, w in ipairs(words) do
+    if text and string.find(text, w, 1, true) then return true end
+  end
   return false
 end
 
@@ -41,18 +52,84 @@ end
 
 local KINDS = {
   { id = "mailbox", setting = "mapMailbox", label = "Mailbox", icon = TRACKING .. "Mailbox", object = "Mailbox" },
-  { id = "innkeeper", setting = "mapInnkeeper", label = "Innkeeper", icon = TRACKING .. "Innkeeper", flag = "INNKEEPER", legacy = true },
-  { id = "flightMaster", setting = "mapFlightMaster", label = "Flight master", icon = TRACKING .. "FlightMaster", flag = "FLIGHT_MASTER", legacy = true, fits = serves },
+  {
+    id = "innkeeper",
+    setting = "mapInnkeeper",
+    label = "Innkeeper",
+    icon = TRACKING .. "Innkeeper",
+    flag = "INNKEEPER",
+    legacy = true,
+  },
+  {
+    id = "flightMaster",
+    setting = "mapFlightMaster",
+    label = "Flight master",
+    icon = TRACKING .. "FlightMaster",
+    flag = "FLIGHT_MASTER",
+    legacy = true,
+    fits = serves,
+  },
   { id = "repair", setting = "mapRepair", label = "Repair", icon = TRACKING .. "Repair", flag = "REPAIR" },
-  { id = "food", setting = "mapFood", label = "Food and drink for your level", icon = TRACKING .. "Food", legacy = true },
-  { id = "goods", setting = "mapGoods", label = "General goods and reagents", icon = TRACKING .. "Reagents", flag = "VENDOR", fits = sellsGoods },
-  { id = "classTrainer", setting = "mapClassTrainer", icon = TRACKING .. "Class", flag = "TRAINER", fits = trainsClass },
-  { id = "professionTrainer", setting = "mapProfessionTrainer", label = "Profession trainer", icon = TRACKING .. "Profession", flag = "TRAINER", fits = trainsProfession },
+  {
+    id = "food",
+    setting = "mapFood",
+    label = "Food and drink for your level",
+    icon = TRACKING .. "Food",
+    legacy = true,
+  },
+  {
+    id = "goods",
+    setting = "mapGoods",
+    label = "General goods and reagents",
+    icon = TRACKING .. "Reagents",
+    flag = "VENDOR",
+    fits = sellsGoods,
+  },
+  {
+    id = "classTrainer",
+    setting = "mapClassTrainer",
+    icon = TRACKING .. "Class",
+    flag = "TRAINER",
+    fits = trainsClass,
+  },
+  {
+    id = "professionTrainer",
+    setting = "mapProfessionTrainer",
+    label = "Profession trainer",
+    icon = TRACKING .. "Profession",
+    flag = "TRAINER",
+    fits = trainsProfession,
+  },
   { id = "banker", setting = "mapBanker", label = "Banker", icon = TRACKING .. "Banker", flag = "BANKER" },
-  { id = "auctioneer", setting = "mapAuctioneer", label = "Auctioneer", icon = TRACKING .. "Auctioneer", flag = "AUCTIONEER" },
-  { id = "stableMaster", setting = "mapStableMaster", label = "Stable master", icon = TRACKING .. "StableMaster", flag = "STABLEMASTER", fits = stables },
-  { id = "spiritHealer", setting = "mapSpiritHealer", label = "Spirit healer", icon = "Interface\\Icons\\Spell_Holy_Resurrection", flag = "SPIRIT_HEALER" },
-  { id = "battlemaster", setting = "mapBattlemaster", label = "Battlemaster", icon = TRACKING .. "BattleMaster", flag = "BATTLEMASTER" },
+  {
+    id = "auctioneer",
+    setting = "mapAuctioneer",
+    label = "Auctioneer",
+    icon = TRACKING .. "Auctioneer",
+    flag = "AUCTIONEER",
+  },
+  {
+    id = "stableMaster",
+    setting = "mapStableMaster",
+    label = "Stable master",
+    icon = TRACKING .. "StableMaster",
+    flag = "STABLEMASTER",
+    fits = stables,
+  },
+  {
+    id = "spiritHealer",
+    setting = "mapSpiritHealer",
+    label = "Spirit healer",
+    icon = "Interface\\Icons\\Spell_Holy_Resurrection",
+    flag = "SPIRIT_HEALER",
+  },
+  {
+    id = "battlemaster",
+    setting = "mapBattlemaster",
+    label = "Battlemaster",
+    icon = TRACKING .. "BattleMaster",
+    flag = "BATTLEMASTER",
+  },
 }
 local LETTER = { Horde = "H", Alliance = "A" }
 
@@ -74,7 +151,9 @@ function Townsfolk.SupplyVendors(list, level)
     local item = ask("ItemVendors", itemId)
     local required = item and item.requiredLevel
     if item and (not required or (required <= level and required >= level - 20)) then
-      for _, npcId in ipairs(item.vendors) do out[npcId] = true end
+      for _, npcId in ipairs(item.vendors) do
+        out[npcId] = true
+      end
     end
   end
   return out
@@ -86,7 +165,9 @@ local function people()
   local flags = ask("NpcFlags")
   if not flags then return {} end
   local masks = {}
-  for _, kind in ipairs(KINDS) do if kind.flag then masks[kind.flag] = flags[kind.flag] end end
+  for _, kind in ipairs(KINDS) do
+    if kind.flag then masks[kind.flag] = flags[kind.flag] end
+  end
   byFlag = ask("NpcsWithFlags", masks) or {}
   return byFlag
 end
@@ -101,16 +182,26 @@ function Townsfolk:PinsFor(uiMapId)
   local pins, counts, faction = {}, {}, api.PlayerFaction()
   local _, provenance = ask("NpcFlags")
   local world, minimap = ns.Features:IsOn("mapServicesWorld"), ns.Features:IsOn("mapServicesMinimap")
-  for _, kind in ipairs(KINDS) do counts[kind.id] = 0 end
+  for _, kind in ipairs(KINDS) do
+    counts[kind.id] = 0
+  end
   if not provenance or not (world or minimap) then return pins, counts end
   local function add(kind, thing, label)
     if not friendly(thing, faction) then return end
     for _, p in ipairs(thing.points or {}) do
       if p.uiMapId == uiMapId then
         counts[kind.id] = counts[kind.id] + 1
-        pins[#pins + 1] = { key = string.format("townsfolk:%s:%d:%d:%.3f:%.3f", kind.id, thing.id, uiMapId, p.x, p.y), point = p, label = "",
-          title = thing.name, icon = kind.icon, world = world, minimap = minimap, lines = { { thing.name }, { label, 1, 1, 1 } },
-          provenance = provenance }
+        pins[#pins + 1] = {
+          key = string.format("townsfolk:%s:%d:%d:%.3f:%.3f", kind.id, thing.id, uiMapId, p.x, p.y),
+          point = p,
+          label = "",
+          title = thing.name,
+          icon = kind.icon,
+          world = world,
+          minimap = minimap,
+          lines = { { thing.name }, { label, 1, 1, 1 } },
+          provenance = provenance,
+        }
       end
     end
   end
@@ -118,7 +209,9 @@ function Townsfolk:PinsFor(uiMapId)
     if ns.Features:IsOn(kind.setting) then
       local label = kind.label or ((api.PlayerClassName() or "Class") .. " trainer")
       if kind.object then
-        for _, o in ipairs(things()[kind.object] or {}) do add(kind, o, label) end
+        for _, o in ipairs(things()[kind.object] or {}) do
+          add(kind, o, label)
+        end
       elseif kind.flag then
         for _, npc in ipairs(people()[kind.flag] or {}) do
           if not kind.fits or kind.fits(npc) then add(kind, npc, label) end
@@ -127,7 +220,9 @@ function Townsfolk:PinsFor(uiMapId)
         local supplies = ns.QuestiePolicy and ns.QuestiePolicy.supplies or {}
         local level = api.PlayerLevel() or 1
         local vendors = Townsfolk.SupplyVendors(supplies.food, level)
-        for npcId in pairs(Townsfolk.SupplyVendors(supplies.drink, level)) do vendors[npcId] = true end
+        for npcId in pairs(Townsfolk.SupplyVendors(supplies.drink, level)) do
+          vendors[npcId] = true
+        end
         for npcId in pairs(vendors) do
           local npc = ask("Npc", npcId)
           if npc then add(kind, npc, label) end
@@ -145,7 +240,9 @@ function Townsfolk:Refresh()
   ns.CombatQueue:Run(function()
     local count = ns.MapPins:Replace("townsfolk", pins)
     local data = { uiMapId = uiMapId, count = count }
-    for id, n in pairs(counts) do data[id] = n end
+    for id, n in pairs(counts) do
+      data[id] = n
+    end
     ns.Journal:Append("townsfolk-pins", "map:" .. uiMapId, data)
   end)
 end
@@ -167,10 +264,14 @@ function Townsfolk.Migrate()
 end
 
 local refresh = api.Protect("townsfolk pins", function() Townsfolk:Refresh() end)
-for _, event in ipairs({ "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED" }) do ns.Events:On(event, refresh) end
+for _, event in ipairs({ "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED" }) do
+  ns.Events:On(event, refresh)
+end
 ns.Events:On("PLAYER_LOGIN", api.Protect("townsfolk migrate", Townsfolk.Migrate))
 ns.Events:On("PLAYER_ENTERING_WORLD", function() api.After(5, refresh) end)
-for _, kind in ipairs(KINDS) do ns.Features:OnChange(kind.setting, refresh) end
+for _, kind in ipairs(KINDS) do
+  ns.Features:OnChange(kind.setting, refresh)
+end
 ns.Features:OnChange("mapServicesWorld", refresh)
 ns.Features:OnChange("mapServicesMinimap", refresh)
 

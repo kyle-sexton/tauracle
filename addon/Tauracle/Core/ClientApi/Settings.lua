@@ -42,14 +42,21 @@ end
 
 function ClientApi.OtherAddonAutomation()
   local found = {}
-  if ClientApi.AddOnLoaded("EnhanceQoL") and type(EnhanceQoLDB) == "table" and type(EnhanceQoLDB.profiles) == "table" then
+  if
+    ClientApi.AddOnLoaded("EnhanceQoL")
+    and type(EnhanceQoLDB) == "table"
+    and type(EnhanceQoLDB.profiles) == "table"
+  then
     local keys = type(EnhanceQoLDB.profileKeys) == "table" and EnhanceQoLDB.profileKeys or {}
     local profile = EnhanceQoLDB.profiles[keys[plain(UnitGUID("player")) or ""] or ""]
     if type(profile) ~= "table" then profile = EnhanceQoLDB.profiles[EnhanceQoLDB.profileGlobal or ""] end
     found.EnhanceQoL = { sellAllJunk = type(profile) == "table" and profile.sellAllJunk == true }
   end
   if ClientApi.AddOnLoaded("DialogueUI") and type(DialogueUI_DB) == "table" then
-    found.DialogueUI = { AutoCompleteQuest = DialogueUI_DB.AutoCompleteQuest == true, AutoSelectGossip = DialogueUI_DB.AutoSelectGossip == true }
+    found.DialogueUI = {
+      AutoCompleteQuest = DialogueUI_DB.AutoCompleteQuest == true,
+      AutoSelectGossip = DialogueUI_DB.AutoSelectGossip == true,
+    }
   end
   return found
 end
@@ -70,9 +77,13 @@ function ClientApi.Macros()
     local name, _, body = GetMacroInfo(index)
     if plain(name) then list[#list + 1] = { name = plain(name), body = plain(body) } end
   end
-  for index = 1, numAccount do add(index) end
+  for index = 1, numAccount do
+    add(index)
+  end
   local first = MAX_ACCOUNT_MACROS or 120
-  for index = first + 1, first + numCharacter do add(index) end
+  for index = first + 1, first + numCharacter do
+    add(index)
+  end
   return { list = list, free = (MAX_CHARACTER_MACROS or 18) - numCharacter }
 end
 
@@ -122,10 +133,16 @@ function ClientApi.ActionAt(slot)
   kind, id = plain(kind), plain(id)
   if not kind then return nil end
   if kind == "macro" then return { kind = kind, name = plain(GetActionText(slot)) or "macro" } end
-  if kind == "spell" then return { kind = kind, id = id, name = ClientApi.SpellName(id) or ("spell " .. tostring(id)) } end
+  if kind == "spell" then
+    return { kind = kind, id = id, name = ClientApi.SpellName(id) or ("spell " .. tostring(id)) }
+  end
   if kind == "item" then
-    return { kind = kind, id = id, name = plain((C_Item.GetItemInfo(id))) or ("item " .. tostring(id)),
-      spell = ClientApi.ItemSpell(id) }
+    return {
+      kind = kind,
+      id = id,
+      name = plain((C_Item.GetItemInfo(id))) or ("item " .. tostring(id)),
+      spell = ClientApi.ItemSpell(id),
+    }
   end
   if kind == "summonmount" then
     local journal = C_MountJournal
@@ -187,7 +204,16 @@ function ClientApi.PlaceSaved(action, slot)
   elseif action.kind == "summonmount" and C_MountJournal then
     pickup, what = pickupMount, action.id
   end
-  if not pickup or what == nil or not ClientApi.Protect("PlaceSaved", function() pickup(what) return true end)() then return false end
+  if
+    not pickup
+    or what == nil
+    or not ClientApi.Protect("PlaceSaved", function()
+      pickup(what)
+      return true
+    end)()
+  then
+    return false
+  end
   if not GetCursorInfo() then return false end
   PlaceAction(slot)
   ClearCursor()
@@ -200,7 +226,11 @@ function ClientApi.SetBinding(key, command)
   if ClientApi.InCombat() then return false end
   local macro = string.match(command, "^MACRO (.+)$")
   local ok
-  if macro and SetBindingMacro then ok = SetBindingMacro(key, macro) else ok = SetBinding(key, command) end
+  if macro and SetBindingMacro then
+    ok = SetBindingMacro(key, macro)
+  else
+    ok = SetBinding(key, command)
+  end
   return (ok ~= nil and ok ~= false) or ClientApi.BindingAction(key) == command
 end
 

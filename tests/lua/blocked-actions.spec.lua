@@ -46,7 +46,9 @@ end
 
 local function blockedEntries()
   local out = {}
-  for _, e in ipairs(TauracleJournal.entries) do if e.kind == "blocked-action" then out[#out + 1] = e end end
+  for _, e in ipairs(TauracleJournal.entries) do
+    if e.kind == "blocked-action" then out[#out + 1] = e end
+  end
   return out
 end
 
@@ -54,7 +56,12 @@ describe("Blocked actions are journaled", function()
   it("registers the four blocked-action events with the rest", function()
     TauracleJournal = nil
     __deferred["addon/Tauracle/Core/Bootstrap.lua"]("Tauracle", ns)
-    for _, event in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "MACRO_ACTION_BLOCKED", "MACRO_ACTION_FORBIDDEN" }) do
+    for _, event in ipairs({
+      "ADDON_ACTION_BLOCKED",
+      "ADDON_ACTION_FORBIDDEN",
+      "MACRO_ACTION_BLOCKED",
+      "MACRO_ACTION_FORBIDDEN",
+    }) do
       expect(registered[event]).to_equal(true)
     end
   end)
@@ -101,7 +108,12 @@ describe("Blocked actions are journaled", function()
 end)
 
 local calls
-local function stub(name) _G[name] = function(...) calls[#calls + 1] = name; return 1 end end
+local function stub(name)
+  _G[name] = function(...)
+    calls[#calls + 1] = name
+    return 1
+  end
+end
 
 local GUARDED = {
   { "CreateMacro", function() return api.CreateMacro("TAUR_Buff", "/cast Mark of the Wild") end, "CreateMacro" },
@@ -122,27 +134,50 @@ local GUARDED = {
 
 local function world()
   calls = {}
-  for _, name in ipairs({ "CreateMacro", "EditMacro", "DeleteMacro", "SetBindingMacro", "SetBinding", "SaveBindings",
-    "NotifyInspect" }) do stub(name) end
+  for _, name in ipairs({
+    "CreateMacro",
+    "EditMacro",
+    "DeleteMacro",
+    "SetBindingMacro",
+    "SetBinding",
+    "SaveBindings",
+    "NotifyInspect",
+  }) do
+    stub(name)
+  end
   local slots = { [1] = true }
   HasAction = function(slot) return slots[slot] == true end
-  PickupAction = function(slot) calls[#calls + 1] = "PickupAction"; slots[slot] = nil end
-  PlaceAction = function(slot) calls[#calls + 1] = "PlaceAction"; slots[slot] = true end
+  PickupAction = function(slot)
+    calls[#calls + 1] = "PickupAction"
+    slots[slot] = nil
+  end
+  PlaceAction = function(slot)
+    calls[#calls + 1] = "PlaceAction"
+    slots[slot] = true
+  end
   GetCursorInfo = function() return nil end
-  PickupMacro = function() calls[#calls + 1] = "PickupMacro"; GetCursorInfo = function() return "macro" end end
-  ClearCursor = function() GetCursorInfo = function() return nil end end
+  PickupMacro = function()
+    calls[#calls + 1] = "PickupMacro"
+    GetCursorInfo = function() return "macro" end
+  end
+  ClearCursor = function()
+    GetCursorInfo = function() return nil end
+  end
   GetMacroIndexByName = function(name) return (name == "TAUR_New") and 0 or 121 end
   GetMacroInfo = function() return "TAUR_Old", nil, "/say hi" end
   GetBindingAction = function() return "" end
   GetCurrentBindingSet = function() return 1 end
   C_CVar = { SetCVar = function() calls[#calls + 1] = "C_CVar.SetCVar" end }
-  SettingsPanel = { IsShown = function() return true end, Hide = function() calls[#calls + 1] = "SettingsPanel:Hide" end }
+  SettingsPanel =
+    { IsShown = function() return true end, Hide = function() calls[#calls + 1] = "SettingsPanel:Hide" end }
   CanInspect = function() return true end
   InspectFrame = nil
 end
 
 local function called(name)
-  for _, c in ipairs(calls) do if c == name then return true end end
+  for _, c in ipairs(calls) do
+    if c == name then return true end
+  end
   return false
 end
 

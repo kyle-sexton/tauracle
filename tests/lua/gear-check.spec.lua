@@ -56,28 +56,43 @@ api.ItemInfo = function(link)
   return i and { itemId = i.verdict.itemId, equipLoc = "INVTYPE_WEAPON", classId = 2, subclassId = 4 }
 end
 api.ItemTooltipLines = function(link) return items[link].lines or {} end
-ns.Facade.Gear = { EvaluateItem = function(_, link)
-  local i = items[link]
-  if not i then return nil end
-  if (requested[link] or 0) < i.loadsAfter then return { itemId = i.verdict.itemId, pending = true, usable = true, isUpgrade = false } end
-  return i.verdict
-end }
+ns.Facade.Gear = {
+  EvaluateItem = function(_, link)
+    local i = items[link]
+    if not i then return nil end
+    if (requested[link] or 0) < i.loadsAfter then
+      return { itemId = i.verdict.itemId, pending = true, usable = true, isUpgrade = false }
+    end
+    return i.verdict
+  end,
+}
 api.ItemStats = function(link)
   local i = items[link]
   if not i then return nil end
   local out = {}
-  for k, v in pairs(i.stats or { ITEM_MOD_STAMINA_SHORT = i.verdict.itemId }) do out[k] = v end
+  for k, v in pairs(i.stats or { ITEM_MOD_STAMINA_SHORT = i.verdict.itemId }) do
+    out[k] = v
+  end
   return out
 end
 PawnGetItemData = function(link) return items[link] and { Link = link } end
-PawnIsItemAnUpgrade = function(data) local a = items[data.Link].answer return a.upgrades, nil, a.best, nil end
-PawnGetSingleValueFromItem = function(data) local a = items[data.Link].answer return a.value, a.value end
+PawnIsItemAnUpgrade = function(data)
+  local a = items[data.Link].answer
+  return a.upgrades, nil, a.best, nil
+end
+PawnGetSingleValueFromItem = function(data)
+  local a = items[data.Link].answer
+  return a.value, a.value
+end
 
-local BEST = { best = { ["\"Classic\":DRUID2"] = true }, value = 10 }
+local BEST = { best = { ['"Classic":DRUID2'] = true }, value = 10 }
 item("[Helm]", { itemId = 1, equipped = true, isUpgrade = false, score = 10, provenance = pawn }, BEST)
 item("[Chest]", { itemId = 5, equipped = true, isUpgrade = false, score = 20, provenance = pawn }, BEST)
-item("[Boots]", { itemId = 8, usable = true, isUpgrade = true, score = 12, percent = 0.2, provenance = pawn },
-  { upgrades = { { ScaleName = "\"Classic\":DRUID3", PercentUpgrade = 0.2 } }, value = 12 })
+item(
+  "[Boots]",
+  { itemId = 8, usable = true, isUpgrade = true, score = 12, percent = 0.2, provenance = pawn },
+  { upgrades = { { ScaleName = '"Classic":DRUID3', PercentUpgrade = 0.2 } }, value = 12 }
+)
 
 local equipped, bags = {}, {}
 api.EquippedLink = function(slot) return equipped[slot] end
@@ -115,8 +130,19 @@ describe("/taur check gear", function()
     expect({ boots.status, boots.tauracle, boots.pawn, boots.agree }).to_equal({ "compared", true, false, false })
     expect(#entries(list, "item-verdict")).to_equal(0)
     local s = summary(list)
-    expect({ s.equipped, s.bags, s.merchant, s.auction, s.unloaded, s.compared, s.agree, s.disagree, s.items, s.notGear, s.capped })
-      .to_equal({ 2, 2, 0, 0, 0, 3, 2, 1, 3, 1, 0 })
+    expect({
+      s.equipped,
+      s.bags,
+      s.merchant,
+      s.auction,
+      s.unloaded,
+      s.compared,
+      s.agree,
+      s.disagree,
+      s.items,
+      s.notGear,
+      s.capped,
+    }).to_equal({ 2, 2, 0, 0, 0, 3, 2, 1, 3, 1, 0 })
     expect(s.source).to_equal("manual")
     expect(list[#list].kind).to_equal("gear-check")
     expect(printed[#printed]).to_equal("Tauracle: checked 3 items (Pawn agrees on 2, disagrees on 1); /reload to save")
@@ -126,14 +152,25 @@ describe("/taur check gear", function()
   end)
 
   it("journals beside the stat API's stats the set Tauracle scores: tooltip Equip bonuses and weapon damage", function()
-    item("[Mace]", { itemId = 20, isUpgrade = false, score = 5, provenance = pawn }, { value = 5 }, 0,
+    item(
+      "[Mace]",
+      { itemId = 20, isUpgrade = false, score = 5, provenance = pawn },
+      { value = 5 },
+      0,
       { ITEM_MOD_STRENGTH_SHORT = 3 },
-      { { left = "10 - 20 Damage", right = "Speed 2.00" }, { left = "Equip: +14 Attack Power." } })
+      { { left = "10 - 20 Damage", right = "Speed 2.00" }, { left = "Equip: +14 Attack Power." } }
+    )
     equipped, bags = {}, { "[Mace]" }
     local data = entries(run(), "item-stats", "item:20")[1].data
     expect(data.stats).to_equal({ ITEM_MOD_STRENGTH_SHORT = 3 })
-    expect(data.scored).to_equal({ ITEM_MOD_STRENGTH_SHORT = 3, ITEM_MOD_ATTACK_POWER_SHORT = 14,
-      MIN_DAMAGE = 10, MAX_DAMAGE = 20, SPEED = 2, DPS = 7.5 })
+    expect(data.scored).to_equal({
+      ITEM_MOD_STRENGTH_SHORT = 3,
+      ITEM_MOD_ATTACK_POWER_SHORT = 14,
+      MIN_DAMAGE = 10,
+      MAX_DAMAGE = 20,
+      SPEED = 2,
+      DPS = 7.5,
+    })
   end)
 
   it("reads the merchant's items only while the merchant window is open", function()
@@ -151,17 +188,20 @@ describe("/taur check gear", function()
     merchantOpen = false
   end)
 
-  it("asks the game to load an item it has no data for, journals it once loaded, and counts one that never loads", function()
-    item("[Belt]", { itemId = 9, isUpgrade = false, score = 4, provenance = pawn }, { value = 4 }, 1)
-    item("[Ghost]", { itemId = 13, isUpgrade = false, score = 1, provenance = pawn }, { value = 1 }, 1000)
-    equipped, bags = {}, { "[Belt]", "[Ghost]" }
-    local list = run()
-    expect(#entries(list, "item-stats", "item:9")).to_equal(1)
-    expect(entries(list, "pawn-compare", "item:9")[1].data.status).to_equal("compared")
-    expect(#entries(list, "item-stats", "item:13")).to_equal(0)
-    local s = summary(list)
-    expect({ s.items, s.unloaded, s.compared }).to_equal({ 1, 1, 1 })
-  end)
+  it(
+    "asks the game to load an item it has no data for, journals it once loaded, and counts one that never loads",
+    function()
+      item("[Belt]", { itemId = 9, isUpgrade = false, score = 4, provenance = pawn }, { value = 4 }, 1)
+      item("[Ghost]", { itemId = 13, isUpgrade = false, score = 1, provenance = pawn }, { value = 1 }, 1000)
+      equipped, bags = {}, { "[Belt]", "[Ghost]" }
+      local list = run()
+      expect(#entries(list, "item-stats", "item:9")).to_equal(1)
+      expect(entries(list, "pawn-compare", "item:9")[1].data.status).to_equal("compared")
+      expect(#entries(list, "item-stats", "item:13")).to_equal(0)
+      local s = summary(list)
+      expect({ s.items, s.unloaded, s.compared }).to_equal({ 1, 1, 1 })
+    end
+  )
 
   it("stops at 200 Journal entries for one run and says how many items did not fit", function()
     bags = {}
@@ -175,17 +215,24 @@ describe("/taur check gear", function()
     expect(#list).to_equal(199)
     local s = summary(list)
     expect({ s.items, s.capped, s.bags }).to_equal({ 99, 51, 150 })
-    expect(printed[#printed]).to_equal("Tauracle: checked 99 items (Pawn agrees on 99, disagrees on 0); /reload to save; "
-      .. "51 more did not fit in the Journal")
+    expect(printed[#printed]).to_equal(
+      "Tauracle: checked 99 items (Pawn agrees on 99, disagrees on 0); /reload to save; "
+        .. "51 more did not fit in the Journal"
+    )
   end)
 end)
 
 describe("The auction house's browse page", function()
   local shown, cached = false, {}
   AuctionHouseFrame = { IsShown = function() return shown end }
-  C_AuctionHouse = { GetBrowseResults = function()
-    return { { itemKey = { itemID = 8, itemLevel = 20, itemSuffix = 0 } }, { itemKey = { itemID = 40, itemLevel = 25, itemSuffix = 1179 } } }
-  end }
+  C_AuctionHouse = {
+    GetBrowseResults = function()
+      return {
+        { itemKey = { itemID = 8, itemLevel = 20, itemSuffix = 0 } },
+        { itemKey = { itemID = 40, itemLevel = 25, itemSuffix = 1179 } },
+      }
+    end,
+  }
   C_Item = { GetItemInfo = function(id) return cached[id] and "Item" or nil, cached[id] end }
 
   it("reads the browse results' items as links only while the auction house is open", function()
@@ -269,8 +316,11 @@ describe("Automatic gear check", function()
 
   it("notes nothing at a merchant or the auction house for an item the character cannot wear yet", function()
     fresh()
-    item("[Plate]", { itemId = 35, usable = true, isUpgrade = false, fromLevel = 35, score = 20, percent = 0.2, provenance = pawn },
-      { upgrades = { { ScaleName = "\"Classic\":DRUID2", PercentUpgrade = 0.2 } }, value = 20 })
+    item(
+      "[Plate]",
+      { itemId = 35, usable = true, isUpgrade = false, fromLevel = 35, score = 20, percent = 0.2, provenance = pawn },
+      { upgrades = { { ScaleName = '"Classic":DRUID2', PercentUpgrade = 0.2 } }, value = 20 }
+    )
     equipped, bags, merchant, merchantOpen = {}, {}, { "[Plate]" }, true
     trigger("merchant")
     merchantOpen = false
@@ -288,22 +338,25 @@ describe("Automatic gear check", function()
     expect(#printed).to_equal(1)
   end)
 
-  it("journals an item once for the character, across reloads, and no summary for a run that met nothing new", function()
-    fresh()
-    equipped, bags = { [1] = "[Helm]" }, { "[Chest]" }
-    local first = trigger("bags")
-    expect(#entries(first, "item-stats")).to_equal(2)
-    expect(#entries(first, "pawn-compare")).to_equal(2)
-    expect(#entries(first, "gear-check")).to_equal(1)
-    local count = #TauracleJournal.entries
-    trigger("bags")
-    expect(#TauracleJournal.entries).to_equal(count)
-    expect(ns.GearCheck.last.compared).to_equal(2)
-    ns.Journal:Init()
-    ns.GearCheck.told, ns.GearTooltip.seen = {}, {}
-    trigger("bags")
-    expect(#TauracleJournal.entries).to_equal(count)
-  end)
+  it(
+    "journals an item once for the character, across reloads, and no summary for a run that met nothing new",
+    function()
+      fresh()
+      equipped, bags = { [1] = "[Helm]" }, { "[Chest]" }
+      local first = trigger("bags")
+      expect(#entries(first, "item-stats")).to_equal(2)
+      expect(#entries(first, "pawn-compare")).to_equal(2)
+      expect(#entries(first, "gear-check")).to_equal(1)
+      local count = #TauracleJournal.entries
+      trigger("bags")
+      expect(#TauracleJournal.entries).to_equal(count)
+      expect(ns.GearCheck.last.compared).to_equal(2)
+      ns.Journal:Init()
+      ns.GearCheck.told, ns.GearTooltip.seen = {}, {}
+      trigger("bags")
+      expect(#TauracleJournal.entries).to_equal(count)
+    end
+  )
 
   it("journals Pawn's verdict again once Pawn answers an item it was not ready for", function()
     fresh()

@@ -3,8 +3,18 @@ local _, ns = ...
 local api = ns.ClientApi
 
 local Share = {
-  PREFIX = "Tauracle", VERSION = "T1", MAX_TEXT = 40, MAX_MESSAGE = 250, AREA_YARDS = 300, MERGE_YARDS = 60,
-  EXPIRE = 30 * 24 * 3600, RATE = 30, RATE_WINDOW = 60, SESSION = 300, CAP = 2000, SENDERS = 5,
+  PREFIX = "Tauracle",
+  VERSION = "T1",
+  MAX_TEXT = 40,
+  MAX_MESSAGE = 250,
+  AREA_YARDS = 300,
+  MERGE_YARDS = 60,
+  EXPIRE = 30 * 24 * 3600,
+  RATE = 30,
+  RATE_WINDOW = 60,
+  SESSION = 300,
+  CAP = 2000,
+  SENDERS = 5,
   CHANNELS = { PARTY = true, RAID = true, GUILD = true },
 }
 
@@ -57,16 +67,23 @@ end
 function Share.Decode(message)
   if type(message) ~= "string" or #message > 255 then return nil end
   local parts = {}
-  for part in string.gmatch(message, "[^~]+") do parts[#parts + 1] = part end
+  for part in string.gmatch(message, "[^~]+") do
+    parts[#parts + 1] = part
+  end
   if parts[1] ~= Share.VERSION then return nil end
   local out = {}
   for i = 2, #parts do
     local kind, q, o, inst, x, y, sub = string.match(parts[i], "^(%a);([^;]*);([^;]*);([^;]*);([^;]*);([^;]*);?(.*)$")
-    local e = (kind == "S" or kind == "D") and {
-      questId = integer(q, 1, 10000000), index = integer(o, 1, 20), inst = integer(inst, 0, 100000),
-      x = number(x, -100000, 100000), y = number(y, -100000, 100000),
-      sub = kind == "S" and Share.Clean(sub) or nil, dispute = kind == "D" or nil,
-    }
+    local e = (kind == "S" or kind == "D")
+      and {
+        questId = integer(q, 1, 10000000),
+        index = integer(o, 1, 20),
+        inst = integer(inst, 0, 100000),
+        x = number(x, -100000, 100000),
+        y = number(y, -100000, 100000),
+        sub = kind == "S" and Share.Clean(sub) or nil,
+        dispute = kind == "D" or nil,
+      }
     if e and e.questId and e.index and e.inst and e.x and e.y then out[#out + 1] = e end
   end
   return #out > 0 and out or nil
@@ -129,7 +146,9 @@ function Share.Prune(store, now)
   if live <= Share.CAP then return live end
   local all = {}
   for key, bySender in pairs(store) do
-    for sender, s in pairs(bySender) do all[#all + 1] = { key = key, sender = sender, t = s.t } end
+    for sender, s in pairs(bySender) do
+      all[#all + 1] = { key = key, sender = sender, t = s.t }
+    end
   end
   table.sort(all, function(a, b) return a.t > b.t end)
   for i = Share.CAP + 1, #all do
@@ -144,7 +163,9 @@ local function near(a, b) return ns.QuestSpots.Near(a, b, Share.MERGE_YARDS) end
 
 local function count(t)
   local n = 0
-  for _ in pairs(t) do n = n + 1 end
+  for _ in pairs(t) do
+    n = n + 1
+  end
   return n
 end
 
@@ -245,8 +266,15 @@ function Share.Pick(store, key, now)
     x, y, names[i], mine = x + m.s.x, y + m.s.y, m.sender, mine or m.s.mine == true
   end
   table.sort(names)
-  return { x = x / #best, y = y / #best, inst = best[1].s.inst, sub = best[1].s.sub, verified = #best >= 2 or mine,
-    senders = names }, #best
+  return {
+    x = x / #best,
+    y = y / #best,
+    inst = best[1].s.inst,
+    sub = best[1].s.sub,
+    verified = #best >= 2 or mine,
+    senders = names,
+  },
+    #best
 end
 
 function Share.Verify(store, key, point)
@@ -294,11 +322,15 @@ end
 
 function Share:Clear()
   local store, cleared = self:Store(), 0
-  for _, bySender in pairs(store) do cleared = cleared + count(bySender) end
+  for _, bySender in pairs(store) do
+    cleared = cleared + count(bySender)
+  end
   if ns.Settings.adapter then
     ns.Settings:Remember("sharedSpots", {})
   else
-    for key in pairs(store) do store[key] = nil end
+    for key in pairs(store) do
+      store[key] = nil
+    end
   end
   return cleared
 end

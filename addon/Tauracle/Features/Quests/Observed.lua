@@ -31,7 +31,9 @@ local function same(a, b)
   if type(a) ~= "table" or #a ~= #b then return false end
   for i, o in ipairs(b) do
     local s = a[i]
-    if type(s) ~= "table" or s.type ~= o.type or s.text ~= o.text or s.numRequired ~= o.numRequired then return false end
+    if type(s) ~= "table" or s.type ~= o.type or s.text ~= o.text or s.numRequired ~= o.numRequired then
+      return false
+    end
   end
   return true
 end
@@ -55,7 +57,11 @@ function Observed:Scan()
       local poi = api.QuestPoi(questId, uiMapId)
       store[questId] = { questId = questId, objectives = objectives, poi = poi, seenAt = api.Now() }
       wrote = true
-      ns.Journal:Append("quest-observed", tostring(questId), { objectives = #objectives, poi = poi ~= nil, changed = old ~= nil })
+      ns.Journal:Append(
+        "quest-observed",
+        tostring(questId),
+        { objectives = #objectives, poi = poi ~= nil, changed = old ~= nil }
+      )
     end
   end
   if wrote then ns.QuestSpots.DropOldest(store, self.CAP, "seenAt") end
@@ -72,14 +78,17 @@ function QuestLog.Snapshot()
     for j, o in ipairs(api.QuestObjectives(q.id)) do
       objectives[j] = { text = bare(o.text), done = o.finished, have = o.fulfilled, need = o.required }
     end
-    quests[i] = { id = q.id, title = q.title, level = q.level, complete = q.complete, failed = q.failed, objectives = objectives }
+    quests[i] =
+      { id = q.id, title = q.title, level = q.level, complete = q.complete, failed = q.failed, objectives = objectives }
   end
   return { at = api.Now(), quests = quests }
 end
 
 local function idSet(log)
   local set = {}
-  for _, q in ipairs(type(log) == "table" and type(log.quests) == "table" and log.quests or {}) do set[q.id] = true end
+  for _, q in ipairs(type(log) == "table" and type(log.quests) == "table" and log.quests or {}) do
+    set[q.id] = true
+  end
   return set
 end
 
@@ -109,17 +118,26 @@ function QuestLog:Request()
   if self.pending then return end
   if self.lastAt and api.Now() < self.lastAt + self.WAIT then
     self.pending = true
-    api.After(self.WAIT, api.Protect("quest log", function()
-      QuestLog.pending = false
-      QuestLog:Write()
-    end))
+    api.After(
+      self.WAIT,
+      api.Protect("quest log", function()
+        QuestLog.pending = false
+        QuestLog:Write()
+      end)
+    )
     return
   end
   self:Write()
 end
 
-for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED",
-  "QUEST_TURNED_IN" }) do
+for _, event in ipairs({
+  "PLAYER_LOGIN",
+  "PLAYER_ENTERING_WORLD",
+  "QUEST_LOG_UPDATE",
+  "QUEST_ACCEPTED",
+  "QUEST_REMOVED",
+  "QUEST_TURNED_IN",
+}) do
   ns.Events:On(event, function() QuestLog:Request() end)
 end
 
@@ -130,8 +148,11 @@ function QuestLog:WriteFinished()
   TauracleCharacter.questsDone = { at = api.Now(), ids = ids }
 end
 
-local requestFinished = api.Coalesced(QuestLog.FINISHED_WAIT, api.Protect("finished quests", function() QuestLog:WriteFinished() end))
-for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_TURNED_IN" }) do ns.Events:On(event, requestFinished) end
+local requestFinished =
+  api.Coalesced(QuestLog.FINISHED_WAIT, api.Protect("finished quests", function() QuestLog:WriteFinished() end))
+for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_TURNED_IN" }) do
+  ns.Events:On(event, requestFinished)
+end
 
 local function questXp(questId, xpReward)
   questId = tonumber(questId)

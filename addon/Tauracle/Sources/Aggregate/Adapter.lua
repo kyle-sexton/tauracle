@@ -58,8 +58,16 @@ end
 local grind = {}
 for level = 2, 60 do
   local text = "Grind to level " .. level
-  grind[#grind + 1] = { id = "Grind#" .. level, guide = "Grind", index = level, variant = "aggregate",
-    elements = { { kind = "xp", level = level, text = text } }, guards = {}, warnings = {}, text = text }
+  grind[#grind + 1] = {
+    id = "Grind#" .. level,
+    guide = "Grind",
+    index = level,
+    variant = "aggregate",
+    elements = { { kind = "xp", level = level, text = text } },
+    guards = {},
+    warnings = {},
+    text = text,
+  }
 end
 
 local RouteSource = {}
@@ -133,7 +141,13 @@ end
 local function openSteps(guides, ctx, st, hoisted, far, current)
   local open, busy, waiting = {}, {}, {}
   for _, guide in ipairs(guides) do
-    if guide.from <= ctx.level or (guide.from <= ctx.level + ns.RoutePort.REALIGN_RED and (far or (current and current.guide == guide.name) or rankOf(guide, ctx.uiMapId) <= 1)) then
+    if
+      guide.from <= ctx.level
+      or (
+        guide.from <= ctx.level + ns.RoutePort.REALIGN_RED
+        and (far or (current and current.guide == guide.name) or rankOf(guide, ctx.uiMapId) <= 1)
+      )
+    then
       for _, step in ipairs(guide.steps) do
         local e = ns.RoutePort.Open(step, ctx, st, ctx.level)
         if e and held(step, e, st, ctx, placeOf(step, guide)) then
@@ -141,7 +155,8 @@ local function openSteps(guides, ctx, st, hoisted, far, current)
         elseif e then
           local zone = placeOf(step, guide)
           local due = e.kind ~= "accept" and st.GrayAt and st:GrayAt(e.questId, ctx.level + RouteSource.GRAY_SOON)
-          open[#open + 1] = { step = step, element = e, zone = zone, rank = hoisted[step] and ABILITY or due and DUE or OTHER }
+          open[#open + 1] =
+            { step = step, element = e, zone = zone, rank = hoisted[step] and ABILITY or due and DUE or OTHER }
           busy[zone] = (busy[zone] or 0) + (e.kind == "accept" and 1 or 0)
         end
       end
@@ -176,20 +191,28 @@ local function waits(o, guides, busy, st, here, level)
   if pays == 0 then return true end
   local fading = st.GrayAt and st:GrayAt(o.element.questId, level + RouteSource.GRAY_SOON)
   for zone in pairs(zonesOf(guides, o.element.questId)) do
-    if zone ~= o.zone and (fading or not busy[zone] or not paysTrip(o, zone, busy[zone], level, pays)) then return true end
+    if zone ~= o.zone and (fading or not busy[zone] or not paysTrip(o, zone, busy[zone], level, pays)) then
+      return true
+    end
   end
   return false
 end
 
 local function followUps(guides, ctx, st, byZone, busy, waiting)
   local home, tag = {}, nil
-  for zone, z in pairs(byZone) do for _, o in ipairs(z) do home[o.element.questId or 0] = zone end end
-  local told = setmetatable({ Done = function(_, q)
-    if st:Done(q) then return true end
-    local zone = home[q]
-    if zone then tag = (tag == nil or tag == zone) and zone or false end
-    return zone ~= nil
-  end }, { __index = st })
+  for zone, z in pairs(byZone) do
+    for _, o in ipairs(z) do
+      home[o.element.questId or 0] = zone
+    end
+  end
+  local told = setmetatable({
+    Done = function(_, q)
+      if st:Done(q) then return true end
+      local zone = home[q]
+      if zone then tag = (tag == nil or tag == zone) and zone or false end
+      return zone ~= nil
+    end,
+  }, { __index = st })
   for _ = 1, RouteSource.CHAIN do
     local found = {}
     for _, guide in ipairs(guides) do
@@ -201,7 +224,9 @@ local function followUps(guides, ctx, st, byZone, busy, waiting)
             tag = nil
             local e = ns.RoutePort.Open(step, ctx, told, ctx.level)
             local o = e and tag == zone and { step = step, element = e, zone = zone, rank = OTHER }
-            if o and not held(step, e, st, ctx, zone) and not waits(o, guides, busy, st, nil, ctx.level) then found[#found + 1] = o end
+            if o and not held(step, e, st, ctx, zone) and not waits(o, guides, busy, st, nil, ctx.level) then
+              found[#found + 1] = o
+            end
           end
         end
       end
@@ -229,7 +254,9 @@ local function zoneWorth(z, at, level, rate)
   end
   for _, o in ipairs(z.opens or {}) do
     local q = o.element.questId
-    if not seen[q] then seen[q], xp, quests = true, xp + (questPays(q, level) or 0), quests + 1 end
+    if not seen[q] then
+      seen[q], xp, quests = true, xp + (questPays(q, level) or 0), quests + 1
+    end
   end
   local seconds = far + P.REALIGN_WORK * quests
   return (xp - rate * seconds) / seconds, quests
@@ -246,20 +273,35 @@ local function nearlyThere(level, st)
 end
 
 local function nextZone(list, here, ctx, st, far, opens)
-  for _, z in ipairs(list) do if z.current then return z end end
-  for _, z in ipairs(list) do if z.begun then return z end end
-  for _, z in ipairs(list) do if z.late then return z end end
-  for _, z in ipairs(list) do if z.zone == here then return z end end
-  for _, z in ipairs(list) do if z.rank == ABILITY or z.mount then return z end end
+  for _, z in ipairs(list) do
+    if z.current then return z end
+  end
+  for _, z in ipairs(list) do
+    if z.begun then return z end
+  end
+  for _, z in ipairs(list) do
+    if z.late then return z end
+  end
+  for _, z in ipairs(list) do
+    if z.zone == here then return z end
+  end
+  for _, z in ipairs(list) do
+    if z.rank == ABILITY or z.mount then return z end
+  end
   local rate, at = grindRate(ctx.level), world(ctx.uiMapId, ctx.x, ctx.y)
   local due = false
-  for _, z in ipairs(list) do due = due or z.rank == DUE end
-  local best, most = nil, (due or (st.CampHere and not st:CampHere() and not nearlyThere(ctx.level, st))) and -math.huge or 0
+  for _, z in ipairs(list) do
+    due = due or z.rank == DUE
+  end
+  local best, most =
+    nil, (due or (st.CampHere and not st:CampHere() and not nearlyThere(ctx.level, st))) and -math.huge or 0
   local function pick(least)
     for _, z in ipairs(list) do
       local worth, quests = zoneWorth(z, at, ctx.level, rate)
       if (due and z.rank ~= DUE) or quests < (least or 0) then worth = nil end
-      if worth and worth > most then best, most = z, worth end
+      if worth and worth > most then
+        best, most = z, worth
+      end
     end
     return best
   end
@@ -279,7 +321,9 @@ local function inOrder(list, from)
     local best, least
     for i, o in ipairs(list) do
       local rank, d = o == list.current and 0 or o.rank, yards(from, o.at) or math.huge
-      if not best or rank < least[1] or (rank == least[1] and d < least[2]) then best, least = i, { rank, d } end
+      if not best or rank < least[1] or (rank == least[1] and d < least[2]) then
+        best, least = i, { rank, d }
+      end
     end
     local o = table.remove(list, best)
     steps[#steps + 1] = o.step
@@ -303,8 +347,15 @@ local function plan(guides, ctx, st, hoisted, current, far)
       z[#z + 1], z.rank = o, math.min(z.rank, o.rank)
       if o.step == current then z.current = o end
       if o.step.ability and o.element.kind ~= "accept" then z.begun = true end
-      if o.rank == ABILITY and (ctx.level >= o.step.top - RouteSource.ABILITY_LEVELS_PAST_BAND
-        or (st.GrayAt and st:GrayAt(o.element.questId, ctx.level + RouteSource.GRAY_SOON))) then z.late = true end
+      if
+        o.rank == ABILITY
+        and (
+          ctx.level >= o.step.top - RouteSource.ABILITY_LEVELS_PAST_BAND
+          or (st.GrayAt and st:GrayAt(o.element.questId, ctx.level + RouteSource.GRAY_SOON))
+        )
+      then
+        z.late = true
+      end
       if o.step.mount and o.element.kind == "accept" then z.mount = true end
     end
   end
@@ -319,7 +370,9 @@ end
 
 local function joined(first, lists, waiting)
   local steps, last, seen = {}, {}, {}
-  for i, step in ipairs(first) do steps[i], seen[step] = step, true end
+  for i, step in ipairs(first) do
+    steps[i], seen[step] = step, true
+  end
   for _, list in ipairs(lists) do
     for _, step in ipairs(list) do
       if waiting[step] then
@@ -329,7 +382,9 @@ local function joined(first, lists, waiting)
       end
     end
   end
-  for _, step in ipairs(last) do steps[#steps + 1] = step end
+  for _, step in ipairs(last) do
+    steps[#steps + 1] = step
+  end
   return steps
 end
 
@@ -362,22 +417,38 @@ end
 
 local function answering(st, unknown, asked)
   local answers = {}
-  return setmetatable({ Held = function(_, q)
-    if answers[q] == nil then
-      if (asked and asked[q]) or st:HoldKnown(q) then answers[q] = st:Held(q) or false else answers[q] = unknown(q) end
-    end
-    return answers[q] or nil
-  end }, { __index = st })
+  return setmetatable({
+    Held = function(_, q)
+      if answers[q] == nil then
+        if (asked and asked[q]) or st:HoldKnown(q) then
+          answers[q] = st:Held(q) or false
+        else
+          answers[q] = unknown(q)
+        end
+      end
+      return answers[q] or nil
+    end,
+  }, { __index = st })
 end
 
 local function leadFirst(missing, first)
   local wanted, out = {}, {}
-  for _, q in ipairs(missing) do wanted[q] = true end
-  local function take(q)
-    if q and wanted[q] then out[#out + 1], wanted[q] = q, nil end
+  for _, q in ipairs(missing) do
+    wanted[q] = true
   end
-  for _, step in ipairs(first or {}) do for _, e in ipairs(step.elements) do take(e.questId) end end
-  for _, q in ipairs(missing) do take(q) end
+  local function take(q)
+    if q and wanted[q] then
+      out[#out + 1], wanted[q] = q, nil
+    end
+  end
+  for _, step in ipairs(first or {}) do
+    for _, e in ipairs(step.elements) do
+      take(e.questId)
+    end
+  end
+  for _, q in ipairs(missing) do
+    take(q)
+  end
   return out
 end
 
@@ -391,7 +462,9 @@ local function checked(st, first, run)
       return false
     end, asked))
     if #missing == 0 then return result end
-    for _, q in ipairs(missing) do asked[q] = true end
+    for _, q in ipairs(missing) do
+      asked[q] = true
+    end
     if not st:CheckHolds(leadFirst(missing, first)) then return nil end
   end
 end
@@ -414,11 +487,15 @@ local function copied(guides)
   local out = {}
   for i, guide in ipairs(guides) do
     local copy = {}
-    for k, v in pairs(guide) do copy[k] = v end
+    for k, v in pairs(guide) do
+      copy[k] = v
+    end
     copy.steps = {}
     for n, step in ipairs(guide.steps) do
       local s = {}
-      for k, v in pairs(step) do s[k] = v end
+      for k, v in pairs(step) do
+        s[k] = v
+      end
       copy.steps[n] = s
     end
     out[i] = copy
@@ -452,7 +529,9 @@ end
 
 local function savedLead(lists, key)
   for _, list in ipairs(key and lists or {}) do
-    for _, step in ipairs(list) do if ns.RoutePort.LeadKey(step) == key then return step end end
+    for _, step in ipairs(list) do
+      if ns.RoutePort.LeadKey(step) == key then return step end
+    end
   end
 end
 
@@ -476,8 +555,15 @@ function RouteSource:StepsFor(ctx)
   local before = cached.data == d and cached.faction == ctx.faction and cached or {}
   local closed = before.step and not ns.RoutePort.Open(before.step, ctx, st, ctx.level)
   if before.planned and not ctx.uiMapId and before.level == ctx.level and not closed then return before.steps end
-  local key = tostring(ctx.uiMapId) .. "|" .. tostring(ctx.level) .. "|" .. tostring(st.HoldLimit and st:HoldLimit())
-    .. "|" .. begunAway(guides, ctx.uiMapId, ctx.level, st) .. "|" .. tostring(ctx.level ~= nil and longGrind(ctx.level, st))
+  local key = tostring(ctx.uiMapId)
+    .. "|"
+    .. tostring(ctx.level)
+    .. "|"
+    .. tostring(st.HoldLimit and st:HoldLimit())
+    .. "|"
+    .. begunAway(guides, ctx.uiMapId, ctx.level, st)
+    .. "|"
+    .. tostring(ctx.level ~= nil and longGrind(ctx.level, st))
   local log = before.stay and logKey()
   local same = before.key == key and (not before.stay or before.log == log)
   if same and not closed then return before.steps end
@@ -485,12 +571,26 @@ function RouteSource:StepsFor(ctx)
   local lists = same and before.lists or byBand(guides, ctx, st)
   local result = { first = {}, steps = joined({}, lists, {}) }
   if planned then
-    local lead = not before.planned and savedLead(lists, ctx.lead) or (ctx.led == nil or ctx.led == "Aggregate") and (before.step or before.trip) or nil
+    local lead = not before.planned and savedLead(lists, ctx.lead)
+      or (ctx.led == nil or ctx.led == "Aggregate") and (before.step or before.trip)
+      or nil
     result = checked(st, before.first, function(s) return order(guides, ctx, s, lists, lead) end)
     if not result then return meanwhile(before, lists, ctx, st) end
   end
-  cached = { data = d, faction = ctx.faction, level = ctx.level, planned = planned and not ctx.unread, key = not ctx.unread and key, lists = lists, first = result.first,
-    steps = result.steps, step = result.first[1], trip = result.trip, stay = result.stay, log = log }
+  cached = {
+    data = d,
+    faction = ctx.faction,
+    level = ctx.level,
+    planned = planned and not ctx.unread,
+    key = not ctx.unread and key,
+    lists = lists,
+    first = result.first,
+    steps = result.steps,
+    step = result.first[1],
+    trip = result.trip,
+    stay = result.stay,
+    log = log,
+  }
   return cached.steps
 end
 
@@ -503,12 +603,15 @@ ns.SourceAdapters.Aggregate = {
     local d = data()
     if not (d and d.factions) then
       if ns.RouteData and ns.RouteData:Loading() then return false, "route loading" end
-      return false, "aggregate route not loaded (/taur dump quests all, node tools/snapshot.mjs --all, node tools/route.mjs --aggregate)"
+      return false,
+        "aggregate route not loaded (/taur dump quests all, node tools/snapshot.mjs --all, node tools/route.mjs --aggregate)"
     end
     local guides = d.factions[api.PlayerFaction()] or {}
     if #guides == 0 then return false, "no aggregate guide for faction " .. tostring(api.PlayerFaction()) end
     local steps = 0
-    for _, guide in ipairs(guides) do steps = steps + #guide.steps end
+    for _, guide in ipairs(guides) do
+      steps = steps + #guide.steps
+    end
     return true, string.format("guides=%d steps=%d asOf=%s", #guides, steps, tostring(d.asOf))
   end,
 }

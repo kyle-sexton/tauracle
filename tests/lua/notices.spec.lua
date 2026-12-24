@@ -25,13 +25,16 @@ local heard = 0
 N:OnChange(function() heard = heard + 1 end)
 
 describe("Notices", function()
-  it("keep a notice for the window and count it unread, with no chat line while chat notices are off (the default)", function()
-    N:Say("Tauracle: next talent point: Ferocity 2 (Feral Combat)")
-    expect(#printed).to_equal(0)
-    expect(N:Unread()).to_equal(1)
-    expect(N:Recent()[1]).to_equal({ time = 100, text = "Tauracle: next talent point: Ferocity 2 (Feral Combat)" })
-    expect(heard).to_equal(1)
-  end)
+  it(
+    "keep a notice for the window and count it unread, with no chat line while chat notices are off (the default)",
+    function()
+      N:Say("Tauracle: next talent point: Ferocity 2 (Feral Combat)")
+      expect(#printed).to_equal(0)
+      expect(N:Unread()).to_equal(1)
+      expect(N:Recent()[1]).to_equal({ time = 100, text = "Tauracle: next talent point: Ferocity 2 (Feral Combat)" })
+      expect(heard).to_equal(1)
+    end
+  )
 
   it("print in chat too once the Chat notices switch is on", function()
     ns.Settings:Set("chatNotices", true)
@@ -51,7 +54,9 @@ describe("Notices", function()
   end)
 
   it("keep the newest 20", function()
-    for i = 1, 25 do N:Say("n" .. i) end
+    for i = 1, 25 do
+      N:Say("n" .. i)
+    end
     expect(#N:Recent()).to_equal(20)
     expect(N:Recent()[1].text).to_equal("n25")
     expect(N:Recent()[20].text).to_equal("n6")

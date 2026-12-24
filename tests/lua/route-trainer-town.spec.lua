@@ -51,17 +51,35 @@ local function fake(kind)
   object.Hide = function(self) self.shown = false end
   object.CreateFontString = function() return fake("FontString") end
   object.CreateTexture = function() return fake("Texture") end
-  return setmetatable(object, { __index = function() return function() end end })
+  return setmetatable(object, {
+    __index = function()
+      return function() end
+    end,
+  })
 end
 
 local maps = {
-  [1411] = { "Durotar", 1, 20000, 0, 10000, 10000 }, [1454] = { "Orgrimmar", 1, 24000, 1000, 1000, 1000 },
-  [1412] = { "Mulgore", 1, 0, 0, 10000, 10000 }, [1456] = { "Thunder Bluff", 1, 3000, 2000, 1000, 1000 },
-  [1420] = { "Tirisfal Glades", 0, 0, 0, 10000, 10000 }, [1458] = { "Undercity", 0, 6000, 5000, 1000, 1000 },
+  [1411] = { "Durotar", 1, 20000, 0, 10000, 10000 },
+  [1454] = { "Orgrimmar", 1, 24000, 1000, 1000, 1000 },
+  [1412] = { "Mulgore", 1, 0, 0, 10000, 10000 },
+  [1456] = { "Thunder Bluff", 1, 3000, 2000, 1000, 1000 },
+  [1420] = { "Tirisfal Glades", 0, 0, 0, 10000, 10000 },
+  [1458] = { "Undercity", 0, 6000, 5000, 1000, 1000 },
   [1413] = { "The Barrens", 1, 10000, 0, 10000, 10000 },
   [1443] = { "Desolace", 1, -2000, 0, 3000, 3000 },
 }
-TauracleData = { zones = { [14] = { 1411 }, [1637] = { 1454 }, [215] = { 1412 }, [1638] = { 1456 }, [85] = { 1420 }, [1497] = { 1458 }, [17] = { 1413 }, [405] = { 1443 } } }
+TauracleData = {
+  zones = {
+    [14] = { 1411 },
+    [1637] = { 1454 },
+    [215] = { 1412 },
+    [1638] = { 1456 },
+    [85] = { 1420 },
+    [1497] = { 1458 },
+    [17] = { 1413 },
+    [405] = { 1443 },
+  },
+}
 api.MapName = function(id) return maps[id] and maps[id][1] end
 api.MapToWorld = function(id, x, y)
   local m = maps[id]
@@ -104,11 +122,41 @@ TauracleJournal = nil
 ns.Journal:Init()
 
 local npcs = {
-  { id = 3354, name = "Sorek", subName = "Warrior Trainer", friendly = "H", points = { { uiMapId = 1411, x = 0.45, y = 0.15 } } },
-  { id = 3033, name = "Turak Runetotem", subName = "Druid Trainer", friendly = "H", points = { { uiMapId = 1412, x = 0.334, y = 0.221 } } },
-  { id = 4567, name = "Ursyn Ghull", subName = "Mage Trainer", friendly = "H", points = { { uiMapId = 1420, x = 0.62, y = 0.53 } } },
-  { id = 3173, name = "Swart", subName = "Shaman Trainer", friendly = "H", points = { { uiMapId = 1411, x = 0.52, y = 0.44 } } },
-  { id = 262560, name = "Hana Lighthoof", subName = "Hunter Trainer", friendly = "H", points = { { uiMapId = 1412, x = 0.05, y = 0.2 } } },
+  {
+    id = 3354,
+    name = "Sorek",
+    subName = "Warrior Trainer",
+    friendly = "H",
+    points = { { uiMapId = 1411, x = 0.45, y = 0.15 } },
+  },
+  {
+    id = 3033,
+    name = "Turak Runetotem",
+    subName = "Druid Trainer",
+    friendly = "H",
+    points = { { uiMapId = 1412, x = 0.334, y = 0.221 } },
+  },
+  {
+    id = 4567,
+    name = "Ursyn Ghull",
+    subName = "Mage Trainer",
+    friendly = "H",
+    points = { { uiMapId = 1420, x = 0.62, y = 0.53 } },
+  },
+  {
+    id = 3173,
+    name = "Swart",
+    subName = "Shaman Trainer",
+    friendly = "H",
+    points = { { uiMapId = 1411, x = 0.52, y = 0.44 } },
+  },
+  {
+    id = 262560,
+    name = "Hana Lighthoof",
+    subName = "Hunter Trainer",
+    friendly = "H",
+    points = { { uiMapId = 1412, x = 0.05, y = 0.2 } },
+  },
 }
 local registry = ns.SourceRegistry.New()
 registry:Register(ns.SourceAdapters.RestedXP)

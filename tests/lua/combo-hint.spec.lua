@@ -45,7 +45,11 @@ local function fake()
   object.Hide = function(self) self.shown = false end
   object.IsShown = function(self) return self.shown end
   object.CreateFontString = function() return fake() end
-  return setmetatable(object, { __index = function() return function() end end })
+  return setmetatable(object, {
+    __index = function()
+      return function() end
+    end,
+  })
 end
 local hint
 api.CreateFrame = function(_, name)

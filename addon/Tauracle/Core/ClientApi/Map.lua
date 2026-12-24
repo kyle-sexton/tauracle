@@ -138,7 +138,9 @@ function ClientApi.WatchWorldMap(fn)
     local map = WorldMapFrame and WorldMapFrame:IsVisible() and plain(WorldMapFrame:GetMapID()) or nil
     if map == watchedMap then return end
     watchedMap = map
-    for _, watcher in ipairs(mapWatchers) do watcher(map) end
+    for _, watcher in ipairs(mapWatchers) do
+      watcher(map)
+    end
   end)
 end
 

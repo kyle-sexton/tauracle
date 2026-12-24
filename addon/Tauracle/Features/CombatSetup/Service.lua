@@ -21,7 +21,9 @@ function CombatSetup.MacroPages(roles, class, known, pages, dropped)
   if not pages then return { 1 } end
   local wanted, out = {}, {}
   dropped = dropped or {}
-  for _, key in ipairs(pages) do wanted[key] = true end
+  for _, key in ipairs(pages) do
+    wanted[key] = true
+  end
   for _, p in ipairs(CombatSetup.ClassPages(roles, class)) do
     local has = wanted[p.key] and p.spells == nil
     for _, id in ipairs(wanted[p.key] and p.spells or {}) do
@@ -45,7 +47,8 @@ function CombatSetup.SlotLabel(slot, pages)
 end
 
 CombatSetup.INTERACT = { key = "BUTTON3", command = "INTERACTTARGET", label = "Interact" }
-CombatSetup.KEY_NAMES = { BUTTON3 = "Middle mouse button", BUTTON4 = "Side mouse button 4", BUTTON5 = "Side mouse button 5" }
+CombatSetup.KEY_NAMES =
+  { BUTTON3 = "Middle mouse button", BUTTON4 = "Side mouse button 4", BUTTON5 = "Side mouse button 5" }
 function CombatSetup.KeyLabel(key) return CombatSetup.KEY_NAMES[key] or key end
 
 --- A macro's mouse button: its "macroKey" .. name setting (Options.lua, "none" for none), the plan's key while it has
@@ -63,17 +66,18 @@ CombatSetup.LOOT = { { name = "autoLootDefault", value = "1" }, { name = "SoftTa
 
 local MAX_BODY = 255
 
-local function number(text)
-  return text and tonumber((string.gsub(text, ",", "")))
-end
+local function number(text) return text and tonumber((string.gsub(text, ",", ""))) end
 
 --- What an item's tooltip text says it does: { health, mana } restored (nil when it names none), and whether it is
 --- eaten or drunk ("seated while eating", "while drinking").
 function CombatSetup.Restores(text)
   text = text or ""
-  return { health = number(string.match(text, "Restores ([%d%.,]+) health")),
-    mana = number(string.match(text, "([%d%.,]+) mana")), eat = string.find(text, "eating", 1, true) ~= nil,
-    drink = string.find(text, "drinking", 1, true) ~= nil }
+  return {
+    health = number(string.match(text, "Restores ([%d%.,]+) health")),
+    mana = number(string.match(text, "([%d%.,]+) mana")),
+    eat = string.find(text, "eating", 1, true) ~= nil,
+    drink = string.find(text, "drinking", 1, true) ~= nil,
+  }
 end
 
 local RESTORES = { food = "health", drink = "mana" }
@@ -145,7 +149,9 @@ function CombatSetup.Strongest(kind, listed, items, level)
   local function better(c)
     if not best then return true end
     if c.restore and best.restore and c.restore ~= best.restore then return c.restore > best.restore end
-    if (c.restore == nil or best.restore == nil) and c.index and best.index and c.index ~= best.index then return c.index < best.index end
+    if (c.restore == nil or best.restore == nil) and c.index and best.index and c.index ~= best.index then
+      return c.index < best.index
+    end
     if (c.restore ~= nil) ~= (best.restore ~= nil) then return c.restore ~= nil end
     return c.level > best.level
   end
@@ -187,7 +193,9 @@ function CombatSetup.BuyLine(listed, env)
           for _, p in ipairs(npc.points or {}) do
             if env.here and p.uiMapId == env.here.uiMapId then
               local d = (p.x - env.here.x) ^ 2 + (p.y - env.here.y) ^ 2
-              if not far or d < far then near, at, far = npc, p, d end
+              if not far or d < far then
+                near, at, far = npc, p, d
+              end
             end
           end
         end
@@ -203,8 +211,12 @@ end
 
 local function idSet(listed, extra)
   local ids = {}
-  for id in string.gmatch(listed or "", "%d+") do ids[tonumber(id)] = true end
-  for _, id in ipairs(extra or {}) do ids[id] = true end
+  for id in string.gmatch(listed or "", "%d+") do
+    ids[tonumber(id)] = true
+  end
+  for _, id in ipairs(extra or {}) do
+    ids[id] = true
+  end
   return ids
 end
 CombatSetup.IdSet = idSet
@@ -213,8 +225,12 @@ CombatSetup.IdSet = idSet
 --- token is checked when the body resolves).
 function CombatSetup.Tokens(template)
   local ids = {}
-  for id in string.gmatch(template, "{(%d+)}") do ids[#ids + 1] = tonumber(id) end
-  for id in string.gmatch(template, "{form:(%d+)}") do ids[#ids + 1] = tonumber(id) end
+  for id in string.gmatch(template, "{(%d+)}") do
+    ids[#ids + 1] = tonumber(id)
+  end
+  for id in string.gmatch(template, "{form:(%d+)}") do
+    ids[#ids + 1] = tonumber(id)
+  end
   return ids
 end
 
@@ -242,7 +258,9 @@ function CombatSetup.NextBuff(buffs, env)
     end
     if cast then
       local names = {}
-      for _, n in ipairs(b.names or {}) do names[#names + 1] = env.spellName(n) end
+      for _, n in ipairs(b.names or {}) do
+        names[#names + 1] = env.spellName(n)
+      end
       if #names == 0 then names[1] = cast end
       list[#list + 1] = { cast = cast, id = id, names = names, self = b.self }
     end
@@ -291,8 +309,13 @@ local function token(inner, env, optional)
   if kind == "food" or kind == "drink" then
     if env.sated and env.sated[kind] then return nil, "sated" end
     if not env.consumables then return nil end
-    local item, restore = CombatSetup.Choose(kind, idSet(listed, env.supplies and env.supplies[kind]), env.consumables(),
-      env.level, env.missing and env.missing[kind])
+    local item, restore = CombatSetup.Choose(
+      kind,
+      idSet(listed, env.supplies and env.supplies[kind]),
+      env.consumables(),
+      env.level,
+      env.missing and env.missing[kind]
+    )
     if env.chosen then env.chosen[kind] = item and { id = item.id, name = item.name, restore = restore } end
     return item and item.name
   end
@@ -334,9 +357,17 @@ function CombatSetup.Resolve(template, env)
       if value == nil then
         if why == "sated" then sated = true end
         if why == "nopotion" then nopotion = true end
-        if WHOLE[why] then whole = WHOLE[why] elseif why == "none" then none = true end
+        if WHOLE[why] then
+          whole = WHOLE[why]
+        elseif why == "none" then
+          none = true
+        end
         if why == "unloaded" and optional == "?" then unloaded = unloaded or id end
-        if optional == "?" then drop = true else missing = missing or tonumber(string.match(inner, "%d+")) end
+        if optional == "?" then
+          drop = true
+        else
+          missing = missing or tonumber(string.match(inner, "%d+"))
+        end
       end
       return value or ""
     end)
@@ -352,7 +383,9 @@ function CombatSetup.Resolve(template, env)
         local part, gone = fill(clause)
         if not gone then kept[#kept + 1] = string.match(part, "^%s*(.-)%s*$") end
       end
-      if #kept > 0 then text, drop = command .. table.concat(kept, "; "), false end
+      if #kept > 0 then
+        text, drop = command .. table.concat(kept, "; "), false
+      end
     end
     if not drop then lines[#lines + 1] = text end
   end
@@ -361,7 +394,9 @@ function CombatSetup.Resolve(template, env)
   if none then return nil, "nothing" end
   if whole then return whole end
   local commands = 0
-  for _, line in ipairs(lines) do if not string.match(line, "^#showtooltip") then commands = commands + 1 end end
+  for _, line in ipairs(lines) do
+    if not string.match(line, "^#showtooltip") then commands = commands + 1 end
+  end
   if commands == 0 then
     if sated then return CombatSetup.NOTHING_TO_EAT end
     if nopotion then return CombatSetup.NO_POTION end
@@ -395,7 +430,11 @@ function CombatSetup.FormBranches(template, env)
           for _, id in ipairs(ids) do
             listed[id] = true
             if found and not gone and not modified then kept[id] = true end
-            if not found then why[id] = "no stance index" elseif gone and not why[id] then why[id] = "no spell" end
+            if not found then
+              why[id] = "no stance index"
+            elseif gone and not why[id] then
+              why[id] = "no spell"
+            end
           end
         end
       end
@@ -403,12 +442,16 @@ function CombatSetup.FormBranches(template, env)
   end
   local out = { dropped = {}, warnings = {} }
   local ids = {}
-  for id in pairs(listed) do ids[#ids + 1] = id end
+  for id in pairs(listed) do
+    ids[#ids + 1] = id
+  end
   table.sort(ids)
   for _, id in ipairs(ids) do
     if not kept[id] then
       out.dropped[id] = true
-      if env.known(id) then out.warnings[#out.warnings + 1] = { form = id, why = why[id] or "no branch without a modifier" } end
+      if env.known(id) then
+        out.warnings[#out.warnings + 1] = { form = id, why = why[id] or "no branch without a modifier" }
+      end
     end
   end
   return out
@@ -416,13 +459,16 @@ end
 
 function CombatSetup.DroppedForms(macros, env)
   local out = {}
-  for _, m in ipairs(macros or {}) do out[m.name] = CombatSetup.FormBranches(m.body or "", env).dropped end
+  for _, m in ipairs(macros or {}) do
+    out[m.name] = CombatSetup.FormBranches(m.body or "", env).dropped
+  end
   return out
 end
 
 local QUESTION_MARK = 134400
 
-local DONE = { [CombatSetup.NOTHING_TO_BUFF] = true, [CombatSetup.NOTHING_TO_EAT] = true, [CombatSetup.NO_POTION] = true }
+local DONE =
+  { [CombatSetup.NOTHING_TO_BUFF] = true, [CombatSetup.NOTHING_TO_EAT] = true, [CombatSetup.NO_POTION] = true }
 
 local function iconOf(m, body, chosen, env)
   if DONE[body] and m.doneIcon then return m.doneIcon end
@@ -457,7 +503,9 @@ function CombatSetup.Wanted(macros, env)
       body, missing = CombatSetup.Resolve(m.body, env)
       env.chosen = prior
       if not body then
-        reason = missing == "nothing" and "nothing to use" or type(missing) == "string" and missing or ("no name " .. tostring(missing))
+        reason = missing == "nothing" and "nothing to use"
+          or type(missing) == "string" and missing
+          or ("no name " .. tostring(missing))
       end
     end
     if body and #body > MAX_BODY then reason = "too long" end
@@ -465,8 +513,17 @@ function CombatSetup.Wanted(macros, env)
       skipped[#skipped + 1] = { name = m.name, reason = reason }
     else
       local branches = CombatSetup.FormBranches(m.body, env)
-      wanted[#wanted + 1] = { name = m.name, role = m.role, body = body, bar = m.bar, pages = m.pages, key = m.key,
-        icon = iconOf(m, body, chosen, env), dropped = branches.dropped, warnings = branches.warnings }
+      wanted[#wanted + 1] = {
+        name = m.name,
+        role = m.role,
+        body = body,
+        bar = m.bar,
+        pages = m.pages,
+        key = m.key,
+        icon = iconOf(m, body, chosen, env),
+        dropped = branches.dropped,
+        warnings = branches.warnings,
+      }
     end
   end
   return wanted, skipped
@@ -500,11 +557,15 @@ function CombatSetup.Covered(macros, nameOf)
     local own = by[m.name] or {}
     by[m.name] = own
     local function add(name)
-      if name then covered[name], own[name] = true, true end
+      if name then
+        covered[name], own[name] = true, true
+      end
     end
     for inner in string.gmatch(m.body, "{%??([%w:|]+)}") do
       if not string.match(inner, "^%a+:") or string.match(inner, "^form:") then
-        for id in string.gmatch(inner, "%d+") do add(nameOf(tonumber(id))) end
+        for id in string.gmatch(inner, "%d+") do
+          add(nameOf(tonumber(id)))
+        end
       end
     end
     if string.find(m.body, "/startattack", 1, true) then add(nameOf(CombatSetup.ATTACK) or "Attack") end
@@ -535,13 +596,17 @@ function CombatSetup.Layout(macros, env)
   end
   local function buttons(m)
     local list = {}
-    for _, page in ipairs(m.pages and env.pagesOf and env.pagesOf(m) or { 1 }) do list[#list + 1] = (page - 1) * 12 + m.bar end
+    for _, page in ipairs(m.pages and env.pagesOf and env.pagesOf(m) or { 1 }) do
+      list[#list + 1] = (page - 1) * 12 + m.bar
+    end
     return list
   end
   local fixed, at = {}, {}
   for _, m in ipairs(macros) do
     if type(m.bar) == "number" then
-      for _, slot in ipairs(buttons(m)) do fixed[slot] = true end
+      for _, slot in ipairs(buttons(m)) do
+        fixed[slot] = true
+      end
     end
   end
   for slot = 1, 120 do
@@ -559,7 +624,9 @@ function CombatSetup.Layout(macros, env)
     end
   end
   local main = {}
-  for slot = 1, 12 do main[slot] = slot end
+  for slot = 1, 12 do
+    main[slot] = slot
+  end
   for _, m in ipairs(macros) do
     local targets, onBars = {}, #env.slotsOf(m.name) > 0
     if m.bar == "free" then
@@ -585,7 +652,9 @@ function CombatSetup.Layout(macros, env)
             place.drop = true
           else
             place.move = first(CombatSetup.SPARE)
-            if place.move then taken[place.move], movedTo[k] = true, place.move end
+            if place.move then
+              taken[place.move], movedTo[k] = true, place.move
+            end
           end
         end
         if a and not place.move and not place.drop then
@@ -596,7 +665,9 @@ function CombatSetup.Layout(macros, env)
       end
     end
     if type(m.bar) == "number" then
-      for _, slot in ipairs((env.allowed or {})[m.name] or {}) do isTarget[slot] = true end
+      for _, slot in ipairs((env.allowed or {})[m.name] or {}) do
+        isTarget[slot] = true
+      end
       for _, slot in ipairs(env.slotsOf(m.name)) do
         if not isTarget[slot] then out.clears[#out.clears + 1] = { name = m.name, slot = slot } end
       end
@@ -639,7 +710,9 @@ end
 --- changed = { key } }, keys in order.
 function CombatSetup.RestoreBindings(before, after, bindingOf)
   local out, keys = { sets = {}, clears = {}, changed = {} }, {}
-  for key in pairs(after) do keys[#keys + 1] = key end
+  for key in pairs(after) do
+    keys[#keys + 1] = key
+  end
   table.sort(keys)
   for _, key in ipairs(keys) do
     local was = before[key] or ""
@@ -668,7 +741,9 @@ function CombatSetup.Bindings(wanted, names, interact, bindingOf, opts)
   local list, taken = {}, {}
   local function add(key, command, label, macro)
     local was = bindingOf(key) or ""
-    if was ~= command then list[#list + 1] = { key = key, command = command, label = label, was = was, macro = macro } end
+    if was ~= command then
+      list[#list + 1] = { key = key, command = command, label = label, was = was, macro = macro }
+    end
   end
   for _, m in ipairs(wanted) do
     if names[m.name] then
@@ -682,7 +757,9 @@ function CombatSetup.Bindings(wanted, names, interact, bindingOf, opts)
       if key then
         taken[key] = true
         local moved = false
-        for _, k in ipairs(keysOf(command)) do if k ~= key and k ~= old then moved = true end end
+        for _, k in ipairs(keysOf(command)) do
+          if k ~= key and k ~= old then moved = true end
+        end
         if not moved then add(key, command, m.name, m.name) end
       end
     end

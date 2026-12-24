@@ -14,7 +14,9 @@ function Learn:Finished(questId, index)
   ns.Journal:Append("spot-learned", key, { inst = spot.inst, x = spot.x, y = spot.y, sub = spot.sub, n = spot.n })
   if ns.QuestShare then ns.QuestShare:Completed(key, point) end
   if ns.QuestObjectives then ns.QuestObjectives:Refresh() end
-  if ns.QuestSync then ns.QuestSync:Offer({ questId = questId, index = index, inst = spot.inst, x = spot.x, y = spot.y, sub = spot.sub }) end
+  if ns.QuestSync then
+    ns.QuestSync:Offer({ questId = questId, index = index, inst = spot.inst, x = spot.x, y = spot.y, sub = spot.sub })
+  end
   return spot
 end
 
@@ -36,7 +38,9 @@ function Learn:SubZone()
   if sub == self.sub then return end
   local was = self.sub
   self.sub = sub
-  if was == nil or api.InInstance() or not ns.QuestSpots.IsCaveName(sub) or ns.QuestSpots.IsCaveName(was) then return end
+  if was == nil or api.InInstance() or not ns.QuestSpots.IsCaveName(sub) or ns.QuestSpots.IsCaveName(was) then
+    return
+  end
   local point = ns.QuestSpots.Here()
   if point and ns.QuestSpots:RecordEntrance(sub, point) then
     ns.Journal:Append("cave-learned", sub, { inst = point.inst, x = point.x, y = point.y })
@@ -50,7 +54,9 @@ ns.Events:On("PLAYER_ENTERING_WORLD", function()
   Learn.sub = nil
   subZone()
 end)
-for _, event in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA" }) do ns.Events:On(event, subZone) end
+for _, event in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA" }) do
+  ns.Events:On(event, subZone)
+end
 
 ns.QuestLearn = Learn
 ns.Boot:Step("Features\\Quests\\Learn.lua")

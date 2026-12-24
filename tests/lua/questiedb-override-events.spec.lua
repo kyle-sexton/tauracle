@@ -10,9 +10,14 @@
 local ns = __addon_ns
 
 local quests = {
-  [9] = { name = "Old Claws", questLevel = 10, startedBy = { { 100 } }, finishedBy = { { 101 } },
+  [9] = {
+    name = "Old Claws",
+    questLevel = 10,
+    startedBy = { { 100 } },
+    finishedBy = { { 101 } },
     objectives = { { { 301 } }, { { 200 } }, { { 400 } }, { 69, 3000 }, { { { 301 }, 302 } }, { { 8000, "Cast it" } } },
-    triggerEnd = { "Find the camp", { [141] = { { 70, 70 } } } } },
+    triggerEnd = { "Find the camp", { [141] = { { 70, 70 } } } },
+  },
 }
 local npcs = {
   [100] = { name = "Giver", spawns = { [141] = { { 50, 50 } } } },
@@ -40,7 +45,9 @@ end
 
 local function kinds(q)
   local out = {}
-  for i, o in ipairs(q.objectives) do out[i] = o.kind .. ":" .. tostring(o.id) end
+  for i, o in ipairs(q.objectives) do
+    out[i] = o.kind .. ":" .. tostring(o.id)
+  end
   return out
 end
 
@@ -55,35 +62,55 @@ local WINNERS = {
 
 describe("QuestieDB port: an objectives override keeps QuestieDB's event objective it lists by text", function()
   for _, w in ipairs(WINNERS) do
-    it(w.kind .. ":" .. w.id .. " then the event: the event keeps QuestieDB's text and spawns, in the override's place", function()
-      local q = quest(9, { [9] = { objectives = { { kind = "event", name = "Find the camp" }, { kind = w.kind, id = w.id, name = "X", count = 2 } } } })
-      expect(kinds(q)).to_equal({ "event:nil", w.port .. ":" .. w.id })
-      expect({ q.objectives[1].text, q.objectives[1].points }).to_equal({ "Find the camp", CAMP })
-    end)
+    it(
+      w.kind .. ":" .. w.id .. " then the event: the event keeps QuestieDB's text and spawns, in the override's place",
+      function()
+        local q = quest(9, {
+          [9] = {
+            objectives = {
+              { kind = "event", name = "Find the camp" },
+              { kind = w.kind, id = w.id, name = "X", count = 2 },
+            },
+          },
+        })
+        expect(kinds(q)).to_equal({ "event:nil", w.port .. ":" .. w.id })
+        expect({ q.objectives[1].text, q.objectives[1].points }).to_equal({ "Find the camp", CAMP })
+      end
+    )
   end
 
   it("an event the override names that QuestieDB lacks is new, with no spawns", function()
-    local q = quest(9, { [9] = { objectives = { { kind = "item", id = 400 }, { kind = "event", name = "Escort the scout" } } } })
+    local q = quest(
+      9,
+      { [9] = { objectives = { { kind = "item", id = 400 }, { kind = "event", name = "Escort the scout" } } } }
+    )
     expect(kinds(q)).to_equal({ "item:400", "event:nil" })
     expect({ q.objectives[2].text, q.objectives[2].points }).to_equal({ "Escort the scout", {} })
   end)
 
-  it("an override without the event drops it (the game listed the whole quest)", function()
-    expect(kinds(quest(9, { [9] = { objectives = { { kind = "item", id = 400 } } } }))).to_equal({ "item:400" })
-  end)
+  it(
+    "an override without the event drops it (the game listed the whole quest)",
+    function()
+      expect(kinds(quest(9, { [9] = { objectives = { { kind = "item", id = 400 } } } }))).to_equal({ "item:400" })
+    end
+  )
 end)
 
 local ONLY = {
   [77] = { start = { kind = "npc", id = 310, name = "New Giver", points = { SILVERPINE } } },
-  [78] = { start = { kind = "npc", id = 310, name = "New Giver", points = {} },
-    objectives = { { kind = "item", id = 400, name = "Claw" } } },
+  [78] = {
+    start = { kind = "npc", id = 310, name = "New Giver", points = {} },
+    objectives = { { kind = "item", id = 400, name = "Claw" } },
+  },
   [79] = { objectives = { { kind = "item", id = 400, name = "Claw" } } },
 }
 
 local function on(uiMapId)
   ns.GeneratedQuests = ONLY
   local ids, byId = {}, {}
-  for _, q in ipairs(source:QuestsOn(uiMapId) or {}) do ids[#ids + 1], byId[q.id] = q.id, q end
+  for _, q in ipairs(source:QuestsOn(uiMapId) or {}) do
+    ids[#ids + 1], byId[q.id] = q.id, q
+  end
   table.sort(ids)
   return ids, byId
 end
@@ -98,6 +125,10 @@ describe("QuestieDB port: the quest index holds quests only the aggregated quest
 
   it("an index entry carries the override's start spots and starter", function()
     local _, byId = on(1421)
-    expect({ byId[77].starts, byId[78].starts, byId[78].starters }).to_equal({ { SILVERPINE }, { { uiMapId = 1421, x = 0.2, y = 0.3 } }, { 310 } })
+    expect({ byId[77].starts, byId[78].starts, byId[78].starters }).to_equal({
+      { SILVERPINE },
+      { { uiMapId = 1421, x = 0.2, y = 0.3 } },
+      { 310 },
+    })
   end)
 end)

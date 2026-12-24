@@ -8,13 +8,20 @@ local ns = __addon_ns
 local verified = { sourceId = "QuestieDB", trust = "verified", field = "QuestsOn" }
 
 local function objective(n, text)
-  return { key = "objective:" .. n, collapse = true, noSource = true, provenance = verified,
-    lines = { { "Raptor Pelts" }, { text, 1, 1, 1 } } }
+  return {
+    key = "objective:" .. n,
+    collapse = true,
+    noSource = true,
+    provenance = verified,
+    lines = { { "Raptor Pelts" }, { text, 1, 1, 1 } },
+  }
 end
 
 local function merged(n, text)
   local pins = {}
-  for i = 1, n do pins[i] = objective(i, text) end
+  for i = 1, n do
+    pins[i] = objective(i, text)
+  end
   return ns.MapPins.TooltipLines(pins)
 end
 
@@ -28,8 +35,9 @@ describe("MapPins merged objective label", function()
     { n = 10, text = "Kill Sunscale Raptor x6", want = "Kill Sunscale Raptor x6 (10 spots)" },
   }
   for _, c in ipairs(cases) do
-    it(string.format("labels %d merged pin(s) of %q as %q", c.n, c.text, c.want), function()
-      expect(merged(c.n, c.text)).to_equal({ { "Raptor Pelts" }, { c.want, 1, 1, 1 } })
-    end)
+    it(
+      string.format("labels %d merged pin(s) of %q as %q", c.n, c.text, c.want),
+      function() expect(merged(c.n, c.text)).to_equal({ { "Raptor Pelts" }, { c.want, 1, 1, 1 } }) end
+    )
   end
 end)

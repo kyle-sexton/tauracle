@@ -34,8 +34,20 @@ local api = ns.ClientApi
 local did, game, later
 local function reset()
   did, later = {}, {}
-  game = { ctrl = false, completable = false, choices = 0, active = {}, available = {}, greetActive = {}, greetAvailable = {},
-    questId = 0, npc = nil, secret = false, windows = false, junk = 0 }
+  game = {
+    ctrl = false,
+    completable = false,
+    choices = 0,
+    active = {},
+    available = {},
+    greetActive = {},
+    greetAvailable = {},
+    questId = 0,
+    npc = nil,
+    secret = false,
+    windows = false,
+    junk = 0,
+  }
   ns.Facade.Automation.latched = false
 end
 reset()
@@ -59,7 +71,10 @@ api.SelectActiveQuest = function(i) did[#did + 1] = "greeting-turnin:" .. i end
 api.SelectAvailableQuest = function(i) did[#did + 1] = "greeting-accept:" .. i end
 api.GossipOptions = function() return {} end
 api.JunkCount = function() return game.junk end
-api.SellJunk = function() did[#did + 1] = "sell" return true end
+api.SellJunk = function()
+  did[#did + 1] = "sell"
+  return true
+end
 
 ns.QuestiePolicy = { autoDeny = { npcs = { [7802] = true }, accept = { [500] = true }, turnIn = { [889] = true } } }
 local tags = { [600] = 84, [601] = 1 }

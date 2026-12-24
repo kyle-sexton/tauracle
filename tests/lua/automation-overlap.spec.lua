@@ -29,8 +29,11 @@ local loaded = {}
 C_AddOns = { IsAddOnLoaded = function(name) return loaded[name] == true end }
 UnitGUID = function() return "Player-0000-00000001" end
 local function enhanceQoL(sellAllJunk)
-  EnhanceQoLDB = { profileKeys = { ["Player-0000-00000001"] = "Default" }, profileGlobal = "Default",
-    profiles = { Default = { sellAllJunk = sellAllJunk } } }
+  EnhanceQoLDB = {
+    profileKeys = { ["Player-0000-00000001"] = "Default" },
+    profileGlobal = "Default",
+    profiles = { Default = { sellAllJunk = sellAllJunk } },
+  }
 end
 local function dialogueUI(complete, gossip) DialogueUI_DB = { AutoCompleteQuest = complete, AutoSelectGossip = gossip } end
 
@@ -52,7 +55,9 @@ local A = Tauracle.Automation
 local function login() ns.Events:Dispatch("PLAYER_LOGIN") end
 local function status(key)
   for _, g in ipairs(ns.OptionsView.Model(S).groups) do
-    for _, o in ipairs(g.options) do if o.key == key then return o.status end end
+    for _, o in ipairs(g.options) do
+      if o.key == key then return o.status end
+    end
   end
 end
 local function quests()
@@ -75,7 +80,9 @@ describe("The other addons' settings", function()
     enhanceQoL(true)
     dialogueUI(false, true)
     expect(api.OtherAddonAutomation()).to_equal({
-      EnhanceQoL = { sellAllJunk = true }, DialogueUI = { AutoCompleteQuest = false, AutoSelectGossip = true } })
+      EnhanceQoL = { sellAllJunk = true },
+      DialogueUI = { AutoCompleteQuest = false, AutoSelectGossip = true },
+    })
     EnhanceQoLDB.profileKeys = {}
     EnhanceQoLDB.profiles = { Default = { sellAllJunk = false } }
     expect(api.OtherAddonAutomation().EnhanceQoL).to_equal({ sellAllJunk = false })
@@ -83,17 +90,20 @@ describe("The other addons' settings", function()
 end)
 
 describe("Overlap with EnhanceQoL", function()
-  it("keeps Tauracle's junk selling off while EnhanceQoL sells junk, even when the player switched it on, and says so", function()
-    loaded = { EnhanceQoL = true }
-    enhanceQoL(true)
-    S:Set("sellJunk", true)
-    login()
-    expect(A:Allowed("sellJunk")).to_equal(false)
-    expect(status("sellJunk")).to_equal("EnhanceQoL already sells junk")
-    local entry = TauracleJournal.entries[#TauracleJournal.entries]
-    expect(entry.kind).to_equal("overlap")
-    expect(entry.data).to_equal({ sellJunk = "EnhanceQoL" })
-  end)
+  it(
+    "keeps Tauracle's junk selling off while EnhanceQoL sells junk, even when the player switched it on, and says so",
+    function()
+      loaded = { EnhanceQoL = true }
+      enhanceQoL(true)
+      S:Set("sellJunk", true)
+      login()
+      expect(A:Allowed("sellJunk")).to_equal(false)
+      expect(status("sellJunk")).to_equal("EnhanceQoL already sells junk")
+      local entry = TauracleJournal.entries[#TauracleJournal.entries]
+      expect(entry.kind).to_equal("overlap")
+      expect(entry.data).to_equal({ sellJunk = "EnhanceQoL" })
+    end
+  )
 
   it("leaves junk selling to the player's switch when EnhanceQoL's own is off", function()
     enhanceQoL(false)

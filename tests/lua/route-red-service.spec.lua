@@ -89,10 +89,22 @@ local REQUIRED = { [747] = 2 }
 local PRE = {}
 local registry = ns.SourceRegistry.New()
 registry:Register(ns.SourceAdapters.RestedXP)
-registry:Register({ id = "Levels", trust = "verified", probe = function() return true end, provides = { QuestSource = {
-  Quest = function(_, id) return LEVELS[id] and { id = id, name = "Quest " .. id, level = LEVELS[id], requiredLevel = REQUIRED[id] } or nil end,
-  Prerequisites = function(_, id) return PRE[id] and { name = "Quest " .. id, single = PRE[id], group = {}, exclusive = {} } or nil end,
-} } })
+registry:Register({
+  id = "Levels",
+  trust = "verified",
+  probe = function() return true end,
+  provides = {
+    QuestSource = {
+      Quest = function(_, id)
+        return LEVELS[id] and { id = id, name = "Quest " .. id, level = LEVELS[id], requiredLevel = REQUIRED[id] }
+          or nil
+      end,
+      Prerequisites = function(_, id)
+        return PRE[id] and { name = "Quest " .. id, single = PRE[id], group = {}, exclusive = {} } or nil
+      end,
+    },
+  },
+})
 registry:Load()
 ns.Sources = registry
 
@@ -100,7 +112,9 @@ local Route = ns.Facade.Route
 
 local function standAt(id, extra)
   TauracleCharacter.route = { mark = { standard = { id = id } } }
-  for k, v in pairs(extra or {}) do TauracleCharacter.route[k] = v end
+  for k, v in pairs(extra or {}) do
+    TauracleCharacter.route[k] = v
+  end
 end
 
 local function later()
@@ -161,65 +175,104 @@ describe("Route service: red accepts (D51)", function()
     expect(TauracleCharacter.route.red).to_equal({})
   end)
 
-  it("brings the follow-ups of a passed red quest back one after the other as he does each, though they were never red", function()
-    reset(1)
-    for _, q in ipairs({ 747, 750, 3094 }) do game.done[q] = true end
-    standAt("1-6 Mulgore#2")
-    PRE[753], PRE[755] = { 752 }, { 753 }
-    ns.Sources = setmetatable({}, { __index = registry })
-    local passed = later()
-    local mark = Route:Mark("standard").id
-    game.level = 2
-    local first = later()
-    game.log[752] = true
-    local taken = later()
-    game.log[752], game.done[752] = nil, true
-    local second = later()
-    game.done[753] = true
-    local third = later()
-    game.done[755] = true
-    local ended = later()
-    PRE[753], PRE[755], ns.Sources = nil, nil, registry
-    expect(table.concat({ passed, first, taken, second, third, ended }, "; ")).to_equal("none; Later: pick up Quest 752; none; "
-      .. "Later: pick up Quest 753; Later: pick up Quest 755; none")
-    expect(mark).to_equal("1-6 Mulgore#15")
-    expect(Route:Mark("standard").id).to_equal(mark)
-  end)
+  it(
+    "brings the follow-ups of a passed red quest back one after the other as he does each, though they were never red",
+    function()
+      reset(1)
+      for _, q in ipairs({ 747, 750, 3094 }) do
+        game.done[q] = true
+      end
+      standAt("1-6 Mulgore#2")
+      PRE[753], PRE[755] = { 752 }, { 753 }
+      ns.Sources = setmetatable({}, { __index = registry })
+      local passed = later()
+      local mark = Route:Mark("standard").id
+      game.level = 2
+      local first = later()
+      game.log[752] = true
+      local taken = later()
+      game.log[752], game.done[752] = nil, true
+      local second = later()
+      game.done[753] = true
+      local third = later()
+      game.done[755] = true
+      local ended = later()
+      PRE[753], PRE[755], ns.Sources = nil, nil, registry
+      expect(table.concat({ passed, first, taken, second, third, ended }, "; ")).to_equal(
+        "none; Later: pick up Quest 752; none; " .. "Later: pick up Quest 753; Later: pick up Quest 755; none"
+      )
+      expect(mark).to_equal("1-6 Mulgore#15")
+      expect(Route:Mark("standard").id).to_equal(mark)
+    end
+  )
 
-  it("brings back a follow-up the guide names only once the quest before it is done, as The Escape after Ignition", function()
-    local function on(kind) return { { kind = kind, questId = 858 } } end
-    local function accept(q) return { kind = "accept", questId = q } end
-    local turnin = { kind = "turnin", questId = 858 }
-    local steps = { { elements = { accept(747) } }, { elements = { accept(858) } }, { elements = { turnin, accept(863) }, guards = on("isQuestComplete") },
-      { elements = { accept(863) }, guards = on("isQuestTurnedIn") }, { elements = { accept(750) } } }
-    for i, s in ipairs(steps) do s.id, s.guide, s.index, s.variant, s.guards, s.warnings = "g#" .. i, "g", i, "standard", s.guards or {}, {} end
-    local guarded = ns.SourceRegistry.New()
-    guarded:Register({ id = "RestedXP", trust = "verified", probe = function() return true end, provides = {
-      RouteSource = { StepsFor = function() return steps end } } })
-    guarded:Register({ id = "Levels", trust = "verified", probe = function() return true end, provides = { QuestSource = {
-      Quest = function(_, id) return { id = id, name = "Quest " .. id, level = LEVELS[id] } end,
-      Prerequisites = function(_, id) return { name = "Quest " .. id, single = id == 863 and { 858 } or {}, group = {}, exclusive = {} } end,
-    } } })
-    guarded:Load()
-    ns.Sources = guarded
-    reset(14)
-    game.done[747] = true
-    standAt("g#1")
-    local passed, kept = later(), {}
-    for q, why in pairs(TauracleCharacter.route.red) do kept[q] = why end
-    game.level = 16
-    local first = later()
-    game.log[858] = true
-    local taken = later()
-    game.log[858], game.done[858] = nil, true
-    local second = later()
-    game.done[863] = true
-    local ended = later()
-    ns.Sources = registry
-    expect(kept).to_equal({ [858] = true, [863] = "waits" })
-    expect({ passed, first, taken, second, ended }).to_equal({ "none", "Later: pick up Quest 858", "none", "Later: pick up Quest 863", "none" })
-    expect(Route:Mark("standard").id).to_equal("g#5")
-  end)
+  it(
+    "brings back a follow-up the guide names only once the quest before it is done, as The Escape after Ignition",
+    function()
+      local function on(kind) return { { kind = kind, questId = 858 } } end
+      local function accept(q) return { kind = "accept", questId = q } end
+      local turnin = { kind = "turnin", questId = 858 }
+      local steps = {
+        { elements = { accept(747) } },
+        { elements = { accept(858) } },
+        { elements = { turnin, accept(863) }, guards = on("isQuestComplete") },
+        { elements = { accept(863) }, guards = on("isQuestTurnedIn") },
+        { elements = { accept(750) } },
+      }
+      for i, s in ipairs(steps) do
+        s.id, s.guide, s.index, s.variant, s.guards, s.warnings = "g#" .. i, "g", i, "standard", s.guards or {}, {}
+      end
+      local guarded = ns.SourceRegistry.New()
+      guarded:Register({
+        id = "RestedXP",
+        trust = "verified",
+        probe = function() return true end,
+        provides = {
+          RouteSource = { StepsFor = function() return steps end },
+        },
+      })
+      guarded:Register({
+        id = "Levels",
+        trust = "verified",
+        probe = function() return true end,
+        provides = {
+          QuestSource = {
+            Quest = function(_, id) return { id = id, name = "Quest " .. id, level = LEVELS[id] } end,
+            Prerequisites = function(_, id)
+              return { name = "Quest " .. id, single = id == 863 and { 858 } or {}, group = {}, exclusive = {} }
+            end,
+          },
+        },
+      })
+      guarded:Load()
+      ns.Sources = guarded
+      reset(14)
+      game.done[747] = true
+      standAt("g#1")
+      local passed, kept = later(), {}
+      for q, why in pairs(TauracleCharacter.route.red) do
+        kept[q] = why
+      end
+      game.level = 16
+      local first = later()
+      game.log[858] = true
+      local taken = later()
+      game.log[858], game.done[858] = nil, true
+      local second = later()
+      game.done[863] = true
+      local ended = later()
+      ns.Sources = registry
+      expect(kept).to_equal({ [858] = true, [863] = "waits" })
+      expect({ passed, first, taken, second, ended }).to_equal({
+        "none",
+        "Later: pick up Quest 858",
+        "none",
+        "Later: pick up Quest 863",
+        "none",
+      })
+      expect(Route:Mark("standard").id).to_equal("g#5")
+    end
+  )
 
   it("never passes the accept of a red quest already in the log: its turn-in stays", function()
     reset(1)

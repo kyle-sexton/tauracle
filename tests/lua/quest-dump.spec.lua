@@ -24,15 +24,28 @@ local api = ns.ClientApi
 
 local quests = {
   [2] = { name = "Probe quest, no starter" },
-  [10] = { name = "Kill boars", questLevel = 5, requiredLevel = 3, startedBy = { { 100 } }, finishedBy = { { 100 } },
-    objectives = { { { 300, nil, 8 } } } },
+  [10] = {
+    name = "Kill boars",
+    questLevel = 5,
+    requiredLevel = 3,
+    startedBy = { { 100 } },
+    finishedBy = { { 100 } },
+    objectives = { { { 300, nil, 8 } } },
+  },
   [11] = { name = "Elsewhere", questLevel = 30, requiredLevel = 25, startedBy = { { 101 } }, finishedBy = { { 101 } } },
 }
 local npcs = {
   [100] = { name = "Quest giver", friendlyToFaction = "AH", spawns = { [215] = { { 50, 50 } } } },
   [101] = { name = "Far giver", friendlyToFaction = "AH", spawns = { [17] = { { 10, 10 } } } },
   [300] = { name = "Boar", minLevel = 4, maxLevel = 5, rank = 0, spawns = { [215] = { { 40, 40 } } } },
-  [301] = { name = "Horde guard", minLevel = 55, maxLevel = 55, rank = 1, friendlyToFaction = "H", spawns = { [215] = { { 45, 45 } } } },
+  [301] = {
+    name = "Horde guard",
+    minLevel = 55,
+    maxLevel = 55,
+    rank = 1,
+    friendlyToFaction = "H",
+    spawns = { [215] = { { 45, 45 } } },
+  },
   [302] = { name = "Ghost", rank = 0 },
 }
 TauracleQuestieDB = ns.TestQuestieDb(quests, npcs, {}, {})
@@ -61,29 +74,41 @@ registry:Load()
 ns.Sources = registry
 
 describe("Quest dump", function()
-  it("writes every map's quests and every NPC not friendly to both factions to TauracleDump, one batch per frame", function()
-    TauracleDump = nil
-    ns.QuestDump:Start()
-    expect(TauracleDump.state).to_equal("running")
-    local ticks = runFrames()
-    expect(ticks >= 3).to_equal(true)
-    expect(TauracleDump.state).to_equal("done")
-    expect(TauracleDump.schema).to_equal(1)
-    expect(TauracleDump.maps[1412].quests).to_equal({ 10 })
-    expect(TauracleDump.maps[1413].quests).to_equal({ 11 })
-    expect(TauracleDump.maps[1412].npcs).to_equal({ 300, 301 })
-    expect(TauracleDump.quests[10].objectives[1].points).to_equal({ { uiMapId = 1412, x = 0.4, y = 0.4 } })
-    expect(TauracleDump.quests[10].ends).to_equal({ { uiMapId = 1412, x = 0.5, y = 0.5 } })
-    expect(TauracleDump.npcs[301]).to_equal({ id = 301, name = "Horde guard", minLevel = 55, maxLevel = 55, rank = 1, friendly = "H",
-      points = { { uiMapId = 1412, x = 0.45, y = 0.45 } } })
-    expect(TauracleDump.npcs[100]).to_be_nil()
-    expect(TauracleDump.npcs[302]).to_be_nil()
-    expect(TauracleDump.rows).to_equal(4)
-    expect(string.find(printed[#printed], "2 quests, 2 NPCs on 2 maps", 1, true) ~= nil).to_equal(true)
-  end)
+  it(
+    "writes every map's quests and every NPC not friendly to both factions to TauracleDump, one batch per frame",
+    function()
+      TauracleDump = nil
+      ns.QuestDump:Start()
+      expect(TauracleDump.state).to_equal("running")
+      local ticks = runFrames()
+      expect(ticks >= 3).to_equal(true)
+      expect(TauracleDump.state).to_equal("done")
+      expect(TauracleDump.schema).to_equal(1)
+      expect(TauracleDump.maps[1412].quests).to_equal({ 10 })
+      expect(TauracleDump.maps[1413].quests).to_equal({ 11 })
+      expect(TauracleDump.maps[1412].npcs).to_equal({ 300, 301 })
+      expect(TauracleDump.quests[10].objectives[1].points).to_equal({ { uiMapId = 1412, x = 0.4, y = 0.4 } })
+      expect(TauracleDump.quests[10].ends).to_equal({ { uiMapId = 1412, x = 0.5, y = 0.5 } })
+      expect(TauracleDump.npcs[301]).to_equal({
+        id = 301,
+        name = "Horde guard",
+        minLevel = 55,
+        maxLevel = 55,
+        rank = 1,
+        friendly = "H",
+        points = { { uiMapId = 1412, x = 0.45, y = 0.45 } },
+      })
+      expect(TauracleDump.npcs[100]).to_be_nil()
+      expect(TauracleDump.npcs[302]).to_be_nil()
+      expect(TauracleDump.rows).to_equal(4)
+      expect(string.find(printed[#printed], "2 quests, 2 NPCs on 2 maps", 1, true) ~= nil).to_equal(true)
+    end
+  )
 
   it("never writes to the Journal", function()
-    for _, entry in ipairs(TauracleJournal.entries) do expect(string.find(entry.kind, "dump", 1, true)).to_be_nil() end
+    for _, entry in ipairs(TauracleJournal.entries) do
+      expect(string.find(entry.kind, "dump", 1, true)).to_be_nil()
+    end
   end)
 
   it("refuses a second dump while one runs", function()

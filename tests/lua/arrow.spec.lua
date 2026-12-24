@@ -25,7 +25,11 @@ local function fake(kind)
   object.SetScript = function(self, name, fn) self[name] = fn end
   object.CreateFontString = function() return fake("FontString") end
   object.CreateTexture = function() return fake("Texture") end
-  return setmetatable(object, { __index = function() return function() end end })
+  return setmetatable(object, {
+    __index = function()
+      return function() end
+    end,
+  })
 end
 api.CreateFrame = function(_, name)
   local frame = fake("Frame")
@@ -171,38 +175,77 @@ describe("Route arrow", function()
     local asked = 0
     Arrow.follow = function() asked = asked + 1 end
     Arrow.followed = 0
-    for _ = 1, 9 do tick(0.105) end
+    for _ = 1, 9 do
+      tick(0.105)
+    end
     expect(asked).to_equal(0)
     tick(0.105)
     expect(asked).to_equal(1)
     Arrow.follow = nil
   end)
 
-  it("shows the check mark and here only for the step within 10 yards, never for a travel leg or a ghost's target", function()
-    local legs = {
-      { kind = "step", far = "Turn in \194\183 300 yd", near = "Turn in \194\183 40 yd", at = "Turn in \194\183 here" },
-      { kind = "crossing", name = "Stonetalon Mountains", far = "Stonetalon Mountains \194\183 300 yd",
-        near = "Stonetalon Mountains \194\183 40 yd", at = "Cross into Stonetalon Mountains" },
-      { kind = "dock", far = "Dock \194\183 300 yd", near = "Dock \194\183 40 yd", at = "Dock \194\183 5 yd" },
-      { kind = "flight", far = "Flight master \194\183 300 yd", near = "Flight master \194\183 40 yd", at = "Flight master \194\183 5 yd" },
-      { kind = "cave", name = "Fake Cave", far = "Fake Cave \194\183 300 yd", near = "Fake Cave \194\183 40 yd", at = "Fake Cave \194\183 5 yd" },
-      { kind = "corpse", far = "Corpse \194\183 300 yd", near = "Corpse \194\183 40 yd", at = "Corpse \194\183 5 yd" },
-      { kind = "healer", far = "Spirit healer \194\183 300 yd", near = "Spirit healer \194\183 40 yd", at = "Spirit healer \194\183 5 yd" },
-    }
-    Arrow.stepLabel = "Turn in"
-    for _, l in ipairs(legs) do
-      local seen = {}
-      for _, d in ipairs({ 300, 40, 5 }) do
-        vector = { rotation = 2, yards = d }
-        Arrow:SetTarget({ uiMapId = 1413, x = 0.35, y = 0.28, leg = { kind = l.kind, name = l.name } })
-        local here = string.find(Arrow.frame.text.text, "here", 1, true) ~= nil
-        seen[#seen + 1] = { Arrow.frame.text.text, Arrow.frame.arrow.texture == CHECK, here }
+  it(
+    "shows the check mark and here only for the step within 10 yards, never for a travel leg or a ghost's target",
+    function()
+      local legs = {
+        {
+          kind = "step",
+          far = "Turn in \194\183 300 yd",
+          near = "Turn in \194\183 40 yd",
+          at = "Turn in \194\183 here",
+        },
+        {
+          kind = "crossing",
+          name = "Stonetalon Mountains",
+          far = "Stonetalon Mountains \194\183 300 yd",
+          near = "Stonetalon Mountains \194\183 40 yd",
+          at = "Cross into Stonetalon Mountains",
+        },
+        { kind = "dock", far = "Dock \194\183 300 yd", near = "Dock \194\183 40 yd", at = "Dock \194\183 5 yd" },
+        {
+          kind = "flight",
+          far = "Flight master \194\183 300 yd",
+          near = "Flight master \194\183 40 yd",
+          at = "Flight master \194\183 5 yd",
+        },
+        {
+          kind = "cave",
+          name = "Fake Cave",
+          far = "Fake Cave \194\183 300 yd",
+          near = "Fake Cave \194\183 40 yd",
+          at = "Fake Cave \194\183 5 yd",
+        },
+        {
+          kind = "corpse",
+          far = "Corpse \194\183 300 yd",
+          near = "Corpse \194\183 40 yd",
+          at = "Corpse \194\183 5 yd",
+        },
+        {
+          kind = "healer",
+          far = "Spirit healer \194\183 300 yd",
+          near = "Spirit healer \194\183 40 yd",
+          at = "Spirit healer \194\183 5 yd",
+        },
+      }
+      Arrow.stepLabel = "Turn in"
+      for _, l in ipairs(legs) do
+        local seen = {}
+        for _, d in ipairs({ 300, 40, 5 }) do
+          vector = { rotation = 2, yards = d }
+          Arrow:SetTarget({ uiMapId = 1413, x = 0.35, y = 0.28, leg = { kind = l.kind, name = l.name } })
+          local here = string.find(Arrow.frame.text.text, "here", 1, true) ~= nil
+          seen[#seen + 1] = { Arrow.frame.text.text, Arrow.frame.arrow.texture == CHECK, here }
+        end
+        local isStep = l.kind == "step"
+        expect({ l.kind, seen }).to_equal({
+          l.kind,
+          { { l.far, false, false }, { l.near, false, false }, { l.at, isStep, isStep } },
+        })
       end
-      local isStep = l.kind == "step"
-      expect({ l.kind, seen }).to_equal({ l.kind, { { l.far, false, false }, { l.near, false, false }, { l.at, isStep, isStep } } })
+      Arrow.stepLabel = nil
     end
-    Arrow.stepLabel = nil
-  end)
+  )
 
   it("hides with no target", function()
     Arrow:SetTarget(nil)

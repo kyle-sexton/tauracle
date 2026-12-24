@@ -61,29 +61,41 @@ local function travelData()
     if c.world then travel.crossings[#travel.crossings + 1] = c end
   end
   local joined, docked = {}, {}
-  for _, c in ipairs(travel.crossings) do joined[c.a .. ":" .. c.b], joined[c.b .. ":" .. c.a] = true, true end
+  for _, c in ipairs(travel.crossings) do
+    joined[c.a .. ":" .. c.b], joined[c.b .. ":" .. c.a] = true, true
+  end
   for _, c in ipairs(ask("TravelSource", "Roads") or {}) do
     c.world = world(c.point)
     if c.world and not joined[c.a .. ":" .. c.b] then travel.crossings[#travel.crossings + 1] = c end
   end
-  for _, p in ipairs(travel.ports) do docked[p.name] = true end
+  for _, p in ipairs(travel.ports) do
+    docked[p.name] = true
+  end
   for _, p in ipairs(ask("TravelSource", "Boats") or {}) do
     p.world = world(p.point)
     if p.world and not docked[p.name] then travel.ports[#travel.ports + 1] = p end
   end
-  for _, p in ipairs(travel.ports) do p.zone = zoneOf(p.point.uiMapId) end
+  for _, p in ipairs(travel.ports) do
+    p.zone = zoneOf(p.point.uiMapId)
+  end
   return travel
 end
 
 local paths, pathsLevel = {}, nil
 local function roadTo(fromZone, toZone)
   local level = api.PlayerLevel and api.PlayerLevel()
-  if pathsLevel ~= level then paths, pathsLevel = {}, level end
+  if pathsLevel ~= level then
+    paths, pathsLevel = {}, level
+  end
   local key = tostring(fromZone) .. ":" .. tostring(toZone)
   if not paths[key] then
     local crossings = travelData().crossings
     local path, past = ns.RouteGuide.Path(crossings, fromZone, toZone, Route.Shut)
-    paths[key] = { path = path, past = past and path ~= nil, none = #crossings > 0 and not path and fromZone ~= nil and toZone ~= nil and fromZone ~= toZone }
+    paths[key] = {
+      path = path,
+      past = past and path ~= nil,
+      none = #crossings > 0 and not path and fromZone ~= nil and toZone ~= nil and fromZone ~= toZone,
+    }
   end
   return paths[key]
 end
@@ -117,7 +129,8 @@ Route.WALK_SPEED, Route.FLY_FROM = 7, 800
 
 local function masterZone(m) return zoneOf(m.point and m.point.uiMapId) end
 
-local WEIGHED = { chosen = 1, slower = 2, destination = 3, route = 4, unlinked = 5, unlearned = 6, class = 7, faction = 8 }
+local WEIGHED =
+  { chosen = 1, slower = 2, destination = 3, route = 4, unlinked = 5, unlearned = 6, class = 7, faction = 8 }
 
 local function townIn(name) return string.match(name, "^%s*([^,]-)%s*,") end
 
@@ -128,22 +141,31 @@ local function travelSeconds(a, b)
   local landing, near
   for _, l in ipairs(F:Landings(a.inst)) do
     local d = yardsBetween(l.world, b)
-    if not near or d < near then landing, near = l, d end
+    if not near or d < near then
+      landing, near = l, d
+    end
   end
   local from = landing and F:From(a, landing.names[1])
   if not from then return walk end
-  return math.min(walk, legSeconds(yardsBetween(from.world, a), a.indoors) + legSeconds(near) + F.Seconds(from, landing))
+  return math.min(
+    walk,
+    legSeconds(yardsBetween(from.world, a), a.indoors) + legSeconds(near) + F.Seconds(from, landing)
+  )
 end
 
 local function weighedLine(standing)
   local list = {}
-  for _, s in pairs(standing) do if WEIGHED[s.why] then list[#list + 1] = s end end
+  for _, s in pairs(standing) do
+    if WEIGHED[s.why] then list[#list + 1] = s end
+  end
   table.sort(list, function(a, b)
     if WEIGHED[a.why] ~= WEIGHED[b.why] then return WEIGHED[a.why] < WEIGHED[b.why] end
     return a.name < b.name
   end)
   local parts = {}
-  for i, s in ipairs(list) do parts[i] = s.name .. "=" .. s.why end
+  for i, s in ipairs(list) do
+    parts[i] = s.name .. "=" .. s.why
+  end
   return table.concat(parts, "; ")
 end
 
@@ -161,14 +183,22 @@ function Route:Flight(step, point)
   local standing = {}
   local function stand(master, why)
     local s = standing[master.id]
-    if not s or WEIGHED[why] and (not WEIGHED[s.why] or WEIGHED[why] < WEIGHED[s.why]) then standing[master.id] = { name = master.name, why = why } end
+    if not s or WEIGHED[why] and (not WEIGHED[s.why] or WEIGHED[why] < WEIGHED[s.why]) then
+      standing[master.id] = { name = master.name, why = why }
+    end
   end
   for _, landing in ipairs(landings) do
     local from, _, weighed = F:From(player, landing.names[1])
-    for _, w in ipairs(weighed or {}) do stand(w.m, w.why or "slower") end
+    for _, w in ipairs(weighed or {}) do
+      stand(w.m, w.why or "slower")
+    end
     if from then
-      local seconds = walk(player, here, from.world, masterZone(from)) + F.Seconds(from, landing) + walk(landing.world, masterZone(landing), target, there)
-      if seconds < best then m, dest, best = from, landing, seconds end
+      local seconds = walk(player, here, from.world, masterZone(from))
+        + F.Seconds(from, landing)
+        + walk(landing.world, masterZone(landing), target, there)
+      if seconds < best then
+        m, dest, best = from, landing, seconds
+      end
     end
   end
   if m then stand(m, "chosen") end
@@ -176,9 +206,15 @@ function Route:Flight(step, point)
   if not m then return nil, best end
   local place = #m.names == 1 and townIn(m.names[1]) or m.zone or "?"
   local to = dest.names[1]
-  return { kind = "flight", to = to, zone = masterZone(m), arrow = { instance = m.world.inst, x = m.world.x, y = m.world.y },
+  return {
+    kind = "flight",
+    to = to,
+    zone = masterZone(m),
+    arrow = { instance = m.world.inst, x = m.world.x, y = m.world.y },
     text = string.format("Fly to %s from %s, %s", (step.fly and step.fly.town) or townIn(to) or to, m.name, place),
-    key = string.format("flight:%s:%s:%.1f:%.1f", tostring(m.id), to, m.world.x, m.world.y) }, best
+    key = string.format("flight:%s:%s:%.1f:%.1f", tostring(m.id), to, m.world.x, m.world.y),
+  },
+    best
 end
 
 local function townOf(m) return m.names[1] and (townIn(m.names[1]) or m.names[1]) or m.zone or "?" end
@@ -191,18 +227,30 @@ local function tripOver(point, lacking)
       if not m.to then masters[#masters + 1] = { m = m, world = m.world, zone = masterZone(m) } end
     end
     for _, m in ipairs(seen[p.world.inst] and {} or F:Masters()) do
-      if m.to and m.world.inst == p.world.inst then masters[#masters + 1] = { m = m, world = m.world, zone = masterZone(m) } end
+      if m.to and m.world.inst == p.world.inst then
+        masters[#masters + 1] = { m = m, world = m.world, zone = masterZone(m) }
+      end
     end
     seen[p.world.inst] = true
   end
-  for _, m in ipairs(lacking or {}) do masters[#masters + 1] = { m = m, world = m.world, zone = masterZone(m), lacking = true } end
-  return ns.RouteGuide.Voyage({ player = player, zone = player.zone, target = target, targetZone = zoneOf(point.uiMapId), ports = data.ports,
-    masters = masters, ride = Route.RIDE_SECONDS, fly = function(a, b)
+  for _, m in ipairs(lacking or {}) do
+    masters[#masters + 1] = { m = m, world = m.world, zone = masterZone(m), lacking = true }
+  end
+  return ns.RouteGuide.Voyage({
+    player = player,
+    zone = player.zone,
+    target = target,
+    targetZone = zoneOf(point.uiMapId),
+    ports = data.ports,
+    masters = masters,
+    ride = Route.RIDE_SECONDS,
+    fly = function(a, b)
       local to = b.m.names[1]
       local flies = to and not b.lacking and (a.m.to == to or not a.m.to and a.m.names[1] ~= to and F:Flies(a.m, to))
       return flies and F.Seconds(a.m, b.m) or math.huge
     end,
-    walk = function(a, b) return walkSeconds(a.world, a.zone, b.world, b.zone, a.world.indoors) end })
+    walk = function(a, b) return walkSeconds(a.world, a.zone, b.world, b.zone, a.world.indoors) end,
+  })
 end
 
 Route.LEARN_SAVES = 120
@@ -230,31 +278,61 @@ function Route:Voyage(point, seconds)
   if player.inst == target.inst and (seconds or 0) <= Route.RIDE_SECONDS then return nil end
   local F, trip = ns.Flights, tripOver(point)
   if not (trip and trip.dock) or (player.inst == target.inst and trip.seconds >= seconds) then return nil end
-  local function leg(w, text, zone) return { kind = trip.to and "flight" or "dock", zone = zone, arrow = { instance = w.inst, x = w.x, y = w.y }, text = text,
-    key = string.format("voyage:%s:%s:%.1f:%.1f", trip.dock.name, trip.landing.name, w.x, w.y) } end
+  local function leg(w, text, zone)
+    return {
+      kind = trip.to and "flight" or "dock",
+      zone = zone,
+      arrow = { instance = w.inst, x = w.x, y = w.y },
+      text = text,
+      key = string.format("voyage:%s:%s:%.1f:%.1f", trip.dock.name, trip.landing.name, w.x, w.y),
+    }
+  end
   local ship = trip.dock.kind or "boat"
   if trip.to then
     local m = trip.master.m
     local to = m.to and F:Master(m.to) or trip.to.m
     local dock = townOf(to) ~= trip.dock.name and " at " .. trip.dock.name or ""
-    local plan = leg(m.world, string.format("Fly to %s from %s, %s, then take the %s%s to %s", townOf(to), m.name, townOf(m), ship, dock, trip.landing.name), masterZone(m))
+    local plan = leg(
+      m.world,
+      string.format(
+        "Fly to %s from %s, %s, then take the %s%s to %s",
+        townOf(to),
+        m.name,
+        townOf(m),
+        ship,
+        dock,
+        trip.landing.name
+      ),
+      masterZone(m)
+    )
     plan.to = to.names[1]
     return plan
   end
-  return leg(trip.dock.world, string.format("Take the %s at %s to %s", ship, trip.dock.name, trip.landing.name), trip.dock.zone)
+  return leg(
+    trip.dock.world,
+    string.format("Take the %s at %s to %s", ship, trip.dock.name, trip.landing.name),
+    trip.dock.zone
+  )
 end
 
 function Route:WalkFirst(planned)
   local player, zone = origin(), planned.zone
   if not (player and zone and player.zone and player.zone ~= zone) then return end
   local path = {}
-  for _, leg in ipairs(roadTo(player.zone, zone).path or {}) do path[#path + 1] = leg end
+  for _, leg in ipairs(roadTo(player.zone, zone).path or {}) do
+    path[#path + 1] = leg
+  end
   local function gap(w) return math.sqrt((w.x - player.x) ^ 2 + (w.y - player.y) ^ 2) end
-  while path[1] and gap(path[1].crossing.world) <= ns.RouteGuide.CROSSED do table.remove(path, 1) end
+  while path[1] and gap(path[1].crossing.world) <= ns.RouteGuide.CROSSED do
+    table.remove(path, 1)
+  end
   local first = path[1] and path[1].crossing.world
   if not first then return end
   planned.arrow = { instance = first.inst, x = first.x, y = first.y }
-  planned.text = ns.RouteGuide.Walk(path, api.MapName) .. ", then " .. string.lower(string.sub(planned.text, 1, 1)) .. string.sub(planned.text, 2)
+  planned.text = ns.RouteGuide.Walk(path, api.MapName)
+    .. ", then "
+    .. string.lower(string.sub(planned.text, 1, 1))
+    .. string.sub(planned.text, 2)
   planned.key = string.format("%s:walk:%.1f:%.1f", planned.key, first.x, first.y)
 end
 
@@ -274,7 +352,15 @@ function Route:Plan(point, spot)
 end
 
 ns.RouteTrips = {
-  ZoneOf = zoneOf, World = world, YardsBetween = yardsBetween, OnMap = onMap, CAPITALS = CAPITALS,
-  PlayerPoint = playerPoint, Origin = origin, LandingMaster = landingMaster, TravelSeconds = travelSeconds, SecondsFrom = secondsFrom,
+  ZoneOf = zoneOf,
+  World = world,
+  YardsBetween = yardsBetween,
+  OnMap = onMap,
+  CAPITALS = CAPITALS,
+  PlayerPoint = playerPoint,
+  Origin = origin,
+  LandingMaster = landingMaster,
+  TravelSeconds = travelSeconds,
+  SecondsFrom = secondsFrom,
 }
 ns.Boot:Step("Features\\Route\\Trips.lua")

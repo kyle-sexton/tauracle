@@ -9,7 +9,12 @@ local INSET = 20
 
 local Dialog = {}
 Dialog.__index = Dialog
-Dialog.BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } }
+Dialog.BACKDROP = {
+  bgFile = "Interface\\Buttons\\WHITE8X8",
+  edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+  edgeSize = 24,
+  insets = { left = 6, right = 6, top = 6, bottom = 6 },
+}
 
 function Dialog.Size(content, screen, around)
   local fixed = around or (TOP + GAP + BUTTONS)
@@ -58,13 +63,13 @@ function Dialog.New(name, title, width)
   content:SetSize(width - 28, 1)
   scroll:SetScrollChild(content)
   frame:Hide()
-  return setmetatable({ frame = frame, scroll = scroll, content = content, width = width - 28 - 2 * INSET,
-    rows = {}, buttons = 0 }, Dialog)
+  return setmetatable(
+    { frame = frame, scroll = scroll, content = content, width = width - 28 - 2 * INSET, rows = {}, buttons = 0 },
+    Dialog
+  )
 end
 
-local function addRow(self, regions, height)
-  self.rows[#self.rows + 1] = { regions = regions, height = height }
-end
+local function addRow(self, regions, height) self.rows[#self.rows + 1] = { regions = regions, height = height } end
 
 local function textHeight(fontString) return math.max(fontString:GetStringHeight() or 0, 14) end
 
@@ -116,12 +121,15 @@ function Dialog:Dropdown(label, entries, onChange)
   local text = self.content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   text:SetText(label)
   local control = {}
-  local dropdown = api.RadioDropdown(self.content, entries,
+  local dropdown = api.RadioDropdown(
+    self.content,
+    entries,
     function(value) return control.value == value end,
     function(value)
       control.value = value
       if onChange then onChange(value) end
-    end)
+    end
+  )
   dropdown:SetWidth(200)
   function control.Set(value)
     control.value = value
@@ -131,8 +139,11 @@ function Dialog:Dropdown(label, entries, onChange)
     text:SetShown(shown)
     dropdown:SetShown(shown)
   end
-  addRow(self, { { region = text, x = INSET, y = 6 }, { region = dropdown, x = self.width + INSET - 200, y = 0 } },
-    function() return 30 end)
+  addRow(
+    self,
+    { { region = text, x = INSET, y = 6 }, { region = dropdown, x = self.width + INSET - 200, y = 0 } },
+    function() return 30 end
+  )
   return control
 end
 
@@ -160,8 +171,11 @@ function Dialog:Check(onClick)
     description:SetShown(shown)
   end
   local function under() return 6 + textHeight(label) + 4 end
-  addRow(self, { { region = check, x = INSET - 4, y = 0 }, { region = label, x = INSET + 26, y = 6 },
-    { region = description, x = INSET + 26, y = under } }, function()
+  addRow(self, {
+    { region = check, x = INSET - 4, y = 0 },
+    { region = label, x = INSET + 26, y = 6 },
+    { region = description, x = INSET + 26, y = under },
+  }, function()
     local text = description:GetText()
     local body = (text and text ~= "") and (textHeight(description) + 4) or 0
     return math.max(26, 6 + textHeight(label)) + body + PAD

@@ -34,7 +34,6 @@
 -- loads: addon/Tauracle/Features/Training/Overlay.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 
-
 -- Finding 8 (Gathering the Cure): a quest-taught class spell is not suggested when the player knows it, or knows a spell
 -- that supersedes it. The supersede pairs reach Training as rank groups (tools/vendor.mjs folds data/spell-supersede.json
 -- into WhatsTraining's overridden groups): 8946 Cure Poison -> 2893 Abolish Poison is the db2 row; 101-104 are made up
@@ -73,7 +72,9 @@ local T = Tauracle.Training
 
 local function taught()
   local out = {}
-  for _, q in ipairs(T:QuestTaught()) do out[#out + 1] = q.spellId end
+  for _, q in ipairs(T:QuestTaught()) do
+    out[#out + 1] = q.spellId
+  end
   table.sort(out)
   return out
 end

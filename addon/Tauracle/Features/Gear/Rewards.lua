@@ -43,14 +43,18 @@ end
 function Rewards:Clear()
   for i = 1, 10 do
     local button = api.RewardButton(i)
-    for _, mark in pairs(button and button.tauracleMarks or {}) do mark:Hide() end
+    for _, mark in pairs(button and button.tauracleMarks or {}) do
+      mark:Hide()
+    end
   end
 end
 
 local function unscored(advice)
   local open = {}
   for _, list in ipairs({ advice.unsettled or {}, advice.trinkets }) do
-    for _, index in ipairs(list) do open[#open + 1] = index end
+    for _, index in ipairs(list) do
+      open[#open + 1] = index
+    end
   end
   table.sort(open)
   if #open == 0 then return nil end
@@ -78,24 +82,39 @@ function Rewards:Advise(announce)
   local advice = ns.Facade.Gear:AdviseRewards(questId, links)
   local guide = Rewards.GuidePick(questId, #links)
   ns.CombatQueue:Run(function()
-    for _, u in ipairs(advice.upgrades) do self:Mark(u.index, u.fromLevel and "later" or "upgrade") end
-    for _, index in ipairs(advice.trinkets) do self:Mark(index, "trinket") end
+    for _, u in ipairs(advice.upgrades) do
+      self:Mark(u.index, u.fromLevel and "later" or "upgrade")
+    end
+    for _, index in ipairs(advice.trinkets) do
+      self:Mark(index, "trinket")
+    end
     if advice.vendor then self:Mark(advice.vendor, "vendor") end
     if guide then self:Mark(guide, "guide") end
   end)
   if not announce then return end
   local open = unscored(advice)
   if guide and guide ~= advice.best then
-    ns.Notices:Say(string.format("Tauracle: the route's guide takes reward %d, %s", guide, api.ItemName(links[guide]) or "?"))
+    ns.Notices:Say(
+      string.format("Tauracle: the route's guide takes reward %d, %s", guide, api.ItemName(links[guide]) or "?")
+    )
   end
   if advice.best then
     local from = advice.bestFrom and (", an upgrade from level " .. advice.bestFrom) or ""
     local train = advice.bestTrain and ("; train " .. advice.bestTrain .. " first") or ""
-    ns.Notices:Say(string.format("Tauracle: take reward %d, %s%s%s%s", advice.best, api.ItemName(links[advice.best]) or "?", from, train,
-      open and "; " .. open or ""))
+    ns.Notices:Say(
+      string.format(
+        "Tauracle: take reward %d, %s%s%s%s",
+        advice.best,
+        api.ItemName(links[advice.best]) or "?",
+        from,
+        train,
+        open and "; " .. open or ""
+      )
+    )
   elseif advice.vendor or open then
     local none = open and "no reward scores as an upgrade, but " .. open or "no reward is an upgrade"
-    local sale = advice.vendor and string.format("; reward %d, %s, sells for most", advice.vendor, api.ItemName(links[advice.vendor]) or "?")
+    local sale = advice.vendor
+      and string.format("; reward %d, %s, sells for most", advice.vendor, api.ItemName(links[advice.vendor]) or "?")
     ns.Notices:Say("Tauracle: " .. none .. (sale or ""))
   end
 end

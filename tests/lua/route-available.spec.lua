@@ -10,16 +10,21 @@ local Port = ns.RoutePort
 
 local function context(extra)
   local c = { class = "DRUID", race = "Tauren", faction = "Horde", level = 23, game = "FOREVER" }
-  for k, v in pairs(extra or {}) do c[k] = v end
+  for k, v in pairs(extra or {}) do
+    c[k] = v
+  end
   return c
 end
 local ctx = context()
 
 local function stateWith(done, log, waits)
   return {
-    Done = function(_, q) return done[q] == true end, InLog = function(_, q) return log[q] == true end,
-    Complete = function() return false end, Objective = function() return false end,
-    Level = function() return 23 end, Xp = function() return 0, 1000 end,
+    Done = function(_, q) return done[q] == true end,
+    InLog = function(_, q) return log[q] == true end,
+    Complete = function() return false end,
+    Objective = function() return false end,
+    Level = function() return 23 end,
+    Xp = function() return 0, 1000 end,
     Waits = waits and function(_, q) return waits[q] end or nil,
   }
 end
@@ -28,7 +33,8 @@ local Steps = ns.RouteSteps
 local step, accept, turnin, ids = Steps.step, Steps.accept, Steps.turnin, Steps.ids
 
 describe("Route steps the player cannot do yet", function()
-  local steps = { step("start", { accept(10) }), step("mangletooth", { accept(879), accept(893) }), step("next", { accept(1153) }) }
+  local steps =
+    { step("start", { accept(10) }), step("mangletooth", { accept(879), accept(893) }), step("next", { accept(1153) }) }
 
   it("counts an accept done when the quest is in the log or turned in", function()
     local st = stateWith({ [10] = true }, { [893] = true }, {})
@@ -67,12 +73,17 @@ describe("Route steps the player cannot do yet", function()
     local st = stateWith({ [10] = true, [5] = true }, {}, {})
     expect(Port.Element(turnin(4), ctx, st)).to_be_nil()
     expect(Port.Element(turnin(5), ctx, st)).to_equal("done")
-    local route = { step("start", { accept(10) }), step("hand-in", { turnin(4), turnin(5) }), step("next", { accept(1153) }) }
+    local route =
+      { step("start", { accept(10) }), step("hand-in", { turnin(4), turnin(5) }), step("next", { accept(1153) }) }
     expect(Port.Current(route, ctx, st).id).to_equal("next")
   end)
 
   it("moves a skip on exactly one step, never back to an earlier quest the player never took", function()
-    local route = { step("lesh", { accept(494) }), step("mangletooth", { accept(879), accept(893) }), step("gann", { accept(843) }) }
+    local route = {
+      step("lesh", { accept(494) }),
+      step("mangletooth", { accept(879), accept(893) }),
+      step("gann", { accept(843) }),
+    }
     local st = stateWith({}, { [893] = true }, {})
     expect(Port.Current(route, ctx, st).id).to_equal("lesh")
     local marked = context({ mark = { id = "mangletooth" } })

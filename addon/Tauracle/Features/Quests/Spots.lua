@@ -4,8 +4,24 @@ local api = ns.ClientApi
 
 local Spots = { MERGE_YARDS = 60, SEED_YARDS = 250, CAP = 2000, PER_CAVE = 3, CAVES = 200 }
 
-local CAVE_WORDS = { "cave", "cavern", "mine", "den", "grotto", "crypt", "burrow", "tunnel", "hollow", "lair", "pit",
-  "catacomb", "barrow", "underground", "depths", "warren" }
+local CAVE_WORDS = {
+  "cave",
+  "cavern",
+  "mine",
+  "den",
+  "grotto",
+  "crypt",
+  "burrow",
+  "tunnel",
+  "hollow",
+  "lair",
+  "pit",
+  "catacomb",
+  "barrow",
+  "underground",
+  "depths",
+  "warren",
+}
 
 function Spots.IsCaveName(name)
   if type(name) ~= "string" or name == "" then return false end
@@ -68,7 +84,9 @@ local function dropOldest(own, cap, field)
   local count, oldestKey, oldest = 0, nil, nil
   for key, s in pairs(own) do
     count = count + 1
-    if not oldest or (s[field] or 0) < oldest then oldestKey, oldest = key, s[field] or 0 end
+    if not oldest or (s[field] or 0) < oldest then
+      oldestKey, oldest = key, s[field] or 0
+    end
   end
   if count > cap then
     own[oldestKey] = nil
@@ -98,7 +116,9 @@ function Spots:RecordEntrance(name, point)
   local list = caves[name]
   if type(list) ~= "table" then
     local count = 0
-    for _ in pairs(caves) do count = count + 1 end
+    for _ in pairs(caves) do
+      count = count + 1
+    end
     if count >= Spots.CAVES then return false end
     list = {}
     caves[name] = list
@@ -121,7 +141,9 @@ end
 
 local agreed, agreedFrom = {}, nil
 local function agrees(spot, questId, index)
-  if agreedFrom ~= ns.Sources then agreed, agreedFrom = {}, ns.Sources end
+  if agreedFrom ~= ns.Sources then
+    agreed, agreedFrom = {}, ns.Sources
+  end
   local key = Spots.Key(questId, index)
   if agreed[key] ~= nil then return agreed[key] end
   local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Quest", questId)
@@ -158,7 +180,9 @@ function Spots:Entrance(name, at)
     local best, bestD
     for _, c in ipairs(type(list) == "table" and list or {}) do
       local d = type(c) == "table" and c.x and Spots.Distance2(c, at)
-      if d and (not bestD or d < bestD) then best, bestD = c, d end
+      if d and (not bestD or d < bestD) then
+        best, bestD = c, d
+      end
     end
     return best
   end
@@ -168,8 +192,12 @@ end
 
 function Spots:Counts()
   local spots, caves = 0, 0
-  for _ in pairs(self:Own()) do spots = spots + 1 end
-  for _ in pairs(self:OwnEntrances()) do caves = caves + 1 end
+  for _ in pairs(self:Own()) do
+    spots = spots + 1
+  end
+  for _ in pairs(self:OwnEntrances()) do
+    caves = caves + 1
+  end
   return spots, caves
 end
 

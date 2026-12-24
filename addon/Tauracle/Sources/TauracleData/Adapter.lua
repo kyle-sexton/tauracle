@@ -40,7 +40,13 @@ function ZoneSource:Zone(areaId)
   local row = zones() and zones()[areaId]
   if not row then return nil end
   local function known(v) return v ~= 0 and v or nil end
-  return { uiMapId = known(row[1]), parentAreaId = known(row[2]), minLevel = known(row[3]), maxLevel = known(row[4]), name = row[5] }
+  return {
+    uiMapId = known(row[1]),
+    parentAreaId = known(row[2]),
+    minLevel = known(row[3]),
+    maxLevel = known(row[4]),
+    name = row[5],
+  }
 end
 
 local floors, floorsFrom
@@ -67,7 +73,9 @@ local decoded, decodedFrom = nil, nil
 local function digitValues(m)
   if decodedFrom ~= m then
     decoded, decodedFrom = {}, m
-    for i = 1, string.len(m.digits) do decoded[string.byte(m.digits, i)] = i - 1 end
+    for i = 1, string.len(m.digits) do
+      decoded[string.byte(m.digits, i)] = i - 1
+    end
   end
   return decoded
 end
@@ -78,11 +86,22 @@ local known, knownFrom = nil, nil
 
 function MobSource:Mob(npcId)
   local m = mobs()
-  if knownFrom ~= m then known, knownFrom = {}, m end
+  if knownFrom ~= m then
+    known, knownFrom = {}, m
+  end
   local row = m and m.npcs[npcId]
   if not row then return nil end
-  known[npcId] = known[npcId] or { id = npcId, minLevel = row[1], maxLevel = row[2], rank = RANKS[row[3]] or "normal", family = m.families[row[5]],
-    react = { Alliance = REACTS[math.floor(row[4] / 4)], Horde = REACTS[row[4] % 4] }, name = row[6], grouped = row[7] }
+  known[npcId] = known[npcId]
+    or {
+      id = npcId,
+      minLevel = row[1],
+      maxLevel = row[2],
+      rank = RANKS[row[3]] or "normal",
+      family = m.families[row[5]],
+      react = { Alliance = REACTS[math.floor(row[4] / 4)], Horde = REACTS[row[4] % 4] },
+      name = row[6],
+      grouped = row[7],
+    }
   return known[npcId]
 end
 
@@ -120,14 +139,17 @@ function MobSource:Spawns(npcId)
   local out = {}
   for uiMapId, map in pairs(m.maps) do
     local index
-    for i, id in ipairs(map.ids) do if id == npcId then index = i end end
+    for i, id in ipairs(map.ids) do
+      if id == npcId then index = i end
+    end
     if index then
       for key, packed in pairs(map.cells) do
         local cx, cy = math.floor(key / side), key % side
         for i = 1, string.len(packed), 4 do
           local a, b, px, py = string.byte(packed, i, i + 3)
           if values[a] * base + values[b] == index then
-            out[#out + 1] = { uiMapId = uiMapId, x = (cx * cell + values[px] / 10) / 100, y = (cy * cell + values[py] / 10) / 100 }
+            out[#out + 1] =
+              { uiMapId = uiMapId, x = (cx * cell + values[px] / 10) / 100, y = (cy * cell + values[py] / 10) / 100 }
           end
         end
       end
@@ -154,7 +176,9 @@ function MobSource:Patrols(uiMapId)
   for _, packed in ipairs(map.paths) do
     local function at(i) return values[string.byte(packed, i)] * base + values[string.byte(packed, i + 1)] end
     local points = {}
-    for i = 3, string.len(packed), 4 do points[#points + 1] = { x = at(i) / 1000, y = at(i + 2) / 1000 } end
+    for i = 3, string.len(packed), 4 do
+      points[#points + 1] = { x = at(i) / 1000, y = at(i + 2) / 1000 }
+    end
     out[#out + 1] = { npcId = map.ids[at(1)], points = points }
   end
   patrols[map] = out
@@ -170,7 +194,9 @@ ns.SourceAdapters.TauracleData = {
   provides = { ZoneSource = ZoneSource, MobSource = MobSource },
   probe = function()
     local n = 0
-    for _ in pairs(zones() or {}) do n = n + 1 end
+    for _ in pairs(zones() or {}) do
+      n = n + 1
+    end
     if n == 0 then return false, "no Tauracle_Data zones" end
     return true, "zones=" .. n
   end,

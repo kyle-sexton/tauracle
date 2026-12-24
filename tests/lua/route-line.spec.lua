@@ -62,7 +62,11 @@ local function fake(kind)
   object.StartMoving = function(self) self.moving = true end
   object.CreateFontString = function() return fake("FontString") end
   object.CreateTexture = function() return fake("Texture") end
-  return setmetatable(object, { __index = function() return function() end end })
+  return setmetatable(object, {
+    __index = function()
+      return function() end
+    end,
+  })
 end
 api.CreateFrame = function(_, name)
   local frame = fake("Frame")
@@ -105,15 +109,23 @@ local DOT = " \194\183 "
 local FIRST = "|cffffd1002|r" .. DOT .. "Accept 747"
 
 describe("Route line text", function()
-  it("shows the step and where it is", function()
-    expect(ns.RouteLine.Text({ text = "Kill Plainstriders", where = "Mulgore 47.4, 83.1" }))
-      .to_equal("Route: Kill Plainstriders (Mulgore 47.4, 83.1)")
-  end)
+  it(
+    "shows the step and where it is",
+    function()
+      expect(ns.RouteLine.Text({ text = "Kill Plainstriders", where = "Mulgore 47.4, 83.1" })).to_equal(
+        "Route: Kill Plainstriders (Mulgore 47.4, 83.1)"
+      )
+    end
+  )
 
-  it("puts each warning before the step, marked Careful", function()
-    expect(ns.RouteLine.Text({ text = "Kill Plainstriders", careful = { "They hit hard", "Elites nearby" } }))
-      .to_equal("Careful: They hit hard\nCareful: Elites nearby\nRoute: Kill Plainstriders")
-  end)
+  it(
+    "puts each warning before the step, marked Careful",
+    function()
+      expect(ns.RouteLine.Text({ text = "Kill Plainstriders", careful = { "They hit hard", "Elites nearby" } })).to_equal(
+        "Careful: They hit hard\nCareful: Elites nearby\nRoute: Kill Plainstriders"
+      )
+    end
+  )
 end)
 
 describe("Route step frame", function()
@@ -134,55 +146,68 @@ describe("Route step frame", function()
     TauracleCharacter = { mode = "fast", safe = true }
     ns.Facade.Route:Refresh()
     local lines = {}
-    for line in string.gmatch(ns.RouteLine.frame.text.text, "[^\n]+") do lines[#lines + 1] = line end
+    for line in string.gmatch(ns.RouteLine.frame.text.text, "[^\n]+") do
+      lines[#lines + 1] = line
+    end
     expect(lines[2]).to_equal("|cffff8040Careful:|r Stay away from the Battleboars")
     TauracleCharacter = { mode = "fast" }
     ns.Facade.Route:Refresh()
   end)
 
-  it("opens on hover to the guide's full text, the next steps and the buttons, and closes once the cursor leaves both", function()
-    local f = ns.RouteLine.frame
-    f.over = true
-    f.scripts.OnEnter(f)
-    local d = ns.RouteLine.detail
-    expect(d.shown).to_equal(true)
-    expect(string.find(d.text.text, "Talk to Grull Hawkwind - Accept 747 (Mulgore 44.9, 77.1)", 1, true)).to_equal(1)
-    expect(string.find(d.text.text, "|cffffd100Next|r\n", 1, true) ~= nil).to_equal(true)
-    expect(d.skip.text).to_equal("Skip step")
-    f.over, d.over = false, true
-    f.scripts.OnLeave(f)
-    expect(d.shown).to_equal(true)
-    d.over = false
-    d.skip.scripts.OnLeave(d.skip)
-    expect(d.shown).to_equal(false)
-  end)
+  it(
+    "opens on hover to the guide's full text, the next steps and the buttons, and closes once the cursor leaves both",
+    function()
+      local f = ns.RouteLine.frame
+      f.over = true
+      f.scripts.OnEnter(f)
+      local d = ns.RouteLine.detail
+      expect(d.shown).to_equal(true)
+      expect(string.find(d.text.text, "Talk to Grull Hawkwind - Accept 747 (Mulgore 44.9, 77.1)", 1, true)).to_equal(1)
+      expect(string.find(d.text.text, "|cffffd100Next|r\n", 1, true) ~= nil).to_equal(true)
+      expect(d.skip.text).to_equal("Skip step")
+      f.over, d.over = false, true
+      f.scripts.OnLeave(f)
+      expect(d.shown).to_equal(true)
+      d.over = false
+      d.skip.scripts.OnLeave(d.skip)
+      expect(d.shown).to_equal(false)
+    end
+  )
 
-  it("skips the step from the panel as the Now tab does, without opening the window; the gear opens Settings", function()
-    local opened = {}
-    ns.Facade.Window = { Open = function(_, tab) opened[#opened + 1] = tab end, Refresh = function() end }
-    local before = ns.Facade.Route:Current().value.id
-    local f = ns.RouteLine.frame
-    f.scripts.OnEnter(f)
-    ns.RouteLine.detail.skip.scripts.OnClick(ns.RouteLine.detail.skip)
-    expect(ns.Facade.Route:Current().value.id ~= before).to_equal(true)
-    expect(ns.RouteLine.frame.text.text ~= FIRST).to_equal(true)
-    expect(#opened).to_equal(0)
-    ns.RouteChoices:Unskip()
-    ns.Facade.Route.lastId = false
-    ns.Facade.Route:Refresh()
-    expect(ns.RouteLine.frame.text.text).to_equal(FIRST)
-    ns.RouteLine.detail.gear.scripts.OnClick(ns.RouteLine.detail.gear)
-    expect(opened).to_equal({ "settings" })
-    ns.Facade.Window = nil
-    ns.RouteLine:Expand(false)
-  end)
+  it(
+    "skips the step from the panel as the Now tab does, without opening the window; the gear opens Settings",
+    function()
+      local opened = {}
+      ns.Facade.Window = { Open = function(_, tab) opened[#opened + 1] = tab end, Refresh = function() end }
+      local before = ns.Facade.Route:Current().value.id
+      local f = ns.RouteLine.frame
+      f.scripts.OnEnter(f)
+      ns.RouteLine.detail.skip.scripts.OnClick(ns.RouteLine.detail.skip)
+      expect(ns.Facade.Route:Current().value.id ~= before).to_equal(true)
+      expect(ns.RouteLine.frame.text.text ~= FIRST).to_equal(true)
+      expect(#opened).to_equal(0)
+      ns.RouteChoices:Unskip()
+      ns.Facade.Route.lastId = false
+      ns.Facade.Route:Refresh()
+      expect(ns.RouteLine.frame.text.text).to_equal(FIRST)
+      ns.RouteLine.detail.gear.scripts.OnClick(ns.RouteLine.detail.gear)
+      expect(opened).to_equal({ "settings" })
+      ns.Facade.Window = nil
+      ns.RouteLine:Expand(false)
+    end
+  )
 
   it("keeps the place it is dragged to, and does not move while locked", function()
     local f = ns.RouteLine.frame
     f.scripts.OnDragStart(f)
     expect(f.moving).to_equal(true)
     f.scripts.OnDragStop(f)
-    expect(ns.Settings:Remembered("stepFrame")).to_equal({ point = "TOPLEFT", relativePoint = "BOTTOMLEFT", x = 300, y = 500 })
+    expect(ns.Settings:Remembered("stepFrame")).to_equal({
+      point = "TOPLEFT",
+      relativePoint = "BOTTOMLEFT",
+      x = 300,
+      y = 500,
+    })
     f.moving = false
     ns.Features:Set("stepFrameLocked", true)
     f.scripts.OnDragStart(f)
@@ -232,36 +257,63 @@ describe("Route step frame", function()
   end
 
   it("repaints an objective's count on a quest log update with no new step", function()
-    local step = { id = "x#9", index = 9, text = "Kill Plainstriders", elements = { { kind = "complete", questId = 747, objective = 1 } },
-      warnings = {}, guards = {} }
+    local step = {
+      id = "x#9",
+      index = 9,
+      text = "Kill Plainstriders",
+      elements = { { kind = "complete", questId = 747, objective = 1 } },
+      warnings = {},
+      guards = {},
+    }
     onStep(step, function(route)
       local done = 2
       api.QuestObjectiveProgress = function() return "Plainstrider Beak: " .. done .. "/7", done, 7 end
       ns.RouteLine:Show(route:View(step))
-      expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1009|r" .. DOT .. "Kill Plainstriders" .. DOT .. "Plainstrider Beak 2/7")
+      expect(ns.RouteLine.frame.text.text).to_equal(
+        "|cffffd1009|r" .. DOT .. "Kill Plainstriders" .. DOT .. "Plainstrider Beak 2/7"
+      )
       done = 3
       ns.Events:Dispatch("QUEST_LOG_UPDATE")
-      expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1009|r" .. DOT .. "Kill Plainstriders" .. DOT .. "Plainstrider Beak 3/7")
+      expect(ns.RouteLine.frame.text.text).to_equal(
+        "|cffffd1009|r" .. DOT .. "Kill Plainstriders" .. DOT .. "Plainstrider Beak 3/7"
+      )
     end)
   end)
 
-  it("says how the guide does the step's open quest, in the frame and the hover, and nothing once it is done", function()
-    local clear = "Clear the mobs around the bonfire, then light it, then kill Arikara. Loot her"
-    local step = { id = "x#9", index = 9, warnings = {}, guards = {}, elements = {
-      { kind = "use", itemId = 1, text = "For mages only", filter = "Mage" }, { kind = "use", itemId = 12785, text = clear },
-      { kind = "complete", questId = 747, objective = 1, text = "Arikara" } } }
-    onStep(step, function(route)
-      api.QuestObjectiveProgress = function() return "", 0, 1 end
-      ns.RouteLine:Show(route:View(step))
-      expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1009|r" .. DOT .. "Arikara" .. DOT .. "0/1\n|cff9d9d9dClear the mobs around the bonfire, then light it, then kill Arikara...|r")
-      ns.RouteLine:Expand(true)
-      expect(string.find(ns.RouteLine.detail.text.text, clear .. " - Arikara", 1, true)).to_equal(1)
-      ns.RouteLine:Expand(false)
-      api.IsQuestComplete = function() return true end
-      expect(route:View(step).how).to_be_nil()
-      api.IsQuestComplete = function() return false end
-    end)
-  end)
+  it(
+    "says how the guide does the step's open quest, in the frame and the hover, and nothing once it is done",
+    function()
+      local clear = "Clear the mobs around the bonfire, then light it, then kill Arikara. Loot her"
+      local step = {
+        id = "x#9",
+        index = 9,
+        warnings = {},
+        guards = {},
+        elements = {
+          { kind = "use", itemId = 1, text = "For mages only", filter = "Mage" },
+          { kind = "use", itemId = 12785, text = clear },
+          { kind = "complete", questId = 747, objective = 1, text = "Arikara" },
+        },
+      }
+      onStep(step, function(route)
+        api.QuestObjectiveProgress = function() return "", 0, 1 end
+        ns.RouteLine:Show(route:View(step))
+        expect(ns.RouteLine.frame.text.text).to_equal(
+          "|cffffd1009|r"
+            .. DOT
+            .. "Arikara"
+            .. DOT
+            .. "0/1\n|cff9d9d9dClear the mobs around the bonfire, then light it, then kill Arikara...|r"
+        )
+        ns.RouteLine:Expand(true)
+        expect(string.find(ns.RouteLine.detail.text.text, clear .. " - Arikara", 1, true)).to_equal(1)
+        ns.RouteLine:Expand(false)
+        api.IsQuestComplete = function() return true end
+        expect(route:View(step).how).to_be_nil()
+        api.IsQuestComplete = function() return false end
+      end)
+    end
+  )
 
   it("hides when there is no step, and the route is off in complete mode", function()
     TauracleCharacter = { mode = "complete" }

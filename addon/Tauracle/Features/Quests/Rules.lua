@@ -4,9 +4,7 @@ local api = ns.ClientApi
 
 local Rules = {}
 
-local function allowedBy(mask, playerBit)
-  return mask == nil or mask == 0 or api.HasBit(mask, playerBit)
-end
+local function allowedBy(mask, playerBit) return mask == nil or mask == 0 or api.HasBit(mask, playerBit) end
 
 local RACE_BITS = { [95] = 2 ^ 32, [96] = 2 ^ 33 }
 
@@ -29,76 +27,149 @@ end
 local OTHER = { Horde = "A", Alliance = "H" }
 
 local CHECKS = {
-  { "blacklist", function(q, _, who) if who.blacklist and who.blacklist[q.id] == true then return "listed as not in Forever" end end },
-  { "done", function(q, _, who) if who.done(q.id) then return "already turned in" end end },
-  { "log", function(q, _, who) if who.inLog(q.id) then return "already in your quest log" end end },
-  { "race", function(q, _, who) if not allowedBy(q.races, who.raceBit) then return "not for your race" end end },
-  { "class", function(q, _, who) if not allowedBy(q.classes, who.classBit) then return "not for your class" end end },
-  { "faction", function(_, r, who)
-    local starters = r.starterFactions or {}
-    if #starters == 0 then return nil end
-    local other = OTHER[who.faction]
-    for _, f in ipairs(starters) do
-      if f ~= other then return nil end
-    end
-    return "its quest giver serves the other faction"
-  end },
-  { "level", function(q, r, who)
-    local required = (q.requiredLevel or 0) > 0 and q.requiredLevel or (q.level or 0)
-    if required > who.level then return "needs level " .. required end
-    local max = r.maxLevel or 0
-    if max > 0 and who.level > max then return "only up to level " .. max end
-  end },
-  { "profession", function(_, r, who)
-    local skill = r.skill
-    if not skill or not skill[1] then return nil end
-    local rank = who.skill(skill[1])
-    if not rank then return "needs the profession with skill line " .. skill[1] end
-    if rank < (skill[2] or 0) then return string.format("needs skill %d in skill line %d (you have %d)", skill[2], skill[1], rank) end
-  end },
-  { "prerequisite", function(q, _, who)
-    for _, id in ipairs(q.preQuestGroup or {}) do
-      if not who.done(id) then return "needs quest " .. id .. " turned in first" end
-    end
-    local single = q.preQuestSingle or {}
-    if #single == 0 then return nil end
-    for _, id in ipairs(single) do if who.done(id) then return nil end end
-    return "needs one of quests " .. table.concat(single, ", ") .. " turned in first"
-  end },
-  { "item", function(q, _, who)
-    local item = q.startItem
-    if not (item and item.rewardOf and who.items) or (who.items(item.id) or 0) > 0 then return nil end
-    return "needs " .. (item.name or ("item " .. item.id)) .. ", the reward of quest " .. table.concat(item.rewardOf, " or ")
-  end },
-  { "parent", function(_, r, who)
-    local parent = r.parent
-    if parent and parent > 0 and not who.inLog(parent) then return "needs quest " .. parent .. " in your quest log" end
-  end },
-  { "chain", function(_, r, who)
-    local nextQuest = r.nextInChain
-    if nextQuest and nextQuest > 0 and (who.done(nextQuest) or who.inLog(nextQuest)) then return "you are past it: quest " .. nextQuest .. " is taken" end
-  end },
-  { "exclusive", function(_, r, who)
-    local taken = firstTaken(r.exclusiveTo, who)
-    if taken then return "you took quest " .. taken .. " instead" end
-  end },
-  { "spell", function(_, r, who)
-    local spell = r.spell
-    if not spell or spell == 0 or not who.knows then return nil end
-    local known = who.knows(math.abs(spell))
-    if spell > 0 and not known then return "needs spell " .. spell end
-    if spell < 0 and known then return "not once you know spell " .. -spell end
-  end },
-  { "disabled", function(_, r, who)
-    local by = r.disabledBy
-    if by and by > 0 and who.inLog(by) then return "closed while quest " .. by .. " is in your log" end
-    local untilDone = r.untilDone
-    if untilDone and untilDone > 0 and who.done(untilDone) then return "gone once quest " .. untilDone .. " is done" end
-  end },
-  { "breadcrumb", function(_, r, who)
-    local target = r.breadcrumbFor
-    if target and target > 0 and (who.done(target) or who.inLog(target)) then return "the quest it leads to (" .. target .. ") is taken" end
-  end },
+  {
+    "blacklist",
+    function(q, _, who)
+      if who.blacklist and who.blacklist[q.id] == true then return "listed as not in Forever" end
+    end,
+  },
+  {
+    "done",
+    function(q, _, who)
+      if who.done(q.id) then return "already turned in" end
+    end,
+  },
+  {
+    "log",
+    function(q, _, who)
+      if who.inLog(q.id) then return "already in your quest log" end
+    end,
+  },
+  {
+    "race",
+    function(q, _, who)
+      if not allowedBy(q.races, who.raceBit) then return "not for your race" end
+    end,
+  },
+  {
+    "class",
+    function(q, _, who)
+      if not allowedBy(q.classes, who.classBit) then return "not for your class" end
+    end,
+  },
+  {
+    "faction",
+    function(_, r, who)
+      local starters = r.starterFactions or {}
+      if #starters == 0 then return nil end
+      local other = OTHER[who.faction]
+      for _, f in ipairs(starters) do
+        if f ~= other then return nil end
+      end
+      return "its quest giver serves the other faction"
+    end,
+  },
+  {
+    "level",
+    function(q, r, who)
+      local required = (q.requiredLevel or 0) > 0 and q.requiredLevel or (q.level or 0)
+      if required > who.level then return "needs level " .. required end
+      local max = r.maxLevel or 0
+      if max > 0 and who.level > max then return "only up to level " .. max end
+    end,
+  },
+  {
+    "profession",
+    function(_, r, who)
+      local skill = r.skill
+      if not skill or not skill[1] then return nil end
+      local rank = who.skill(skill[1])
+      if not rank then return "needs the profession with skill line " .. skill[1] end
+      if rank < (skill[2] or 0) then
+        return string.format("needs skill %d in skill line %d (you have %d)", skill[2], skill[1], rank)
+      end
+    end,
+  },
+  {
+    "prerequisite",
+    function(q, _, who)
+      for _, id in ipairs(q.preQuestGroup or {}) do
+        if not who.done(id) then return "needs quest " .. id .. " turned in first" end
+      end
+      local single = q.preQuestSingle or {}
+      if #single == 0 then return nil end
+      for _, id in ipairs(single) do
+        if who.done(id) then return nil end
+      end
+      return "needs one of quests " .. table.concat(single, ", ") .. " turned in first"
+    end,
+  },
+  {
+    "item",
+    function(q, _, who)
+      local item = q.startItem
+      if not (item and item.rewardOf and who.items) or (who.items(item.id) or 0) > 0 then return nil end
+      return "needs "
+        .. (item.name or ("item " .. item.id))
+        .. ", the reward of quest "
+        .. table.concat(item.rewardOf, " or ")
+    end,
+  },
+  {
+    "parent",
+    function(_, r, who)
+      local parent = r.parent
+      if parent and parent > 0 and not who.inLog(parent) then
+        return "needs quest " .. parent .. " in your quest log"
+      end
+    end,
+  },
+  {
+    "chain",
+    function(_, r, who)
+      local nextQuest = r.nextInChain
+      if nextQuest and nextQuest > 0 and (who.done(nextQuest) or who.inLog(nextQuest)) then
+        return "you are past it: quest " .. nextQuest .. " is taken"
+      end
+    end,
+  },
+  {
+    "exclusive",
+    function(_, r, who)
+      local taken = firstTaken(r.exclusiveTo, who)
+      if taken then return "you took quest " .. taken .. " instead" end
+    end,
+  },
+  {
+    "spell",
+    function(_, r, who)
+      local spell = r.spell
+      if not spell or spell == 0 or not who.knows then return nil end
+      local known = who.knows(math.abs(spell))
+      if spell > 0 and not known then return "needs spell " .. spell end
+      if spell < 0 and known then return "not once you know spell " .. -spell end
+    end,
+  },
+  {
+    "disabled",
+    function(_, r, who)
+      local by = r.disabledBy
+      if by and by > 0 and who.inLog(by) then return "closed while quest " .. by .. " is in your log" end
+      local untilDone = r.untilDone
+      if untilDone and untilDone > 0 and who.done(untilDone) then
+        return "gone once quest " .. untilDone .. " is done"
+      end
+    end,
+  },
+  {
+    "breadcrumb",
+    function(_, r, who)
+      local target = r.breadcrumbFor
+      if target and target > 0 and (who.done(target) or who.inLog(target)) then
+        return "the quest it leads to (" .. target .. ") is taken"
+      end
+    end,
+  },
 }
 
 function Rules.Why(q, r, who)
@@ -124,11 +195,13 @@ end
 local RAID, PERIODIC = 64, { 4096, 32768 }
 -- The game's quest tag ids (QuestieDB.questTagIds) that mark a group quest.
 -- https://github.com/Questie/Questie/blob/master/Database/QuestieDB.lua
-local GROUP_TAGS = {[1] = true, [62] = true, [81] = true, [88] = true, [89] = true }
+local GROUP_TAGS = { [1] = true, [62] = true, [81] = true, [88] = true, [89] = true }
 
 local function repeatable(r)
   if r.special and api.HasBit(r.special, 1) then return true end
-  for _, f in ipairs(PERIODIC) do if r.flags and api.HasBit(r.flags, f) then return true end end
+  for _, f in ipairs(PERIODIC) do
+    if r.flags and api.HasBit(r.flags, f) then return true end
+  end
   return false
 end
 
@@ -146,9 +219,7 @@ local SUFFIX = { [1] = "+", [81] = "D", [62] = "R", [88] = "R", [89] = "R", [85]
 
 function Rules.TagSuffix(tag) return SUFFIX[tag or 0] or "" end
 
-function Rules.LevelTag(level, tag)
-  return "[" .. tostring(level or "?") .. Rules.TagSuffix(tag) .. "] "
-end
+function Rules.LevelTag(level, tag) return "[" .. tostring(level or "?") .. Rules.TagSuffix(tag) .. "] " end
 
 -- Forever's lowest quest XP share, in tenths: a quest far below the player still pays half (installed Questie
 -- QuestieXP.lua:67-77, "On Forever the fractions are 100% 80% 60% 50%"; 13 measured turn-ins, tests/lua/quest-rules.spec.lua).
@@ -180,7 +251,14 @@ function Rules.ItemSource(o, npc, rate)
   for _, id in ipairs(o.npcs or {}) do
     local row = npc(id)
     if row then
-      npcs[#npcs + 1] = { id = row.id, name = row.name, rank = row.rank, points = row.points, paths = row.paths, rate = rate and rate(id) or nil }
+      npcs[#npcs + 1] = {
+        id = row.id,
+        name = row.name,
+        rank = row.rank,
+        points = row.points,
+        paths = row.paths,
+        rate = rate and rate(id) or nil,
+      }
     end
   end
   local n, m = #npcs, #objects
@@ -231,7 +309,8 @@ local function progressed(q)
 end
 
 local function onTheWay(q)
-  local what = (q.near and q.endNear and "its objectives and turn-in are") or (q.near and "its objectives are")
+  local what = (q.near and q.endNear and "its objectives and turn-in are")
+    or (q.near and "its objectives are")
     or (q.endNear and "its turn-in is")
   if not what then return nil end
   local done = progressed(q)
@@ -282,7 +361,9 @@ function Rules.Triage(q, who)
   if way then return "keep", way end
   local done = progressed(q)
   done = done and (", " .. done) or ""
-  if isGray then return "abandon", "grey" .. (q.xp > 0 and (", " .. q.xp .. " xp") or "") .. ", off the route" .. done end
+  if isGray then
+    return "abandon", "grey" .. (q.xp > 0 and (", " .. q.xp .. " xp") or "") .. ", off the route" .. done
+  end
   local why = q.near and "too little for the time" or "its objectives far from it"
   return "abandon", string.format("low xp (%d), off the route, %s", q.xp, why) .. done
 end
@@ -291,7 +372,9 @@ function Rules.DoneWith(q, judged)
   for _, other in ipairs(judged) do
     if other.bucket == "keep" and other.q.inside and other.q.place == q.place then
       for _, a in ipairs(other.q.finishers or {}) do
-        for _, b in ipairs(q.finishers or {}) do if a == b then return other.q end end
+        for _, b in ipairs(q.finishers or {}) do
+          if a == b then return other.q end
+        end
       end
     end
   end

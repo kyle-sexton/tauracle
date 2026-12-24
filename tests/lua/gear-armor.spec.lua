@@ -37,16 +37,24 @@ local SUBCLASS = { Cloth = 1, Leather = 2, Mail = 3, Plate = 4 }
 local best = {}
 for class, c in pairs(__bestArmor.classes) do
   best[class] = {}
-  for name, from in pairs(c.from) do best[class][SUBCLASS[name]] = from end
+  for name, from in pairs(c.from) do
+    best[class][SUBCLASS[name]] = from
+  end
 end
 
-local CLASS_ID = { WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, SHAMAN = 7, MAGE = 8, WARLOCK = 9, DRUID = 11 }
+local CLASS_ID =
+  { WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, SHAMAN = 7, MAGE = 8, WARLOCK = 9, DRUID = 11 }
 local CLASS = {}
 local plans, defaults, scales = {}, {}, {}
 for class, id in pairs(CLASS_ID) do
   CLASS[id] = class
-  plans[id] = { [1] = { scale = { class = id, spec = 1, name = class }, usable = { armor = { 0, 1, 2, 3, 4, 6 }, weapons = {} },
-    sourcePriority = { ItemValue = { Score = { "Pawn" } } } } }
+  plans[id] = {
+    [1] = {
+      scale = { class = id, spec = 1, name = class },
+      usable = { armor = { 0, 1, 2, 3, 4, 6 }, weapons = {} },
+      sourcePriority = { ItemValue = { Score = { "Pawn" } } },
+    },
+  }
   defaults[id] = 1
   scales[id] = { [1] = { Stamina = 1 } }
 end
@@ -94,24 +102,35 @@ local CASES = {
 
 describe("Gear service, each class's best armor by level", function()
   local count = 0
-  for _ in pairs(CASES) do count = count + 1 end
+  for _ in pairs(CASES) do
+    count = count + 1
+  end
   it("covers all nine classes", function() expect(count).to_equal(9) end)
 
   for _, class in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "SHAMAN", "ROGUE", "DRUID", "MAGE", "PRIEST", "WARLOCK" }) do
     for _, lvl in ipairs({ 1, 39, 40, 60 }) do
       local wants = lvl < 40 and CASES[class].before or CASES[class].after
       local ok = {}
-      for _, name in ipairs(wants) do ok[name] = true end
+      for _, name in ipairs(wants) do
+        ok[name] = true
+      end
       for id, name in ipairs(NAMES) do
-        it(string.format("%s at level %d: %s %s", class, lvl, name, ok[name] and "is a best type" or "is wrong armor"), function()
-          classId, level = CLASS_ID[class], lvl
-          ns.ItemReader.Reset()
-          local v = G:EvaluateItem(link(id))
-          expect(v.usable).to_equal(true)
-          expect(v.score).to_equal(5)
-          if ok[name] then expect(v.wrongArmor).to_be_nil() else expect(v.wrongArmor).to_equal(true) end
-          expect(v.fromLevel).to_be_nil()
-        end)
+        it(
+          string.format("%s at level %d: %s %s", class, lvl, name, ok[name] and "is a best type" or "is wrong armor"),
+          function()
+            classId, level = CLASS_ID[class], lvl
+            ns.ItemReader.Reset()
+            local v = G:EvaluateItem(link(id))
+            expect(v.usable).to_equal(true)
+            expect(v.score).to_equal(5)
+            if ok[name] then
+              expect(v.wrongArmor).to_be_nil()
+            else
+              expect(v.wrongArmor).to_equal(true)
+            end
+            expect(v.fromLevel).to_be_nil()
+          end
+        )
       end
     end
   end

@@ -10,7 +10,11 @@ local function fake()
   o.IsShown = function(self) return self.shown end
   o.CreateFontString = function() return fake() end
   o.CreateTexture = function() return fake() end
-  return setmetatable(o, { __index = function() return function() end end })
+  return setmetatable(o, {
+    __index = function()
+      return function() end
+    end,
+  })
 end
 api.CreateFrame = function() return fake() end
 api.Global = function(name) return name == "TauracleData" and TauracleData or fake() end
@@ -62,10 +66,22 @@ local function toMap(inst, wx, wy, m)
 end
 api.MapPosFromWorld = function(inst, x, y, m) return toMap(inst, x, y, m) end
 api.WorldToMap = function(inst, x, y, m) return toMap(inst, x, y, m) end
-api.MapZone = function(m) local r = MAPS[m] return r and r.type == 3 and m or nil end
-api.MapType = function(m) local r = MAPS[m] return r and r.type end
-api.MapName = function(m) local r = MAPS[m] return r and r.name or (m and tostring(m)) end
-api.MapContinent = function(m) local r = MAPS[m] return r and r.inst end
+api.MapZone = function(m)
+  local r = MAPS[m]
+  return r and r.type == 3 and m or nil
+end
+api.MapType = function(m)
+  local r = MAPS[m]
+  return r and r.type
+end
+api.MapName = function(m)
+  local r = MAPS[m]
+  return r and r.name or (m and tostring(m))
+end
+api.MapContinent = function(m)
+  local r = MAPS[m]
+  return r and r.inst
+end
 
 H = { class = "DRUID", race = "Tauren", now = 1000, hostile = false, P = {} }
 api.PlayerWorldPosition = function() return H.P.x, H.P.y, H.P.inst end
@@ -78,7 +94,10 @@ api.IsQuestCompleted = function(q) return H.done[q] == true end
 api.IsQuestInLog = function(q) return H.inLog[q] == true end
 api.IsQuestComplete = function(q) return H.complete[q] == true end
 api.QuestObjectiveDone = function(q, i) return H.complete[q] == true or (H.objDone[q] and H.objDone[q][i]) == true end
-api.QuestObjectiveCount = function(q) local i = qs:Quest(q) return math.max(1, #(i and i.objectives or {})) end
+api.QuestObjectiveCount = function(q)
+  local i = qs:Quest(q)
+  return math.max(1, #(i and i.objectives or {}))
+end
 api.QuestObjectives = function(q)
   local out = {}
   for i = 1, api.QuestObjectiveCount(q) do
@@ -96,7 +115,12 @@ reg:Register(ns.SourceAdapters.NextStep)
 reg:Register(ns.SourceAdapters.RestedXPTravel)
 reg:Load()
 ns.Sources = reg
-ns.RouteChoices = { Skipped = function() return {} end, Excluded = function() return nil end, Note = function() return nil end, Forget = function() end }
+ns.RouteChoices = {
+  Skipped = function() return {} end,
+  Excluded = function() return nil end,
+  Note = function() return nil end,
+  Forget = function() end,
+}
 
 function H.stand(m, x, y)
   H.P.x, H.P.y, H.P.inst = api.MapToWorld(m, x, y)
@@ -123,7 +147,9 @@ end
 function H.ready(q)
   local p = qs:Prerequisites(q)
   for _, list in ipairs(p and { p.group or {}, p.single or {} } or {}) do
-    for _, id in ipairs(list) do H.done[id] = true end
+    for _, id in ipairs(list) do
+      H.done[id] = true
+    end
   end
 end
 
@@ -167,7 +193,11 @@ local function begin(id, class, race, level, variant)
   local s = H.step(id, variant)
   for _, e in ipairs(s.elements) do
     if e.questId then
-      if e.kind == "accept" then H.ready(e.questId) else H.inLog[e.questId] = true end
+      if e.kind == "accept" then
+        H.ready(e.questId)
+      else
+        H.inLog[e.questId] = true
+      end
       if e.kind == "turnin" then H.complete[e.questId] = true end
     end
   end
@@ -183,8 +213,14 @@ function H.probe(id, opts)
   local aim, plan = H.aim(s), H.guide(s)
   local function yards(p, to) return p and p.uiMapId and to and H.yards(p, to) or nil end
   local to = opts.near or guide
-  return { guide = guide, aim = aim, plan = plan, aimYards = yards(aim and aim.point, to), arrowYards = yards(plan and plan.arrow, to),
-    questId = s.elements[1] and s.elements[1].questId }
+  return {
+    guide = guide,
+    aim = aim,
+    plan = plan,
+    aimYards = yards(aim and aim.point, to),
+    arrowYards = yards(plan and plan.arrow, to),
+    questId = s.elements[1] and s.elements[1].questId,
+  }
 end
 
 function H.train(id, opts)
@@ -200,16 +236,38 @@ function H.train(id, opts)
   ns.Settings:Set("routeFlightPaths", false)
   ns.Settings:Set("classQuests", "off")
   route.Refresh = refresh
-  ns.Facade.Training = { Priorities = function()
-    return { key = { { spellId = 1079, level = 28 } }, minor = {}, keyNames = { "Rip" }, minorNames = {}, waited = 2,
-      affordable = true, minorAffordable = false, priceText = "1g", needText = "0", keyCost = "1 skill, 1g", allCost = "1 skill, 1g",
-      quests = {} }
-  end }
+  ns.Facade.Training = {
+    Priorities = function()
+      return {
+        key = { { spellId = 1079, level = 28 } },
+        minor = {},
+        keyNames = { "Rip" },
+        minorNames = {},
+        waited = 2,
+        affordable = true,
+        minorAffordable = false,
+        priceText = "1g",
+        needText = "0",
+        keyCost = "1 skill, 1g",
+        allCost = "1 skill, 1g",
+        quests = {},
+      }
+    end,
+  }
   local ctx = H.ctx()
   ctx.mark = { id = id }
   local current = route:Current(ctx)
   ns.Facade.Training = nil
   local v = current and current.value
-  return v and { id = v.id, text = v.text, trip = v.trip, point = pt(v.point and { uiMapId = v.point.uiMapId, x = v.point.zx, y = v.point.zy }),
-    town = v.fly and v.fly.town, fly = v.fly and v.fly.to, guided = current.guided and current.guided.id } or nil
+  return v
+      and {
+        id = v.id,
+        text = v.text,
+        trip = v.trip,
+        point = pt(v.point and { uiMapId = v.point.uiMapId, x = v.point.zx, y = v.point.zy }),
+        town = v.fly and v.fly.town,
+        fly = v.fly and v.fly.to,
+        guided = current.guided and current.guided.id,
+      }
+    or nil
 end

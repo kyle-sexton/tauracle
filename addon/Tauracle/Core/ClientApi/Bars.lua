@@ -18,13 +18,18 @@ function ClientApi.SpellbookTop()
     if li and plain(li.offSpecID) == nil then
       local offset = plain(li.itemIndexOffset) or 0
       for slot = offset + 1, offset + (plain(li.numSpellBookItems) or 0) do
-        if plain(book.GetSpellBookItemType(slot, bank)) == spellKind and plain(book.IsSpellBookItemPassive(slot, bank)) ~= true
-          and not (lowRank and plain(lowRank(slot, bank)) == true) then
+        if
+          plain(book.GetSpellBookItemType(slot, bank)) == spellKind
+          and plain(book.IsSpellBookItemPassive(slot, bank)) ~= true
+          and not (lowRank and plain(lowRank(slot, bank)) == true)
+        then
           local info = book.GetSpellBookItemInfo(slot, bank)
           local name, id = info and plain(info.name), info and plain(info.spellID)
           if name and id then
             -- The book lists ranks lowest first: a later one of the same name is the higher rank.
-            if at[name] then out[at[name]].id = id else
+            if at[name] then
+              out[at[name]].id = id
+            else
               out[#out + 1] = { name = name, id = id }
               at[name] = #out
             end
@@ -66,8 +71,14 @@ function ClientApi.KnownMounts()
   for _, mountId in ipairs(journal.GetMountIDs() or {}) do
     local name, spellId, _, _, usable, _, _, factionOnly, faction, hidden, collected = journal.GetMountInfoByID(mountId)
     if plain(collected) and not plain(hidden) and plain(name) then
-      out[#out + 1] = { id = plain(mountId), name = plain(name), spell = plain(spellId), usable = plain(usable) == true,
-        faction = plain(factionOnly) and FACTION[plain(faction)] or nil, type = mountType(journal, mountId) }
+      out[#out + 1] = {
+        id = plain(mountId),
+        name = plain(name),
+        spell = plain(spellId),
+        usable = plain(usable) == true,
+        faction = plain(factionOnly) and FACTION[plain(faction)] or nil,
+        type = mountType(journal, mountId),
+      }
     end
   end
   return out

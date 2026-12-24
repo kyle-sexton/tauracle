@@ -24,7 +24,9 @@ local frame = {
 ns.ClientApi.CreateFrame = function() return frame end
 
 local function has(list, value)
-  for _, v in ipairs(list) do if v == value then return true end end
+  for _, v in ipairs(list) do
+    if v == value then return true end
+  end
   return false
 end
 

@@ -7,20 +7,28 @@ local Plan = {}
 function Plan:Use(plan) self.current = plan end
 
 local function has(list, value)
-  for _, v in ipairs(list or {}) do if v == value then return true end end
+  for _, v in ipairs(list or {}) do
+    if v == value then return true end
+  end
   return false
 end
 
 local function copyOf(t)
   local out = {}
-  for k, v in pairs(t) do out[k] = v end
+  for k, v in pairs(t) do
+    out[k] = v
+  end
   return out
 end
 
 function Plan.ForMode(plan, mode)
   local varies = false
-  for _, m in ipairs(plan.macros or {}) do if m.modes then varies = true end end
-  for _, b in ipairs(plan.buffs or {}) do if b.modes then varies = true end end
+  for _, m in ipairs(plan.macros or {}) do
+    if m.modes then varies = true end
+  end
+  for _, b in ipairs(plan.buffs or {}) do
+    if b.modes then varies = true end
+  end
   if not varies then return plan end
   local out = copyOf(plan)
   if plan.macros then
@@ -30,7 +38,9 @@ function Plan.ForMode(plan, mode)
       if over ~= "skip" then
         local copy = copyOf(m)
         copy.modes = nil
-        for k, v in pairs(type(over) == "table" and over or {}) do copy[k] = v end
+        for k, v in pairs(type(over) == "table" and over or {}) do
+          copy[k] = v
+        end
         out.macros[#out.macros + 1] = copy
       end
     end
@@ -89,7 +99,9 @@ local function splitClause(clause)
     if not close then break end
     conds[#conds + 1] = string.sub(text, at + 1, close - 1)
     at = close + 1
-    while string.sub(text, at, at) == " " do at = at + 1 end
+    while string.sub(text, at, at) == " " do
+      at = at + 1
+    end
   end
   return conds, string.sub(text, at)
 end
@@ -181,7 +193,8 @@ function Plan:Get()
   local plan, mode, grouped = self.current or generatedPlan(), self:Profile(), self:Grouped()
   local cached = self.resolved
   if cached and cached.plan == plan and cached.mode == mode and cached.grouped == grouped then return cached.value end
-  self.resolved = { plan = plan, mode = mode, grouped = grouped, value = Plan.ForGroup(Plan.ForMode(plan, mode), grouped) }
+  self.resolved =
+    { plan = plan, mode = mode, grouped = grouped, value = Plan.ForGroup(Plan.ForMode(plan, mode), grouped) }
   return self.resolved.value
 end
 
@@ -196,7 +209,8 @@ function Plan:WizardDone() return choice().wizardDone == true end
 
 function Plan:SaveChoice(spec, mode, safe)
   local c = self:Character()
-  c.schema, c.spec, c.mode, c.safe, c.wizardDone = 1, spec, mode == "complete" and "complete" or "fast", safe == true, true
+  c.schema, c.spec, c.mode, c.safe, c.wizardDone =
+    1, spec, mode == "complete" and "complete" or "fast", safe == true, true
 end
 
 function Plan:Goal() return self:Mode() == "complete" and "complete" or (self:Safe() and "safe" or "fast") end

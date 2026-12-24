@@ -35,10 +35,14 @@ end
 function Onboarding.Specs(classId)
   local byId = generated().specs[classId] or {}
   local ids = {}
-  for id in pairs(byId) do ids[#ids + 1] = id end
+  for id in pairs(byId) do
+    ids[#ids + 1] = id
+  end
   table.sort(ids)
   local entries = {}
-  for i, id in ipairs(ids) do entries[i] = { label = byId[id].name, value = id } end
+  for i, id in ipairs(ids) do
+    entries[i] = { label = byId[id].name, value = id }
+  end
   return entries
 end
 
@@ -49,7 +53,9 @@ end
 
 local function tabPoints(tabs)
   local list = {}
-  for i, tab in ipairs(tabs) do list[i] = tab.points end
+  for i, tab in ipairs(tabs) do
+    list[i] = tab.points
+  end
   return list
 end
 
@@ -59,12 +65,17 @@ function Onboarding.Groups(settings)
     local options = {}
     for _, o in ipairs(settings:Options(name)) do
       if o.kind == nil then
-        options[#options + 1] = { key = o.key, label = o.label, description = o.description, recommended = o.recommended }
+        options[#options + 1] =
+          { key = o.key, label = o.label, description = o.description, recommended = o.recommended }
       end
     end
     if #options > 0 then
       local group = { name = name, options = options, always = name == COMBAT }
-      if group.always then combat = group else groups[#groups + 1] = group end
+      if group.always then
+        combat = group
+      else
+        groups[#groups + 1] = group
+      end
     end
   end
   groups[#groups + 1] = combat
@@ -75,8 +86,15 @@ local Flow = {}
 Flow.__index = Flow
 
 function Flow.New(input)
-  return setmetatable({ input = input, goal = input.goal, spec = input.spec, keep = input.keep == true,
-    edits = {}, skipped = {}, current = "goal" }, Flow)
+  return setmetatable({
+    input = input,
+    goal = input.goal,
+    spec = input.spec,
+    keep = input.keep == true,
+    edits = {},
+    skipped = {},
+    current = "goal",
+  }, Flow)
 end
 
 function Flow:Steps()
@@ -104,13 +122,28 @@ end
 function Flow:Current()
   local steps, i = at(self)
   local step = steps[i]
-  local view = { id = step.id, kind = step.group and "group" or step.id, number = i, count = #steps, first = i == 1,
-    last = i == #steps, goal = self.goal, spec = self.spec, keep = self.keep, canKeep = self.input.keep == true }
+  local view = {
+    id = step.id,
+    kind = step.group and "group" or step.id,
+    number = i,
+    count = #steps,
+    first = i == 1,
+    last = i == #steps,
+    goal = self.goal,
+    spec = self.spec,
+    keep = self.keep,
+    canKeep = self.input.keep == true,
+  }
   if step.group then
     view.options = {}
     for j, o in ipairs(step.group.options) do
-      view.options[j] = { key = o.key, label = o.label, description = o.description, value = self:Value(o),
-        recommended = o.recommended[self.goal] }
+      view.options[j] = {
+        key = o.key,
+        label = o.label,
+        description = o.description,
+        value = self:Value(o),
+        recommended = o.recommended[self.goal],
+      }
     end
   end
   return view
@@ -143,7 +176,8 @@ function Flow:SetValue(key, value) self.edits[key] = value end
 function Flow:SetKeep(keep) self.keep = keep == true end
 
 function Flow:Result()
-  local result = { goal = self.goal, spec = self.spec, values = {}, steps = { "goal", "spec" }, skipped = {}, kept = {} }
+  local result =
+    { goal = self.goal, spec = self.spec, values = {}, steps = { "goal", "spec" }, skipped = {}, kept = {} }
   for _, id in ipairs({ "goal", "spec" }) do
     if self.skipped[id] then result.skipped[#result.skipped + 1] = id end
   end
@@ -154,7 +188,9 @@ function Flow:Result()
     elseif self.skipped[group.name] then
       result.skipped[#result.skipped + 1] = group.name
     else
-      for _, o in ipairs(group.options) do result.values[#result.values + 1] = { key = o.key, value = self:Value(o) } end
+      for _, o in ipairs(group.options) do
+        result.values[#result.values + 1] = { key = o.key, value = self:Value(o) }
+      end
     end
   end
   return result
@@ -168,9 +204,15 @@ function Onboarding:Model()
   local preselect = self.Preselect(classId, tabPoints(tabs))
   local mode = ns.Plan:Goal()
   return {
-    classId = classId, classFile = api.PlayerClass(), className = api.PlayerClassName(), tabs = tabs,
-    preselect = preselect, spec = ns.Plan:WizardDone() and ns.Plan:Spec() or preselect,
-    specs = self.Specs(classId), modes = MODES, mode = mode,
+    classId = classId,
+    classFile = api.PlayerClass(),
+    className = api.PlayerClassName(),
+    tabs = tabs,
+    preselect = preselect,
+    spec = ns.Plan:WizardDone() and ns.Plan:Spec() or preselect,
+    specs = self.Specs(classId),
+    modes = MODES,
+    mode = mode,
   }
 end
 
@@ -186,10 +228,17 @@ function Onboarding:Finish(model, result)
   end
   ns.Settings:MarkSetUp()
   local data = {
-    class = model.classFile, preselect = model.preselect, preselectName = specName(model.classId, model.preselect),
-    spec = result.spec, specName = specName(model.classId, result.spec), mode = goal,
-    steps = table.concat(result.steps, ","), skipped = table.concat(result.skipped, ","),
-    kept = table.concat(result.kept, ","), written = written, done = true,
+    class = model.classFile,
+    preselect = model.preselect,
+    preselectName = specName(model.classId, model.preselect),
+    spec = result.spec,
+    specName = specName(model.classId, result.spec),
+    mode = goal,
+    steps = table.concat(result.steps, ","),
+    skipped = table.concat(result.skipped, ","),
+    kept = table.concat(result.kept, ","),
+    written = written,
+    done = true,
   }
   for i, tab in ipairs(model.tabs) do
     data["tab" .. i] = tostring(tab.name) .. ":" .. tostring(tab.points)
@@ -203,8 +252,12 @@ end
 function Onboarding:Open()
   ns.CombatQueue:Run(function()
     local model = Onboarding:Model()
-    local flow = Flow.New({ goal = model.mode, spec = model.spec, groups = Onboarding.Groups(ns.Settings),
-      keep = ns.Settings:AccountSetUp() })
+    local flow = Flow.New({
+      goal = model.mode,
+      spec = model.spec,
+      groups = Onboarding.Groups(ns.Settings),
+      keep = ns.Settings:AccountSetUp(),
+    })
     ns.Wizard:Show(model, flow, function(result) Onboarding:Finish(model, result) end)
   end)
 end
@@ -217,8 +270,13 @@ function Onboarding:CheckRespec(event)
   if not (specs[preselect] and specs[saved]) or specs[preselect].tab == specs[saved].tab then return end
   if self.noticed == preselect then return end
   self.noticed = preselect
-  ns.Notices:Say(string.format("Tauracle: your talent points now point to %s, not %s. /taur setup to choose again.",
-    specs[preselect].name, specs[saved].name))
+  ns.Notices:Say(
+    string.format(
+      "Tauracle: your talent points now point to %s, not %s. /taur setup to choose again.",
+      specs[preselect].name,
+      specs[saved].name
+    )
+  )
   ns.Journal:Append("spec-notice", tostring(api.PlayerClass()), { event = event, preselect = preselect, spec = saved })
 end
 

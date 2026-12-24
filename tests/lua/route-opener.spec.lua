@@ -69,10 +69,17 @@ api.PlayerGender = function() return "MALE" end
 api.Locale = function() return "enUS" end
 
 local registry = ns.SourceRegistry.New()
-registry:Register({ id = "Quests", trust = "verified", probe = function() return true end, provides = { QuestSource = {
-  Quest = function(_, q) return quests[q] end,
-  Followers = function(_, q) return opens[q] end,
-} } })
+registry:Register({
+  id = "Quests",
+  trust = "verified",
+  probe = function() return true end,
+  provides = {
+    QuestSource = {
+      Quest = function(_, q) return quests[q] end,
+      Followers = function(_, q) return opens[q] end,
+    },
+  },
+})
 registry:Load()
 ns.Sources = registry
 
@@ -82,9 +89,24 @@ local HUNT, CLAW = 901, 902
 local function hunt(opener, follower)
   HUNT, CLAW = HUNT + 2, CLAW + 2
   done, log, level = {}, {}, 29
-  quests = { [HUNT] = { id = HUNT, name = "Hunt", level = 20, requiredLevel = 20, objectives = {}, starters = { 7 }, finishers = { 7 } }, [CLAW] = { id = CLAW, name = "Claw", level = 30, requiredLevel = 20, objectives = {} } }
-  for k, v in pairs(opener or {}) do quests[HUNT][k] = v end
-  for k, v in pairs(follower or {}) do quests[CLAW][k] = v end
+  quests = {
+    [HUNT] = {
+      id = HUNT,
+      name = "Hunt",
+      level = 20,
+      requiredLevel = 20,
+      objectives = {},
+      starters = { 7 },
+      finishers = { 7 },
+    },
+    [CLAW] = { id = CLAW, name = "Claw", level = 30, requiredLevel = 20, objectives = {} },
+  }
+  for k, v in pairs(opener or {}) do
+    quests[HUNT][k] = v
+  end
+  for k, v in pairs(follower or {}) do
+    quests[CLAW][k] = v
+  end
   opens = { [HUNT] = { CLAW } }
 end
 

@@ -5,14 +5,44 @@ local api = ns.ClientApi
 local Automation = { doneBy = {}, latched = false }
 
 local OVERLAPS = {
-  { job = "sellJunk", option = "sellJunk", addon = "EnhanceQoL", setting = "sellAllJunk", status = "EnhanceQoL already sells junk" },
-  { job = "handIn", option = "questAutomation", addon = "DialogueUI", setting = "AutoCompleteQuest", status = "DialogueUI already completes quests" },
-  { job = "gossip", option = "questAutomation", addon = "DialogueUI", setting = "AutoSelectGossip", status = "DialogueUI already picks gossip" },
-  { job = "skipGossip", option = "routeGossip", addon = "DialogueUI", setting = "AutoSelectGossip", status = "DialogueUI already picks lone gossip options" },
+  {
+    job = "sellJunk",
+    option = "sellJunk",
+    addon = "EnhanceQoL",
+    setting = "sellAllJunk",
+    status = "EnhanceQoL already sells junk",
+  },
+  {
+    job = "handIn",
+    option = "questAutomation",
+    addon = "DialogueUI",
+    setting = "AutoCompleteQuest",
+    status = "DialogueUI already completes quests",
+  },
+  {
+    job = "gossip",
+    option = "questAutomation",
+    addon = "DialogueUI",
+    setting = "AutoSelectGossip",
+    status = "DialogueUI already picks gossip",
+  },
+  {
+    job = "skipGossip",
+    option = "routeGossip",
+    addon = "DialogueUI",
+    setting = "AutoSelectGossip",
+    status = "DialogueUI already picks lone gossip options",
+  },
 }
 local JOB_OPTION = {
-  accept = "questAutomation", handIn = "questAutomation", gossip = "questAutomation", sellJunk = "sellJunk",
-  fly = "routeFlight", hearth = "routeHearth", gossipOption = "routeGossip", skipGossip = "routeGossip",
+  accept = "questAutomation",
+  handIn = "questAutomation",
+  gossip = "questAutomation",
+  sellJunk = "sellJunk",
+  fly = "routeFlight",
+  hearth = "routeHearth",
+  gossipOption = "routeGossip",
+  skipGossip = "routeGossip",
 }
 local WINDOW_JOBS = { accept = true, handIn = true, gossip = true }
 local ESCORT_TAG = 84
@@ -28,13 +58,13 @@ function Automation:ReadOverlaps()
     end
   end
   self.doneBy = doneBy
-  for _, option in ipairs({ "questAutomation", "sellJunk", "routeGossip" }) do ns.Settings:SetStatus(option, statuses[option]) end
+  for _, option in ipairs({ "questAutomation", "sellJunk", "routeGossip" }) do
+    ns.Settings:SetStatus(option, statuses[option])
+  end
   if any then ns.Journal:Append("overlap", "automation", doneBy) end
 end
 
-function Automation:Allowed(job)
-  return ns.Features:IsOn(JOB_OPTION[job]) and self.doneBy[job] == nil
-end
+function Automation:Allowed(job) return ns.Features:IsOn(JOB_OPTION[job]) and self.doneBy[job] == nil end
 
 function Automation:On(job)
   if not self:Allowed(job) then return false end
@@ -45,9 +75,7 @@ function Automation:On(job)
   return not (WINDOW_JOBS[job] and self.latched)
 end
 
-function Automation:Done(action, subject)
-  ns.Journal:Append("auto", tostring(subject or action), { action = action })
-end
+function Automation:Done(action, subject) ns.Journal:Append("auto", tostring(subject or action), { action = action }) end
 
 local function withoutArticle(name) return (string.gsub(name or "", "^[Tt]he ", "")) end
 
@@ -73,7 +101,9 @@ local function allowedNpc(unit)
 end
 
 function Automation:MayAccept(questId)
-  if questId and ((policy().accept or {})[questId] or (ns.Facade.Quests and ns.Facade.Quests:Tag(questId) == ESCORT_TAG)) then
+  if
+    questId and ((policy().accept or {})[questId] or (ns.Facade.Quests and ns.Facade.Quests:Tag(questId) == ESCORT_TAG))
+  then
     return false
   end
   if ns.Plan:Mode() == "complete" then return true end
@@ -82,7 +112,9 @@ function Automation:MayAccept(questId)
   local window, ctx = ns.Facade.Route:Window()
   for _, item in ipairs(window or {}) do
     for _, element in ipairs(item.step.elements) do
-      if element.kind == "accept" and element.questId == questId and ns.RouteFilter.Applies(element.filter, ctx) then return true end
+      if element.kind == "accept" and element.questId == questId and ns.RouteFilter.Applies(element.filter, ctx) then
+        return true
+      end
     end
   end
   return false
@@ -126,14 +158,23 @@ ns.Events:On("QUEST_DETAIL", function()
 end)
 
 ns.Events:On("QUEST_PROGRESS", function()
-  if not Automation:On("handIn") or not api.QuestCompletable() or not allowedNpc("questnpc") or not mayTurnIn(api.QuestId()) then return end
+  if
+    not Automation:On("handIn")
+    or not api.QuestCompletable()
+    or not allowedNpc("questnpc")
+    or not mayTurnIn(api.QuestId())
+  then
+    return
+  end
   api.CompleteQuest()
   Automation:Done("complete", api.QuestId())
 end)
 
 ns.Events:On("QUEST_COMPLETE", function()
   local choices = api.QuestChoices()
-  if not Automation:On("handIn") or choices > 1 or not allowedNpc("questnpc") or not mayTurnIn(api.QuestId()) then return end
+  if not Automation:On("handIn") or choices > 1 or not allowedNpc("questnpc") or not mayTurnIn(api.QuestId()) then
+    return
+  end
   api.TakeReward(choices == 1 and 1 or nil)
   Automation:Done("reward", api.QuestId())
 end)

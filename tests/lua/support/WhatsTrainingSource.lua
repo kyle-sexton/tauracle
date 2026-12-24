@@ -7,7 +7,9 @@ local function data() return ns.TrainerData or {} end
 local function forRace(s, race)
   if s.race == nil and s.races == nil then return true end
   if s.races == nil then return s.race == race end
-  for _, r in ipairs(s.races) do if r == race then return true end end
+  for _, r in ipairs(s.races) do
+    if r == race then return true end
+  end
   return false
 end
 
@@ -19,7 +21,13 @@ function TrainerSource:SpellsFor(classFile, faction, level, race)
     if spellLevel <= level then
       for _, s in ipairs(spells) do
         if (s.faction == nil or s.faction == faction) and forRace(s, race) then
-          out[#out + 1] = { spellId = s.id, level = spellLevel, cost = s.cost, requiredIds = s.requiredIds, requiredTalentId = s.requiredTalentId }
+          out[#out + 1] = {
+            spellId = s.id,
+            level = spellLevel,
+            cost = s.cost,
+            requiredIds = s.requiredIds,
+            requiredTalentId = s.requiredTalentId,
+          }
         end
       end
     end
@@ -40,7 +48,9 @@ function TrainerSource:QuestSpells(classFile, race)
     for _, e in ipairs(entries) do
       if forRace({ races = e.races }, race) then
         local maps = {}
-        for _, area in ipairs(e.areas or { e.area }) do maps[#maps + 1] = ns.Zones and ns.Zones:UiMap(area) or nil end
+        for _, area in ipairs(e.areas or { e.area }) do
+          maps[#maps + 1] = ns.Zones and ns.Zones:UiMap(area) or nil
+        end
         out[#out + 1] = { spellId = spellId, level = e.level, quests = e.quests, uiMapIds = maps }
         break
       end
@@ -62,7 +72,8 @@ function TrainerSource:WeaponSkills(classFile, faction)
   local out = {}
   for spellId, w in pairs(data().weapons or {}) do
     if w.classes and w.classes[classFile] then
-      out[#out + 1] = { spellId = spellId, level = w.level, cost = w.cost or 1000, masters = (w.trainers or {})[faction] or {} }
+      out[#out + 1] =
+        { spellId = spellId, level = w.level, cost = w.cost or 1000, masters = (w.trainers or {})[faction] or {} }
     end
   end
   return out
@@ -76,8 +87,14 @@ function TrainerSource:Tomes(classFile)
   local out = {}
   for level, list in pairs(tomes.byLevel or {}) do
     for _, t in ipairs(list) do
-      out[#out + 1] = { itemId = t.itemId, level = level, cost = t.cost, family = t.family, summonId = SUMMONS[t.family],
-        taughtSpell = (tomes.taught or {})[t.itemId] }
+      out[#out + 1] = {
+        itemId = t.itemId,
+        level = level,
+        cost = t.cost,
+        family = t.family,
+        summonId = SUMMONS[t.family],
+        taughtSpell = (tomes.taught or {})[t.itemId],
+      }
     end
   end
   return out
@@ -92,7 +109,9 @@ ns.SourceAdapters.WhatsTraining = {
   provides = { TrainerSource = TrainerSource },
   probe = function()
     local count = 0
-    for _ in pairs(ns.TrainerSpells or {}) do count = count + 1 end
+    for _ in pairs(ns.TrainerSpells or {}) do
+      count = count + 1
+    end
     if count == 0 then return false, "no trainer spells vendored" end
     return true, "classes=" .. count
   end,

@@ -23,9 +23,11 @@
 -- A quest only the aggregated quest data has carries a start, an end and objectives but no name or level (QuestieDB
 -- holds those), so its pins say "quest <id>", as a "Leads to" line does for a quest no source names.
 local ns = __addon_ns
-ns.TestQuestPins.Use(78,
+ns.TestQuestPins.Use(
+  78,
   function() return { id = 77, starts = { { uiMapId = 1438, x = 0.5, y = 0.25 } } } end,
-  function(id) return { id = id, starts = {}, ends = { { uiMapId = 1438, x = 0.3, y = 0.4 } } } end)
+  function(id) return { id = id, starts = {}, ends = { { uiMapId = 1438, x = 0.3, y = 0.4 } } } end
+)
 local said = ns.TestQuestPins.Said
 
 describe("Pins of a quest no source names", function()

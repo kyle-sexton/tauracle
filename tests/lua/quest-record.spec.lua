@@ -50,8 +50,11 @@ end)
 
 describe("ClientApi.QuestPoi", function()
   local cases = {
-    { name = "the quest's row on the map", rows = { { questID = 7, x = 0.1, y = 0.2 }, { questID = 33, x = 0.42, y = 0.66 } },
-      want = { uiMapId = 1429, x = 0.42, y = 0.66 } },
+    {
+      name = "the quest's row on the map",
+      rows = { { questID = 7, x = 0.1, y = 0.2 }, { questID = 33, x = 0.42, y = 0.66 } },
+      want = { uiMapId = 1429, x = 0.42, y = 0.66 },
+    },
     { name = "nil when the quest has no row on the map", rows = { { questID = 7, x = 0.1, y = 0.2 } }, want = nil },
     { name = "nil when the map has no rows", rows = nil, want = nil },
   }
@@ -74,26 +77,39 @@ end)
 
 describe("The game's record of each quest in the log", function()
   local steps = {
-    { name = "stores a quest the first time it is in the log, progress cut from the text, with its map point",
+    {
+      name = "stores a quest the first time it is in the log, progress cut from the text, with its map point",
       run = function()
         log, mapId = { 33 }, 1429
         objectives[33] = { row("Tough Wolf Meat: 0/8", "item", 0, 8) }
         onMap[1429] = { { questID = 33, x = 0.42, y = 0.66 } }
       end,
       quest = 33,
-      want = { questId = 33, objectives = { { type = "item", text = "Tough Wolf Meat", numRequired = 8 } },
-        poi = { uiMapId = 1429, x = 0.42, y = 0.66 }, seenAt = 1000 },
-      journal = { { subject = "33", data = { objectives = 1, poi = true, changed = false } } } },
-    { name = "leaves the record alone when only progress changed",
+      want = {
+        questId = 33,
+        objectives = { { type = "item", text = "Tough Wolf Meat", numRequired = 8 } },
+        poi = { uiMapId = 1429, x = 0.42, y = 0.66 },
+        seenAt = 1000,
+      },
+      journal = { { subject = "33", data = { objectives = 1, poi = true, changed = false } } },
+    },
+    {
+      name = "leaves the record alone when only progress changed",
       run = function()
         clock = 1100
         objectives[33] = { row("Tough Wolf Meat: 5/8", "item", 5, 8) }
       end,
       quest = 33,
-      want = { questId = 33, objectives = { { type = "item", text = "Tough Wolf Meat", numRequired = 8 } },
-        poi = { uiMapId = 1429, x = 0.42, y = 0.66 }, seenAt = 1000 },
-      journal = {} },
-    { name = "records again when the objective list differs from the stored one",
+      want = {
+        questId = 33,
+        objectives = { { type = "item", text = "Tough Wolf Meat", numRequired = 8 } },
+        poi = { uiMapId = 1429, x = 0.42, y = 0.66 },
+        seenAt = 1000,
+      },
+      journal = {},
+    },
+    {
+      name = "records again when the objective list differs from the stored one",
       run = function()
         clock = 1200
         mapId = 1411
@@ -101,10 +117,19 @@ describe("The game's record of each quest in the log", function()
         objectives[33] = { row("Tough Wolf Meat: 5/10", "item", 5, 10), row("Gnoll Paw: 0/4", "item", 0, 4) }
       end,
       quest = 33,
-      want = { questId = 33, objectives = { { type = "item", text = "Tough Wolf Meat", numRequired = 10 },
-        { type = "item", text = "Gnoll Paw", numRequired = 4 } }, poi = { uiMapId = 1411, x = 0.5, y = 0.25 }, seenAt = 1200 },
-      journal = { { subject = "33", data = { objectives = 2, poi = true, changed = true } } } },
-    { name = "stores no map point on a client without C_QuestLog.GetQuestsOnMap",
+      want = {
+        questId = 33,
+        objectives = {
+          { type = "item", text = "Tough Wolf Meat", numRequired = 10 },
+          { type = "item", text = "Gnoll Paw", numRequired = 4 },
+        },
+        poi = { uiMapId = 1411, x = 0.5, y = 0.25 },
+        seenAt = 1200,
+      },
+      journal = { { subject = "33", data = { objectives = 2, poi = true, changed = true } } },
+    },
+    {
+      name = "stores no map point on a client without C_QuestLog.GetQuestsOnMap",
       run = function()
         clock = 1300
         log = { 33, 30 }
@@ -112,9 +137,15 @@ describe("The game's record of each quest in the log", function()
         C_QuestLog.GetQuestsOnMap = nil
       end,
       quest = 30,
-      want = { questId = 30, objectives = { { type = "item", text = "Pendant of the Sea Lion", numRequired = 1 } }, seenAt = 1300 },
-      journal = { { subject = "30", data = { objectives = 1, poi = false, changed = false } } } },
-    { name = "stores a quest with no objectives (talk to someone) as an empty list",
+      want = {
+        questId = 30,
+        objectives = { { type = "item", text = "Pendant of the Sea Lion", numRequired = 1 } },
+        seenAt = 1300,
+      },
+      journal = { { subject = "30", data = { objectives = 1, poi = false, changed = false } } },
+    },
+    {
+      name = "stores a quest with no objectives (talk to someone) as an empty list",
       run = function()
         clock = 1400
         log = { 33, 30, 4641 }
@@ -122,7 +153,8 @@ describe("The game's record of each quest in the log", function()
       end,
       quest = 4641,
       want = { questId = 4641, objectives = {}, seenAt = 1400 },
-      journal = { { subject = "4641", data = { objectives = 0, poi = false, changed = false } } } },
+      journal = { { subject = "4641", data = { objectives = 0, poi = false, changed = false } } },
+    },
   }
   for _, step in ipairs(steps) do
     it(step.name, function()
@@ -142,7 +174,9 @@ describe("The game's record of each quest in the log", function()
   it("keeps at most CAP quests, dropping the one seen longest ago", function()
     local cap = ns.QuestObserved.CAP
     ns.QuestObserved.CAP = 3
-    for id in pairs(stored()) do stored()[id] = nil end
+    for id in pairs(stored()) do
+      stored()[id] = nil
+    end
     for q = 1, 4 do
       clock = 2000 + q
       log = { 100 + q }
@@ -150,7 +184,9 @@ describe("The game's record of each quest in the log", function()
       ns.QuestObserved:Scan()
     end
     local ids = {}
-    for id in pairs(stored()) do ids[#ids + 1] = id end
+    for id in pairs(stored()) do
+      ids[#ids + 1] = id
+    end
     table.sort(ids)
     expect(ids).to_equal({ 102, 103, 104 })
     ns.QuestObserved.CAP = cap

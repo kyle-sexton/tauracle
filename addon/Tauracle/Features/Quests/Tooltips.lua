@@ -29,14 +29,20 @@ function Tooltips:NpcLines(npcId)
       local q = ns.Sources:Ask("QuestSource", "Quest", id)
       local rules = ns.Sources:Ask("QuestSource", "Rules", id)
       if q and ns.QuestRules.Doable(q.value, rules and rules.value or {}, who) then
-        lines[#lines + 1] = { "Starts " .. ns.QuestRules.LevelTag(q.value.level, ns.Facade.Quests:Tag(id)) .. q.value.name, 1, 1, 0 }
+        lines[#lines + 1] =
+          { "Starts " .. ns.QuestRules.LevelTag(q.value.level, ns.Facade.Quests:Tag(id)) .. q.value.name, 1, 1, 0 }
       end
     end
     for _, id in ipairs(quests.ends) do
       if api.IsQuestInLog(id) then
         local q = ns.Sources:Ask("QuestSource", "Quest", id)
         local ready = api.IsQuestComplete(id)
-        lines[#lines + 1] = { (ready and "Turn in " or "Takes back ") .. (q and q.value.name or ("quest " .. id)), ready and 0.4 or 0.7, ready and 1 or 0.7, ready and 0.4 or 0.7 }
+        lines[#lines + 1] = {
+          (ready and "Turn in " or "Takes back ") .. (q and q.value.name or ("quest " .. id)),
+          ready and 0.4 or 0.7,
+          ready and 1 or 0.7,
+          ready and 0.4 or 0.7,
+        }
       end
     end
   end
@@ -48,7 +54,8 @@ function Tooltips:ObjectLines(title)
   for _, open in ipairs(ns.QuestObjectives:Open()) do
     local o = open.objective
     if o.kind == "object" and o.name == title then
-      lines[#lines + 1] = { open.quest.name .. ": " .. ns.QuestObjectives.Text(o) .. progress(open.quest.id, open.index), 1, 0.82, 0 }
+      lines[#lines + 1] =
+        { open.quest.name .. ": " .. ns.QuestObjectives.Text(o) .. progress(open.quest.id, open.index), 1, 0.82, 0 }
     end
   end
   return lines
@@ -56,7 +63,9 @@ end
 
 local function add(tooltip, lines)
   if #lines == 0 then return end
-  for _, line in ipairs(lines) do tooltip:AddLine(line[1], line[2], line[3], line[4]) end
+  for _, line in ipairs(lines) do
+    tooltip:AddLine(line[1], line[2], line[3], line[4])
+  end
   tooltip:Show()
 end
 

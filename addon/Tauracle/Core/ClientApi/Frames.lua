@@ -4,13 +4,16 @@ local plain = ClientApi.plain
 
 function ClientApi.RewardButton(index)
   local frame = QuestInfoRewardsFrame
-  return frame and frame.RewardButtons and frame.RewardButtons[index] or _G["QuestInfoRewardsFrameQuestInfoItem" .. index]
+  return frame and frame.RewardButtons and frame.RewardButtons[index]
+    or _G["QuestInfoRewardsFrameQuestInfoItem" .. index]
 end
 
 function ClientApi.RadioDropdown(parent, entries, isSelected, onSelect)
   local dropdown = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
   local args = {}
-  for i, entry in ipairs(entries) do args[i] = { entry.label, entry.value } end
+  for i, entry in ipairs(entries) do
+    args[i] = { entry.label, entry.value }
+  end
   MenuUtil.CreateRadioMenu(dropdown, isSelected, onSelect, unpack(args))
   return dropdown
 end
@@ -19,7 +22,9 @@ function ClientApi.ContextMenu(owner, title, items)
   if not (MenuUtil and MenuUtil.CreateContextMenu) then return false end
   MenuUtil.CreateContextMenu(owner, function(_, root)
     if title then root:CreateTitle(title) end
-    for _, item in ipairs(items) do root:CreateButton(item.text, function() item.run() end) end
+    for _, item in ipairs(items) do
+      root:CreateButton(item.text, function() item.run() end)
+    end
   end)
   return true
 end
@@ -33,14 +38,14 @@ function ClientApi.NameplateFor(unit)
 end
 
 --- The NPC id behind `unit` ("mouseover", "target", "nameplate3"), or nil (no unit, a player, a hidden GUID). Read only.
-function ClientApi.UnitNpcId(unit)
-  return ClientApi.NpcIdFromGuid(plain(UnitGUID(unit)))
-end
+function ClientApi.UnitNpcId(unit) return ClientApi.NpcIdFromGuid(plain(UnitGUID(unit))) end
 
 --- The NPC ids behind the nameplates shown now (friendly ones only while the game shows friendly nameplates).
 function ClientApi.NameplateNpcIds()
   local out = {}
-  for _, unit in ipairs(ClientApi.NameplateUnits()) do out[#out + 1] = ClientApi.UnitNpcId(unit) end
+  for _, unit in ipairs(ClientApi.NameplateUnits()) do
+    out[#out + 1] = ClientApi.UnitNpcId(unit)
+  end
   return out
 end
 
@@ -56,13 +61,26 @@ end
 function ClientApi.RestorePosition(frame, saved)
   if type(saved) ~= "table" or not saved.point then return false end
   frame:ClearAllPoints()
-  frame:SetPoint(saved.point, ClientApi.Global("UIParent"), saved.relativePoint or saved.point, saved.x or 0, saved.y or 0)
+  frame:SetPoint(
+    saved.point,
+    ClientApi.Global("UIParent"),
+    saved.relativePoint or saved.point,
+    saved.x or 0,
+    saved.y or 0
+  )
   return true
 end
 
 function ClientApi.ScreenHeight() return UIParent and UIParent:GetHeight() or nil end
 
-local GLOBALS = { UIParent = true, GameTooltip = true, WorldMapFrame = true, Minimap = true, TauracleQuestieDB = true, TauracleData = true }
+local GLOBALS = {
+  UIParent = true,
+  GameTooltip = true,
+  WorldMapFrame = true,
+  Minimap = true,
+  TauracleQuestieDB = true,
+  TauracleData = true,
+}
 
 function ClientApi.Global(name)
   if GLOBALS[name] then return _G[name] end

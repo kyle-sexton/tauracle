@@ -23,12 +23,16 @@ local function names()
   if byName then return byName end
   byName = {}
   local ids = {}
-  for id in pairs(ns.GatherObjects or {}) do ids[#ids + 1] = id end
+  for id in pairs(ns.GatherObjects or {}) do
+    ids[#ids + 1] = id
+  end
   table.sort(ids)
   for _, id in ipairs(ids) do
     local object = ns.GatherObjects[id]
     local labels = { object.label or object.name }
-    for _, alias in ipairs(object.aliases or {}) do labels[#labels + 1] = alias end
+    for _, alias in ipairs(object.aliases or {}) do
+      labels[#labels + 1] = alias
+    end
     for _, label in ipairs(labels) do
       local key = string.lower(label)
       if not byName[key] then byName[key] = id end
@@ -70,31 +74,48 @@ function Learn:Register(objectId, uiMapId, x, y)
   if known(objectId, uiMapId, x, y) then return false end
   local list = store()
   list[#list + 1] = { objectId = objectId, uiMapId = uiMapId, x = x, y = y, date = api.Now() }
-  ns.Journal:Append("gather-learned", "object:" .. objectId, { objectId = objectId, uiMapId = uiMapId, x = x, y = y, total = #list })
+  ns.Journal:Append(
+    "gather-learned",
+    "object:" .. objectId,
+    { objectId = objectId, uiMapId = uiMapId, x = x, y = y, total = #list }
+  )
   return true
 end
 
 function Learn:Sent(unit, target, castGUID, spellId)
   tracker = {}
-  if unit ~= "player" or not ns.Features:IsOn("gatheringLearn") or not Learn.KindOf(spellId) or api.InInstance() then return end
+  if unit ~= "player" or not ns.Features:IsOn("gatheringLearn") or not Learn.KindOf(spellId) or api.InInstance() then
+    return
+  end
   local objectId = Learn.ObjectFor(target)
   local uiMapId, x, y = api.PlayerMapPosition()
-  if objectId and uiMapId and x then tracker = { objectId = objectId, cast = castGUID, spell = spellId, uiMapId = uiMapId, x = x, y = y } end
+  if objectId and uiMapId and x then
+    tracker = { objectId = objectId, cast = castGUID, spell = spellId, uiMapId = uiMapId, x = x, y = y }
+  end
 end
 
 function Learn:Finished(unit, castGUID, spellId, succeeded)
   if unit ~= "player" or not tracker.cast or castGUID ~= tracker.cast or spellId ~= tracker.spell then return end
   local t = tracker
   tracker = {}
-  if succeeded and self:Register(t.objectId, t.uiMapId, t.x, t.y) and ns.GatheringPins then ns.GatheringPins:Refresh() end
+  if succeeded and self:Register(t.objectId, t.uiMapId, t.x, t.y) and ns.GatheringPins then
+    ns.GatheringPins:Refresh()
+  end
 end
 
-ns.Events:On("UNIT_SPELLCAST_SENT", function(unit, target, castGUID, spellId)
-  Learn:Sent(plain(unit), plain(target), plain(castGUID), plain(spellId))
-end)
-ns.Events:On("UNIT_SPELLCAST_SUCCEEDED", function(unit, castGUID, spellId) Learn:Finished(plain(unit), plain(castGUID), plain(spellId), true) end)
+ns.Events:On(
+  "UNIT_SPELLCAST_SENT",
+  function(unit, target, castGUID, spellId) Learn:Sent(plain(unit), plain(target), plain(castGUID), plain(spellId)) end
+)
+ns.Events:On(
+  "UNIT_SPELLCAST_SUCCEEDED",
+  function(unit, castGUID, spellId) Learn:Finished(plain(unit), plain(castGUID), plain(spellId), true) end
+)
 for _, event in ipairs({ "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED" }) do
-  ns.Events:On(event, function(unit, castGUID, spellId) Learn:Finished(plain(unit), plain(castGUID), plain(spellId), false) end)
+  ns.Events:On(
+    event,
+    function(unit, castGUID, spellId) Learn:Finished(plain(unit), plain(castGUID), plain(spellId), false) end
+  )
 end
 
 ns.GatherLearn = Learn

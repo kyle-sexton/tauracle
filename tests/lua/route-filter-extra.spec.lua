@@ -2,13 +2,19 @@
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 
 local ns = __addon_ns
-local tauren = { class = "DRUID", race = "Tauren", faction = "Horde", level = 12, game = "FOREVER", gender = "MALE", locale = "enUS" }
+local tauren = {
+  class = "DRUID",
+  race = "Tauren",
+  faction = "Horde",
+  level = 12,
+  game = "FOREVER",
+  gender = "MALE",
+  locale = "enUS",
+}
 local applies = function(text, ctx) return ns.RouteFilter.Applies(text, ctx or tauren) end
 
 describe("Route filter, edge cases", function()
-  it("matches a filter of only spaces", function()
-    expect(applies("   ")).to_equal(true)
-  end)
+  it("matches a filter of only spaces", function() expect(applies("   ")).to_equal(true) end)
 
   it("matches class, game and gender in any case, but race and faction only as written", function()
     expect(applies("druid")).to_equal(true)
@@ -37,12 +43,19 @@ describe("Route filter, edge cases", function()
   it("matches the locale as written, and never when the context has none", function()
     expect(applies("enUS")).to_equal(true)
     expect(applies("enGB")).to_equal(false)
-    expect(applies("enUS", { class = "DRUID", race = "Tauren", faction = "Horde", level = 12, game = "FOREVER" })).to_equal(false)
+    expect(applies("enUS", { class = "DRUID", race = "Tauren", faction = "Horde", level = 12, game = "FOREVER" })).to_equal(
+      false
+    )
   end)
 
-  it("never matches gender when the context has none", function()
-    expect(applies("Male", { class = "DRUID", race = "Tauren", faction = "Horde", level = 12, game = "FOREVER" })).to_equal(false)
-  end)
+  it(
+    "never matches gender when the context has none",
+    function()
+      expect(applies("Male", { class = "DRUID", race = "Tauren", faction = "Horde", level = 12, game = "FOREVER" })).to_equal(
+        false
+      )
+    end
+  )
 
   it("never matches a word that names nothing about the character", function()
     expect(applies("skip")).to_equal(false)

@@ -23,7 +23,9 @@ end
 function Guide.Ferry(player, target, ports)
   if not (player and target) or player.inst == target.inst then return nil end
   local byName = {}
-  for _, p in ipairs(ports or {}) do byName[p.name] = p end
+  for _, p in ipairs(ports or {}) do
+    byName[p.name] = p
+  end
   local best, bestCost
   for _, a in ipairs(ports or {}) do
     if a.world.inst == player.inst then
@@ -31,7 +33,9 @@ function Guide.Ferry(player, target, ports)
         local b = byName[name]
         if b and b.world.inst == target.inst then
           local cost = distance(player, a.world) + distance(b.world, target)
-          if not bestCost or cost < bestCost then best, bestCost = { from = a, to = b }, cost end
+          if not bestCost or cost < bestCost then
+            best, bestCost = { from = a, to = b }, cost
+          end
         end
       end
     end
@@ -76,12 +80,18 @@ function Guide.WalkYards(crossings, from, fromZone, to, toZone, path)
 end
 
 function Guide.Voyage(input)
-  local byName, nodes = {}, { { world = input.player, zone = input.zone, cost = 0 }, { world = input.target, zone = input.targetZone, target = true } }
+  local byName, nodes =
+    {}, {
+      { world = input.player, zone = input.zone, cost = 0 },
+      { world = input.target, zone = input.targetZone, target = true },
+    }
   for _, p in ipairs(input.ports) do
     local node = { world = p.world, zone = p.zone, port = p }
     byName[p.name], nodes[#nodes + 1] = node, node
   end
-  for _, m in ipairs(input.masters) do nodes[#nodes + 1] = { world = m.world, zone = m.zone, master = m } end
+  for _, m in ipairs(input.masters) do
+    nodes[#nodes + 1] = { world = m.world, zone = m.zone, master = m }
+  end
   local function reach(node, other, seconds, by)
     if not other.done and (not other.cost or node.cost + seconds < other.cost) then
       other.cost, other.from, other.by = node.cost + seconds, node, by
@@ -89,7 +99,9 @@ function Guide.Voyage(input)
   end
   while true do
     local node
-    for _, n in ipairs(nodes) do if n.cost and not n.done and (not node or n.cost < node.cost) then node = n end end
+    for _, n in ipairs(nodes) do
+      if n.cost and not n.done and (not node or n.cost < node.cost) then node = n end
+    end
     if not node then return nil end
     node.done = true
     if node.target then break end
@@ -112,7 +124,9 @@ function Guide.Voyage(input)
   for i, leg in ipairs(legs) do
     if leg.by == "ride" then
       out.dock, out.landing = out.dock or leg.from.port, out.landing or leg.port
-    elseif leg.by == "fly" then out.first = out.first or leg.from.master end
+    elseif leg.by == "fly" then
+      out.first = out.first or leg.from.master
+    end
     if leg.by == "fly" and not out.dock and (not out.to or legs[i - 1].by == "fly") then
       out.master, out.to = out.master or leg.from.master, leg.master
     end
@@ -132,13 +146,19 @@ Guide.WALK_NAMED = 3
 
 function Guide.Walk(path, zoneName)
   local names = {}
-  for i, leg in ipairs(path) do names[i] = zoneName and zoneName(leg.into) or false end
+  for i, leg in ipairs(path) do
+    names[i] = zoneName and zoneName(leg.into) or false
+  end
   local all = #path <= Guide.WALK_NAMED
-  for _, n in ipairs(names) do all = all and n ~= false end
+  for _, n in ipairs(names) do
+    all = all and n ~= false
+  end
   if all then return "Walk into " .. table.concat(names, ", then ") end
   local rest = #path - 1
   if rest == 0 then return "Walk into the next zone" end
-  return "Walk into " .. (names[1] or "the next zone") .. string.format(" (%d more zone%s after it)", rest, rest == 1 and "" or "s")
+  return "Walk into "
+    .. (names[1] or "the next zone")
+    .. string.format(" (%d more zone%s after it)", rest, rest == 1 and "" or "s")
 end
 
 Guide.CROSSED = 10
@@ -146,24 +166,34 @@ Guide.CROSSED = 10
 local function worldArrow(w) return { instance = w.inst, x = w.x, y = w.y } end
 
 local function key(kind, p)
-  return string.format("%s:%s:%.1f:%.1f", kind, tostring(p.instance or p.uiMapId), p.x * (p.instance and 1 or 1000), p.y * (p.instance and 1 or 1000))
+  return string.format(
+    "%s:%s:%.1f:%.1f",
+    kind,
+    tostring(p.instance or p.uiMapId),
+    p.x * (p.instance and 1 or 1000),
+    p.y * (p.instance and 1 or 1000)
+  )
 end
 
-local function plan(kind, arrow, text)
-  return { kind = kind, arrow = arrow, text = text, key = key(kind, arrow) }
-end
+local function plan(kind, arrow, text) return { kind = kind, arrow = arrow, text = text, key = key(kind, arrow) } end
 
 function Guide.Plan(input)
   local target, player = input.target, input.player
   if target and player and target.inst ~= player.inst then
     local ferry = Guide.Ferry(player, target, input.ports)
     if ferry then
-      return plan("dock", worldArrow(ferry.from.world), string.format("Take the %s at %s to %s", ferry.from.kind or "boat", ferry.from.name, ferry.to.name))
+      return plan(
+        "dock",
+        worldArrow(ferry.from.world),
+        string.format("Take the %s at %s to %s", ferry.from.kind or "boat", ferry.from.name, ferry.to.name)
+      )
     end
   end
   if target and player and target.inst == player.inst then
     local path = Guide.Path(input.crossings, input.zone, input.targetZone, input.shut)
-    while path and path[1] and distance(player, path[1].crossing.world) <= Guide.CROSSED do table.remove(path, 1) end
+    while path and path[1] and distance(player, path[1].crossing.world) <= Guide.CROSSED do
+      table.remove(path, 1)
+    end
     if path and path[1] then
       local p = plan("crossing", worldArrow(path[1].crossing.world), Guide.Walk(path, input.zoneName))
       p.into = input.zoneName and input.zoneName(path[1].into) or nil
@@ -191,7 +221,9 @@ function Guide.Patrol(input)
   for li, line in ipairs(input.lines or {}) do
     for i, p in ipairs(line) do
       local d = Guide.Detour(player, p.world)
-      if not bestLine or d < bestD then bestLine, bestAt, bestD = li, i, d end
+      if not bestLine or d < bestD then
+        bestLine, bestAt, bestD = li, i, d
+      end
     end
   end
   if not bestLine then return nil end
@@ -202,9 +234,14 @@ function Guide.Patrol(input)
     local p = input.lines[li][at]
     return { point = p.point, mode = mode, name = p.name, trail = state, at = at, count = #input.lines[li] }
   end
-  if not trail and bestD > Guide.ON_PATH then return result(input.sight and "sight" or "path", bestLine, bestAt, nil) end
+  if not trail and bestD > Guide.ON_PATH then
+    return result(input.sight and "sight" or "path", bestLine, bestAt, nil)
+  end
   local line = input.lines[trail and trail.line or bestLine]
-  local looped = #line > 2 and line[1].world and line[#line].world and distance(line[1].world, line[#line].world) <= Guide.LOOP_RADIUS
+  local looped = #line > 2
+    and line[1].world
+    and line[#line].world
+    and distance(line[1].world, line[#line].world) <= Guide.LOOP_RADIUS
   local function step(at, dir)
     local n = at + dir
     if n >= 1 and n <= #line then return n, dir end
@@ -237,7 +274,9 @@ function Guide.Aim(input)
     for _, q in ipairs(places) do
       if q.zone == input.zone and q.world and q.world.inst == p.world.inst then
         local d = distance(q.world, p.world)
-        if d <= nearD then near, nearD = q, d end
+        if d <= nearD then
+          near, nearD = q, d
+        end
       end
     end
     return near
@@ -248,7 +287,9 @@ function Guide.Aim(input)
       local d = Guide.Detour(player, p.world)
       if d >= (from or 0) and d < least and (not from or p.zone == zone) then
         local cost = d + (input.risky and input.risky(p) and Guide.SAFER or 0)
-        if cost < least then best, bestD, least = p, d, cost end
+        if cost < least then
+          best, bestD, least = p, d, cost
+        end
       end
     end
     return best, bestD
@@ -271,7 +312,11 @@ function Guide.Aim(input)
   if not (loop and #loop > 1) then return nil end
   local at = math.max(1, math.min(input.at or 1, #loop))
   if Guide.Detour(player, loop[at].world) <= Guide.LOOP_RADIUS then
-    if at < #loop then at = at + 1 elseif input.wrap then at = 1 end
+    if at < #loop then
+      at = at + 1
+    elseif input.wrap then
+      at = 1
+    end
   end
   return { point = loop[at].point, mode = "loop", at = at, count = #loop }
 end
@@ -283,10 +328,16 @@ function Guide.Death(input)
     local best, bestDistance
     for _, h in ipairs(input.healers or {}) do
       local d = distance(player, h)
-      if not bestDistance or d < bestDistance then best, bestDistance = h, d end
+      if not bestDistance or d < bestDistance then
+        best, bestDistance = h, d
+      end
     end
     if best then
-      local p = plan("healer", { instance = player.inst, x = best.x, y = best.y }, "Come back at the spirit healer" .. (best.name and (", " .. best.name) or ""))
+      local p = plan(
+        "healer",
+        { instance = player.inst, x = best.x, y = best.y },
+        "Come back at the spirit healer" .. (best.name and (", " .. best.name) or "")
+      )
       p.death = true
       return p
     end

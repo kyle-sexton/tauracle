@@ -34,34 +34,46 @@ local xp = { [10] = 500, [13] = 750, [14] = 1200, [16] = 600 }
 local look = {
   status = function(e) return e.questId == 16 and "done" or "open" end,
   xp = function(q) return xp[q] end,
-  name = function() return nil end, waits = function() return nil end, inLog = function() return false end,
-  objectives = function() return 0 end, progress = function() return nil end,
+  name = function() return nil end,
+  waits = function() return nil end,
+  inLog = function() return false end,
+  objectives = function() return 0 end,
+  progress = function() return nil end,
 }
 
 describe("The step frame's experience", function()
   it("sums the experience of every open accept and turn-in, and names the other actions as more actions", function()
-    local m = RouteLine.Describe({ index = 268, elements = {
-      { kind = "turnin", questId = 14, text = "Turn in C" },
-      { kind = "accept", questId = 10, text = "Accept A" },
-      { kind = "accept", questId = 13, text = "Accept B" },
-      { kind = "accept", questId = 16, text = "Accept D" },
-    } }, { text = "C, A, B" }, look)
+    local m = RouteLine.Describe({
+      index = 268,
+      elements = {
+        { kind = "turnin", questId = 14, text = "Turn in C" },
+        { kind = "accept", questId = 10, text = "Accept A" },
+        { kind = "accept", questId = 13, text = "Accept B" },
+        { kind = "accept", questId = 16, text = "Accept D" },
+      },
+    }, { text = "C, A, B" }, look)
     expect(m.xp).to_equal(2450)
     expect(RouteLine.Headline(m)).to_equal("|cffffd100268|r" .. DOT .. "Turn in C" .. DOT .. "2450 xp +2 more actions")
   end)
 
   it("counts a quest once though the step names it twice, and says one more action in the singular", function()
-    local m = RouteLine.Describe({ index = 9, elements = {
-      { kind = "accept", questId = 15, text = "Accept E" },
-      { kind = "turnin", questId = 10, text = "Turn in A" },
-      { kind = "turnin", questId = 10, text = "Turn in A" },
-    } }, { text = "E, A" }, look)
+    local m = RouteLine.Describe({
+      index = 9,
+      elements = {
+        { kind = "accept", questId = 15, text = "Accept E" },
+        { kind = "turnin", questId = 10, text = "Turn in A" },
+        { kind = "turnin", questId = 10, text = "Turn in A" },
+      },
+    }, { text = "E, A" }, look)
     expect(m.xp).to_equal(500)
     expect(RouteLine.Headline(m)).to_equal("|cffffd1009|r" .. DOT .. "Accept E" .. DOT .. "500 xp +2 more actions")
-    m = RouteLine.Describe({ index = 9, elements = {
-      { kind = "accept", questId = 15, text = "Accept E (90 xp)" },
-      { kind = "accept", questId = 13, text = "Accept B" },
-    } }, { text = "E, B" }, look)
+    m = RouteLine.Describe({
+      index = 9,
+      elements = {
+        { kind = "accept", questId = 15, text = "Accept E (90 xp)" },
+        { kind = "accept", questId = 13, text = "Accept B" },
+      },
+    }, { text = "E, B" }, look)
     expect(m.xp).to_equal(840)
     expect(RouteLine.Headline(m)).to_equal("|cffffd1009|r" .. DOT .. "Accept E" .. DOT .. "840 xp +1 more action")
   end)

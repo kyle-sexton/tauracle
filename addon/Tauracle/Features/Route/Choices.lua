@@ -45,7 +45,9 @@ end
 --- Takes every skip back. Returns how many there were.
 function Choices:Unskip()
   local count, keys = 0, mine().skipped
-  for _ in pairs(keys) do count = count + 1 end
+  for _ in pairs(keys) do
+    count = count + 1
+  end
   mine().skipped = {}
   ns.Journal:Append("route-unskip", "all", { count = count })
   local route = ns.Facade.Route
@@ -89,8 +91,12 @@ end
 function Choices:Migrate(lists)
   local skipped, t = mine().skipped, notes()
   local pending = false
-  for k in pairs(skipped) do if string.find(k, "#", 1, true) then pending = true end end
-  for k in pairs(t) do if string.find(k, "#", 1, true) then pending = true end end
+  for k in pairs(skipped) do
+    if string.find(k, "#", 1, true) then pending = true end
+  end
+  for k in pairs(t) do
+    if string.find(k, "#", 1, true) then pending = true end
+  end
   if not pending then return 0 end
   local moved = 0
   for _, steps in ipairs(lists) do
@@ -131,14 +137,21 @@ function Choices:Sections(step, hints, zoneName, realign)
   if step then
     local lines = {}
     for _, q in ipairs(questsOf(step)) do
-      for _, h in ipairs(hints(q) or {}) do lines[#lines + 1] = "Hint: " .. h end
+      for _, h in ipairs(hints(q) or {}) do
+        lines[#lines + 1] = "Hint: " .. h
+      end
     end
     local note = self:Note(step)
     if note then lines[#lines + 1] = "Your note: " .. note end
-    local actions = { { label = "Save note", command = "note", input = { label = "Note", value = note or "", text = true } },
-      { label = "Skip this step", command = "route", args = { "skip" } } }
+    local actions = {
+      { label = "Save note", command = "note", input = { label = "Note", value = note or "", text = true } },
+      { label = "Skip this step", command = "route", args = { "skip" } },
+    }
     local map = step.point and step.point.uiMapId
-    if map then actions[#actions + 1] = { label = "Leave out " .. (zoneName(map) or "this zone"), command = "route", args = { "exclude" } } end
+    if map then
+      actions[#actions + 1] =
+        { label = "Leave out " .. (zoneName(map) or "this zone"), command = "route", args = { "exclude" } }
+    end
     sections[#sections + 1] = { title = "This step", lines = lines, actions = actions }
   end
   local skipped, named, lines, actions = 0, {}, {}, {}
@@ -150,20 +163,30 @@ function Choices:Sections(step, hints, zoneName, realign)
   end
   table.sort(named)
   if skipped > 0 then
-    lines[#lines + 1] = skipped .. (skipped == 1 and " step skipped" or " steps skipped") .. (#named > 0 and ": " .. table.concat(named, ", ") or "") .. "."
+    lines[#lines + 1] = skipped
+      .. (skipped == 1 and " step skipped" or " steps skipped")
+      .. (#named > 0 and ": " .. table.concat(named, ", ") or "")
+      .. "."
     actions[#actions + 1] = { label = "Unskip all", command = "route", args = { "unskip" } }
   end
   local ids = {}
-  for id in pairs(self:Excluded()) do ids[#ids + 1] = id end
+  for id in pairs(self:Excluded()) do
+    ids[#ids + 1] = id
+  end
   table.sort(ids)
   for _, id in ipairs(ids) do
     lines[#lines + 1] = "Left out: " .. tostring(self:Excluded()[id])
-    actions[#actions + 1] = { label = "Include " .. tostring(self:Excluded()[id]), command = "route", args = { "include", tostring(id) } }
+    actions[#actions + 1] =
+      { label = "Include " .. tostring(self:Excluded()[id]), command = "route", args = { "include", tostring(id) } }
   end
-  if #lines > 0 then sections[#sections + 1] = { title = "Set aside on the route", lines = lines, actions = actions } end
+  if #lines > 0 then
+    sections[#sections + 1] = { title = "Set aside on the route", lines = lines, actions = actions }
+  end
   if realign and (realign.line or realign.undo) then
     local section = { title = "Realign the route", lines = { realign.line }, actions = {} }
-    if realign.line and realign.apply then section.actions[#section.actions + 1] = { label = "Realign", run = realign.apply } end
+    if realign.line and realign.apply then
+      section.actions[#section.actions + 1] = { label = "Realign", run = realign.apply }
+    end
     if realign.undo then section.actions[#section.actions + 1] = { label = "Undo realign", run = realign.undo } end
     sections[#sections + 1] = section
   end
@@ -178,7 +201,9 @@ if ns.RouteData then
     for _, variant in ipairs({ "standard", "survival" }) do
       local ctx = route:Context()
       ctx.variant = variant
-      for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do lists[#lists + 1] = answer.value end
+      for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
+        lists[#lists + 1] = answer.value
+      end
     end
     Choices:Migrate(lists)
   end)

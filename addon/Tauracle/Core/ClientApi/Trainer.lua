@@ -20,8 +20,15 @@ function ClientApi.TrainerServices()
     local name, kind, _, _, rank = GetTrainerServiceInfo(index)
     if plain(name) and plain(kind) ~= "header" then
       local data = C_TooltipInfo and C_TooltipInfo.GetTrainerService and C_TooltipInfo.GetTrainerService(index)
-      local spellId = data and Enum.TooltipDataType and data.type == Enum.TooltipDataType.Spell and plain(data.id) or nil
-      out[#out + 1] = { name = plain(name), rank = plain(rank), kind = plain(kind), cost = plain((GetTrainerServiceCost(index))) or 0, spellId = spellId }
+      local spellId = data and Enum.TooltipDataType and data.type == Enum.TooltipDataType.Spell and plain(data.id)
+        or nil
+      out[#out + 1] = {
+        name = plain(name),
+        rank = plain(rank),
+        kind = plain(kind),
+        cost = plain((GetTrainerServiceCost(index))) or 0,
+        spellId = spellId,
+      }
     end
   end
   return out

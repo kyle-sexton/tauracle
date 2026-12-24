@@ -8,7 +8,7 @@ function Live:ScaleName()
   local scale, class = ns.Plan:Get().scale, api.PlayerClass()
   if not (scale and class) then return nil end
   local spec = (scale.spec and scale.spec ~= 0) and tostring(scale.spec) or ""
-  return "\"Classic\":" .. class .. spec
+  return '"Classic":' .. class .. spec
 end
 
 local function skipReason(v, pawn)
@@ -25,8 +25,13 @@ function Live:Compare(link, v, quiet)
   if not scaleName then return end
   local pawn = api.PawnVerdict(link, scaleName)
   local upgradeAtAnyRequiredLevel = v.isUpgrade == true or v.fromLevel ~= nil
-  local data = { scale = scaleName, tauracle = upgradeAtAnyRequiredLevel, tauracleScore = v.score, tauraclePercent = v.percent,
-    source = v.provenance and v.provenance.sourceId }
+  local data = {
+    scale = scaleName,
+    tauracle = upgradeAtAnyRequiredLevel,
+    tauracleScore = v.score,
+    tauraclePercent = v.percent,
+    source = v.provenance and v.provenance.sourceId,
+  }
   local reason = skipReason(v, pawn)
   if reason then
     data.status, data.reason = "skipped", reason

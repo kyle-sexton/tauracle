@@ -8,12 +8,33 @@ Pace.RIDING = 762
 Pace.FORMS = { [783] = 40, [2645] = 40, [5118] = 30 }
 Pace.CAT, Pace.SWIFTNESS = 768, 15
 Pace.MOUNTS = {
-  [453] = { 60, 75 }, [454] = { 100, 150 }, [455] = { 60, 75, 825 }, [456] = { 100, 150, 825 }, [457] = { 60, 75, 828 },
-  [458] = { 100, 150, 828 }, [459] = { 60, 75, 826 }, [460] = { 100, 150, 826 }, [461] = { 60, 75, 10861 },
-  [462] = { 100, 150, 10861 }, [463] = { 60, 75, 18995 }, [464] = { 100, 150, 18995 }, [465] = { 60, 75, 10907 },
-  [466] = { 100, 150, 10907 }, [467] = { 60, 75, 10906 }, [468] = { 100, 150, 10906 }, [469] = { 60, 75, 824 },
-  [470] = { 100, 150, 824 }, [471] = { 60, 0 }, [472] = { 100, 0 }, [473] = { 100, 150, 1285849 }, [474] = { 60, 75, 1285849 },
-  [475] = { 60, 0 }, [476] = { 100, 150 }, [485] = { 60, 75, swift = 150 }, [487] = { 100, 150 }, [488] = { 100, 150 },
+  [453] = { 60, 75 },
+  [454] = { 100, 150 },
+  [455] = { 60, 75, 825 },
+  [456] = { 100, 150, 825 },
+  [457] = { 60, 75, 828 },
+  [458] = { 100, 150, 828 },
+  [459] = { 60, 75, 826 },
+  [460] = { 100, 150, 826 },
+  [461] = { 60, 75, 10861 },
+  [462] = { 100, 150, 10861 },
+  [463] = { 60, 75, 18995 },
+  [464] = { 100, 150, 18995 },
+  [465] = { 60, 75, 10907 },
+  [466] = { 100, 150, 10907 },
+  [467] = { 60, 75, 10906 },
+  [468] = { 100, 150, 10906 },
+  [469] = { 60, 75, 824 },
+  [470] = { 100, 150, 824 },
+  [471] = { 60, 0 },
+  [472] = { 100, 0 },
+  [473] = { 100, 150, 1285849 },
+  [474] = { 60, 75, 1285849 },
+  [475] = { 60, 0 },
+  [476] = { 100, 150 },
+  [485] = { 60, 75, swift = 150 },
+  [487] = { 100, 150 },
+  [488] = { 100, 150 },
 }
 
 Pace.HOP, Pace.INSIDE = 100, 300
@@ -36,12 +57,17 @@ function Pace.Speed(who, run)
   for spell, percent in pairs(Pace.FORMS) do
     if percent > best and who.knows(spell) then best = percent end
   end
-  if who.swiftness > 0 and who.knows(Pace.CAT) then best = math.max(best, Pace.SWIFTNESS * math.min(2, who.swiftness)) end
+  if who.swiftness > 0 and who.knows(Pace.CAT) then
+    best = math.max(best, Pace.SWIFTNESS * math.min(2, who.swiftness))
+  end
   for _, m in ipairs(who.mounts) do
     local kind = Pace.MOUNTS[m.type]
     local percent = kind and (kind.swift and who.riding >= kind.swift and 100 or kind[1]) or 0
-    if percent > best and (not m.faction or m.faction == who.faction)
-      and (m.usable or (who.riding >= kind[2] and (not kind[3] or who.knows(kind[3])))) then
+    if
+      percent > best
+      and (not m.faction or m.faction == who.faction)
+      and (m.usable or (who.riding >= kind[2] and (not kind[3] or who.knows(kind[3]))))
+    then
       best = percent
     end
   end
@@ -55,7 +81,9 @@ function Pace.Seconds(yards, speed, run, indoors, builds)
   while gone < yards do
     local built = run * (100 + percent) / 100
     local ends, now = yards, math.max(speed, built)
-    if gone < afoot then ends, now = afoot, built end
+    if gone < afoot then
+      ends, now = afoot, built
+    end
     local left = percent < builds.most and builds.every - seconds % builds.every or math.huge
     local spent = math.min((ends - gone) / now, left)
     seconds, gone = seconds + spent, spent < left and ends or gone + spent * now
@@ -73,9 +101,17 @@ function Pace:Live(run)
   local now = api.Now()
   if not (live.at and now - live.at < TTL and live.run == run) then
     local talents = api.TalentRanks and api.TalentRanks() or {}
-    live = { at = now, run = run, speed = Pace.Speed({ knows = api.KnownSpell or function() return false end,
-      riding = api.SkillRank and api.SkillRank(Pace.RIDING) or 0, mounts = api.KnownMounts and api.KnownMounts() or {},
-      faction = api.PlayerFaction(), swiftness = talents[SWIFTNESS] or 0 }, run) }
+    live = {
+      at = now,
+      run = run,
+      speed = Pace.Speed({
+        knows = api.KnownSpell or function() return false end,
+        riding = api.SkillRank and api.SkillRank(Pace.RIDING) or 0,
+        mounts = api.KnownMounts and api.KnownMounts() or {},
+        faction = api.PlayerFaction(),
+        swiftness = talents[SWIFTNESS] or 0,
+      }, run),
+    }
   end
   return live.speed
 end
@@ -105,12 +141,16 @@ function Pace.KillSamples(kills, grouped)
   local all, last = {}, nil
   for _, f in ipairs(fights(kills)) do
     if last and f.share and f.grouped == grouped and f.first - last <= Pace.CHAIN and f.last > last then
-      for _ = 1, f.n do all[#all + 1] = (f.last - last) / f.share end
+      for _ = 1, f.n do
+        all[#all + 1] = (f.last - last) / f.share
+      end
     end
     last = f.last
   end
   local out = {}
-  for i = math.max(1, #all - Pace.RECENT + 1), #all do out[#out + 1] = all[i] end
+  for i = math.max(1, #all - Pace.RECENT + 1), #all do
+    out[#out + 1] = all[i]
+  end
   return out
 end
 
@@ -130,7 +170,9 @@ function Pace:Kill()
       if entries[i].kind == "kill-xp" then newest[#newest + 1] = entries[i] end
       if #newest >= Pace.LOOK then break end
     end
-    for i = #newest, 1, -1 do kills[#kills + 1] = newest[i] end
+    for i = #newest, 1, -1 do
+      kills[#kills + 1] = newest[i]
+    end
     local alone = median(Pace.KillSamples(kills, false))
     killed = { at = now, alone = alone, grouped = median(Pace.KillSamples(kills, true)) or alone }
   end

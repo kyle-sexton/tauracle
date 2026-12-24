@@ -29,9 +29,11 @@ TauracleJournal = nil
 ns.Journal:Init()
 
 local rows = { [6921] = { level = 27, xp = 2750 }, [30] = { level = 16, xp = 880 } }
-ns.Sources = { Ask = function(_, port, method, id)
-  if port == "QuestSource" and method == "Xp" and rows[id] then return { value = rows[id] } end
-end }
+ns.Sources = {
+  Ask = function(_, port, method, id)
+    if port == "QuestSource" and method == "Xp" and rows[id] then return { value = rows[id] } end
+  end,
+}
 
 local entries = ns.JournalRows
 
@@ -65,7 +67,9 @@ describe("quest-observed after login", function()
   api.QuestLogIds = function() return log end
   api.PlayerMapId = function() return 1440 end
   local function store() return account._observedQuests end
-  local function row(text, kind) return { text = text, type = kind, finished = false, numFulfilled = 9, numRequired = 20 } end
+  local function row(text, kind)
+    return { text = text, type = kind, finished = false, numFulfilled = 9, numRequired = 20 }
+  end
 
   it("records a quest once, and not again for the half-loaded objectives the game gives at login", function()
     HaveQuestData = function(id) return loaded[id] == true end

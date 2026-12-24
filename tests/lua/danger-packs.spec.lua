@@ -62,28 +62,80 @@ end
 local function at(x, y) return { uiMapId = MAP, x = x, y = y } end
 local function kill(name, ...)
   local points = {}
-  for _, spot in ipairs({ ... }) do for _, p in ipairs(spot) do points[#points + 1] = p end end
+  for _, spot in ipairs({ ... }) do
+    for _, p in ipairs(spot) do
+      points[#points + 1] = p
+    end
+  end
   return { name = name, points = points }
 end
 
 local harpy = "Bloodfury Harpy"
 local CASES = {
   { name = "no kill objective", kills = {}, player = at(0.30, 0.30), shown = false },
-  { name = "a spot below the threshold", kills = { kill(harpy, spawns(3, 0.30, 0.30)) }, player = at(0.30, 0.30), shown = false },
-  { name = "a spot at the threshold", kills = { kill(harpy, spawns(4, 0.30, 0.30)) }, player = at(0.30, 0.30),
-    shown = "Bloodfury Harpy pack (4 spawns) near" },
-  { name = "two spots, the nearest wins", kills = { kill(harpy, spawns(6, 0.30, 0.30)), kill("Bloodfury Slayer", spawns(5, 0.30, 0.45)) },
-    player = at(0.30, 0.36), shown = "Bloodfury Harpy pack (6 spawns) near" },
-  { name = "a mixed spot names its commonest mob and how many kinds",
-    kills = { kill(harpy, spawns(3, 0.30, 0.30)), kill("Bloodfury Slayer", spawns(5, 0.30, 0.30)), kill("Bloodfury Ambusher", spawns(2, 0.30, 0.30)) },
-    player = at(0.30, 0.30), shown = "Bloodfury Slayer pack (10 spawns, 3 kinds) near" },
-  { name = "a spot beyond 100 yards", kills = { kill(harpy, spawns(6, 0.30, 0.30)) }, player = at(0.30, 0.42), shown = false },
-  { name = "a spot near the step's aim but not the player", kills = { kill(harpy, spawns(6, 0.30, 0.30)) }, player = at(0.90, 0.90),
-    aim = at(0.31, 0.31), shown = "Bloodfury Harpy pack (6 spawns) near" },
-  { name = "an elite and a pack both near: the elite wins", kills = { kill(harpy, spawns(5, 0.70, 0.70)) }, player = at(0.70, 0.70),
-    shown = { Alliance = "Ironfist Brute (elite, lvl 27) near", Horde = "Grimtotem Brute (elite, lvl 27) near" } },
-  { name = "a spot on another map", kills = { { name = harpy, points = { { uiMapId = 1, x = 0.3, y = 0.3 }, { uiMapId = 1, x = 0.3, y = 0.3 },
-    { uiMapId = 1, x = 0.3, y = 0.3 }, { uiMapId = 1, x = 0.3, y = 0.3 } } } }, player = at(0.30, 0.30), shown = false },
+  {
+    name = "a spot below the threshold",
+    kills = { kill(harpy, spawns(3, 0.30, 0.30)) },
+    player = at(0.30, 0.30),
+    shown = false,
+  },
+  {
+    name = "a spot at the threshold",
+    kills = { kill(harpy, spawns(4, 0.30, 0.30)) },
+    player = at(0.30, 0.30),
+    shown = "Bloodfury Harpy pack (4 spawns) near",
+  },
+  {
+    name = "two spots, the nearest wins",
+    kills = { kill(harpy, spawns(6, 0.30, 0.30)), kill("Bloodfury Slayer", spawns(5, 0.30, 0.45)) },
+    player = at(0.30, 0.36),
+    shown = "Bloodfury Harpy pack (6 spawns) near",
+  },
+  {
+    name = "a mixed spot names its commonest mob and how many kinds",
+    kills = {
+      kill(harpy, spawns(3, 0.30, 0.30)),
+      kill("Bloodfury Slayer", spawns(5, 0.30, 0.30)),
+      kill("Bloodfury Ambusher", spawns(2, 0.30, 0.30)),
+    },
+    player = at(0.30, 0.30),
+    shown = "Bloodfury Slayer pack (10 spawns, 3 kinds) near",
+  },
+  {
+    name = "a spot beyond 100 yards",
+    kills = { kill(harpy, spawns(6, 0.30, 0.30)) },
+    player = at(0.30, 0.42),
+    shown = false,
+  },
+  {
+    name = "a spot near the step's aim but not the player",
+    kills = { kill(harpy, spawns(6, 0.30, 0.30)) },
+    player = at(0.90, 0.90),
+    aim = at(0.31, 0.31),
+    shown = "Bloodfury Harpy pack (6 spawns) near",
+  },
+  {
+    name = "an elite and a pack both near: the elite wins",
+    kills = { kill(harpy, spawns(5, 0.70, 0.70)) },
+    player = at(0.70, 0.70),
+    shown = { Alliance = "Ironfist Brute (elite, lvl 27) near", Horde = "Grimtotem Brute (elite, lvl 27) near" },
+  },
+  {
+    name = "a spot on another map",
+    kills = {
+      {
+        name = harpy,
+        points = {
+          { uiMapId = 1, x = 0.3, y = 0.3 },
+          { uiMapId = 1, x = 0.3, y = 0.3 },
+          { uiMapId = 1, x = 0.3, y = 0.3 },
+          { uiMapId = 1, x = 0.3, y = 0.3 },
+        },
+      },
+    },
+    player = at(0.30, 0.30),
+    shown = false,
+  },
 }
 
 local CHARACTERS = {
@@ -154,23 +206,64 @@ describe("A pack of the step's kill mobs near", function()
     expect(drive(CASES[3], CHARACTERS[2])).to_equal("Bloodfury Harpy pack (4 spawns) near")
   end)
 
-  it("counts a pack from PACK_SPAWNS spawns, a judgment to tune in play", function()
-    expect(ns.DangerPins.PACK_SPAWNS).to_equal(4)
-  end)
+  it(
+    "counts a pack from PACK_SPAWNS spawns, a judgment to tune in play",
+    function() expect(ns.DangerPins.PACK_SPAWNS).to_equal(4) end
+  )
 end)
 
 describe("The death entry", function()
   local harpies = { id = "harpies-25", index = 14 }
   local DEATHS = {
-    { name = "in a fight by a pack on a route step", danger = CASES[4], current = { value = harpies, position = 31 }, fight = { 12 },
-      want = { subject = "harpies-25", step = "harpies-25", index = 14, position = 31, danger = "Bloodfury Harpy pack (6 spawns) near", combatSeconds = 12 } },
-    { name = "by an elite", danger = CASES[8], current = { value = harpies, position = 31 }, fight = { 5 },
-      want = { subject = "harpies-25", step = "harpies-25", index = 14, position = 31, danger = { Alliance = "Ironfist Brute (elite, lvl 27) near",
-        Horde = "Grimtotem Brute (elite, lvl 27) near" }, combatSeconds = 5 } },
-    { name = "with no danger shown and no route step", danger = CASES[1], fight = { 3 },
-      want = { subject = "no step", danger = "none", combatSeconds = 3 } },
-    { name = "just after the game ended the fight", danger = CASES[1], fight = { 9, 2 }, want = { subject = "no step", danger = "none", combatSeconds = 9 } },
-    { name = "long after the last fight", danger = CASES[1], fight = { 40, 30 }, want = { subject = "no step", danger = "none" } },
+    {
+      name = "in a fight by a pack on a route step",
+      danger = CASES[4],
+      current = { value = harpies, position = 31 },
+      fight = { 12 },
+      want = {
+        subject = "harpies-25",
+        step = "harpies-25",
+        index = 14,
+        position = 31,
+        danger = "Bloodfury Harpy pack (6 spawns) near",
+        combatSeconds = 12,
+      },
+    },
+    {
+      name = "by an elite",
+      danger = CASES[8],
+      current = { value = harpies, position = 31 },
+      fight = { 5 },
+      want = {
+        subject = "harpies-25",
+        step = "harpies-25",
+        index = 14,
+        position = 31,
+        danger = {
+          Alliance = "Ironfist Brute (elite, lvl 27) near",
+          Horde = "Grimtotem Brute (elite, lvl 27) near",
+        },
+        combatSeconds = 5,
+      },
+    },
+    {
+      name = "with no danger shown and no route step",
+      danger = CASES[1],
+      fight = { 3 },
+      want = { subject = "no step", danger = "none", combatSeconds = 3 },
+    },
+    {
+      name = "just after the game ended the fight",
+      danger = CASES[1],
+      fight = { 9, 2 },
+      want = { subject = "no step", danger = "none", combatSeconds = 9 },
+    },
+    {
+      name = "long after the last fight",
+      danger = CASES[1],
+      fight = { 40, 30 },
+      want = { subject = "no step", danger = "none" },
+    },
     { name = "with no fight this session", danger = CASES[1], want = { subject = "no step", danger = "none" } },
   }
 
@@ -197,9 +290,31 @@ describe("The death entry", function()
         local d = e.data
         local want = case.want
         local danger = type(want.danger) == "table" and want.danger[character.faction] or want.danger
-        expect({ e.kind, e.subject, d.step, d.index, d.position, d.danger, d.combatSeconds, d.level, d.uiMapId, d.x, d.y }).to_equal({
-          "death", want.subject, want.step, want.index, want.position, danger, want.combatSeconds, character.level, MAP,
-          case.danger.player.x, case.danger.player.y })
+        expect({
+          e.kind,
+          e.subject,
+          d.step,
+          d.index,
+          d.position,
+          d.danger,
+          d.combatSeconds,
+          d.level,
+          d.uiMapId,
+          d.x,
+          d.y,
+        }).to_equal({
+          "death",
+          want.subject,
+          want.step,
+          want.index,
+          want.position,
+          danger,
+          want.combatSeconds,
+          character.level,
+          MAP,
+          case.danger.player.x,
+          case.danger.player.y,
+        })
       end)
     end
   end
@@ -207,17 +322,34 @@ end)
 
 describe("The death entry with the curated mobs loaded", function()
   local MOBS = {
-    [10] = { id = 10, name = "Steelsnap", maxLevel = 30, rank = "normal", family = "Hyena", react = { Horde = "hostile", Alliance = "hostile" } },
-    [11] = { id = 11, name = "Pesterhide Snarler", maxLevel = 29, rank = "normal", family = "Hyena", react = { Horde = "hostile", Alliance = "hostile" } },
+    [10] = {
+      id = 10,
+      name = "Steelsnap",
+      maxLevel = 30,
+      rank = "normal",
+      family = "Hyena",
+      react = { Horde = "hostile", Alliance = "hostile" },
+    },
+    [11] = {
+      id = 11,
+      name = "Pesterhide Snarler",
+      maxLevel = 29,
+      rank = "normal",
+      family = "Hyena",
+      react = { Horde = "hostile", Alliance = "hostile" },
+    },
   }
-  local SPAWNS = { { npcId = 10, x = 0.30, y = 0.30 }, { npcId = 11, x = 0.305, y = 0.30 }, { npcId = 11, x = 0.30, y = 0.305 } }
+  local SPAWNS =
+    { { npcId = 10, x = 0.30, y = 0.30 }, { npcId = 11, x = 0.305, y = 0.30 }, { npcId = 11, x = 0.30, y = 0.305 } }
 
   for _, character in ipairs({ CHARACTERS[2], CHARACTERS[3] }) do
     it("names the hostile mobs within reach of where the player fell (" .. character.faction .. ")", function()
       clock = clock + 1000
       drive(CASES[1], character)
       ns.Mobs = { Mob = function(_, id) return MOBS[id] end, Near = function() return SPAWNS end }
-      api.MapSize = function(uiMapId) if uiMapId == MAP then return 1000, 1000 end end
+      api.MapSize = function(uiMapId)
+        if uiMapId == MAP then return 1000, 1000 end
+      end
       ns.Facade.Route.current = nil
       ns.Events:Dispatch("PLAYER_DEAD")
       ns.Mobs, api.MapSize = nil, nil
@@ -237,11 +369,41 @@ describe("A marked mob beside the step's kill pull", function()
   local SEARCHER = { id = 43, name = "Searcher", minLevel = 39, maxLevel = 40, rank = "elite" }
   local SCOUT = { id = 44, name = "Scout", minLevel = 39, maxLevel = 40, rank = "normal" }
   local CASES_BOTH = {
-    { "a marked elite near comes first, the pull after it", { GIANT }, nil, true, "Giant (elite patrol, lvl 38-39) near. " .. THREAT },
-    { "a patrol near the arrow no list marks", {}, { WALKER, 37, {} }, true, "Giant (elite patrol, lvl 38-39) near. " .. THREAT },
-    { "two patrols there", {}, { WALKER, 37, { SEARCHER } }, true, "Giant and Searcher (elite patrols, lvl 38-40) near. " .. THREAT },
-    { "three patrols there", {}, { WALKER, 37, { SEARCHER, WALKER } }, true, "Giant (elite patrol, lvl 38-39) and 2 more near. " .. THREAT },
-    { "a patrol of another rank beside it", {}, { WALKER, 37, { SCOUT } }, true, "Giant (elite patrol, lvl 38-39) and 1 more near. " .. THREAT },
+    {
+      "a marked elite near comes first, the pull after it",
+      { GIANT },
+      nil,
+      true,
+      "Giant (elite patrol, lvl 38-39) near. " .. THREAT,
+    },
+    {
+      "a patrol near the arrow no list marks",
+      {},
+      { WALKER, 37, {} },
+      true,
+      "Giant (elite patrol, lvl 38-39) near. " .. THREAT,
+    },
+    {
+      "two patrols there",
+      {},
+      { WALKER, 37, { SEARCHER } },
+      true,
+      "Giant and Searcher (elite patrols, lvl 38-40) near. " .. THREAT,
+    },
+    {
+      "three patrols there",
+      {},
+      { WALKER, 37, { SEARCHER, WALKER } },
+      true,
+      "Giant (elite patrol, lvl 38-39) and 2 more near. " .. THREAT,
+    },
+    {
+      "a patrol of another rank beside it",
+      {},
+      { WALKER, 37, { SCOUT } },
+      true,
+      "Giant (elite patrol, lvl 38-39) and 1 more near. " .. THREAT,
+    },
     { "a patrol and no kill pull", {}, { WALKER, 37, {} }, false, "Giant (elite patrol, lvl 38-39) near" },
     { "neither", {}, nil, true, THREAT },
   }
@@ -250,11 +412,23 @@ describe("A marked mob beside the step's kill pull", function()
       clock = clock + 1000
       local ask, near = ns.Sources, ns.Threat.PatrolNear
       ns.Sources = { Ask = function() return { value = c[2] } end }
-      ns.Threat.PatrolNear = function() if c[3] then return c[3][1], c[3][2], c[3][3] end end
+      ns.Threat.PatrolNear = function()
+        if c[3] then return c[3][1], c[3][2], c[3][3] end
+      end
       ns.Mobs, api.MapSize = {}, function() return 1000, 1000 end
-      ns.ThreatHolds = { Assess = function(_, q)
-        return c[4] and { questId = q, text = THREAT, score = 9, pull = { target = { name = "Murloc" }, adds = { {} } }, spot = { uiMapId = MAP, x = 0.9, y = 0.9 } } or nil
-      end }
+      ns.ThreatHolds = {
+        Assess = function(_, q)
+          return c[4]
+              and {
+                questId = q,
+                text = THREAT,
+                score = 9,
+                pull = { target = { name = "Murloc" }, adds = { {} } },
+                spot = { uiMapId = MAP, x = 0.9, y = 0.9 },
+              }
+            or nil
+        end,
+      }
       api.IsQuestInLog = function() return true end
       faction, level = "Horde", 34
       check({ elements = { { kind = "complete", questId = 1 } } }, at(0.30, 0.45), at(0.30, 0.47))
@@ -265,10 +439,17 @@ describe("A marked mob beside the step's kill pull", function()
 end)
 
 describe("The step's kill pull named on the step frame (Survival Threat)", function()
-  local TEXT = "Steelsnap is level 30 (+2) with 2 Pesterhide Snarler (29) close by: likely a 3-mob pull. Come back at 32, pull the Pesterhide Snarlers first, or bring help."
+  local TEXT =
+    "Steelsnap is level 30 (+2) with 2 Pesterhide Snarler (29) close by: likely a 3-mob pull. Come back at 32, pull the Pesterhide Snarlers first, or bring help."
   local function assessed(q)
-    return { questId = q, text = TEXT, score = 9.85, back = 32, pull = { target = { name = "Steelsnap" }, adds = { {}, {} } },
-      spot = { uiMapId = MAP, x = 0.30, y = 0.30 } }
+    return {
+      questId = q,
+      text = TEXT,
+      score = 9.85,
+      back = 32,
+      pull = { target = { name = "Steelsnap" }, adds = { {}, {} } },
+      spot = { uiMapId = MAP, x = 0.30, y = 0.30 },
+    }
   end
   local CASES_NEAR = {
     { "before arriving, 150 yards off: named, no alert", at(0.30, 0.45), TEXT, 0 },
@@ -290,18 +471,26 @@ describe("The step's kill pull named on the step frame (Survival Threat)", funct
 
   local SCORES = { [1131] = 9.85, [4000] = 3.2 }
   for _, order in ipairs({ { 4000, 1131 }, { 1131, 4000 } }) do
-    it("names the hardest pull of a step with several kill quests (listed " .. order[1] .. ", " .. order[2] .. ")", function()
-      clock = clock + 1000
-      ns.ThreatHolds = { Assess = function(_, q)
-        local a = assessed(q)
-        a.score, a.text = SCORES[q], "Quest " .. q
-        return a
-      end }
-      api.IsQuestInLog = function() return true end
-      faction, level = "Horde", 28
-      check({ elements = { { kind = "complete", questId = order[1] }, { kind = "complete", questId = order[2] } } }, at(0.30, 0.45))
-      ns.ThreatHolds = nil
-      expect(shown).to_equal("Quest 1131")
-    end)
+    it(
+      "names the hardest pull of a step with several kill quests (listed " .. order[1] .. ", " .. order[2] .. ")",
+      function()
+        clock = clock + 1000
+        ns.ThreatHolds = {
+          Assess = function(_, q)
+            local a = assessed(q)
+            a.score, a.text = SCORES[q], "Quest " .. q
+            return a
+          end,
+        }
+        api.IsQuestInLog = function() return true end
+        faction, level = "Horde", 28
+        check(
+          { elements = { { kind = "complete", questId = order[1] }, { kind = "complete", questId = order[2] } } },
+          at(0.30, 0.45)
+        )
+        ns.ThreatHolds = nil
+        expect(shown).to_equal("Quest 1131")
+      end
+    )
   end
 end)

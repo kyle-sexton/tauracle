@@ -3,9 +3,7 @@ local _, ns = ...
 local Facade = {}
 
 function Facade:Register(name, slice)
-  if rawget(self, name) ~= nil then
-    error("Tauracle: " .. name .. " is already registered", 2)
-  end
+  if rawget(self, name) ~= nil then error("Tauracle: " .. name .. " is already registered", 2) end
   self[name] = slice
   return slice
 end

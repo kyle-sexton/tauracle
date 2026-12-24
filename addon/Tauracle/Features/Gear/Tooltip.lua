@@ -27,25 +27,56 @@ function GearTooltip.Line(v)
   local mark = v.provenance and v.provenance.trust == "unverified" and " (unverified)" or ""
   local scale = v.scale or "?"
   if v.trinket then
-    return string.format("Tauracle: %s get no verdict%s (%s)%s%s", v.relic and "relics" or "trinkets",
-      v.emptySlot and ", but a slot for it is empty" or "", scale, mark, v.standing and "; requires " .. v.standing or ""), GRAY
+    return string.format(
+      "Tauracle: %s get no verdict%s (%s)%s%s",
+      v.relic and "relics" or "trinkets",
+      v.emptySlot and ", but a slot for it is empty" or "",
+      scale,
+      mark,
+      v.standing and "; requires " .. v.standing or ""
+    ),
+      GRAY
   end
   if v.wrongArmor then return "Tauracle: armor for your class from level " .. (v.armorFrom or "?"), GRAY end
   if v.needs then return "Tauracle: not an upgrade: " .. v.needs, GRAY end
-  if v.notYet then return string.format("Tauracle: train %s to use this (%s)%s%s", v.train, scale, mark, uncounted(v)), GRAY end
+  if v.notYet then
+    return string.format("Tauracle: train %s to use this (%s)%s%s", v.train, scale, mark, uncounted(v)), GRAY
+  end
   if v.wrongHand then
     local twoHand = v.equipLoc == "INVTYPE_2HWEAPON"
-    return string.format("Tauracle: %s scores %.1f, %s %.1f; not compared (%s)%s%s", HAND[v.equipLoc] or "off-hand", v.score,
-      twoHand and "what you hold" or "your two-hand weapon", v.equippedScore, scale, mark, uncounted(v)), GRAY
+    return string.format(
+      "Tauracle: %s scores %.1f, %s %.1f; not compared (%s)%s%s",
+      HAND[v.equipLoc] or "off-hand",
+      v.score,
+      twoHand and "what you hold" or "your two-hand weapon",
+      v.equippedScore,
+      scale,
+      mark,
+      uncounted(v)
+    ),
+      GRAY
   end
   if v.equipped then return string.format("Tauracle: equipped (%s)%s", scale, mark), GRAY end
   if v.isUpgrade or v.fromLevel then
     local upgrade, color = "upgrade", GREEN
-    if v.fromLevel then upgrade, color = "upgrade from level " .. v.fromLevel, GRAY end
+    if v.fromLevel then
+      upgrade, color = "upgrade from level " .. v.fromLevel, GRAY
+    end
     local versus = (v.versus or "?") .. (v.offHand and " in the off hand" or "")
-    if v.emptySlot then return string.format("Tauracle: %s, fills an empty slot (%s)%s%s", upgrade, scale, mark, uncounted(v)), color end
+    if v.emptySlot then
+      return string.format("Tauracle: %s, fills an empty slot (%s)%s%s", upgrade, scale, mark, uncounted(v)), color
+    end
     if v.percent then
-      return string.format("Tauracle: %s +%.1f%% vs %s (%s)%s%s", upgrade, 100 * v.percent, versus, scale, mark, uncounted(v)), color
+      return string.format(
+        "Tauracle: %s +%.1f%% vs %s (%s)%s%s",
+        upgrade,
+        100 * v.percent,
+        versus,
+        scale,
+        mark,
+        uncounted(v)
+      ),
+        color
     end
     return string.format("Tauracle: %s vs %s (%s)%s%s", upgrade, versus, scale, mark, uncounted(v)), color
   end
@@ -56,9 +87,13 @@ local SUFFIX_FIELD, BONUS_COUNT_FIELD = 7, 13
 
 local function ident(link, itemId)
   local fields = {}
-  for field in string.gmatch((string.match(link, "item:([%-%d:]+)") or "") .. ":", "([^:]*):") do fields[#fields + 1] = field end
+  for field in string.gmatch((string.match(link, "item:([%-%d:]+)") or "") .. ":", "([^:]*):") do
+    fields[#fields + 1] = field
+  end
   local key = itemId .. ":" .. (fields[SUFFIX_FIELD] or "")
-  for i = 1, tonumber(fields[BONUS_COUNT_FIELD]) or 0 do key = key .. ":" .. (fields[BONUS_COUNT_FIELD + i] or "") end
+  for i = 1, tonumber(fields[BONUS_COUNT_FIELD]) or 0 do
+    key = key .. ":" .. (fields[BONUS_COUNT_FIELD + i] or "")
+  end
   return key
 end
 
@@ -111,16 +146,31 @@ function GearTooltip.Annotate(tooltip, link)
   local text, color = GearTooltip.Line(v)
   tooltip:AddLine(" ")
   tooltip:AddLine((text:gsub("^Tauracle:", "|cff33ccffTauracle|r:")), color[1], color[2], color[3])
-  if v.isUpgrade then api.TooltipBorder(tooltip, 0, 1, 0) else api.TooltipBorder(tooltip, 1, 1, 1) end
+  if v.isUpgrade then
+    api.TooltipBorder(tooltip, 0, 1, 0)
+  else
+    api.TooltipBorder(tooltip, 1, 1, 1)
+  end
   if v.pending then return end
-  local verdictKey = "item-verdict|" .. ident(link, v.itemId) .. "|" .. scored(v) .. "|" .. (v.isUpgrade and "now" or v.fromLevel or "")
+  local verdictKey = "item-verdict|"
+    .. ident(link, v.itemId)
+    .. "|"
+    .. scored(v)
+    .. "|"
+    .. (v.isUpgrade and "now" or v.fromLevel or "")
   if GearTooltip.seen[verdictKey] then return end
   GearTooltip.seen[verdictKey] = true
   if not ns.Journal:Logged(statsKey(link, v)) then writeStats(v, link) end
   if not ns.Journal:Logged(verdictKey) then
     ns.Journal:Append("item-verdict", "item:" .. v.itemId, {
-      scale = v.scale, score = v.score, equippedScore = v.equippedScore, isUpgrade = v.isUpgrade, fromLevel = v.fromLevel, usable = v.usable,
-      percent = v.percent, source = v.provenance and v.provenance.sourceId,
+      scale = v.scale,
+      score = v.score,
+      equippedScore = v.equippedScore,
+      isUpgrade = v.isUpgrade,
+      fromLevel = v.fromLevel,
+      usable = v.usable,
+      percent = v.percent,
+      source = v.provenance and v.provenance.sourceId,
     })
     ns.Journal:MarkLogged(verdictKey)
   end
@@ -138,7 +188,9 @@ local SOURCES = { "equipped", "bags", "merchant", "auction", "loot", "reward" }
 
 local function gather(extra)
   local seen, queue, counts, from = {}, {}, {}, {}
-  for _, source in ipairs(SOURCES) do counts[source] = 0 end
+  for _, source in ipairs(SOURCES) do
+    counts[source] = 0
+  end
   local function add(source, links)
     for _, link in ipairs(links or {}) do
       if not seen[link] then
@@ -150,7 +202,9 @@ local function gather(extra)
     end
   end
   local worn = {}
-  for slot = 1, 19 do worn[#worn + 1] = api.EquippedLink(slot) end
+  for slot = 1, 19 do
+    worn[#worn + 1] = api.EquippedLink(slot)
+  end
   add("equipped", worn)
   add("bags", api.BagLinks())
   add("merchant", api.MerchantLinks())
@@ -162,13 +216,14 @@ end
 
 local GearCheck = { told = {} }
 
-local function tally(run, reason)
-  run.skipped[reason] = (run.skipped[reason] or 0) + 1
-end
+local function tally(run, reason) run.skipped[reason] = (run.skipped[reason] or 0) + 1 end
 
 local function checkOne(run, link)
   local v = ns.Facade.Gear:EvaluateItem(link)
-  if not v then run.notGear = run.notGear + 1 return end
+  if not v then
+    run.notGear = run.notGear + 1
+    return
+  end
   if v.pending then
     api.ItemLoaded(link)
     run.waiting[#run.waiting + 1] = link
@@ -177,10 +232,14 @@ local function checkOne(run, link)
   local data = comparePawn(link, v)
   local newStats = not (run.auto and ns.Journal:Logged(statsKey(link, v)))
   local newPawn = data and not (run.auto and ns.Journal:Logged(pawnKey(link, v, data)))
-  if (newStats or newPawn) and run.entries + PER_ITEM > MAX_ENTRIES - 1 then run.capped = run.capped + 1 return end
+  if (newStats or newPawn) and run.entries + PER_ITEM > MAX_ENTRIES - 1 then
+    run.capped = run.capped + 1
+    return
+  end
   run.items = run.items + 1
   if v.isUpgrade then
-    run.upgrades[#run.upgrades + 1] = { link = link, source = run.from[link], line = (GearTooltip.Line(v):gsub("^Tauracle: ", "")) }
+    run.upgrades[#run.upgrades + 1] =
+      { link = link, source = run.from[link], line = (GearTooltip.Line(v):gsub("^Tauracle: ", "")) }
   end
   if newStats and writeStats(v, link) then run.entries = run.entries + 1 end
   if not data then return tally(run, "no-pawn") end
@@ -196,31 +255,67 @@ local function checkOne(run, link)
   end
 end
 
-GearCheck.WHERE = { equipped = "worn", bags = "in your bags", merchant = "at the merchant", auction = "at the auction house",
-  loot = "in the loot", reward = "as a quest reward" }
+GearCheck.WHERE = {
+  equipped = "worn",
+  bags = "in your bags",
+  merchant = "at the merchant",
+  auction = "at the auction house",
+  loot = "in the loot",
+  reward = "as a quest reward",
+}
 
 local function finish(run, counts)
   GearCheck.running = false
   local disagree = #run.disagreements
   local compared = run.agree + disagree
   local skipped = {}
-  for reason, n in pairs(run.skipped) do skipped[#skipped + 1] = reason .. ":" .. n end
+  for reason, n in pairs(run.skipped) do
+    skipped[#skipped + 1] = reason .. ":" .. n
+  end
   table.sort(skipped)
   if not run.auto or run.entries > 0 then
     ns.Journal:Append("gear-check", api.PlayerName() or "?", {
-      equipped = counts.equipped, bags = counts.bags, merchant = counts.merchant, auction = counts.auction,
-      loot = counts.loot, reward = counts.reward, source = run.source,
-      items = run.items, compared = compared, agree = run.agree, disagree = disagree,
-      unloaded = #run.waiting, notGear = run.notGear, capped = run.capped, skipped = table.concat(skipped, ","),
+      equipped = counts.equipped,
+      bags = counts.bags,
+      merchant = counts.merchant,
+      auction = counts.auction,
+      loot = counts.loot,
+      reward = counts.reward,
+      source = run.source,
+      items = run.items,
+      compared = compared,
+      agree = run.agree,
+      disagree = disagree,
+      unloaded = #run.waiting,
+      notGear = run.notGear,
+      capped = run.capped,
+      skipped = table.concat(skipped, ","),
     })
   end
-  local text = string.format("Tauracle: checked %d items (Pawn agrees on %d, disagrees on %d); /reload to save",
-    run.items, run.agree, disagree)
+  local text = string.format(
+    "Tauracle: checked %d items (Pawn agrees on %d, disagrees on %d); /reload to save",
+    run.items,
+    run.agree,
+    disagree
+  )
   if run.capped > 0 then text = text .. string.format("; %d more did not fit in the Journal", run.capped) end
   if #run.waiting > 0 then text = text .. string.format("; %d never loaded", #run.waiting) end
-  GearCheck.last = { time = api.Now(), source = run.source, counts = counts, items = run.items, compared = compared,
-    agree = run.agree, disagree = disagree, notGear = run.notGear, unloaded = #run.waiting, capped = run.capped,
-    skipped = run.skipped, upgrades = run.upgrades, disagreements = run.disagreements, summary = text }
+  GearCheck.last = {
+    time = api.Now(),
+    source = run.source,
+    counts = counts,
+    items = run.items,
+    compared = compared,
+    agree = run.agree,
+    disagree = disagree,
+    notGear = run.notGear,
+    unloaded = #run.waiting,
+    capped = run.capped,
+    skipped = run.skipped,
+    upgrades = run.upgrades,
+    disagreements = run.disagreements,
+    summary = text,
+  }
   if not run.auto then return ns.Notices:Say(text) end
   for _, u in ipairs(run.upgrades) do
     if not GearCheck.told[u.link] then
@@ -238,13 +333,27 @@ function GearCheck:Start(source, extra)
   end
   local queue, counts, from = gather(extra)
   self.running = true
-  local run = { items = 0, entries = 0, agree = 0, notGear = 0, capped = 0, waiting = {},
-    upgrades = {}, disagreements = {}, skipped = {}, from = from, source = source, auto = source ~= "manual" }
+  local run = {
+    items = 0,
+    entries = 0,
+    agree = 0,
+    notGear = 0,
+    capped = 0,
+    waiting = {},
+    upgrades = {},
+    disagreements = {},
+    skipped = {},
+    from = from,
+    source = source,
+    auto = source ~= "manual",
+  }
   local one = api.Protect("gear-check", checkOne)
   local done, tries = 0, 0
   local function tick()
     local last = math.min(done + BATCH, #queue)
-    for k = done + 1, last do one(run, queue[k]) end
+    for k = done + 1, last do
+      one(run, queue[k])
+    end
     done = last
     if done < #queue then return api.After(0, tick) end
     if #run.waiting > 0 and tries < TRIES then
@@ -269,7 +378,11 @@ function GearCheck:Trigger(source, links)
         self.pending = nil
         self:Start(pending.source, pending.extra)
       end
-      if api.InCombat() then ns.CombatQueue:Run(go) else go() end
+      if api.InCombat() then
+        ns.CombatQueue:Run(go)
+      else
+        go()
+      end
     end
     api.After(SETTLE, settle)
   elseif pending.source == "bags" then

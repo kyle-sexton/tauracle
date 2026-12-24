@@ -14,8 +14,12 @@ function ClientApi.PlayerMana() return reading(UnitPower("player", 0), (UnitPowe
 function ClientApi.PlayerDead() return plain(UnitIsDeadOrGhost("player")) == true end
 
 local function alphaPath()
-  return UnitHealthPercent ~= nil and C_CurveUtil ~= nil and C_CurveUtil.CreateCurve ~= nil and Enum ~= nil
-    and Enum.LuaCurveType ~= nil and Enum.LuaCurveType.Step ~= nil
+  return UnitHealthPercent ~= nil
+    and C_CurveUtil ~= nil
+    and C_CurveUtil.CreateCurve ~= nil
+    and Enum ~= nil
+    and Enum.LuaCurveType ~= nil
+    and Enum.LuaCurveType.Step ~= nil
 end
 
 function ClientApi.HealthProbe()
@@ -39,9 +43,7 @@ function ClientApi.HealthAlpha(fraction)
   return UnitHealthPercent("player", false, curve)
 end
 
-function ClientApi.BreathLeft()
-  return GetMirrorTimerProgress and plain(GetMirrorTimerProgress("BREATH")) or nil
-end
+function ClientApi.BreathLeft() return GetMirrorTimerProgress and plain(GetMirrorTimerProgress("BREATH")) or nil end
 
 function ClientApi.AlertSound()
   local kit = SOUNDKIT and SOUNDKIT.RAID_WARNING

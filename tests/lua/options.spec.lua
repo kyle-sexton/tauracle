@@ -49,7 +49,11 @@ local function fake()
   object.GetChecked = function(self) return self.checked end
   object.SetScript = function(self, name, fn) self.scripts[name] = fn end
   object.CreateFontString = function() return fake() end
-  return setmetatable(object, { __index = function() return function() end end })
+  return setmetatable(object, {
+    __index = function()
+      return function() end
+    end,
+  })
 end
 local checks, buttons, dropdowns, registered, opened, closed = {}, {}, {}, {}, 0, 0
 api.CreateFrame = function(kind)
@@ -64,7 +68,10 @@ api.RadioDropdown = function(_, entries, isSelected, onSelect)
   dropdowns[#dropdowns + 1] = d
   return d
 end
-api.RegisterOptionsPanel = function(frame, name) registered[#registered + 1] = { frame = frame, name = name } return true end
+api.RegisterOptionsPanel = function(frame, name)
+  registered[#registered + 1] = { frame = frame, name = name }
+  return true
+end
 api.OpenOptions = function() opened = opened + 1 end
 api.CloseOptions = function() closed = closed + 1 end
 
@@ -81,7 +88,9 @@ for _, g in ipairs(ns.OptionsView.Model(ns.Settings).groups) do
   end
 end
 local function buttonNamed(text)
-  for _, b in ipairs(buttons) do if b.text == text then return b end end
+  for _, b in ipairs(buttons) do
+    if b.text == text then return b end
+  end
 end
 
 describe("Options panel without AceConfig-3.0", function()
@@ -97,13 +106,22 @@ describe("Options panel without AceConfig-3.0", function()
     panel.scripts.OnShow()
     expect(#checks).to_equal(#keys)
     local switches = 0
-    for _, o in ipairs(ns.Settings:Options()) do if o.kind == nil then switches = switches + 1 end end
+    for _, o in ipairs(ns.Settings:Options()) do
+      if o.kind == nil then switches = switches + 1 end
+    end
     expect(#keys).to_equal(switches)
-    for i, check in ipairs(checks) do expect(check:GetChecked()).to_equal(ns.Settings:Option(keys[i]).default) end
+    for i, check in ipairs(checks) do
+      expect(check:GetChecked()).to_equal(ns.Settings:Option(keys[i]).default)
+    end
     expect(#dropdowns).to_equal(2)
-    expect(dropdowns[1].entries).to_equal({ { value = "account", label = "All characters" }, { value = "character", label = "This character only" } })
+    expect(dropdowns[1].entries).to_equal({
+      { value = "account", label = "All characters" },
+      { value = "character", label = "This character only" },
+    })
     expect(dropdowns[1].isSelected("account")).to_equal(true)
-    for i in ipairs(checks) do expect(ns.OptionsPanel.useAccount[i]:IsShown()).to_equal(false) end
+    for i in ipairs(checks) do
+      expect(ns.OptionsPanel.useAccount[i]:IsShown()).to_equal(false)
+    end
     expect(dropdowns[2].entries).to_equal(Tauracle.Onboarding.modes)
     expect(#dropdowns[2].entries).to_equal(3)
     expect(dropdowns[2].isSelected("fast")).to_equal(true)
@@ -152,23 +170,26 @@ describe("A switch", function()
     expect(checks[3]:GetChecked()).to_equal(true)
   end)
 
-  it("at This character only saves an override, marks it (this character) and shows Use account setting, which clears it", function()
-    local name, panel = keys[3], ns.OptionsPanel
-    dropdowns[1].onSelect("character")
-    expect(dropdowns[1].isSelected("character")).to_equal(true)
-    checks[3]:SetChecked(false)
-    checks[3].scripts.OnClick(checks[3])
-    expect(ns.Settings:Overridden(name)).to_equal(true)
-    expect(last().data).to_equal({ [name] = false, scope = name, target = "character" })
-    expect(panel.labels[3].text).to_equal(ns.Settings:Option(name).label .. " (this character)")
-    expect(panel.labels[2].text).to_equal(ns.Settings:Option(keys[2]).label)
-    expect(panel.useAccount[3]:IsShown()).to_equal(true)
-    expect(panel.useAccount[2]:IsShown()).to_equal(false)
-    panel.useAccount[3].scripts.OnClick()
-    expect(ns.Settings:Overridden(name)).to_equal(false)
-    expect(checks[3]:GetChecked()).to_equal(true)
-    expect(panel.useAccount[3]:IsShown()).to_equal(false)
-  end)
+  it(
+    "at This character only saves an override, marks it (this character) and shows Use account setting, which clears it",
+    function()
+      local name, panel = keys[3], ns.OptionsPanel
+      dropdowns[1].onSelect("character")
+      expect(dropdowns[1].isSelected("character")).to_equal(true)
+      checks[3]:SetChecked(false)
+      checks[3].scripts.OnClick(checks[3])
+      expect(ns.Settings:Overridden(name)).to_equal(true)
+      expect(last().data).to_equal({ [name] = false, scope = name, target = "character" })
+      expect(panel.labels[3].text).to_equal(ns.Settings:Option(name).label .. " (this character)")
+      expect(panel.labels[2].text).to_equal(ns.Settings:Option(keys[2]).label)
+      expect(panel.useAccount[3]:IsShown()).to_equal(true)
+      expect(panel.useAccount[2]:IsShown()).to_equal(false)
+      panel.useAccount[3].scripts.OnClick()
+      expect(ns.Settings:Overridden(name)).to_equal(false)
+      expect(checks[3]:GetChecked()).to_equal(true)
+      expect(panel.useAccount[3]:IsShown()).to_equal(false)
+    end
+  )
 
   it("opens again on All characters", function()
     dropdowns[1].onSelect("character")

@@ -19,7 +19,9 @@ function Features:Set(name, on) ns.Settings:Set(name, on == true) end
 function Features:Changed()
   ns.CombatQueue:Run(function()
     for _, o in ipairs(ns.Settings:Options()) do
-      for _, fn in ipairs(Features.listeners[o.key] or {}) do fn() end
+      for _, fn in ipairs(Features.listeners[o.key] or {}) do
+        fn()
+      end
     end
   end)
 end

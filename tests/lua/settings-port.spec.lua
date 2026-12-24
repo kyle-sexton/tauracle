@@ -19,8 +19,14 @@ local function count() return #TauracleJournal.entries end
 
 local S = ns.Settings
 local function option(key, group, default)
-  return { key = key, group = group, label = key .. " label", description = key .. " does one thing.", default = default,
-    recommended = { fast = default, safe = default, complete = not default } }
+  return {
+    key = key,
+    group = group,
+    label = key .. " label",
+    description = key .. " does one thing.",
+    default = default,
+    recommended = { fast = default, safe = default, complete = not default },
+  }
 end
 S:Define(option("pins", "Questing", true))
 S:Define(option("line", "Route", true))
@@ -53,7 +59,9 @@ describe("The settings port", function()
     expect(fails(function() S:Get("nope") end)).to_equal(true)
     expect(fails(function() S:Set("nope", true) end)).to_equal(true)
     expect(fails(function() S:Define(option("pins", "Questing", true)) end)).to_equal(true)
-    expect(fails(function() S:Define({ key = "bare", group = "Questing", label = "Bare", default = true }) end)).to_equal(true)
+    expect(fails(function() S:Define({ key = "bare", group = "Questing", label = "Bare", default = true }) end)).to_equal(
+      true
+    )
     expect(fails(function() S:Define(option("odd", "Nowhere", true)) end)).to_equal(true)
   end)
 
@@ -70,7 +78,9 @@ describe("The settings port", function()
   it("lists the groups that have options, in the menu's order, and each group's options in definition order", function()
     expect(S:Groups()).to_equal({ "Questing", "Route", "Combat", "Automation" })
     local keys = {}
-    for _, o in ipairs(S:Options("Route")) do keys[#keys + 1] = o.key end
+    for _, o in ipairs(S:Options("Route")) do
+      keys[#keys + 1] = o.key
+    end
     expect(keys).to_equal({ "line", "arrow" })
     expect(#S:Options()).to_equal(5)
   end)
@@ -138,17 +148,20 @@ describe("Account values and character overrides", function()
     expect(S:Get("pins")).to_equal(true)
   end)
 
-  it("clear one override with ClearOverride, journalled scope=<key> target=character, leaving the account value", function()
-    account()
-    S:Set("pins", false)
-    S:Set("pins", true, "character")
-    S:ClearOverride("pins")
-    expect(S:Overridden("pins")).to_equal(false)
-    expect(S:Get("pins")).to_equal(false)
-    expect(last().kind).to_equal("setting")
-    expect(last().subject).to_equal("pins")
-    expect(last().data).to_equal({ scope = "pins", target = "character" })
-  end)
+  it(
+    "clear one override with ClearOverride, journalled scope=<key> target=character, leaving the account value",
+    function()
+      account()
+      S:Set("pins", false)
+      S:Set("pins", true, "character")
+      S:ClearOverride("pins")
+      expect(S:Overridden("pins")).to_equal(false)
+      expect(S:Get("pins")).to_equal(false)
+      expect(last().kind).to_equal("setting")
+      expect(last().subject).to_equal("pins")
+      expect(last().data).to_equal({ scope = "pins", target = "character" })
+    end
+  )
 
   it("tell listeners when the value this character sees changes, from either layer, and only then", function()
     account()
@@ -215,22 +228,25 @@ describe("CombatDeferred", function()
 end)
 
 describe("Reset", function()
-  it("of a group returns only that group's options to their defaults, journals scope=<group> once and tells each key", function()
-    S:Set("line", false)
-    S:Set("arrow", false)
-    S:Set("pins", false)
-    local told = {}
-    S:OnChange("arrow", function() told[#told + 1] = "arrow" end)
-    local before = count()
-    S:Reset("Route")
-    expect(S:Get("line")).to_equal(true)
-    expect(S:Get("arrow")).to_equal(true)
-    expect(S:Get("pins")).to_equal(false)
-    expect(count()).to_equal(before + 1)
-    expect(last().subject).to_equal("Route")
-    expect(last().data).to_equal({ scope = "Route", target = "account" })
-    expect(told).to_equal({ "arrow" })
-  end)
+  it(
+    "of a group returns only that group's options to their defaults, journals scope=<group> once and tells each key",
+    function()
+      S:Set("line", false)
+      S:Set("arrow", false)
+      S:Set("pins", false)
+      local told = {}
+      S:OnChange("arrow", function() told[#told + 1] = "arrow" end)
+      local before = count()
+      S:Reset("Route")
+      expect(S:Get("line")).to_equal(true)
+      expect(S:Get("arrow")).to_equal(true)
+      expect(S:Get("pins")).to_equal(false)
+      expect(count()).to_equal(before + 1)
+      expect(last().subject).to_equal("Route")
+      expect(last().data).to_equal({ scope = "Route", target = "account" })
+      expect(told).to_equal({ "arrow" })
+    end
+  )
 
   it("of one key returns only that key to its default", function()
     S:Set("line", false)

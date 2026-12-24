@@ -32,7 +32,9 @@ function Port.Sample(points, n)
   local size = #(points or {})
   if size <= n then return points or {} end
   local out = {}
-  for i = 1, n do out[i] = points[math.floor((i - 1) * size / n) + 1] end
+  for i = 1, n do
+    out[i] = points[math.floor((i - 1) * size / n) + 1]
+  end
   return out
 end
 
@@ -50,8 +52,19 @@ end
 local function mapPoint(p) return p and { uiMapId = p.uiMapId, zx = p.x, zy = p.y } or nil end
 
 local function inserted(id, label, text, reason, point, elements)
-  return { id = id, guide = "Tauracle", index = 0, variant = "inserted", label = label, elements = elements or {}, guards = {},
-    warnings = {}, text = text, reason = reason, point = mapPoint(point) }
+  return {
+    id = id,
+    guide = "Tauracle",
+    index = 0,
+    variant = "inserted",
+    label = label,
+    elements = elements or {},
+    guards = {},
+    warnings = {},
+    text = text,
+    reason = reason,
+    point = mapPoint(point),
+  }
 end
 Port.Inserted = inserted
 
@@ -66,9 +79,12 @@ local function nearestTrainer(trainers, player, step, detour)
   local nearest, yards
   for _, t in ipairs(trainers or {}) do
     local d = detour(player, t.world, step)
-    local better = not nearest or (t.here and not nearest.here)
+    local better = not nearest
+      or (t.here and not nearest.here)
       or ((t.here == true) == (nearest.here == true) and (d < yards or (d == yards and t.id < nearest.id)))
-    if better then nearest, yards = t, d end
+    if better then
+      nearest, yards = t, d
+    end
   end
   return nearest, yards
 end
@@ -76,7 +92,9 @@ end
 local function reach(places, input, detour, limit, key, kind, shown)
   local nearest, yards = nearestTrainer(places, input.player, input.step, detour)
   local kept = nearest and shown ~= nil and shown == kind .. nearest.id
-  if nearest and (nearest.here or yards <= limit * (kept and STAY or 1)) then return nearest, yards, nil, nearest, yards end
+  if nearest and (nearest.here or yards <= limit * (kept and STAY or 1)) then
+    return nearest, yards, nil, nearest, yards
+  end
   if not key then return nil, nil, nil, nearest, yards end
   local quick, how, d, cost
   for _, t in ipairs(places or {}) do
@@ -86,7 +104,14 @@ local function reach(places, input, detour, limit, key, kind, shown)
     if h == "fly" and t.landing and t.world and t.landing.inst == t.world.inst then
       ct = detour(input.player, t.landing, input.step) + detour(t.landing, t.world)
     end
-    if h and (not quick or (h == "hearth" and how ~= "hearth") or (h == how and (ct < cost or (ct == cost and t.id < quick.id)))) then
+    if
+      h
+      and (
+        not quick
+        or (h == "hearth" and how ~= "hearth")
+        or (h == how and (ct < cost or (ct == cost and t.id < quick.id)))
+      )
+    then
       quick, how, d, cost = t, h, dt, ct
     end
   end
@@ -110,7 +135,14 @@ function Port.TrainerStop(input, name)
   if not t then return nil end
   local how = not t.here and trip(t, input.hearth) or nil
   local text = how and string.format("Train %s: %s to %s", name, how, t.town)
-  return trainStop("tauracle:chosen-train:", t, "Train: " .. name .. " (you chose it in the Training tab)", text, how, input.hearth)
+  return trainStop(
+    "tauracle:chosen-train:",
+    t,
+    "Train: " .. name .. " (you chose it in the Training tab)",
+    text,
+    how,
+    input.hearth
+  )
 end
 
 Port.GOALS = {
@@ -132,7 +164,11 @@ function Port.Priority(input)
   local detour = detourOf(input)
   local best, note
   local function offer(tier, yards, id, make)
-    if not best or tier < best.tier or (tier == best.tier and (yards < best.yards or (yards == best.yards and id < best.id))) then
+    if
+      not best
+      or tier < best.tier
+      or (tier == best.tier and (yards < best.yards or (yards == best.yards and id < best.id)))
+    then
       best = { tier = tier, yards = yards, id = id, make = make }
     end
   end
@@ -151,7 +187,8 @@ function Port.Priority(input)
       if training.minorAffordable and #training.minorNames > 0 then
         reason = training.allCost .. ": " .. keyText .. " (key for your plan), also " .. minorText
       end
-      local t, d, how, nearest, yards = reach(input.trainers, input, detour, KEY_DETOUR, true, "tauracle:train:", input.shown)
+      local t, d, how, nearest, yards =
+        reach(input.trainers, input, detour, KEY_DETOUR, true, "tauracle:train:", input.shown)
       local tier = training.waited > 1 and 1 or 2
       if not training.affordable then
         note = string.format("Train %s once you have %s (need %s more)", keyText, training.priceText, training.needText)
@@ -169,27 +206,49 @@ function Port.Priority(input)
   if mode == "now" or mode == "way" then
     for _, q in ipairs(input.quests or {}) do
       local named = false
-      for _, id in ipairs(q.chain or { q.questId }) do named = named or (input.named or {})[id] == true end
-      local at = { id = q.questId, world = q.world, town = q.town, places = q.places, flight = q.flight, landing = q.landing }
+      for _, id in ipairs(q.chain or { q.questId }) do
+        named = named or (input.named or {})[id] == true
+      end
+      local at =
+        { id = q.questId, world = q.world, town = q.town, places = q.places, flight = q.flight, landing = q.landing }
       local t, yards, how, away, _
       if mode == "now" then
         t, yards = at, detour(input.player, q.world, input.step)
         how = yards > KEY_DETOUR and trip(at, input.hearth) or nil
       else
-        t, yards, how, _, away = reach({ at }, input, detour, q.key and KEY_QUEST_DETOUR or KEY_DETOUR, q.key, "tauracle:classquest:", input.shown)
+        t, yards, how, _, away = reach(
+          { at },
+          input,
+          detour,
+          q.key and KEY_QUEST_DETOUR or KEY_DETOUR,
+          q.key,
+          "tauracle:classquest:",
+          input.shown
+        )
       end
       if not named and t then
         offer((q.key or mode == "now") and 1 or 3, yards, "quest:" .. q.questId, function()
           local element = { kind = q.kind, questId = q.questId, text = q.questName }
-          local s = inserted("tauracle:classquest:" .. q.questId, "Class quest", nil, "Class quest: " .. q.name .. (q.key and " (key for your plan)" or ""),
-            q.point, { element })
+          local s = inserted(
+            "tauracle:classquest:" .. q.questId,
+            "Class quest",
+            nil,
+            "Class quest: " .. q.name .. (q.key and " (key for your plan)" or ""),
+            q.point,
+            { element }
+          )
           return how and travel(s, at, how, input.hearth) or s
         end)
       elseif not named then
         waiting = waiting + 1
         local key = q.key == true
-        if not later or (key and not later.key) or (key == later.key and (away < later.yards or (away == later.yards and q.questId < later.questId))) then
-          later = { questId = q.questId, key = key, yards = away, questName = q.questName, zone = q.town, point = q.point }
+        if
+          not later
+          or (key and not later.key)
+          or (key == later.key and (away < later.yards or (away == later.yards and q.questId < later.questId)))
+        then
+          later =
+            { questId = q.questId, key = key, yards = away, questName = q.questName, zone = q.town, point = q.point }
         end
       end
     end
@@ -205,16 +264,24 @@ function Port.Priority(input)
     if yards <= Port.WORK_DETOUR and off ~= "far" then
       offer(3, yards, "red:" .. r.questId, function()
         local where = onTheWayText(off, r.zone)
-        local why = r.why == "waits" and "passed while another quest came first" or r.why == "held" and "passed when it was too dangerous"
+        local why = r.why == "waits" and "passed while another quest came first"
+          or r.why == "held" and "passed when it was too dangerous"
           or r.why == "failed" and "you failed it"
           or "passed when it was too high"
-        return inserted("tauracle:red:" .. r.questId, "On the way", nil, "Pick up " .. r.questName .. " (" .. why .. "; " .. where .. ")",
-          r.point, { { kind = "accept", questId = r.questId } })
+        return inserted(
+          "tauracle:red:" .. r.questId,
+          "On the way",
+          nil,
+          "Pick up " .. r.questName .. " (" .. why .. "; " .. where .. ")",
+          r.point,
+          { { kind = "accept", questId = r.questId } }
+        )
       end)
     else
       redWaiting = redWaiting + 1
       if not redLater or yards < redLater.yards or (yards == redLater.yards and r.questId < redLater.questId) then
-        redLater = { questId = r.questId, key = false, yards = yards, questName = r.questName, zone = r.zone, point = r.point }
+        redLater =
+          { questId = r.questId, key = false, yards = yards, questName = r.questName, zone = r.zone, point = r.point }
       end
     end
   end
@@ -224,13 +291,24 @@ function Port.Priority(input)
   end
   for _, t in ipairs(input.turnIns and input.turnins or {}) do
     local yards = detour(input.player, t.world, input.step)
-    if not (input.named or {})[t.questId] and yards <= Port.TURNIN_DETOUR and Port.OffMap(t.point, t.world, input) ~= "far" then
+    if
+      not (input.named or {})[t.questId]
+      and yards <= Port.TURNIN_DETOUR
+      and Port.OffMap(t.point, t.world, input) ~= "far"
+    then
       offer(3, yards, "turnin:" .. t.questId, function()
         local near = withinKeyDetour(input.player, t.world)
         local by = t.by and not string.find(t.questName, t.by, 1, true) and (" to " .. t.by) or ""
-        local what = (t.by or t.zone) and ("Turn in " .. t.questName .. by .. (t.zone and (" in " .. t.zone) or "")) or ("Turn in: " .. t.questName)
-        return inserted("tauracle:turnin:" .. t.questId, "Turn in", nil, what .. (near and " (on the way)" or " (near your next step)"), t.point,
-          { { kind = "turnin", questId = t.questId } })
+        local what = (t.by or t.zone) and ("Turn in " .. t.questName .. by .. (t.zone and (" in " .. t.zone) or ""))
+          or ("Turn in: " .. t.questName)
+        return inserted(
+          "tauracle:turnin:" .. t.questId,
+          "Turn in",
+          nil,
+          what .. (near and " (on the way)" or " (near your next step)"),
+          t.point,
+          { { kind = "turnin", questId = t.questId } }
+        )
       end)
     end
   end
@@ -242,9 +320,14 @@ function Port.Priority(input)
         local what = (w.talk and w.place) and ("Talk to " .. w.place .. ": " .. w.questName)
           or ("Finish " .. w.questName .. (w.place and (": " .. w.place) or ""))
         local where = onTheWayText(off, w.zone)
-        local s = inserted("tauracle:work:" .. w.questId, w.talk and "Talk" or "On the way", nil,
-          what .. (w.why == "off-route" and (" (not on the route; " .. where .. ")") or (" (" .. where .. ")")), w.point,
-          { { kind = "complete", questId = w.questId } })
+        local s = inserted(
+          "tauracle:work:" .. w.questId,
+          w.talk and "Talk" or "On the way",
+          nil,
+          what .. (w.why == "off-route" and (" (not on the route; " .. where .. ")") or (" (" .. where .. ")")),
+          w.point,
+          { { kind = "complete", questId = w.questId } }
+        )
         s.why = w.why
         return s
       end)
@@ -254,12 +337,25 @@ function Port.Priority(input)
     local yards = detour(input.player, f.world, input.step)
     local learn = input.learn == f.id
     local far = not learn and yards <= Port.TURNIN_DETOUR and Port.FarFlight(f, input)
-    if far and input.farFlights then input.farFlights[#input.farFlights + 1] = { id = f.id, name = f.name, why = far } end
+    if far and input.farFlights then
+      input.farFlights[#input.farFlights + 1] = { id = f.id, name = f.name, why = far }
+    end
     if learn or (yards <= Port.TURNIN_DETOUR and not far) then
-      offer(3, yards, "fp:" .. f.id, function()
-        return inserted("tauracle:fp:" .. f.id, "Flight path", nil, Port.FlightPathText(f.town, f.name),
-          f.point, { { kind = "fp", location = f.location } })
-      end)
+      offer(
+        3,
+        yards,
+        "fp:" .. f.id,
+        function()
+          return inserted(
+            "tauracle:fp:" .. f.id,
+            "Flight path",
+            nil,
+            Port.FlightPathText(f.town, f.name),
+            f.point,
+            { { kind = "fp", location = f.location } }
+          )
+        end
+      )
     end
   end
   return best and best.make() or nil, note, later
@@ -282,8 +378,13 @@ Port.ABSENT_YARDS, Port.ABSENT_SECONDS = 40, 15
 
 local function bit(value, mask) return value ~= nil and math.floor(value / mask) % 2 == 1 end
 
-local ABSENT_WORDS = { { "escort", "escort" }, { "another player", "event" }, { "event", "event" }, { "respawn", "respawn" },
-  { "patrol", "patrol" } }
+local ABSENT_WORDS = {
+  { "escort", "escort" },
+  { "another player", "event" },
+  { "event", "event" },
+  { "respawn", "respawn" },
+  { "patrol", "patrol" },
+}
 
 function Port.MayBeAbsent(step, element, info, npc)
   if element.kind ~= "accept" and element.kind ~= "turnin" then return nil end
@@ -305,14 +406,25 @@ function Port.Absent(watch, now)
   return nil
 end
 
-local ABSENT_WHY = { escort = "escort under way or respawning", event = "event under way or respawning",
-  respawn = "respawning", patrol = "patrolling or respawning", rare = "a rare spawn, not up now" }
+local ABSENT_WHY = {
+  escort = "escort under way or respawning",
+  event = "event under way or respawning",
+  respawn = "respawning",
+  patrol = "patrolling or respawning",
+  rare = "a rare spawn, not up now",
+}
 
 function Port.Meanwhile(step, next, name, why, nextText, verdict)
-  local reason = string.format("%s %s (%s). Meanwhile: %s", name or "The quest giver",
-    verdict == "taken" and "does not offer the quest now" or "is not here", ABSENT_WHY[why] or ABSENT_WHY.respawn, nextText or next.text or "the next step")
+  local reason = string.format(
+    "%s %s (%s). Meanwhile: %s",
+    name or "The quest giver",
+    verdict == "taken" and "does not offer the quest now" or "is not here",
+    ABSENT_WHY[why] or ABSENT_WHY.respawn,
+    nextText or next.text or "the next step"
+  )
   local s = inserted("tauracle:meanwhile:" .. tostring(next.id), "Meanwhile", next.text, reason, nil, next.elements)
-  s.point, s.points, s.warnings, s.guards, s.absent = next.point, next.points, next.warnings or {}, next.guards or {}, step.id
+  s.point, s.points, s.warnings, s.guards, s.absent =
+    next.point, next.points, next.warnings or {}, next.guards or {}, step.id
   return s
 end
 
@@ -321,7 +433,9 @@ Port.MEANWHILE_SECONDS = 90
 function Port.MeanwhileStep(upcoming, look)
   for _, item in ipairs(upcoming or {}) do
     local seconds = look.seconds(item.step)
-    if look.here ~= nil and look.zone(item.step) == look.here and seconds and seconds <= Port.MEANWHILE_SECONDS then return item end
+    if look.here ~= nil and look.zone(item.step) == look.here and seconds and seconds <= Port.MEANWHILE_SECONDS then
+      return item
+    end
   end
   return nil
 end
@@ -336,15 +450,19 @@ function Port.SideStop(items)
   end
   if not near then return nil end
   local what = near.kind == "turnin" and ("Turn in " .. near.questName) or ("Finish " .. near.questName)
-  local s = inserted("tauracle:aside:" .. near.questId, "On the way", nil, what .. " (in your log; the route waits for you)", near.point,
-    { { kind = near.kind, questId = near.questId } })
+  local s = inserted(
+    "tauracle:aside:" .. near.questId,
+    "On the way",
+    nil,
+    what .. " (in your log; the route waits for you)",
+    near.point,
+    { { kind = near.kind, questId = near.questId } }
+  )
   s.why = "aside"
   return s
 end
 
-function Port.Later(later)
-  return "Later: class quest " .. later.questName .. laterTail(later.zone, later.more)
-end
+function Port.Later(later) return "Later: class quest " .. later.questName .. laterTail(later.zone, later.more) end
 
 function Port.GroupLater(steps, ctx, state)
   if Port.GroupQuests(state) then return nil end
@@ -352,12 +470,21 @@ function Port.GroupLater(steps, ctx, state)
   local open = setmetatable({ GroupQuests = function() return true end }, { __index = state })
   local first, more, seen = nil, 0, {}
   for _, step in ipairs(steps or {}) do
-    if step.variant == "aggregate" and step.ability and (step.first or 0) <= level and Port.GroupOnly(step)
-      and Port.Stands(step, ctx, open) then
+    if
+      step.variant == "aggregate"
+      and step.ability
+      and (step.first or 0) <= level
+      and Port.GroupOnly(step)
+      and Port.Stands(step, ctx, open)
+    then
       for _, e in ipairs(step.elements) do
         if e.kind == "accept" and not seen[e.questId] and Port.Element(e, ctx, open) == "open" then
           seen[e.questId] = true
-          if first then more = more + 1 else first = { step = step, element = e } end
+          if first then
+            more = more + 1
+          else
+            first = { step = step, element = e }
+          end
           break
         end
       end
@@ -365,9 +492,16 @@ function Port.GroupLater(steps, ctx, state)
   end
   if not first then return nil end
   local name = string.gsub(first.element.text or ("quest " .. first.element.questId), " %(%d+ xp%)$", "")
-  return { questId = first.element.questId, key = false, group = true, title = "Group quest, later", questName = name,
-    point = first.step.point, more = more,
-    text = "Later: group quest " .. name .. " (Group quests on the route is off)" .. laterTail(nil, more) }
+  return {
+    questId = first.element.questId,
+    key = false,
+    group = true,
+    title = "Group quest, later",
+    questName = name,
+    point = first.step.point,
+    more = more,
+    text = "Later: group quest " .. name .. " (Group quests on the route is off)" .. laterTail(nil, more),
+  }
 end
 
 ns.Boot:Step("Features\\Route\\StopRules.lua")

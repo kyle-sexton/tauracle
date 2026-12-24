@@ -37,8 +37,13 @@ local function last(kind)
   return nil
 end
 
-local times = { ["Alpha, Zone One"] = { ["Bravo, Zone Two"] = 95 }, ["Bravo, Zone Two"] = { ["Charlie, Zone Three"] = 60 },
-  ["Charlie, Zone Three"] = {}, ["Delta, Zone Four"] = {}, ["The Crossroads, The Barrens"] = {} }
+local times = {
+  ["Alpha, Zone One"] = { ["Bravo, Zone Two"] = 95 },
+  ["Bravo, Zone Two"] = { ["Charlie, Zone Three"] = 60 },
+  ["Charlie, Zone Three"] = {},
+  ["Delta, Zone Four"] = {},
+  ["The Crossroads, The Barrens"] = {},
+}
 local nodes = {
   { index = 1, name = "Alpha, Zone One", kind = "CURRENT", x = 0.1, y = 0.2 },
   { index = 2, name = "Bravo, Zone Two", kind = "REACHABLE", x = 0.5, y = 0.5 },
@@ -60,7 +65,10 @@ describe("A flight's time", function()
   end)
 
   it("names its stops from each leg's node slot, else from where the leg ends on the taxi map", function()
-    expect(F.Stops(nodes, 3, { { slot = 2 }, { x = 0.9, y = 0.1 } })).to_equal({ "Bravo, Zone Two", "Charlie, Zone Three" })
+    expect(F.Stops(nodes, 3, { { slot = 2 }, { x = 0.9, y = 0.1 } })).to_equal({
+      "Bravo, Zone Two",
+      "Charlie, Zone Three",
+    })
     expect(F.Stops(nodes, 3, {})).to_equal({ "Charlie, Zone Three" })
     expect(F.Stops(nodes, 3, { { x = 0.33, y = 0.33 }, { slot = 3 } })).to_equal({ "Charlie, Zone Three" })
   end)
@@ -75,7 +83,10 @@ end)
 
 describe("The flight timer on the flight master's map and in flight", function()
   local enter, tooltip, now, started = nil, {}, 100, nil
-  api.OnTaxiNodeEnter = function(fn) enter = fn return true end
+  api.OnTaxiNodeEnter = function(fn)
+    enter = fn
+    return true
+  end
   api.TaxiMapNodes = function() return nodes end
   api.TaxiLegs = function(index) return index == 3 and { { slot = 2 }, { slot = 3 } } or { { slot = index } } end
   api.TooltipLine = function(text) tooltip[#tooltip + 1] = text end
@@ -84,10 +95,17 @@ describe("The flight timer on the flight master's map and in flight", function()
   api.OnTaxi = function() return true end
   api.PlayerFaction = function() return "Horde" end
   ns.Sources = ns.SourceRegistry.New()
-  ns.Sources:Register({ id = "Travel", trust = "unverified", probe = function() return true end, provides = { TravelSource = {
-    FlightTimes = function(_, faction) return faction == "Horde" and times or nil end,
-    FlightMasterIn = function(_, _, uiMapId) return uiMapId == 1413 and "The Crossroads, The Barrens" or nil end,
-  } } })
+  ns.Sources:Register({
+    id = "Travel",
+    trust = "unverified",
+    probe = function() return true end,
+    provides = {
+      TravelSource = {
+        FlightTimes = function(_, faction) return faction == "Horde" and times or nil end,
+        FlightMasterIn = function(_, _, uiMapId) return uiMapId == 1413 and "The Crossroads, The Barrens" or nil end,
+      },
+    },
+  })
   ns.Sources:Load()
   ns.FlightTimer = { Start = function(_, flight) started = flight end, Stop = function() started = false end }
 
@@ -99,15 +117,23 @@ describe("The flight timer on the flight master's map and in flight", function()
     expect(tooltip).to_equal({ "Flight time 1:35", "Flight time 2:35" })
   end)
 
-  it("counts down the flight the player last pointed at once the game puts them on the taxi, and journals how long it took", function()
-    enter(3)
-    ns.Events:Dispatch("PLAYER_CONTROL_LOST")
-    expect({ started.to, started.from, started.seconds, started.started }).to_equal({ "Charlie, Zone Three", "Alpha, Zone One", 155, 100 })
-    now = 262
-    ns.Events:Dispatch("PLAYER_CONTROL_GAINED")
-    expect(started).to_equal(false)
-    expect(last("flight").data).to_equal({ from = "Alpha, Zone One", expected = 155, took = 162 })
-  end)
+  it(
+    "counts down the flight the player last pointed at once the game puts them on the taxi, and journals how long it took",
+    function()
+      enter(3)
+      ns.Events:Dispatch("PLAYER_CONTROL_LOST")
+      expect({ started.to, started.from, started.seconds, started.started }).to_equal({
+        "Charlie, Zone Three",
+        "Alpha, Zone One",
+        155,
+        100,
+      })
+      now = 262
+      ns.Events:Dispatch("PLAYER_CONTROL_GAINED")
+      expect(started).to_equal(false)
+      expect(last("flight").data).to_equal({ from = "Alpha, Zone One", expected = 155, took = 162 })
+    end
+  )
 
   it("shows nothing with the switch off", function()
     ns.Settings:Set("flightTimers", false)
@@ -121,8 +147,12 @@ end)
 describe("The get-flight-path step", function()
   local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 10, game = "FOREVER" }
   local state = {
-    Done = function(_, q) return q == 10 end, InLog = function() return false end, Complete = function() return false end,
-    Objective = function() return false end, Level = function() return 10 end, Xp = function() return 0, 1000 end,
+    Done = function(_, q) return q == 10 end,
+    InLog = function() return false end,
+    Complete = function() return false end,
+    Objective = function() return false end,
+    Level = function() return 10 end,
+    Xp = function() return 0, 1000 end,
     KnowsFlight = function(_, location) return F:Knows(location) end,
   }
   local steps = {
@@ -132,7 +162,10 @@ describe("The get-flight-path step", function()
   }
   local function current() return ns.RoutePort.Current(steps, ctx, state).id end
   TauracleCharacter = {}
-  ns.Facade:Register("Route", { Schedule = function() end, Window = function() return { { step = steps[2], part = 1 } }, ctx end })
+  ns.Facade:Register(
+    "Route",
+    { Schedule = function() end, Window = function() return { { step = steps[2], part = 1 } }, ctx end }
+  )
 
   it("does not hold the route before the character's flight paths have been read once", function()
     expect(F:Knows("Crossroads")).to_be_nil()
@@ -141,7 +174,11 @@ describe("The get-flight-path step", function()
 
   it("is the step to do once the flight master's map showed the path is not known", function()
     ns.Events:Dispatch("TAXIMAP_OPENED")
-    expect(TauracleCharacter.flights.known).to_equal({ ["Alpha, Zone One"] = true, ["Bravo, Zone Two"] = true, ["Charlie, Zone Three"] = true })
+    expect(TauracleCharacter.flights.known).to_equal({
+      ["Alpha, Zone One"] = true,
+      ["Bravo, Zone Two"] = true,
+      ["Charlie, Zone Three"] = true,
+    })
     expect(F:Knows("Crossroads")).to_equal(false)
     expect(F:Knows("charlie")).to_equal(true)
     expect(current()).to_equal("g#2")
@@ -166,23 +203,26 @@ describe("The get-flight-path step", function()
     expect(current()).to_equal("g#3")
   end)
 
-  it("matches a step that names the flight master's zone or a longer place, and never holds the route for a name no flight master has", function()
-    expect(F.Matches("Lakeshire, Redridge", "Redridge Mountains")).to_equal(true)
-    expect(F.Matches("Stormwind, Elwynn", "Stormwind City")).to_equal(true)
-    expect(F.Matches("Crossroads, The Barrens", "The Crossroads")).to_equal(true)
-    expect(F.Matches("Rut'theran Village, Teldrassil", "Teldrassil")).to_equal(true)
-    expect(F.Matches("Ratchet, The Barrens", "Crossroads")).to_equal(false)
-    times["Lakeshire, Redridge"] = {}
-    TauracleCharacter.flights = { seen = true, known = { ["Alpha, Zone One"] = true } }
-    steps[2].elements[1].location = "Redridge Mountains"
-    expect(current()).to_equal("g#2")
-    TauracleCharacter.flights.known["Lakeshire, Redridge"] = true
-    expect(current()).to_equal("g#3")
-    steps[2].elements[1].location = "Nowhere Keep"
-    TauracleCharacter.flights.known = {}
-    expect(F:Knows("Nowhere Keep")).to_be_nil()
-    expect(current()).to_equal("g#3")
-  end)
+  it(
+    "matches a step that names the flight master's zone or a longer place, and never holds the route for a name no flight master has",
+    function()
+      expect(F.Matches("Lakeshire, Redridge", "Redridge Mountains")).to_equal(true)
+      expect(F.Matches("Stormwind, Elwynn", "Stormwind City")).to_equal(true)
+      expect(F.Matches("Crossroads, The Barrens", "The Crossroads")).to_equal(true)
+      expect(F.Matches("Rut'theran Village, Teldrassil", "Teldrassil")).to_equal(true)
+      expect(F.Matches("Ratchet, The Barrens", "Crossroads")).to_equal(false)
+      times["Lakeshire, Redridge"] = {}
+      TauracleCharacter.flights = { seen = true, known = { ["Alpha, Zone One"] = true } }
+      steps[2].elements[1].location = "Redridge Mountains"
+      expect(current()).to_equal("g#2")
+      TauracleCharacter.flights.known["Lakeshire, Redridge"] = true
+      expect(current()).to_equal("g#3")
+      steps[2].elements[1].location = "Nowhere Keep"
+      TauracleCharacter.flights.known = {}
+      expect(F:Knows("Nowhere Keep")).to_be_nil()
+      expect(current()).to_equal("g#3")
+    end
+  )
 end)
 
 describe("The arrow when the player is dead", function()
@@ -199,15 +239,27 @@ describe("The arrow when the player is dead", function()
 
   it("points at the nearest spirit healer on the player's world on a step that asks to die, else the corpse", function()
     local p = Guide.Death({ ghost = true, deathskip = true, corpse = corpse, player = player, healers = healers })
-    expect({ p.kind, p.arrow, p.text }).to_equal({ "healer", { instance = 1, x = 30, y = 40 }, "Come back at the spirit healer, Near Field" })
-    expect(Guide.Death({ ghost = true, deathskip = true, corpse = corpse, player = player, healers = {} }).kind).to_equal("corpse")
+    expect({ p.kind, p.arrow, p.text }).to_equal({
+      "healer",
+      { instance = 1, x = 30, y = 40 },
+      "Come back at the spirit healer, Near Field",
+    })
+    expect(Guide.Death({ ghost = true, deathskip = true, corpse = corpse, player = player, healers = {} }).kind).to_equal(
+      "corpse"
+    )
   end)
 end)
 
 describe("Flight masters and the flight to a far step", function()
   local w = function(x, y, inst) return { x = x, y = y, inst = inst or 1 } end
-  local names = { "Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens", "Thunder Bluff, Mulgore",
-    "Stormwind, Elwynn", "Orgrimmar, Durotar" }
+  local names = {
+    "Camp Taurajo, The Barrens",
+    "Crossroads, The Barrens",
+    "Ratchet, The Barrens",
+    "Thunder Bluff, Mulgore",
+    "Stormwind, Elwynn",
+    "Orgrimmar, Durotar",
+  }
   local npcs = {
     { id = 10378, name = "Omusa Thunderhorn", zone = "The Barrens", world = w(0, 0) },
     { id = 3615, name = "Devrak", zone = "The Barrens", world = w(0, 2000) },
@@ -220,19 +272,31 @@ describe("Flight masters and the flight to a far step", function()
     local paired = F.Pair(npcs, names, { ["Camp Taurajo, The Barrens"] = w(10, 5) })
     expect(paired[1].names).to_equal({ "Camp Taurajo, The Barrens" })
     expect(paired[2].names).to_equal({ "Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens" })
-    expect({ paired[3].names, paired[4].names, paired[5].names }).to_equal({ { "Thunder Bluff, Mulgore" }, { "Orgrimmar, Durotar" },
-      { "Stormwind, Elwynn" } })
+    expect({ paired[3].names, paired[4].names, paired[5].names }).to_equal({
+      { "Thunder Bluff, Mulgore" },
+      { "Orgrimmar, Durotar" },
+      { "Stormwind, Elwynn" },
+    })
   end)
 
   it("settles each by the taxi node it stands at, in a zone with several and before any map was read", function()
-    local paired = F.Pair(npcs, names, {}, { ["Camp Taurajo, The Barrens"] = w(4, 3), ["Crossroads, The Barrens"] = w(0, 2010),
-      ["Ratchet, The Barrens"] = w(-2400, 300) })
-    expect({ paired[1].names, paired[2].names }).to_equal({ { "Camp Taurajo, The Barrens" }, { "Crossroads, The Barrens" } })
+    local paired = F.Pair(npcs, names, {}, {
+      ["Camp Taurajo, The Barrens"] = w(4, 3),
+      ["Crossroads, The Barrens"] = w(0, 2010),
+      ["Ratchet, The Barrens"] = w(-2400, 300),
+    })
+    expect({ paired[1].names, paired[2].names }).to_equal({
+      { "Camp Taurajo, The Barrens" },
+      { "Crossroads, The Barrens" },
+    })
   end)
 
   it("keeps the spot where the player opened a flight master's map", function()
     TauracleCharacter = {}
-    F:Read({ { name = "Camp Taurajo, The Barrens", kind = "CURRENT" }, { name = "Thunder Bluff, Mulgore", kind = "REACHABLE" } }, w(3, 4))
+    F:Read({
+      { name = "Camp Taurajo, The Barrens", kind = "CURRENT" },
+      { name = "Thunder Bluff, Mulgore", kind = "REACHABLE" },
+    }, w(3, 4))
     expect(TauracleCharacter.flights.at).to_equal({ ["Camp Taurajo, The Barrens"] = w(3, 4) })
   end)
 
@@ -246,19 +310,24 @@ describe("Flight masters and the flight to a far step", function()
   end
 
   it("names the known flight master serving a place, and the nearest known one with a path from the player", function()
-    with({ ["Camp Taurajo, The Barrens"] = true, ["Thunder Bluff, Mulgore"] = true, ["Orgrimmar, Durotar"] = true }, function()
-      expect(F:Serving(w(-1400, 100), "Thunder Bluff")).to_equal("Thunder Bluff, Mulgore")
-      expect(F:Serving(w(-9000, 0), "Thunder Bluff")).to_equal("Thunder Bluff, Mulgore")
-      expect(F:Serving(w(-9000, 0), "Nowhere")).to_be_nil()
-      local m, yards = F:From(w(30, 40), "Thunder Bluff, Mulgore")
-      expect({ m.name, yards }).to_equal({ "Omusa Thunderhorn", 50 })
-      expect(F:From(w(0, 1900), "Thunder Bluff, Mulgore").name).to_equal("Omusa Thunderhorn")
-      expect(F:From(w(-1500, 10), "Thunder Bluff, Mulgore").name).to_equal("Omusa Thunderhorn")
-      expect(F:From(w(0, 0, 0), "Thunder Bluff, Mulgore")).to_be_nil()
-      local landed = {}
-      for i, m in ipairs(F:Landings(1)) do landed[i] = m.name end
-      expect(landed).to_equal({ "Omusa Thunderhorn", "Tal", "Doras" })
-    end)
+    with(
+      { ["Camp Taurajo, The Barrens"] = true, ["Thunder Bluff, Mulgore"] = true, ["Orgrimmar, Durotar"] = true },
+      function()
+        expect(F:Serving(w(-1400, 100), "Thunder Bluff")).to_equal("Thunder Bluff, Mulgore")
+        expect(F:Serving(w(-9000, 0), "Thunder Bluff")).to_equal("Thunder Bluff, Mulgore")
+        expect(F:Serving(w(-9000, 0), "Nowhere")).to_be_nil()
+        local m, yards = F:From(w(30, 40), "Thunder Bluff, Mulgore")
+        expect({ m.name, yards }).to_equal({ "Omusa Thunderhorn", 50 })
+        expect(F:From(w(0, 1900), "Thunder Bluff, Mulgore").name).to_equal("Omusa Thunderhorn")
+        expect(F:From(w(-1500, 10), "Thunder Bluff, Mulgore").name).to_equal("Omusa Thunderhorn")
+        expect(F:From(w(0, 0, 0), "Thunder Bluff, Mulgore")).to_be_nil()
+        local landed = {}
+        for i, m in ipairs(F:Landings(1)) do
+          landed[i] = m.name
+        end
+        expect(landed).to_equal({ "Omusa Thunderhorn", "Tal", "Doras" })
+      end
+    )
     with({}, function() expect(F:From(w(30, 40), "Thunder Bluff, Mulgore")).to_be_nil() end)
   end)
 
@@ -269,7 +338,10 @@ describe("Flight masters and the flight to a far step", function()
   end)
 
   it("times a flight from a flight master the data cannot name at the taxis' measured speed, not at a guess", function()
-    local crossroads = { names = { "Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens" }, world = w(-2596.08, -441.8) }
+    local crossroads = {
+      names = { "Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens" },
+      world = w(-2596.08, -441.8),
+    }
     local bluff = { names = { "Thunder Bluff, Mulgore" }, world = w(29.71, -1197.21) }
     expect(math.floor(F.Seconds(crossroads, bluff) + 0.5)).to_equal(140)
   end)

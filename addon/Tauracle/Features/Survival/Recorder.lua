@@ -2,8 +2,19 @@ local _, ns = ...
 
 local api = ns.ClientApi
 
-local Recorder = { WINDOW = 20, SLOTS = 200, FIGHT_GAP = 15, ADD_AFTER = 5, OVER_LEVEL = 2,
-  MAX_ATTACKERS = 16, MAX_UNITS = 64, MAX_CASTS = 24, MAX_DEBUFFS = 16, TIMELINE = 25, SHOWN = 5 }
+local Recorder = {
+  WINDOW = 20,
+  SLOTS = 200,
+  FIGHT_GAP = 15,
+  ADD_AFTER = 5,
+  OVER_LEVEL = 2,
+  MAX_ATTACKERS = 16,
+  MAX_UNITS = 64,
+  MAX_CASTS = 24,
+  MAX_DEBUFFS = 16,
+  TIMELINE = 25,
+  SHOWN = 5,
+}
 
 local HOSTILE, NEUTRAL = 0x40, 0x20
 local RANKS = { elite = "elite", rareelite = "rare elite", rare = "rare", worldboss = "boss" }
@@ -21,8 +32,20 @@ function Recorder:Reset()
 end
 
 local function newFight(t)
-  return { start = t, last = t, taken = 0, hits = 0, healed = 0, attackers = {}, attackerCount = 0,
-    casts = {}, castCount = 0, debuffs = {}, debuffCount = 0, env = {} }
+  return {
+    start = t,
+    last = t,
+    taken = 0,
+    hits = 0,
+    healed = 0,
+    attackers = {},
+    attackerCount = 0,
+    casts = {},
+    castCount = 0,
+    debuffs = {},
+    debuffCount = 0,
+    env = {},
+  }
 end
 
 local function push(self, t, kind, who, what, amount, over)
@@ -40,7 +63,9 @@ end
 local function remember(self, info)
   if info and info.name then self.named[info.name] = info end
   if not (info and info.guid) or self.units[info.guid] then return end
-  if self.unitCount >= self.MAX_UNITS then self.units, self.unitCount = {}, 0 end
+  if self.unitCount >= self.MAX_UNITS then
+    self.units, self.unitCount = {}, 0
+  end
   self.units[info.guid] = info
   self.unitCount = self.unitCount + 1
 end
@@ -48,7 +73,9 @@ end
 function Recorder:See(info) remember(self, info) end
 
 local function lookAround(self)
-  for _, info in ipairs(api.VisibleUnits and api.VisibleUnits() or {}) do remember(self, info) end
+  for _, info in ipairs(api.VisibleUnits and api.VisibleUnits() or {}) do
+    remember(self, info)
+  end
 end
 
 function Recorder:Named(name)
@@ -70,8 +97,15 @@ local function attacker(self, f, t, guid, name)
   if a then return a end
   if f.attackerCount >= self.MAX_ATTACKERS then return nil end
   if not self.units[guid] then lookAround(self) end
-  a = { guid = guid, name = name or "?", npcId = api.NpcIdFromGuid and api.NpcIdFromGuid(guid) or nil, damage = 0,
-    hits = 0, biggest = 0, first = t - f.start }
+  a = {
+    guid = guid,
+    name = name or "?",
+    npcId = api.NpcIdFromGuid and api.NpcIdFromGuid(guid) or nil,
+    damage = 0,
+    hits = 0,
+    biggest = 0,
+    first = t - f.start,
+  }
   f.attackers[guid], f.attackerCount = a, f.attackerCount + 1
   return a
 end
@@ -81,18 +115,33 @@ local function damage(self, t, sourceGUID, sourceName, sourceFlags, spell, amoun
   f.last = t
   amount = amount or 0
   f.taken, f.hits = f.taken + amount, f.hits + 1
-  f.killer = { name = sourceName, spell = spell, amount = amount,
-    overkill = (overkill and overkill > 0) and overkill or nil, env = env }
+  f.killer = {
+    name = sourceName,
+    spell = spell,
+    amount = amount,
+    overkill = (overkill and overkill > 0) and overkill or nil,
+    env = env,
+  }
   if env then
     f.env[env] = (f.env[env] or 0) + amount
   elseif sourceGUID and attacking(sourceFlags) then
     local a = attacker(self, f, t, sourceGUID, sourceName)
     if a then
       a.damage, a.hits = a.damage + amount, a.hits + 1
-      if amount > a.biggest then a.biggest, a.bigSpell = amount, spell end
+      if amount > a.biggest then
+        a.biggest, a.bigSpell = amount, spell
+      end
     end
   end
-  push(self, t, "hit", env and string.lower(env) or sourceName, spell, amount, (overkill and overkill > 0) and overkill or nil)
+  push(
+    self,
+    t,
+    "hit",
+    env and string.lower(env) or sourceName,
+    spell,
+    amount,
+    (overkill and overkill > 0) and overkill or nil
+  )
 end
 
 local function cast(self, name, failed)
@@ -104,7 +153,11 @@ local function cast(self, name, failed)
     c = { name = name, n = 0, failed = 0, order = f.castCount + 1 }
     f.casts[name], f.castCount = c, f.castCount + 1
   end
-  if failed then c.failed = c.failed + 1 else c.n = c.n + 1 end
+  if failed then
+    c.failed = c.failed + 1
+  else
+    c.n = c.n + 1
+  end
 end
 
 local function debuff(self, name, sourceName)
@@ -113,8 +166,8 @@ local function debuff(self, name, sourceName)
   f.debuffs[name], f.debuffCount = { name = name, from = sourceName, order = f.debuffCount + 1 }, f.debuffCount + 1
 end
 
-local SPELL_DAMAGE = { SPELL_DAMAGE = true, SPELL_PERIODIC_DAMAGE = true, RANGE_DAMAGE = true, DAMAGE_SHIELD = true,
-  DAMAGE_SPLIT = true }
+local SPELL_DAMAGE =
+  { SPELL_DAMAGE = true, SPELL_PERIODIC_DAMAGE = true, RANGE_DAMAGE = true, DAMAGE_SHIELD = true, DAMAGE_SPLIT = true }
 
 function Recorder:Event(t, sub, _, sourceGUID, sourceName, sourceFlags, _, destGUID, destName, _, _, ...)
   local me = self.guid
@@ -139,7 +192,9 @@ function Recorder:Event(t, sub, _, sourceGUID, sourceName, sourceFlags, _, destG
       if auraType ~= "DEBUFF" then return end
       if sub == "SPELL_AURA_APPLIED" then
         debuff(self, spell, sourceGUID ~= me and sourceName or nil)
-        if sourceGUID ~= me and attacking(sourceFlags) and self.fight then attacker(self, self.fight, t, sourceGUID, sourceName) end
+        if sourceGUID ~= me and attacking(sourceFlags) and self.fight then
+          attacker(self, self.fight, t, sourceGUID, sourceName)
+        end
       end
       return push(self, t, sub == "SPELL_AURA_APPLIED" and "debuff" or "faded", sourceName, spell)
     elseif sub == "SPELL_INTERRUPT" then
@@ -215,7 +270,9 @@ function Recorder.Verdict(r)
     groups[key] = groups[key] + 1
   end
   local named = {}
-  for i, key in ipairs(order) do named[i] = (groups[key] > 1 and (groups[key] .. " ") or "") .. key end
+  for i, key in ipairs(order) do
+    named[i] = (groups[key] > 1 and (groups[key] .. " ") or "") .. key
+  end
   local n = #(r.attackers or {})
   local mobs = n > 0 and string.format("%d %s: %s", n, n == 1 and "mob" or "mobs", table.concat(named, ", ")) or nil
   local parts = {}
@@ -232,7 +289,9 @@ function Recorder.Verdict(r)
   elseif n > 0 then
     text = text .. "; Panic not used"
   end
-  if r.group and r.group.kind ~= "solo" then text = text .. string.format("; in a %s of %d", r.group.kind, r.group.size) end
+  if r.group and r.group.kind ~= "solo" then
+    text = text .. string.format("; in a %s of %d", r.group.kind, r.group.size)
+  end
   return text
 end
 
@@ -245,7 +304,9 @@ function Recorder.Causes(r)
   local over, elite, rare, added = false, false, false, false
   for _, a in ipairs(r.attackers or {}) do
     if a.level and a.level < 0 then over = true end
-    if a.level and a.level >= 0 and r.level and (a.levelMax or a.level) - r.level >= Recorder.OVER_LEVEL then over = true end
+    if a.level and a.level >= 0 and r.level and (a.levelMax or a.level) - r.level >= Recorder.OVER_LEVEL then
+      over = true
+    end
     if a.rank == "elite" or a.rank == "rareelite" or a.rank == "worldboss" then elite = true end
     if a.rank == "rare" or a.rank == "rareelite" then rare = true end
     if (a.first or 0) >= Recorder.ADD_AFTER then added = true end
@@ -263,7 +324,9 @@ end
 
 local function sorted(map, less)
   local list = {}
-  for _, v in pairs(map) do list[#list + 1] = v end
+  for _, v in pairs(map) do
+    list[#list + 1] = v
+  end
   table.sort(list, less)
   return list
 end
@@ -329,11 +392,23 @@ function Recorder:Close()
   local died = self.diedAt or (f and f.last) or nil
   local level = api.PlayerLevel()
   local healthMax, manaMax = nil, nil
-  if api.PlayerMaxima then healthMax, manaMax = api.PlayerMaxima() end
-  local r = { v = 1, level = level, class = api.PlayerClass(), spec = ns.Plan and ns.Plan.Spec and ns.Plan:Spec() or nil,
-    form = api.FormName and api.FormName() or nil, healthMax = healthMax, manaMax = manaMax,
-    zone = api.ZoneText and api.ZoneText() or nil, subzone = api.SubZoneText and api.SubZoneText() or nil,
-    group = group(), healerYards = healerYards(), log = self.seen }
+  if api.PlayerMaxima then
+    healthMax, manaMax = api.PlayerMaxima()
+  end
+  local r = {
+    v = 1,
+    level = level,
+    class = api.PlayerClass(),
+    spec = ns.Plan and ns.Plan.Spec and ns.Plan:Spec() or nil,
+    form = api.FormName and api.FormName() or nil,
+    healthMax = healthMax,
+    manaMax = manaMax,
+    zone = api.ZoneText and api.ZoneText() or nil,
+    subzone = api.SubZoneText and api.SubZoneText() or nil,
+    group = group(),
+    healerYards = healerYards(),
+    log = self.seen,
+  }
   if f then
     r.seconds = died and round(died - f.start, 1) or nil
     r.taken, r.hits, r.healed = f.taken, f.hits, f.healed
@@ -346,9 +421,19 @@ function Recorder:Close()
     r.attackers = {}
     for _, a in ipairs(list) do
       fillLevel(self, a)
-      r.attackers[#r.attackers + 1] = { name = a.name, npcId = a.npcId, level = a.level, levelMax = a.levelMax,
-        from = a.from, rank = a.rank, damage = a.damage, hits = a.hits, biggest = a.biggest, spell = a.bigSpell,
-        first = round(a.first, 1) }
+      r.attackers[#r.attackers + 1] = {
+        name = a.name,
+        npcId = a.npcId,
+        level = a.level,
+        levelMax = a.levelMax,
+        from = a.from,
+        rank = a.rank,
+        damage = a.damage,
+        hits = a.hits,
+        biggest = a.biggest,
+        spell = a.bigSpell,
+        first = round(a.first, 1),
+      }
     end
     local heals, panic, heal = healNames(), 0, 0
     r.casts = {}
@@ -367,8 +452,8 @@ function Recorder:Close()
   local events = died and self:Recent(died - self.WINDOW) or {}
   for i = math.max(1, #events - self.TIMELINE + 1), #events do
     local e = events[i]
-    r.timeline[#r.timeline + 1] = { t = round(e.t - died, 1), k = e.k, who = e.who, what = e.what, amount = e.amount,
-      over = e.over }
+    r.timeline[#r.timeline + 1] =
+      { t = round(e.t - died, 1), k = e.k, who = e.who, what = e.what, amount = e.amount, over = e.over }
   end
   r.causes = Recorder.Causes(r)
   r.verdict = Recorder.Verdict(r)
@@ -401,21 +486,31 @@ end
 Recorder:Reset()
 
 ns.Events:On("PLAYER_LOGIN", function() Recorder.guid = api.PlayerGuid and api.PlayerGuid() or nil end)
-ns.Events:On("PLAYER_ENTERING_WORLD", function() Recorder.guid = Recorder.guid or (api.PlayerGuid and api.PlayerGuid()) end)
+ns.Events:On(
+  "PLAYER_ENTERING_WORLD",
+  function() Recorder.guid = Recorder.guid or (api.PlayerGuid and api.PlayerGuid()) end
+)
 ns.Events:On("COMBAT_LOG_EVENT_UNFILTERED", function() Recorder:CombatLog() end)
 ns.Events:On("PLAYER_REGEN_DISABLED", function() Recorder.leftCombat = false end)
 ns.Events:On("PLAYER_REGEN_ENABLED", function() Recorder.leftCombat = true end)
 for event, unit in pairs({ PLAYER_TARGET_CHANGED = "target", UPDATE_MOUSEOVER_UNIT = "mouseover" }) do
-  ns.Events:On(event, function() if api.UnitInfo then Recorder:See(api.UnitInfo(unit)) end end)
+  ns.Events:On(event, function()
+    if api.UnitInfo then Recorder:See(api.UnitInfo(unit)) end
+  end)
 end
-ns.Events:On("NAME_PLATE_UNIT_ADDED", function(unit) if api.UnitInfo and unit then Recorder:See(api.UnitInfo(unit)) end end)
+ns.Events:On("NAME_PLATE_UNIT_ADDED", function(unit)
+  if api.UnitInfo and unit then Recorder:See(api.UnitInfo(unit)) end
+end)
 
 ns.Events:On("PLAYER_LOGIN", function()
   local window = ns.Facade.Window
   if window then
     window:Extend("tools", function()
       local store = ns.Journal.store
-      return Recorder:Sections(store and store.entries or {}, function(t) return api.Day(t) == api.Day() and api.Clock(t) or api.Day(t) .. " " .. api.Clock(t) end)
+      return Recorder:Sections(
+        store and store.entries or {},
+        function(t) return api.Day(t) == api.Day() and api.Clock(t) or api.Day(t) .. " " .. api.Clock(t) end
+      )
     end)
   end
 end)

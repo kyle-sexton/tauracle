@@ -43,16 +43,22 @@ describe("Game calls that throw are reported, not dropped", function()
   end)
 
   it("SpellBookItems keeps the entries read before an entry throws, and reports it", function()
-    local function text(s) return { GetText = function() return s end } end
+    local function text(s)
+      return { GetText = function() return s end }
+    end
     local good = { HasValidData = function() return true end, Button = {}, Name = text("Moonfire") }
     local bad = { HasValidData = function() error("entry released", 0) end }
-    local book = { PagedSpellsFrame = { EnumerateFrames = function()
-      local list, i = { good, bad }, 0
-      return function()
-        i = i + 1
-        if list[i] then return i, list[i] end
-      end
-    end } }
+    local book = {
+      PagedSpellsFrame = {
+        EnumerateFrames = function()
+          local list, i = { good, bad }, 0
+          return function()
+            i = i + 1
+            if list[i] then return i, list[i] end
+          end
+        end,
+      },
+    }
     local items = api.SpellBookItems(book)
     expect(#items).to_equal(1)
     expect(items[1].name).to_equal("Moonfire")

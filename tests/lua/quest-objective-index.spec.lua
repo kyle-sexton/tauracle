@@ -34,35 +34,80 @@ ns.Facade.Quests = { InLog = function() return { { value = quest, provenance = {
 
 local function open()
   local out = {}
-  for i, o in ipairs(ns.QuestObjectives:Open()) do out[i] = ns.QuestObjectives.Text(o.objective) .. " @" .. o.index end
+  for i, o in ipairs(ns.QuestObjectives:Open()) do
+    out[i] = ns.QuestObjectives.Text(o.objective) .. " @" .. o.index
+  end
   return out
 end
 
 local CLAW = { kind = "item", id = 400, name = "Claw" }
 
 local KINDS = {
-  { kind = "creature", o = { kind = "creature", id = 300, name = "Raptor" }, type = "monster", text = "Raptor slain: 0/6", says = "Kill Raptor" },
-  { kind = "killcredit", o = { kind = "killcredit", id = 302, name = "Wisp", text = "Wisp Spirit Freed" }, type = "monster", text = "Wisp Spirit Freed: 0/3", says = "Wisp Spirit Freed" },
-  { kind = "object", o = { kind = "object", id = 200, name = "Rune Stone" }, type = "object", text = "Rune Stone: 0/1", says = "Use Rune Stone" },
-  { kind = "event", o = { kind = "event", text = "Find the camp" }, type = "event", text = "Find the camp", says = "Find the camp" },
-  { kind = "spell", o = { kind = "spell", id = 8000, text = "Cast Purify" }, type = "spell", text = "Cast Purify: 0/1", says = "Cast Purify" },
-  { kind = "item", o = { kind = "item", id = 401, name = "Fang" }, type = "item", text = "Fang: 2/5", says = "Collect Fang" },
+  {
+    kind = "creature",
+    o = { kind = "creature", id = 300, name = "Raptor" },
+    type = "monster",
+    text = "Raptor slain: 0/6",
+    says = "Kill Raptor",
+  },
+  {
+    kind = "killcredit",
+    o = { kind = "killcredit", id = 302, name = "Wisp", text = "Wisp Spirit Freed" },
+    type = "monster",
+    text = "Wisp Spirit Freed: 0/3",
+    says = "Wisp Spirit Freed",
+  },
+  {
+    kind = "object",
+    o = { kind = "object", id = 200, name = "Rune Stone" },
+    type = "object",
+    text = "Rune Stone: 0/1",
+    says = "Use Rune Stone",
+  },
+  {
+    kind = "event",
+    o = { kind = "event", text = "Find the camp" },
+    type = "event",
+    text = "Find the camp",
+    says = "Find the camp",
+  },
+  {
+    kind = "spell",
+    o = { kind = "spell", id = 8000, text = "Cast Purify" },
+    type = "spell",
+    text = "Cast Purify: 0/1",
+    says = "Cast Purify",
+  },
+  {
+    kind = "item",
+    o = { kind = "item", id = 401, name = "Fang" },
+    type = "item",
+    text = "Fang: 2/5",
+    says = "Collect Fang",
+  },
 }
 
 describe("Open objectives take the game's index of the quest log line that names them", function()
   for _, c in ipairs(KINDS) do
     it(c.kind .. ": listed after Claw in the data, first in the log; Claw done hides Claw only", function()
       quest = { id = 9, name = "Old Claws", objectives = { CLAW, c.o } }
-      log = { { type = c.type, text = c.text, finished = false }, { type = "item", text = "Claw: 4/4", finished = true } }
+      log =
+        { { type = c.type, text = c.text, finished = false }, { type = "item", text = "Claw: 4/4", finished = true } }
       expect(open()).to_equal({ c.says .. " @1" })
     end)
   end
 
-  it("a reputation objective, which the log names by faction standing only, takes the log line no other objective named", function()
-    quest = { id = 9, name = "Old Claws", objectives = { { kind = "reputation", id = 69 }, CLAW } }
-    log = { { type = "item", text = "Claw: 0/4", finished = false }, { type = "reputation", text = "Darnassus: Friendly / Honored", finished = true } }
-    expect(open()).to_equal({ "Collect Claw @1" })
-  end)
+  it(
+    "a reputation objective, which the log names by faction standing only, takes the log line no other objective named",
+    function()
+      quest = { id = 9, name = "Old Claws", objectives = { { kind = "reputation", id = 69 }, CLAW } }
+      log = {
+        { type = "item", text = "Claw: 0/4", finished = false },
+        { type = "reputation", text = "Darnassus: Friendly / Honored", finished = true },
+      }
+      expect(open()).to_equal({ "Collect Claw @1" })
+    end
+  )
 
   it("with no log lines to read, each objective keeps its place in the data's list", function()
     quest = { id = 9, name = "Old Claws", objectives = { CLAW, KINDS[1].o } }
@@ -72,7 +117,10 @@ describe("Open objectives take the game's index of the quest log line that names
 
   it("in the game's order already, nothing moves", function()
     quest = { id = 9, name = "Old Claws", objectives = { CLAW, KINDS[1].o } }
-    log = { { type = "item", text = "Claw: 1/4", finished = false }, { type = "monster", text = "Raptor slain: 6/6", finished = true } }
+    log = {
+      { type = "item", text = "Claw: 1/4", finished = false },
+      { type = "monster", text = "Raptor slain: 6/6", finished = true },
+    }
     expect(open()).to_equal({ "Collect Claw @1" })
   end)
 end)

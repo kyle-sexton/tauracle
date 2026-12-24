@@ -20,7 +20,9 @@ local function position(d, kind, field)
     byKind = {}
     for k, names in pairs(d.fields) do
       byKind[k] = {}
-      for i, name in ipairs(names) do byKind[k][name] = i end
+      for i, name in ipairs(names) do
+        byKind[k][name] = i
+      end
     end
     positions[d] = byKind
   end
@@ -67,7 +69,9 @@ local decoded = setmetatable({}, { __mode = "k" })
 local function digitValues(d)
   if not decoded[d] then
     local values = {}
-    for i = 1, string.len(d.digits) do values[string.byte(d.digits, i)] = i - 1 end
+    for i = 1, string.len(d.digits) do
+      values[string.byte(d.digits, i)] = i - 1
+    end
     decoded[d] = values
   end
   return decoded[d]
@@ -85,14 +89,18 @@ end
 local UNPACK = {
   spawns = function(d, byMap)
     local out = {}
-    for uiMapId, packed in pairs(byMap) do out[uiMapId] = unpackPoints(d, packed) end
+    for uiMapId, packed in pairs(byMap) do
+      out[uiMapId] = unpackPoints(d, packed)
+    end
     return out
   end,
   waypoints = function(d, byMap)
     local out = {}
     for uiMapId, list in pairs(byMap) do
       out[uiMapId] = {}
-      for i, packed in ipairs(list) do out[uiMapId][i] = unpackPoints(d, packed) end
+      for i, packed in ipairs(list) do
+        out[uiMapId][i] = unpackPoints(d, packed)
+      end
     end
     return out
   end,
@@ -116,7 +124,9 @@ local function entity(kind)
     local key = kind .. ":" .. tostring(playerFaction())
     if idLists[key] and idLists[key].from == d then return idLists[key].ids end
     local ids, seen = {}, {}
-    for id in pairs(d[kind]) do ids[#ids + 1], seen[id] = id, true end
+    for id in pairs(d[kind]) do
+      ids[#ids + 1], seen[id] = id, true
+    end
     for id in pairs(factionRows(d, kind) or {}) do
       if not seen[id] then ids[#ids + 1] = id end
     end

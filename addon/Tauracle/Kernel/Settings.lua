@@ -1,6 +1,16 @@
 local _, ns = ...
 
-local GROUPS = { "Questing", "Route", "Gear", "Training and Talents", "Gathering", "Map: towns and services", "Combat", "Automation", "Display" }
+local GROUPS = {
+  "Questing",
+  "Route",
+  "Gear",
+  "Training and Talents",
+  "Gathering",
+  "Map: towns and services",
+  "Combat",
+  "Automation",
+  "Display",
+}
 local GOALS = { "fast", "safe", "complete" }
 local TARGETS = { account = true, character = true }
 local SEEDED = "_seededFromCharacter"
@@ -9,7 +19,9 @@ local SET_UP = "_setUp"
 local Settings = { options = {}, order = {}, listeners = {}, statuses = {} }
 
 local isGroup = {}
-for _, group in ipairs(GROUPS) do isGroup[group] = true end
+for _, group in ipairs(GROUPS) do
+  isGroup[group] = true
+end
 
 local function option(self, key)
   local o = self.options[key]
@@ -24,14 +36,18 @@ end
 --- value of its choices() -> { { value, label } }, in menu order; was = { [old value] = choice } reads a value saved
 --- before it became a choice (a switch's true or false) as that choice. shown() -> false keeps an option out of the menu.
 function Settings:Define(o)
-  local function need(ok, what) if not ok then error("Tauracle: setting " .. tostring(o.key) .. " needs " .. what, 3) end end
+  local function need(ok, what)
+    if not ok then error("Tauracle: setting " .. tostring(o.key) .. " needs " .. what, 3) end
+  end
   need(type(o.key) == "string", "a key")
   need(self.options[o.key] == nil, "a key no other setting has")
   need(isGroup[o.group], "one of the menu's groups")
   need(type(o.label) == "string" and type(o.description) == "string", "a label and a description")
   need(o.default ~= nil, "a default")
   need(type(o.recommended) == "table", "a recommended value per goal")
-  for _, goal in ipairs(GOALS) do need(o.recommended[goal] ~= nil, "a recommended value for " .. goal) end
+  for _, goal in ipairs(GOALS) do
+    need(o.recommended[goal] ~= nil, "a recommended value for " .. goal)
+  end
   self.options[o.key] = o
   self.order[#self.order + 1] = o
 end
@@ -55,7 +71,9 @@ function Settings:Groups()
 end
 
 local function notify(self, key)
-  for _, fn in ipairs(self.listeners[key] or {}) do fn() end
+  for _, fn in ipairs(self.listeners[key] or {}) do
+    fn()
+  end
 end
 
 local function upgraded(o, value)
@@ -73,8 +91,12 @@ end
 local function applying(self, adapter)
   local function write(keys, value, target)
     local before = {}
-    for i, key in ipairs(keys) do before[i] = resolve(self.options[key], adapter) end
-    for _, key in ipairs(keys) do adapter:Write(key, value, target) end
+    for i, key in ipairs(keys) do
+      before[i] = resolve(self.options[key], adapter)
+    end
+    for _, key in ipairs(keys) do
+      adapter:Write(key, value, target)
+    end
     for i, key in ipairs(keys) do
       if resolve(self.options[key], adapter) ~= before[i] then notify(self, key) end
     end
@@ -97,7 +119,9 @@ end
 
 function Settings:Use(adapter, ...)
   local store = applying(self, adapter)
-  for i = select("#", ...), 1, -1 do store = select(i, ...)(store) end
+  for i = select("#", ...), 1, -1 do
+    store = select(i, ...)(store)
+  end
   self.adapter, self.store = adapter, store
 end
 
@@ -134,7 +158,9 @@ function Settings:Reset(scope, target)
   if self.options[scope] then
     keys[1] = scope
   elseif scope == "all" or isGroup[scope] then
-    for _, o in ipairs(self:Options(scope ~= "all" and scope or nil)) do keys[#keys + 1] = o.key end
+    for _, o in ipairs(self:Options(scope ~= "all" and scope or nil)) do
+      keys[#keys + 1] = o.key
+    end
   else
     error("Tauracle: no setting or group called " .. tostring(scope), 2)
   end
@@ -166,7 +192,11 @@ function Settings:Migrate(character)
   local features = type(character.features) == "table" and character.features or {}
   for _, o in ipairs(self.order) do
     local value = features[o.key]
-    if type(value) == "boolean" then value = upgraded(o, value) else value = nil end
+    if type(value) == "boolean" then
+      value = upgraded(o, value)
+    else
+      value = nil
+    end
     if value ~= nil and (seeding or value ~= resolve(o, adapter)) then
       adapter:Write(o.key, value, seeding and "account" or "character")
       moved = moved + 1
@@ -191,9 +221,7 @@ function Settings:MarkSetUp()
   self.adapter:Write(SET_UP, true, "account")
 end
 
-function Settings:Remembered(name)
-  return self.adapter and self.adapter:Read("_" .. name, "account")
-end
+function Settings:Remembered(name) return self.adapter and self.adapter:Read("_" .. name, "account") end
 
 function Settings:Remember(name, value)
   bound(self)
@@ -203,8 +231,12 @@ end
 function Settings.CombatDeferred(store)
   return {
     Read = function(_, key, target) return store:Read(key, target) end,
-    Write = function(_, key, value, target) ns.CombatQueue:Run(function() store:Write(key, value, target) end) end,
-    Reset = function(_, keys, scope, target) ns.CombatQueue:Run(function() store:Reset(keys, scope, target) end) end,
+    Write = function(_, key, value, target)
+      ns.CombatQueue:Run(function() store:Write(key, value, target) end)
+    end,
+    Reset = function(_, keys, scope, target)
+      ns.CombatQueue:Run(function() store:Reset(keys, scope, target) end)
+    end,
   }
 end
 

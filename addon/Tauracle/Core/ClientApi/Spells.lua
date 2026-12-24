@@ -34,9 +34,7 @@ function ClientApi.SpellName(spellId)
 end
 
 --- The spell's icon (a file id), or nil.
-function ClientApi.SpellIcon(spellId)
-  return C_Spell.GetSpellTexture and plain(C_Spell.GetSpellTexture(spellId)) or nil
-end
+function ClientApi.SpellIcon(spellId) return C_Spell.GetSpellTexture and plain(C_Spell.GetSpellTexture(spellId)) or nil end
 
 --- The spell's subtext, as the spellbook shows it ("Rank 2", "Shapeshift"), or nil when it has none.
 function ClientApi.SpellSubtext(spellId)
@@ -54,7 +52,9 @@ function ClientApi.ShowTextTooltip(owner, lines)
   if not tip or not (lines and lines[1]) then return end
   tip:SetOwner(owner, "ANCHOR_RIGHT")
   tip:SetText(lines[1], 1, 1, 1, 1, true)
-  for i = 2, #lines do tip:AddLine(lines[i], 0.8, 0.8, 0.8, true) end
+  for i = 2, #lines do
+    tip:AddLine(lines[i], 0.8, 0.8, 0.8, true)
+  end
   tip:Show()
 end
 
@@ -84,7 +84,9 @@ end
 local function findTalent(configId, treeId, matches)
   for _, node in ipairs(C_Traits.GetTreeNodes(treeId) or {}) do
     local info = C_Traits.GetNodeInfo(configId, node)
-    if info and info.isVisible and info.entryIDs and info.entryIDs[1] and matches(traitName(configId, info), info) then return node, info end
+    if info and info.isVisible and info.entryIDs and info.entryIDs[1] and matches(traitName(configId, info), info) then
+      return node, info
+    end
   end
   return nil
 end
@@ -113,8 +115,13 @@ function ClientApi.TalentNode(name)
   if not configId then return nil end
   local node, info = findTalent(configId, treeId, function(found) return found == name end)
   if not node then return nil end
-  return { configId = configId, nodeId = node, rank = plain(info.currentRank) or 0, maxRanks = plain(info.maxRanks) or 0,
-    canPurchase = plain(info.canPurchaseRank) == true }
+  return {
+    configId = configId,
+    nodeId = node,
+    rank = plain(info.currentRank) or 0,
+    maxRanks = plain(info.maxRanks) or 0,
+    canPurchase = plain(info.canPurchaseRank) == true,
+  }
 end
 
 function ClientApi.TalentsStaged()
@@ -128,7 +135,9 @@ local LAZY_FRAMES = { EUI_ClassicTalents = "EUIStandaloneForeverEssentials" }
 
 function ClientApi.OnTalentFrameShow(handler)
   local pending = {}
-  for _, name in ipairs(TALENT_FRAMES) do pending[name] = true end
+  for _, name in ipairs(TALENT_FRAMES) do
+    pending[name] = true
+  end
   local watcher, ticker = CreateFrame("Frame"), nil
   local function look()
     for name in pairs(pending) do
@@ -166,7 +175,11 @@ local function talentTabs()
       local currency = (C_Traits.GetGroupCurrencyInfo(configId, { g.groupID }) or {})[1]
       local info = currency and currency.currencyInfos and currency.currencyInfos[1]
       local points = plain(info and info.spent) or 0
-      tabs[i] = { name = plain(g.displayName), points = points, raw = "traits|" .. tostring(g.groupID) .. "|" .. tostring(points) }
+      tabs[i] = {
+        name = plain(g.displayName),
+        points = points,
+        raw = "traits|" .. tostring(g.groupID) .. "|" .. tostring(points),
+      }
     end
     return tabs
   end
@@ -174,7 +187,10 @@ local function talentTabs()
   for tab = 1, plain(GetNumTalentTabs()) or 0 do
     local a, b, c, d, e = GetTalentTabInfo(tab)
     a, b, c, d, e = plain(a), plain(b), plain(c), plain(d), plain(e)
-    local raw = table.concat({ tostring(a), tostring(b), type(c) == "number" and tostring(c) or type(c), tostring(d), tostring(e) }, "|")
+    local raw = table.concat(
+      { tostring(a), tostring(b), type(c) == "number" and tostring(c) or type(c), tostring(d), tostring(e) },
+      "|"
+    )
     if type(c) == "number" then
       tabs[tab] = { name = a, points = c, raw = raw }
     else
@@ -194,7 +210,9 @@ function ClientApi.UnspentTalentPoints()
   if GetUnspentTalentPoints then return plain(GetUnspentTalentPoints()) end
   if UnitCharacterPoints then return plain(UnitCharacterPoints("player")) end
   local unspent = math.max(0, (plain(UnitLevel("player")) or 0) - 9)
-  for _, tab in ipairs(talentTabs()) do unspent = unspent - tab.points end
+  for _, tab in ipairs(talentTabs()) do
+    unspent = unspent - tab.points
+  end
   return math.max(0, unspent)
 end
 
@@ -212,9 +230,7 @@ function ClientApi.FormIndex(spellId)
   return byName
 end
 
-function ClientApi.InForm()
-  return GetShapeshiftForm ~= nil and (plain(GetShapeshiftForm()) or 0) > 0
-end
+function ClientApi.InForm() return GetShapeshiftForm ~= nil and (plain(GetShapeshiftForm()) or 0) > 0 end
 
 function ClientApi.ComboPoints() return plain(GetComboPoints("player", "target")) end
 
@@ -226,8 +242,11 @@ local function nearby(unit)
 end
 
 local function buffable(unit)
-  return plain(UnitExists(unit)) == true and plain(UnitIsDeadOrGhost(unit)) ~= true and plain(UnitIsConnected(unit)) ~= false
-    and plain(UnitCanAssist("player", unit)) == true and nearby(unit)
+  return plain(UnitExists(unit)) == true
+    and plain(UnitIsDeadOrGhost(unit)) ~= true
+    and plain(UnitIsConnected(unit)) ~= false
+    and plain(UnitCanAssist("player", unit)) == true
+    and nearby(unit)
 end
 
 function ClientApi.BuffUnits()

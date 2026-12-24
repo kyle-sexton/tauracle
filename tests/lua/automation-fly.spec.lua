@@ -54,12 +54,23 @@ local function route()
   end
   ns.GeneratedRoute = {
     rxp = { version = "spec", hash = "0" },
-    guides = { { name = "1-10 Mulgore", faction = "Horde", variant = "standard", defaultfor = "Tauren", steps = {
-      s({ point = { uiMapId = 1412, instance = 1, x = 1, y = 1, zx = 0.5, zy = 0.5, space = "world" }, elements = { { kind = "accept", questId = 100 } } }),
-      s({ completewith = "next", elements = { { kind = "target", name = "Bragok" } } }),
-      s({ elements = { { kind = "accept", questId = 101 } } }),
-      s({ elements = { { kind = "accept", questId = 102 } } }),
-    } } },
+    guides = {
+      {
+        name = "1-10 Mulgore",
+        faction = "Horde",
+        variant = "standard",
+        defaultfor = "Tauren",
+        steps = {
+          s({
+            point = { uiMapId = 1412, instance = 1, x = 1, y = 1, zx = 0.5, zy = 0.5, space = "world" },
+            elements = { { kind = "accept", questId = 100 } },
+          }),
+          s({ completewith = "next", elements = { { kind = "target", name = "Bragok" } } }),
+          s({ elements = { { kind = "accept", questId = 101 } } }),
+          s({ elements = { { kind = "accept", questId = 102 } } }),
+        },
+      },
+    },
   }
   hint = ns.GeneratedRoute.guides[1].steps[2]
 end
@@ -70,7 +81,10 @@ RouteWorld.Stub()
 api.InCombat = function() return false end
 api.ModifierHeld = function() return game.ctrl == true end
 api.TaxiNodes = function() return game.nodes end
-api.FlyToNode = function(i) did[#did + 1] = "fly:" .. i return true end
+api.FlyToNode = function(i)
+  did[#did + 1] = "fly:" .. i
+  return true
+end
 
 RouteWorld.Start()
 local E = ns.Events
@@ -88,22 +102,52 @@ local function flies()
 end
 
 local NODES = {
-  reachable = { { index = 1, name = "Camp Taurajo, The Barrens", kind = "CURRENT" }, { index = 3, name = "Thunder Bluff, Mulgore", kind = "REACHABLE" } },
-  unreachable = { { index = 1, name = "Camp Taurajo, The Barrens", kind = "CURRENT" }, { index = 3, name = "Thunder Bluff, Mulgore", kind = "DISTANT" } },
+  reachable = {
+    { index = 1, name = "Camp Taurajo, The Barrens", kind = "CURRENT" },
+    { index = 3, name = "Thunder Bluff, Mulgore", kind = "REACHABLE" },
+  },
+  unreachable = {
+    { index = 1, name = "Camp Taurajo, The Barrens", kind = "CURRENT" },
+    { index = 3, name = "Thunder Bluff, Mulgore", kind = "DISTANT" },
+  },
 }
 
 local KINDS = {
   guide = nil,
-  fp = { id = "tauracle:fp:11899", variant = "inserted", label = "Flight path", elements = { { kind = "fp", location = "Brackenwall Village" } },
-    fly = { to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" } },
-  train = { id = "tauracle:train:3034", variant = "inserted", label = "Train", elements = {}, fly = { to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" } },
+  fp = {
+    id = "tauracle:fp:11899",
+    variant = "inserted",
+    label = "Flight path",
+    elements = { { kind = "fp", location = "Brackenwall Village" } },
+    fly = { to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" },
+  },
+  train = {
+    id = "tauracle:train:3034",
+    variant = "inserted",
+    label = "Train",
+    elements = {},
+    fly = { to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" },
+  },
   turnin = { id = "tauracle:turnin:6629", variant = "inserted", label = "Turn in", elements = {} },
 }
 
 local CASES = {
-  { "guide", true, "reachable", { "fly:3" }, { "Thunder Bluff, Mulgore:guide" },
-    { "Flying to Thunder Bluff, Mulgore: the guide's step says to fly there (hold Ctrl at the flight master to skip)" } },
-  { "guide", true, "unreachable", {}, { "none:no-node" }, { "No flight taken: no path you know from this flight master goes to Thunder Bluff" } },
+  {
+    "guide",
+    true,
+    "reachable",
+    { "fly:3" },
+    { "Thunder Bluff, Mulgore:guide" },
+    { "Flying to Thunder Bluff, Mulgore: the guide's step says to fly there (hold Ctrl at the flight master to skip)" },
+  },
+  {
+    "guide",
+    true,
+    "unreachable",
+    {},
+    { "none:no-node" },
+    { "No flight taken: no path you know from this flight master goes to Thunder Bluff" },
+  },
   { "guide", false, "reachable", {}, { "none:no-fly" }, {} },
   { "fp", true, "reachable", {}, { "none:inserted" }, {} },
   { "fp", false, "reachable", {}, { "none:inserted" }, {} },
@@ -115,7 +159,9 @@ local CASES = {
 
 local function start(withFly, state)
   route()
-  if withFly then table.insert(ns.GeneratedRoute.guides[1].steps[2].elements, { kind = "fly", location = "Thunder Bluff" }) end
+  if withFly then
+    table.insert(ns.GeneratedRoute.guides[1].steps[2].elements, { kind = "fly", location = "Thunder Bluff" })
+  end
   did, notes, game = {}, {}, state
   TauracleJournal = nil
   ns.Journal:Init()
@@ -129,7 +175,9 @@ describe("Flight automation: only the guide's own .fly", function()
       Route.Prioritize = function(_, current)
         if stop then
           local copy = {}
-          for k, v in pairs(stop) do copy[k] = v end
+          for k, v in pairs(stop) do
+            copy[k] = v
+          end
           copy.guards, copy.warnings = {}, {}
           current.guided, current.inserted, current.value = current.value, true, copy
         end

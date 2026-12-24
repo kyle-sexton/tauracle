@@ -37,7 +37,9 @@ api.WorldToMap = function(inst, x, y, uiMapId)
   if inst ~= 1 or uiMapId ~= 1413 or x < 0 or x > 1000 or y < 0 or y > 1000 then return nil end
   return x / 1000, y / 1000
 end
-api.MapToWorld = function(uiMapId, x, y) if uiMapId == 1413 then return x * 1000, y * 1000, 1 end end
+api.MapToWorld = function(uiMapId, x, y)
+  if uiMapId == 1413 then return x * 1000, y * 1000, 1 end
+end
 local position, sub = { 520, 530, 1 }, "Field"
 api.PlayerWorldPosition = function() return position[1], position[2], position[3] end
 api.SubZoneText = function() return sub end
@@ -57,20 +59,28 @@ ns.NextStepSeed = {
   },
   entrances = { ["Fake Cave"] = { { x = 150, y = 150, inst = 1 } } },
   notes = { ["50:o1"] = "Up the hill" },
-  ports = {}, crossings = {},
+  ports = {},
+  crossings = {},
 }
 
 local drawn = {}
 ns.MapPins.renderer = {
   Clear = function(_, layer) drawn[layer] = {} end,
-  Draw = function(_, layer, pin) drawn[layer] = drawn[layer] or {} table.insert(drawn[layer], pin) end,
+  Draw = function(_, layer, pin)
+    drawn[layer] = drawn[layer] or {}
+    table.insert(drawn[layer], pin)
+  end,
 }
 
 local P = function(x, y) return { uiMapId = 1413, x = x, y = y } end
-local quest = { id = 50, name = "Raptor Hunt", objectives = {
-  { kind = "creature", name = "Raptor", count = 6, points = { P(0.3, 0.3), P(0.31, 0.3) } },
-  { kind = "item", name = "Claw", count = 4, points = { P(0.4, 0.4) } },
-} }
+local quest = {
+  id = 50,
+  name = "Raptor Hunt",
+  objectives = {
+    { kind = "creature", name = "Raptor", count = 6, points = { P(0.3, 0.3), P(0.31, 0.3) } },
+    { kind = "item", name = "Claw", count = 4, points = { P(0.4, 0.4) } },
+  },
+}
 ns.Facade.Quests = { InLog = function() return { { value = quest, provenance = { sourceId = "Test" } } } end }
 
 TauracleJournal = nil
@@ -84,7 +94,9 @@ local last = ns.TestJournal.Last
 
 local function pinsOn(map)
   local out = {}
-  for _, pin in ipairs(ns.QuestObjectives:PinsFor(map)) do out[#out + 1] = pin.key end
+  for _, pin in ipairs(ns.QuestObjectives:PinsFor(map)) do
+    out[#out + 1] = pin.key
+  end
   return out
 end
 
@@ -100,9 +112,10 @@ describe("Next Step's shipped spots", function()
     expect(ns.QuestSpots:Best(50, 2)).to_be_nil()
   end)
 
-  it("give the hints shipped for a quest", function()
-    expect(registry:Ask("SpotSource", "Hints", 50).value).to_equal({ "Up the hill" })
-  end)
+  it(
+    "give the hints shipped for a quest",
+    function() expect(registry:Ask("SpotSource", "Hints", 50).value).to_equal({ "Up the hill" }) end
+  )
 end)
 
 describe("Next Step's shipped travel", function()
@@ -110,8 +123,15 @@ describe("Next Step's shipped travel", function()
     local seed, zones = ns.NextStepSeed, TauracleData.zones
     local ports, crossings = seed.ports, seed.crossings
     TauracleData.zones = { [17] = { 1413 }, [14] = { 1411 }, [209] = { 0 } }
-    seed.ports = { { name = "Dock", kind = "boat", zone = 17, x = 50, y = 40 }, { name = "Lost", kind = "boat", zone = 209, x = 1, y = 1 } }
-    seed.crossings = { { a = 17, b = 14, zone = 17, x = 60, y = 20 }, { a = 17, b = 209, zone = 17, x = 1, y = 1 }, { a = 17, b = 14, zone = 99, x = 1, y = 1 } }
+    seed.ports = {
+      { name = "Dock", kind = "boat", zone = 17, x = 50, y = 40 },
+      { name = "Lost", kind = "boat", zone = 209, x = 1, y = 1 },
+    }
+    seed.crossings = {
+      { a = 17, b = 14, zone = 17, x = 60, y = 20 },
+      { a = 17, b = 209, zone = 17, x = 1, y = 1 },
+      { a = 17, b = 14, zone = 99, x = 1, y = 1 },
+    }
     local source = ns.SourceAdapters.NextStep.provides.SpotSource
     local placed = { source:Ports("Horde"), source:Crossings() }
     seed.ports, seed.crossings, TauracleData.zones = ports, crossings, zones
@@ -129,9 +149,7 @@ describe("Objective pins with a learned spot", function()
     expect({ pin.point.x, pin.point.y, pin.learned }).to_equal({ 0.5, 0.5, "seed" })
   end)
 
-  it("show nothing for that objective on a map the spot is not on", function()
-    expect(pinsOn(1412)).to_equal({})
-  end)
+  it("show nothing for that objective on a map the spot is not on", function() expect(pinsOn(1412)).to_equal({}) end)
 
   it("prefer the player's own spot over Next Step's", function()
     ns.QuestSpots:Record(50, 1, { x = 600, y = 700, inst = 1 })
@@ -151,7 +169,14 @@ describe("Own learning", function()
     objectives[50][2].finished = true
     ns.QuestLearn:Scan()
     local e = last("spot-learned")
-    expect({ e.subject, e.data.x, e.data.y, e.data.inst, e.data.sub, e.data.n }).to_equal({ "50:o2", 520, 530, 1, "Field", 1 })
+    expect({ e.subject, e.data.x, e.data.y, e.data.inst, e.data.sub, e.data.n }).to_equal({
+      "50:o2",
+      520,
+      530,
+      1,
+      "Field",
+      1,
+    })
     expect(ns.QuestSpots:Best(50, 2)).to_equal({ x = 520, y = 530, inst = 1, sub = "Field", n = 1, t = 1000 })
   end)
 
@@ -178,28 +203,40 @@ describe("Own learning", function()
   it("keeps at most CAP spots, dropping the oldest", function()
     local cap = ns.QuestSpots.CAP
     ns.QuestSpots.CAP = 3
-    for key in pairs(ns.QuestSpots:Own()) do ns.QuestSpots:Own()[key] = nil end
+    for key in pairs(ns.QuestSpots:Own()) do
+      ns.QuestSpots:Own()[key] = nil
+    end
     for q = 1, 4 do
       clock = 2000 + q
       ns.QuestSpots:Record(100 + q, 1, { x = q * 100, y = 0, inst = 1 })
     end
     local keys = {}
-    for key in pairs(ns.QuestSpots:Own()) do keys[#keys + 1] = key end
+    for key in pairs(ns.QuestSpots:Own()) do
+      keys[#keys + 1] = key
+    end
     table.sort(keys)
     expect(keys).to_equal({ "102:o1", "103:o1", "104:o1" })
     ns.QuestSpots.CAP = cap
   end)
 
-  it("records a cave's entrance when the sub-zone turns into a cave's name, and Next Step's entrance otherwise", function()
-    ns.QuestLearn.sub = nil
-    sub = "Field"
-    ns.QuestLearn:SubZone()
-    expect(ns.QuestSpots:Entrance("Fake Cave", { x = 0, y = 0, inst = 1 })).to_equal({ x = 150, y = 150, inst = 1 })
-    position, sub = { 200, 210, 1 }, "Fake Cave"
-    ns.QuestLearn:SubZone()
-    expect(last("cave-learned").subject).to_equal("Fake Cave")
-    expect(ns.QuestSpots:Entrance("Fake Cave", { x = 0, y = 0, inst = 1 })).to_equal({ x = 200, y = 210, inst = 1, n = 1 })
-  end)
+  it(
+    "records a cave's entrance when the sub-zone turns into a cave's name, and Next Step's entrance otherwise",
+    function()
+      ns.QuestLearn.sub = nil
+      sub = "Field"
+      ns.QuestLearn:SubZone()
+      expect(ns.QuestSpots:Entrance("Fake Cave", { x = 0, y = 0, inst = 1 })).to_equal({ x = 150, y = 150, inst = 1 })
+      position, sub = { 200, 210, 1 }, "Fake Cave"
+      ns.QuestLearn:SubZone()
+      expect(last("cave-learned").subject).to_equal("Fake Cave")
+      expect(ns.QuestSpots:Entrance("Fake Cave", { x = 0, y = 0, inst = 1 })).to_equal({
+        x = 200,
+        y = 210,
+        inst = 1,
+        n = 1,
+      })
+    end
+  )
 
   it("never takes a sub-zone without a cave word for a cave", function()
     sub = "Field"
@@ -213,7 +250,11 @@ describe("Own learning", function()
 end)
 
 describe("A shared spot's pin", function()
-  local wolves = { id = 70, name = "Wolf Pelts", objectives = { { kind = "creature", name = "Wolf", count = 5, points = { P(0.9, 0.9) } } } }
+  local wolves = {
+    id = 70,
+    name = "Wolf Pelts",
+    objectives = { { kind = "creature", name = "Wolf", count = 5, points = { P(0.9, 0.9) } } },
+  }
   api.PlayerName = function() return "Me" end
   local function setup()
     ns.Facade.Quests = { InLog = function() return { { value = wolves, provenance = { sourceId = "Test" } } } end }
@@ -222,7 +263,9 @@ describe("A shared spot's pin", function()
   end
   local function texts(items)
     local out = {}
-    for i, item in ipairs(items or {}) do out[i] = item.text end
+    for i, item in ipairs(items or {}) do
+      out[i] = item.text
+    end
     return out
   end
 
@@ -249,7 +292,12 @@ describe("A shared spot's pin", function()
     items[1].run()
     ns.QuestObjectives.confirm = confirm
     pin = ns.QuestObjectives:PinsFor(1413)[1]
-    expect({ asked, pin.learned, pin.dim, pin.lines[3][1] }).to_equal({ "Seen it", "shared", nil, "Learned spot: where Ann finished it, checked by you" })
+    expect({ asked, pin.learned, pin.dim, pin.lines[3][1] }).to_equal({
+      "Seen it",
+      "shared",
+      nil,
+      "Learned spot: where Ann finished it, checked by you",
+    })
     expect(texts(select(2, ns.MapPins.Menu(pin)))).to_equal({ "Wrong spot" })
   end)
 

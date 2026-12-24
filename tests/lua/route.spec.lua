@@ -88,7 +88,8 @@ registry:Load()
 ns.Sources = registry
 
 local Route = ns.Facade.Route
-local tauren = { class = "DRUID", race = "Tauren", faction = "Horde", level = 1, game = "FOREVER", variant = "standard" }
+local tauren =
+  { class = "DRUID", race = "Tauren", faction = "Horde", level = 1, game = "FOREVER", variant = "standard" }
 
 local function act(step)
   local ctx = Route:Context()
@@ -103,8 +104,11 @@ local function act(step)
         game.log[e.questId] = nil
         game.done[e.questId] = true
       elseif e.kind == "xp" then
-        if e.xp and e.xp < 0 then game.level, game.xp = e.level - 1, 1000 + e.xp
-        else game.level, game.xp = e.level, e.xp or 0 end
+        if e.xp and e.xp < 0 then
+          game.level, game.xp = e.level - 1, 1000 + e.xp
+        else
+          game.level, game.xp = e.level, e.xp or 0
+        end
       end
     end
   end
@@ -119,20 +123,27 @@ local function routeSteps()
 end
 
 describe("Route chain", function()
-  it("starts a Tauren at the lowest guide made for Tauren and follows next, skipping a name that is not compiled", function()
-    local steps = ns.RoutePort.Chain(ns.GeneratedRoute.guides, tauren)
-    expect(steps[1].guide).to_equal("1-6 Mulgore")
-    expect(steps[1].id).to_equal("1-6 Mulgore#1")
-    expect(steps[#steps].guide).to_equal("6-12 Mulgore")
-    local guides = {}
-    for _, step in ipairs(steps) do guides[step.guide] = true end
-    expect(guides).to_equal({ ["1-6 Mulgore"] = true, ["6-12 Mulgore"] = true })
-  end)
+  it(
+    "starts a Tauren at the lowest guide made for Tauren and follows next, skipping a name that is not compiled",
+    function()
+      local steps = ns.RoutePort.Chain(ns.GeneratedRoute.guides, tauren)
+      expect(steps[1].guide).to_equal("1-6 Mulgore")
+      expect(steps[1].id).to_equal("1-6 Mulgore#1")
+      expect(steps[#steps].guide).to_equal("6-12 Mulgore")
+      local guides = {}
+      for _, step in ipairs(steps) do
+        guides[step.guide] = true
+      end
+      expect(guides).to_equal({ ["1-6 Mulgore"] = true, ["6-12 Mulgore"] = true })
+    end
+  )
 
   it("starts an Orc in Durotar and a Tauren in the survival guide when safe", function()
-    local orc = { class = "WARRIOR", race = "Orc", faction = "Horde", level = 1, game = "FOREVER", variant = "standard" }
+    local orc =
+      { class = "WARRIOR", race = "Orc", faction = "Horde", level = 1, game = "FOREVER", variant = "standard" }
     expect(ns.RoutePort.Chain(ns.GeneratedRoute.guides, orc)[1].guide).to_equal("1-6 Durotar")
-    local safe = { class = "DRUID", race = "Tauren", faction = "Horde", level = 1, game = "FOREVER", variant = "survival" }
+    local safe =
+      { class = "DRUID", race = "Tauren", faction = "Horde", level = 1, game = "FOREVER", variant = "survival" }
     expect(ns.RoutePort.Chain(ns.GeneratedRoute.guides, safe)[1].guide).to_equal("1-6 Tauren")
   end)
 end)
@@ -149,7 +160,10 @@ describe("Route xp checkpoints", function()
       { { kind = "xp", level = 5 }, { { 4, 999, "open" }, { 5, 0, "done" } } },
       { { kind = "xp", level = 5, xp = 300 }, { { 5, 299, "open" }, { 5, 300, "done" }, { 6, 0, "done" } } },
       { { kind = "xp", level = 5, xp = -200 }, { { 4, 799, "open" }, { 4, 800, "done" }, { 5, 0, "done" } } },
-      { { kind = "xp", level = 18, xp = 0.75 }, { { 18, 749, "open" }, { 18, 750, "done" }, { 19, 0, "done" }, { 17, 999, "open" } } },
+      {
+        { kind = "xp", level = 18, xp = 0.75 },
+        { { 18, 749, "open" }, { 18, 750, "done" }, { 19, 0, "done" }, { 17, 999, "open" } },
+      },
     }
     local got, want = {}, {}
     for i, case in ipairs(cases) do
@@ -169,53 +183,69 @@ describe("Route service", function()
     expect(current.provenance.sourceId).to_equal("RestedXP")
   end)
 
-  it("walks 30 steps of the Mulgore route without stalling, in order, and never takes an Orc or Warrior quest", function()
-    reset()
-    local order = {}
-    for i, step in ipairs(ns.RoutePort.Chain(ns.GeneratedRoute.guides, tauren)) do order[step.id] = i end
-    ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
-    local last, reachedSecondGuide = 0, false
-    for _ = 1, 30 do
-      local current = Route:Current()
-      expect(current ~= nil).to_equal(true)
-      local at = order[current.value.id]
-      expect(at > last).to_equal(true)
-      last = at
-      reachedSecondGuide = reachedSecondGuide or current.value.guide == "6-12 Mulgore"
-      act(current.value)
-      ns.Events:Dispatch("QUEST_LOG_UPDATE")
+  it(
+    "walks 30 steps of the Mulgore route without stalling, in order, and never takes an Orc or Warrior quest",
+    function()
+      reset()
+      local order = {}
+      for i, step in ipairs(ns.RoutePort.Chain(ns.GeneratedRoute.guides, tauren)) do
+        order[step.id] = i
+      end
+      ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
+      local last, reachedSecondGuide = 0, false
+      for _ = 1, 30 do
+        local current = Route:Current()
+        expect(current ~= nil).to_equal(true)
+        local at = order[current.value.id]
+        expect(at > last).to_equal(true)
+        last = at
+        reachedSecondGuide = reachedSecondGuide or current.value.guide == "6-12 Mulgore"
+        act(current.value)
+        ns.Events:Dispatch("QUEST_LOG_UPDATE")
+      end
+      expect(reachedSecondGuide).to_equal(true)
+      expect(game.accepted[9999]).to_be_nil()
+      expect(game.accepted[3091]).to_be_nil()
+      expect(game.accepted[3094]).to_equal(true)
+      expect(#routeSteps() >= 30).to_equal(true)
     end
-    expect(reachedSecondGuide).to_equal(true)
-    expect(game.accepted[9999]).to_be_nil()
-    expect(game.accepted[3091]).to_be_nil()
-    expect(game.accepted[3094]).to_equal(true)
-    expect(#routeSteps() >= 30).to_equal(true)
-  end)
+  )
 
-  it("gives the Now tab the current step's view first, then the steps after it, and nothing with the route off", function()
-    reset()
-    local ahead = Route:Ahead(2)
-    expect(#ahead).to_equal(3)
-    expect(ahead[1]).to_equal(Route:View(Route:Current().value))
-    TauracleCharacter.mode = "complete"
-    expect(Route:Ahead(2)).to_equal({})
-    TauracleCharacter.mode = "fast"
-  end)
+  it(
+    "gives the Now tab the current step's view first, then the steps after it, and nothing with the route off",
+    function()
+      reset()
+      local ahead = Route:Ahead(2)
+      expect(#ahead).to_equal(3)
+      expect(ahead[1]).to_equal(Route:View(Route:Current().value))
+      TauracleCharacter.mode = "complete"
+      expect(Route:Ahead(2)).to_equal({})
+      TauracleCharacter.mode = "fast"
+    end
+  )
 
   it("lists the next steps without a step the player skipped, each with the note kept on it", function()
     reset()
     local texts = function(views)
       local out = {}
-      for i, v in ipairs(views) do out[i] = v.text end
+      for i, v in ipairs(views) do
+        out[i] = v.text
+      end
       return out
     end
-    expect(texts(Route:Ahead(2))).to_equal({ "Talk to Grull Hawkwind - Accept 747", "Talk to Chief Hawkwind - Accept 752",
-      "Talk to Greatmother Hawkwind - Accept 753" })
+    expect(texts(Route:Ahead(2))).to_equal({
+      "Talk to Grull Hawkwind - Accept 747",
+      "Talk to Chief Hawkwind - Accept 752",
+      "Talk to Greatmother Hawkwind - Accept 753",
+    })
     TauracleCharacter.route = { skipped = { ["752:a"] = true } }
     ns.Settings:Remember("routeNotes", { ["752:t"] = "Pitcher is by the tent" })
     local ahead = Route:Ahead(2)
-    expect(texts(ahead)).to_equal({ "Talk to Grull Hawkwind - Accept 747", "Talk to Greatmother Hawkwind - Accept 753",
-      "Talk to Grull Hawkwind - Accept 3094, Accept 750" })
+    expect(texts(ahead)).to_equal({
+      "Talk to Grull Hawkwind - Accept 747",
+      "Talk to Greatmother Hawkwind - Accept 753",
+      "Talk to Grull Hawkwind - Accept 3094, Accept 750",
+    })
     expect({ ahead[1].note, ahead[2].note }).to_equal({ nil, "Pitcher is by the tent" })
     TauracleCharacter.route = nil
   end)
@@ -262,15 +292,26 @@ describe("Route service", function()
     expect(Route:Current().value.id).to_equal("1-6 Mulgore#10")
   end)
 
-  it("drops a level-gated step once the level is reached, and keeps a guide the player has outleveled by its range (D43)", function()
-    reset(7)
-    local current = Route:Current()
-    expect(current.value.id).to_equal("1-6 Mulgore#2")
-    local grind
-    for _, step in ipairs(current.steps) do if step.text == "Grind to level 4" then grind = step end end
-    expect(ns.RoutePort.Applies(grind, Route:Context(), { Level = function() return 7 end })).to_equal(false)
-    expect(ns.RoutePort.Applies(grind, Route:Context(), { Level = function() return 3 end, Xp = function() return 0, 1000 end })).to_equal(true)
-  end)
+  it(
+    "drops a level-gated step once the level is reached, and keeps a guide the player has outleveled by its range (D43)",
+    function()
+      reset(7)
+      local current = Route:Current()
+      expect(current.value.id).to_equal("1-6 Mulgore#2")
+      local grind
+      for _, step in ipairs(current.steps) do
+        if step.text == "Grind to level 4" then grind = step end
+      end
+      expect(ns.RoutePort.Applies(grind, Route:Context(), { Level = function() return 7 end })).to_equal(false)
+      expect(
+        ns.RoutePort.Applies(
+          grind,
+          Route:Context(),
+          { Level = function() return 3 end, Xp = function() return 0, 1000 end }
+        )
+      ).to_equal(true)
+    end
+  )
 
   it("follows the survival route when safe is on, and is off in complete mode", function()
     reset()
@@ -292,7 +333,8 @@ describe("Route service", function()
     reset()
     local step = ns.RoutePort.Chain(ns.GeneratedRoute.guides, tauren)[9]
     local kept = step.warnings
-    step.warnings = { "For all", { text = "For druids", filter = "Druid" }, { text = "For priests", filter = "Priest" } }
+    step.warnings =
+      { "For all", { text = "For druids", filter = "Druid" }, { text = "For priests", filter = "Priest" } }
     local careful = Route:View(step).careful
     step.warnings = kept
     expect(careful).to_equal({ "For all", "For druids" })
@@ -301,7 +343,9 @@ describe("Route service", function()
   it("hides the line when no step is left", function()
     reset(60)
     local calls, last = 0, "unset"
-    ns.RouteLine.Show = function(_, view) calls, last = calls + 1, view end
+    ns.RouteLine.Show = function(_, view)
+      calls, last = calls + 1, view
+    end
     Route.lastId = "x"
     Route:Refresh()
     expect(calls).to_equal(1)
@@ -351,15 +395,18 @@ describe("Route steps the player cannot do yet", function()
       game.log[747], game.log[9001] = true, true
       local current = Route:Current()
       expect(current.value.text).to_equal("Talk to Greatmother Hawkwind")
-      expect(Route:View(current.value, nil, nil, current.waiting).text)
-        .to_equal("Talk to Greatmother Hawkwind - Accept 753 - Betrayal from Within needs Blood Shards of Agamaggan first, which opens after you turn in Tribes at War")
+      expect(Route:View(current.value, nil, nil, current.waiting).text).to_equal(
+        "Talk to Greatmother Hawkwind - Accept 753 - Betrayal from Within needs Blood Shards of Agamaggan first, which opens after you turn in Tribes at War"
+      )
       expect(Route:Ahead(1)[1].text).to_equal(Route:View(current.value, nil, nil, current.waiting).text)
       game.log[9002] = true
-      expect(Route:View(current.value, nil, nil, Route:Current().waiting).text)
-        .to_equal("Talk to Greatmother Hawkwind - Accept 753 - Betrayal from Within opens after you turn in Blood Shards of Agamaggan")
+      expect(Route:View(current.value, nil, nil, Route:Current().waiting).text).to_equal(
+        "Talk to Greatmother Hawkwind - Accept 753 - Betrayal from Within opens after you turn in Blood Shards of Agamaggan"
+      )
       game.log[9001], game.log[9002] = nil, nil
-      expect(Route:View(current.value, nil, nil, Route:Current().waiting).text)
-        .to_equal("Talk to Greatmother Hawkwind - Accept 753 - Betrayal from Within needs Blood Shards of Agamaggan first")
+      expect(Route:View(current.value, nil, nil, Route:Current().waiting).text).to_equal(
+        "Talk to Greatmother Hawkwind - Accept 753 - Betrayal from Within needs Blood Shards of Agamaggan first"
+      )
     end)
   end)
 
@@ -428,32 +475,63 @@ describe("Route orphans and quest experience", function()
   it("lists the quests in the log no step from the current one on names, and none when there is no route", function()
     reset()
     game.log = { [747] = true, [9001] = true }
-    api.QuestLogIds = function() local ids = {} for id in pairs(game.log) do ids[#ids + 1] = id end table.sort(ids) return ids end
+    api.QuestLogIds = function()
+      local ids = {}
+      for id in pairs(game.log) do
+        ids[#ids + 1] = id
+      end
+      table.sort(ids)
+      return ids
+    end
     expect(Route:Orphans()).to_equal({ 9001 })
     TauracleCharacter.mode = "complete"
     expect(Route:Orphans()).to_equal({})
     TauracleCharacter.mode = "fast"
   end)
 
-  it("adds the experience a quest gives at the player's level to its open quest text, replacing a base figure", function()
-    reset()
-    ns.Facade.Quests = { Xp = function(_, id, level) return id == 747 and level == 1 and 420 or 0 end }
-    local step = { text = "Speak", elements = { { kind = "accept", questId = 747, text = "The Hunt Begins (875 xp)" }, { kind = "accept", questId = 750, text = "Other" } }, guards = {}, warnings = {} }
-    expect(Route:View(step).text).to_equal("Speak - The Hunt Begins (420 xp), Other")
-    ns.Features:Set("questXp", false)
-    expect(Route:View(step).text).to_equal("Speak - The Hunt Begins (875 xp), Other")
-    ns.Features:Set("questXp", true)
-    ns.Facade.Quests = nil
-  end)
+  it(
+    "adds the experience a quest gives at the player's level to its open quest text, replacing a base figure",
+    function()
+      reset()
+      ns.Facade.Quests = { Xp = function(_, id, level) return id == 747 and level == 1 and 420 or 0 end }
+      local step = {
+        text = "Speak",
+        elements = {
+          { kind = "accept", questId = 747, text = "The Hunt Begins (875 xp)" },
+          { kind = "accept", questId = 750, text = "Other" },
+        },
+        guards = {},
+        warnings = {},
+      }
+      expect(Route:View(step).text).to_equal("Speak - The Hunt Begins (420 xp), Other")
+      ns.Features:Set("questXp", false)
+      expect(Route:View(step).text).to_equal("Speak - The Hunt Begins (875 xp), Other")
+      ns.Features:Set("questXp", true)
+      ns.Facade.Quests = nil
+    end
+  )
 end)
 
 describe("Route training stops and class quests", function()
   local function stub(quest)
-    ns.Facade.Training = { Priorities = function()
-      return { key = { { spellId = 1328618, level = 24 } }, minor = {}, keyNames = { "Ferocious Bite" }, minorNames = {}, waited = 0,
-        affordable = false, minorAffordable = true, priceText = "1g", needText = "40s", keyCost = "1 skill, 1g", allCost = "1 skill, 1g",
-        quests = { quest or { spellId = 768, name = "Cat Form", key = true, waited = 3, quests = { 98362 } } } }
-    end }
+    ns.Facade.Training = {
+      Priorities = function()
+        return {
+          key = { { spellId = 1328618, level = 24 } },
+          minor = {},
+          keyNames = { "Ferocious Bite" },
+          minorNames = {},
+          waited = 0,
+          affordable = false,
+          minorAffordable = true,
+          priceText = "1g",
+          needText = "40s",
+          keyCost = "1 skill, 1g",
+          allCost = "1 skill, 1g",
+          quests = { quest or { spellId = 768, name = "Cat Form", key = true, waited = 3, quests = { 98362 } } },
+        }
+      end,
+    }
     ns.Events:Dispatch("SPELLS_CHANGED")
   end
 
@@ -466,7 +544,8 @@ describe("Route training stops and class quests", function()
   local function withGiver(yards, fn)
     local name, bind, ready, shown = api.MapName, api.BindLocation, api.HearthReady, Route.current
     local map, sub, zone = api.PlayerMapId, api.SubZoneText, api.MapZone
-    api.PlayerMapId, api.SubZoneText, api.MapZone = function() return 1412 end, function() return "" end, function(id) return id end
+    api.PlayerMapId, api.SubZoneText, api.MapZone =
+      function() return 1412 end, function() return "" end, function(id) return id end
     api.MapName = function(uiMapId) return uiMapId == 1450 and "Moonglade" or name(uiMapId) end
     local ok, err = pcall(withWorld, giver, yards and function(_, via) return via and yards or math.huge end, fn)
     api.MapName, api.BindLocation, api.HearthReady, Route.current, ns.Facade.Training = name, bind, ready, shown, nil
@@ -487,8 +566,11 @@ describe("Route training stops and class quests", function()
       expect(Route:Current().value.id).to_equal("1-6 Mulgore#2")
       api.HearthReady = function() return true end
       local current = Route:Current()
-      expect({ current.value.id, current.value.trip, current.value.travel }).to_equal({ "tauracle:classquest:31", "hearth",
-        "Use your hearthstone: it is bound in Moonglade" })
+      expect({ current.value.id, current.value.trip, current.value.travel }).to_equal({
+        "tauracle:classquest:31",
+        "hearth",
+        "Use your hearthstone: it is bound in Moonglade",
+      })
     end)
   end)
 
@@ -502,23 +584,28 @@ describe("Route training stops and class quests", function()
     end)
   end)
 
-  it("puts the key class quest first, keeps the guide's step and place behind it, and says what a stop waits on", function()
-    reset()
-    withGiver(nil, function()
-      stub()
-      api.HearthReady, api.BindLocation = function() return true end, function() return "Moonglade" end
-      local current = Route:Current()
-      expect(current.inserted).to_equal(true)
-      expect(current.value.reason).to_equal("Class quest: Cat Form (key for your plan)")
-      expect(current.value.elements[1]).to_equal({ kind = "accept", questId = 98362, text = "quest 98362" })
-      expect(current.guided.id).to_equal("1-6 Mulgore#2")
-      expect(current.note).to_equal("Train Ferocious Bite once you have 1g (need 40s more)")
-      local ahead = Route:Ahead(1)
-      expect(#ahead).to_equal(2)
-      expect(ahead[1].reason).to_equal("Class quest: Cat Form (key for your plan)")
-      expect(ahead[1].text).to_equal("Class quest: Cat Form (key for your plan) - quest 98362 - Train Ferocious Bite once you have 1g (need 40s more)")
-    end)
-  end)
+  it(
+    "puts the key class quest first, keeps the guide's step and place behind it, and says what a stop waits on",
+    function()
+      reset()
+      withGiver(nil, function()
+        stub()
+        api.HearthReady, api.BindLocation = function() return true end, function() return "Moonglade" end
+        local current = Route:Current()
+        expect(current.inserted).to_equal(true)
+        expect(current.value.reason).to_equal("Class quest: Cat Form (key for your plan)")
+        expect(current.value.elements[1]).to_equal({ kind = "accept", questId = 98362, text = "quest 98362" })
+        expect(current.guided.id).to_equal("1-6 Mulgore#2")
+        expect(current.note).to_equal("Train Ferocious Bite once you have 1g (need 40s more)")
+        local ahead = Route:Ahead(1)
+        expect(#ahead).to_equal(2)
+        expect(ahead[1].reason).to_equal("Class quest: Cat Form (key for your plan)")
+        expect(ahead[1].text).to_equal(
+          "Class quest: Cat Form (key for your plan) - quest 98362 - Train Ferocious Bite once you have 1g (need 40s more)"
+        )
+      end)
+    end
+  )
 
   it("inserts nothing with both switches off", function()
     reset()
@@ -541,23 +628,36 @@ describe("Route training stops and class quests", function()
     { false, "1-6 Mulgore#2", nil },
   }
   for _, c in ipairs(choices) do
-    it(string.format("with class quests saved as %s, shows %s and %s", tostring(c[1]), c[2], c[3] or "no Later line"), function()
-      reset()
-      withGiver(nil, function()
-        ns.Facade.Training = { Priorities = function()
-          return { key = {}, minor = {}, keyNames = {}, minorNames = {}, waited = 0, affordable = true, minorAffordable = true,
-            quests = { cat, aquatic } }
-        end }
-        ns.Events:Dispatch("SPELLS_CHANGED")
-        ns.Settings.adapter:Write("classQuests", c[1], "account")
-        api.HearthReady, api.BindLocation = function() return false end, function() return "Moonglade" end
-        local current = Route:Current()
-        expect({ current.value.id, current.later and current.later.text }).to_equal({ c[2], c[3] })
-        if c[3] then expect(current.later.point).to_equal({ uiMapId = 1450, x = 0.4, y = 0.5 }) end
-        if c[1] == "now" then expect(current.value.trip).to_be_nil() end
-      end)
-      ns.Settings:Reset("classQuests")
-    end)
+    it(
+      string.format("with class quests saved as %s, shows %s and %s", tostring(c[1]), c[2], c[3] or "no Later line"),
+      function()
+        reset()
+        withGiver(nil, function()
+          ns.Facade.Training = {
+            Priorities = function()
+              return {
+                key = {},
+                minor = {},
+                keyNames = {},
+                minorNames = {},
+                waited = 0,
+                affordable = true,
+                minorAffordable = true,
+                quests = { cat, aquatic },
+              }
+            end,
+          }
+          ns.Events:Dispatch("SPELLS_CHANGED")
+          ns.Settings.adapter:Write("classQuests", c[1], "account")
+          api.HearthReady, api.BindLocation = function() return false end, function() return "Moonglade" end
+          local current = Route:Current()
+          expect({ current.value.id, current.later and current.later.text }).to_equal({ c[2], c[3] })
+          if c[3] then expect(current.later.point).to_equal({ uiMapId = 1450, x = 0.4, y = 0.5 }) end
+          if c[1] == "now" then expect(current.value.trip).to_be_nil() end
+        end)
+        ns.Settings:Reset("classQuests")
+      end
+    )
   end
 end)
 

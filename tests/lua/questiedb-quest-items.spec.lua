@@ -8,8 +8,12 @@
 local ns = __addon_ns
 
 local quests = {
-  [4763] = { name = "The Blackwood Corrupted", sourceItemId = 12346, requiredSourceItems = { 12346, 12347 },
-    objectives = { nil, nil, { { 12347, "Filled Cleansing Bowl" } }, nil, nil, { { 16378, "Cleanse", 12348 } } } },
+  [4763] = {
+    name = "The Blackwood Corrupted",
+    sourceItemId = 12346,
+    requiredSourceItems = { 12346, 12347 },
+    objectives = { nil, nil, { { 12347, "Filled Cleansing Bowl" } }, nil, nil, { { 16378, "Cleanse", 12348 } } },
+  },
   [6981] = { name = "The Glowing Shard" },
   [881] = { name = "Echeyakee" },
 }
@@ -20,14 +24,26 @@ ns.ClientApi.Global = function(name) return _G[name] end
 local source = ns.SourceAdapters.QuestieDB.provides.QuestSource
 
 describe("QuestieDB quest items", function()
-  it("lists the quest's given items, then its item objectives, then the item a spell objective casts with, each once", function()
-    expect(source:QuestItems(4763)).to_equal({ { itemId = 12346, role = "source" }, { itemId = 12347, role = "source" },
-      { itemId = 12348, role = "spell" } })
-    expect(source:QuestItems(881)).to_equal({})
-  end)
+  it(
+    "lists the quest's given items, then its item objectives, then the item a spell objective casts with, each once",
+    function()
+      expect(source:QuestItems(4763)).to_equal({
+        { itemId = 12346, role = "source" },
+        { itemId = 12347, role = "source" },
+        { itemId = 12348, role = "spell" },
+      })
+      expect(source:QuestItems(881)).to_equal({})
+    end
+  )
 
-  it("names the quest an item starts, and none for an item that starts nothing", function()
-    expect({ source:ItemStartsQuest(10441), source:ItemStartsQuest(10327), source:QuestName(6981) })
-      .to_equal({ 6981, nil, "The Glowing Shard" })
-  end)
+  it(
+    "names the quest an item starts, and none for an item that starts nothing",
+    function()
+      expect({ source:ItemStartsQuest(10441), source:ItemStartsQuest(10327), source:QuestName(6981) }).to_equal({
+        6981,
+        nil,
+        "The Glowing Shard",
+      })
+    end
+  )
 end)

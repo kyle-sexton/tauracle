@@ -52,20 +52,32 @@ local AROUND = {
 local npcs = {}
 local function use(...)
   npcs = {}
-  for _, list in ipairs({ ... }) do for _, n in ipairs(list) do npcs[#npcs + 1] = n end end
+  for _, list in ipairs({ ... }) do
+    for _, n in ipairs(list) do
+      npcs[#npcs + 1] = n
+    end
+  end
 end
 local times = {
-  Horde = { ["Nighthaven, Moonglade"] = { ["Thunder Bluff, Mulgore"] = 543 }, ["Splintertree Post, Ashenvale"] = {},
-    ["Thunder Bluff, Mulgore"] = {} },
-  Alliance = { ["Nighthaven, Moonglade"] = { ["Rut'theran Village, Teldrassil"] = 226 }, ["Astranaar, Ashenvale"] = {},
-    ["Rut'theran Village, Teldrassil"] = {} },
+  Horde = {
+    ["Nighthaven, Moonglade"] = { ["Thunder Bluff, Mulgore"] = 543 },
+    ["Splintertree Post, Ashenvale"] = {},
+    ["Thunder Bluff, Mulgore"] = {},
+  },
+  Alliance = {
+    ["Nighthaven, Moonglade"] = { ["Rut'theran Village, Teldrassil"] = 226 },
+    ["Astranaar, Ashenvale"] = {},
+    ["Rut'theran Village, Teldrassil"] = {},
+  },
 }
-ns.Sources = { Ask = function(_, port, method, faction)
-  if port == "QuestSource" and method == "NpcFlags" then return { value = { FLIGHT_MASTER = 8 } } end
-  if port == "QuestSource" and method == "NpcsWithFlags" then return { value = { FLIGHT_MASTER = npcs } } end
-  if port == "TravelSource" and method == "FlightTimes" then return { value = times[faction] } end
-  return nil
-end }
+ns.Sources = {
+  Ask = function(_, port, method, faction)
+    if port == "QuestSource" and method == "NpcFlags" then return { value = { FLIGHT_MASTER = 8 } } end
+    if port == "QuestSource" and method == "NpcsWithFlags" then return { value = { FLIGHT_MASTER = npcs } } end
+    if port == "TravelSource" and method == "FlightTimes" then return { value = times[faction] } end
+    return nil
+  end,
+}
 F.ready = true
 
 local faction, class = "Horde", "WARRIOR"
@@ -83,7 +95,9 @@ local AWAY = { Horde = "Splintertree Post, Ashenvale", Alliance = "Astranaar, As
 
 local function sortedNames(list, field)
   local out = {}
-  for _, m in ipairs(list) do out[#out + 1] = m[field or "name"] end
+  for _, m in ipairs(list) do
+    out[#out + 1] = m[field or "name"]
+  end
   table.sort(out)
   return out
 end
@@ -117,8 +131,15 @@ local CASES = {
 }
 
 local function label(c)
-  return string.format("%s %s, Nighthaven %s, %s %s%s", c.faction, c.class, c.inzone and "known" or "unknown", AWAY[c.faction],
-    c.away and "known" or "unknown", c.absent and ", Moonglade's flight masters absent" or "")
+  return string.format(
+    "%s %s, Nighthaven %s, %s %s%s",
+    c.faction,
+    c.class,
+    c.inzone and "known" or "unknown",
+    AWAY[c.faction],
+    c.away and "known" or "unknown",
+    c.absent and ", Moonglade's flight masters absent" or ""
+  )
 end
 
 describe("The flight master a flight home from Nighthaven starts at", function()
@@ -130,13 +151,16 @@ describe("The flight master a flight home from Nighthaven starts at", function()
     end)
   end
 
-  it("is the druid's own even when the home path was never learned: the home flight master is a landing for the druid only", function()
-    setup({ faction = "Horde", class = "DRUID", home = false, away = true })
-    local druid = sortedNames(F:Landings(KALIMDOR))
-    setup({ faction = "Horde", class = "WARRIOR", home = false, away = true })
-    local warrior = sortedNames(F:Landings(KALIMDOR))
-    expect({ druid, warrior }).to_equal({ { "Tal", "Vhulgra" }, { "Vhulgra" } })
-  end)
+  it(
+    "is the druid's own even when the home path was never learned: the home flight master is a landing for the druid only",
+    function()
+      setup({ faction = "Horde", class = "DRUID", home = false, away = true })
+      local druid = sortedNames(F:Landings(KALIMDOR))
+      setup({ faction = "Horde", class = "WARRIOR", home = false, away = true })
+      local warrior = sortedNames(F:Landings(KALIMDOR))
+      expect({ druid, warrior }).to_equal({ { "Tal", "Vhulgra" }, { "Vhulgra" } })
+    end
+  )
 
   it("is never a druid's flight master for another destination", function()
     setup({ faction = "Horde", class = "DRUID", inzone = false, away = true })
@@ -155,27 +179,44 @@ describe("Moonglade's flight masters for each faction and class", function()
     { faction = "Alliance", class = "HUNTER", masters = { "Sindrayl" }, unlearned = { "Sindrayl" } },
   }
   for _, r in ipairs(ROWS) do
-    it(r.faction .. " " .. r.class .. ": the taxi node's own flight master is Nighthaven's, and the druid's is no path to learn", function()
-      setup({ faction = r.faction, class = r.class, inzone = false, away = true })
-      local here = {}
-      for _, m in ipairs(F:Masters()) do if m.zone == "Moonglade" then here[#here + 1] = m end end
-      local nighthaven = {}
-      for _, m in ipairs(here) do
-        for _, name in ipairs(m.names) do if name == "Nighthaven, Moonglade" then nighthaven[#nighthaven + 1] = m.name end end
+    it(
+      r.faction
+        .. " "
+        .. r.class
+        .. ": the taxi node's own flight master is Nighthaven's, and the druid's is no path to learn",
+      function()
+        setup({ faction = r.faction, class = r.class, inzone = false, away = true })
+        local here = {}
+        for _, m in ipairs(F:Masters()) do
+          if m.zone == "Moonglade" then here[#here + 1] = m end
+        end
+        local nighthaven = {}
+        for _, m in ipairs(here) do
+          for _, name in ipairs(m.names) do
+            if name == "Nighthaven, Moonglade" then nighthaven[#nighthaven + 1] = m.name end
+          end
+        end
+        local unlearned = {}
+        for _, m in ipairs(F:Unlearned()) do
+          if m.location == "Nighthaven, Moonglade" then unlearned[#unlearned + 1] = m.name end
+        end
+        table.sort(unlearned)
+        expect({ sortedNames(here), nighthaven, unlearned }).to_equal({ r.masters, r.unlearned, r.unlearned })
       end
-      local unlearned = {}
-      for _, m in ipairs(F:Unlearned()) do if m.location == "Nighthaven, Moonglade" then unlearned[#unlearned + 1] = m.name end end
-      table.sort(unlearned)
-      expect({ sortedNames(here), nighthaven, unlearned }).to_equal({ r.masters, r.unlearned, r.unlearned })
-    end)
+    )
   end
 end)
 
 describe("Whether a flight master serves a character", function()
   local ROWS = {
-    { 11798, "Horde", "DRUID", true }, { 11798, "Horde", "WARRIOR", false, "class" }, { 11798, "Alliance", "DRUID", false, "faction" },
-    { 11800, "Alliance", "DRUID", true }, { 11800, "Alliance", "HUNTER", false, "class" }, { 11800, "Horde", "DRUID", false, "faction" },
-    { 12740, "Horde", "WARRIOR", true }, { 12740, "Horde", "DRUID", true },
+    { 11798, "Horde", "DRUID", true },
+    { 11798, "Horde", "WARRIOR", false, "class" },
+    { 11798, "Alliance", "DRUID", false, "faction" },
+    { 11800, "Alliance", "DRUID", true },
+    { 11800, "Alliance", "HUNTER", false, "class" },
+    { 11800, "Horde", "DRUID", false, "faction" },
+    { 12740, "Horde", "WARRIOR", true },
+    { 12740, "Horde", "DRUID", true },
   }
   for _, r in ipairs(ROWS) do
     it(string.format("%d for a %s %s: %s", r[1], r[2], r[3], tostring(r[4])), function()

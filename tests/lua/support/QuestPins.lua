@@ -24,17 +24,26 @@ function TestQuestPins.Use(logId, start, questOf)
   TauracleJournal = nil
   ns.Journal:Init()
   local registry = ns.SourceRegistry.New()
-  registry:Register({ id = "QuestieDB", trust = "verified", probe = function() return true end, provides = { QuestSource = {
-    QuestsOn = function() return { start() } end,
-    Rules = function() return {} end,
-    Quest = function(_, id) return questOf(id) end,
-  } } })
+  registry:Register({
+    id = "QuestieDB",
+    trust = "verified",
+    probe = function() return true end,
+    provides = {
+      QuestSource = {
+        QuestsOn = function() return { start() } end,
+        Rules = function() return {} end,
+        Quest = function(_, id) return questOf(id) end,
+      },
+    },
+  })
   registry:Load()
   ns.Sources = registry
 end
 
 function TestQuestPins.Said(pin)
   local out = {}
-  for i, line in ipairs(ns.MapPins.TooltipLines({ pin })) do out[i] = line[1] end
+  for i, line in ipairs(ns.MapPins.TooltipLines({ pin })) do
+    out[i] = line[1]
+  end
   return out
 end

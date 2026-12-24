@@ -44,29 +44,55 @@ local function fake(name)
   end
   local function fire(self, script)
     if self.scripts[script] then self.scripts[script](self) end
-    for _, fn in ipairs(self.hooks[script] or {}) do fn(self) end
+    for _, fn in ipairs(self.hooks[script] or {}) do
+      fn(self)
+    end
   end
-  function f:Show() self.shown = true fire(self, "OnShow") end
-  function f:Hide() self.shown = false fire(self, "OnHide") end
+  function f:Show()
+    self.shown = true
+    fire(self, "OnShow")
+  end
+  function f:Hide()
+    self.shown = false
+    fire(self, "OnHide")
+  end
   function f:IsShown() return self.shown end
-  function f:SetShown(on) if on then self:Show() else self:Hide() end end
+  function f:SetShown(on)
+    if on then
+      self:Show()
+    else
+      self:Hide()
+    end
+  end
   function f:SetText(text) self.text = text end
   function f:CreateFontString() return fake() end
-  function f:RegisterEvent(event) self.events[event] = true if event == "ADDON_LOADED" then watchers[#watchers + 1] = self end end
+  function f:RegisterEvent(event)
+    self.events[event] = true
+    if event == "ADDON_LOADED" then watchers[#watchers + 1] = self end
+  end
   function f:UnregisterAllEvents() self.events = {} end
-  return setmetatable(f, { __index = function(_, key) if key:match("^%u") then return function() end end end })
+  return setmetatable(f, {
+    __index = function(_, key)
+      if key:match("^%u") then
+        return function() end
+      end
+    end,
+  })
 end
 CreateFrame = function(_, name)
   local f = fake(name)
   if name then named[name] = f end
   return f
 end
-C_Timer = { After = function(_, fn) fn() end, NewTicker = function(_, fn)
-  local t = { fn = fn }
-  function t:Cancel() self.cancelled = true end
-  tickers[#tickers + 1] = t
-  return t
-end }
+C_Timer = {
+  After = function(_, fn) fn() end,
+  NewTicker = function(_, fn)
+    local t = { fn = fn }
+    function t:Cancel() self.cancelled = true end
+    tickers[#tickers + 1] = t
+    return t
+  end,
+}
 local loaded = {}
 C_AddOns = { IsAddOnLoaded = function(name) return loaded[name] == true end }
 InCombatLockdown = function() return false end
@@ -74,11 +100,15 @@ UnitIsDeadOrGhost = function() return false end
 IsControlKeyDown = function() return false end
 UIParent = fake("UIParent")
 local function addonLoaded()
-  for _, w in ipairs(watchers) do if w.events.ADDON_LOADED then w.scripts.OnEvent(w, "ADDON_LOADED") end end
+  for _, w in ipairs(watchers) do
+    if w.events.ADDON_LOADED then w.scripts.OnEvent(w, "ADDON_LOADED") end
+  end
 end
 local function live(list)
   local n = 0
-  for _, t in ipairs(list) do if not t.cancelled then n = n + 1 end end
+  for _, t in ipairs(list) do
+    if not t.cancelled then n = n + 1 end
+  end
   return n
 end
 
@@ -91,16 +121,21 @@ api.StageTalent = function(node)
   return true
 end
 api.CommitTalents = function()
-  for _, name in ipairs(committed) do ranks[name] = (ranks[name] or 0) + 1 end
+  for _, name in ipairs(committed) do
+    ranks[name] = (ranks[name] or 0) + 1
+  end
   unspent = 0
   return true
 end
 ns.Notices = { Say = function() end }
 ns.Facade:Register("Training", { Notify = function() end })
-ns.Plan:Use({ sourcePriority = {}, talentBuild = {
-  { level = 10, talent = "Ferocity", tree = "Feral Combat", rank = 1 },
-  { level = 11, talent = "Ferocity", tree = "Feral Combat", rank = 2 },
-} })
+ns.Plan:Use({
+  sourcePriority = {},
+  talentBuild = {
+    { level = 10, talent = "Ferocity", tree = "Feral Combat", rank = 1 },
+    { level = 11, talent = "Ferocity", tree = "Feral Combat", rank = 2 },
+  },
+})
 TauracleJournal = nil
 ns.Journal:Init()
 local function lastSpend()
@@ -146,21 +181,24 @@ describe("Talent plan panel with no other addon loaded", function()
 end)
 
 describe("An addon's talent window, built the first time it opens", function()
-  it("is found by the check each second while its addon is loaded, and the handler runs as it is already shown", function()
-    loaded.EUIStandaloneForeverEssentials = true
-    local seen = {}
-    api.OnTalentFrameShow(function(frame) seen[#seen + 1] = frame.name end)
-    local ticker = tickers[#tickers]
-    expect(ticker.cancelled).to_be_nil()
-    EUI_ClassicTalents = fake("EUI_ClassicTalents")
-    EUI_ClassicTalents.shown = true
-    ticker.fn()
-    expect(seen).to_equal({ "EUI_ClassicTalents" })
-    expect(ticker.cancelled).to_equal(true)
-    EUI_ClassicTalents:Hide()
-    EUI_ClassicTalents:Show()
-    expect(seen[2]).to_equal("EUI_ClassicTalents")
-  end)
+  it(
+    "is found by the check each second while its addon is loaded, and the handler runs as it is already shown",
+    function()
+      loaded.EUIStandaloneForeverEssentials = true
+      local seen = {}
+      api.OnTalentFrameShow(function(frame) seen[#seen + 1] = frame.name end)
+      local ticker = tickers[#tickers]
+      expect(ticker.cancelled).to_be_nil()
+      EUI_ClassicTalents = fake("EUI_ClassicTalents")
+      EUI_ClassicTalents.shown = true
+      ticker.fn()
+      expect(seen).to_equal({ "EUI_ClassicTalents" })
+      expect(ticker.cancelled).to_equal(true)
+      EUI_ClassicTalents:Hide()
+      EUI_ClassicTalents:Show()
+      expect(seen[2]).to_equal("EUI_ClassicTalents")
+    end
+  )
 end)
 
 describe("The talent notice at a level-up", function()
@@ -172,7 +210,9 @@ describe("The talent notice at a level-up", function()
     ns.Events:Dispatch("PLAYER_LEVEL_UP", 11)
     arrives()
     ns.Events:Dispatch("TRAIT_TREE_CURRENCY_INFO_UPDATED", 1)
-    for _, fn in ipairs(later) do fn() end
+    for _, fn in ipairs(later) do
+      fn()
+    end
     ns.Events:Dispatch("TRAIT_TREE_CURRENCY_INFO_UPDATED", 1)
     return #said
   end
@@ -182,7 +222,9 @@ describe("The talent notice at a level-up", function()
     api.After = function(_, fn) later[#later + 1] = fn end
     expect(levelUp(function() unspent = 1 end)).to_equal(1)
     expect(string.match(said[1], "^Tauracle: next talent point: Ferocity 2 %(Feral Combat%)") ~= nil).to_equal(true)
-    expect(levelUp(function() later[#later + 1] = function() unspent = 1 end end)).to_equal(1)
+    expect(levelUp(function()
+      later[#later + 1] = function() unspent = 1 end
+    end)).to_equal(1)
     expect(levelUp(function() end)).to_equal(0)
     unspent = 1
     ns.Events:Dispatch("CHARACTER_POINTS_CHANGED")
@@ -200,7 +242,11 @@ describe("The Spend button in the Tauracle window", function()
     expect(training[1].title).to_equal("Talent plan")
     expect(training[1].actions[1].label).to_equal("Spend 1 point: Ferocity 2")
     local now
-    ns.Facade:Register("Window", { Extend = function(_, tab, fn) if tab == "now" then now = fn end end })
+    ns.Facade:Register("Window", {
+      Extend = function(_, tab, fn)
+        if tab == "now" then now = fn end
+      end,
+    })
     ns.Events:Dispatch("PLAYER_LOGIN")
     local sections = now()
     expect(sections[1].actions[1].label).to_equal("Spend 1 point: Ferocity 2")

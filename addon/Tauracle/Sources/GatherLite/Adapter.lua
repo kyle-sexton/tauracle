@@ -3,8 +3,16 @@ local _, ns = ...
 local NodeSource = {}
 
 function ns.NewGatherNode(objectId, object, point)
-  return { objectId = objectId, kind = object.kind, name = object.name, label = object.label, minSkill = object.minSkill,
-    levels = object.levels, icon = object.icon, point = point }
+  return {
+    objectId = objectId,
+    kind = object.kind,
+    name = object.name,
+    label = object.label,
+    minSkill = object.minSkill,
+    levels = object.levels,
+    icon = object.icon,
+    point = point,
+  }
 end
 
 function NodeSource:NodesOn(uiMapId)
@@ -33,8 +41,12 @@ ns.SourceAdapters.GatherLite = {
   provides = { NodeSource = NodeSource },
   probe = function()
     local objects = 0
-    for _ in pairs(ns.GatherObjects or {}) do objects = objects + 1 end
-    if objects == 0 or not ns.GatherNodes then return false, "no gathering nodes in Tauracle_Data (node tools/data.mjs)" end
+    for _ in pairs(ns.GatherObjects or {}) do
+      objects = objects + 1
+    end
+    if objects == 0 or not ns.GatherNodes then
+      return false, "no gathering nodes in Tauracle_Data (node tools/data.mjs)"
+    end
     return true, "objects=" .. objects
   end,
 }

@@ -31,7 +31,11 @@ local function fake(kind)
   object.SetScript = function(self, name, fn) self[name] = fn end
   object.CreateFontString = function() return fake("FontString") end
   object.CreateTexture = function() return fake("Texture") end
-  return setmetatable(object, { __index = function() return function() end end })
+  return setmetatable(object, {
+    __index = function()
+      return function() end
+    end,
+  })
 end
 api.CreateFrame = function() return fake("Frame") end
 api.Global = function() return fake("UIParent") end
@@ -77,42 +81,55 @@ local S = Tauracle.Survival
 
 local function entries(kind)
   local out = {}
-  for _, e in ipairs(TauracleJournal.entries) do if e.kind == kind then out[#out + 1] = e end end
+  for _, e in ipairs(TauracleJournal.entries) do
+    if e.kind == kind then out[#out + 1] = e end
+  end
   return out
 end
 
-local function setHealth(current) health = { current, 100, false } return S:CheckHealth() end
+local function setHealth(current)
+  health = { current, 100, false }
+  return S:CheckHealth()
+end
 
 describe("Low-health alert", function()
-  it("fires below 20%, not at 20%, on screen with a sound, a notice and an alert entry naming what the player has", function()
-    expect(setHealth(20)).to_equal("compare")
-    expect(sounds).to_equal(0)
-    setHealth(19)
-    local text = "Low health: 19%. You have: Linen Bandage, Minor Healing Potion (3), Shadowmeld"
-    expect(ns.Alert.frame.text.text).to_equal(text)
-    expect(ns.Alert.frame.shown).to_equal(true)
-    expect(ns.Alert.glow.shown).to_equal(true)
-    expect(sounds).to_equal(1)
-    expect(ns.Notices:Recent()[1].text).to_equal("Tauracle: " .. text)
-    local alerts = entries("alert")
-    expect(#alerts).to_equal(1)
-    expect({ alerts[1].subject, alerts[1].data }).to_equal({ "low-health",
-      { kind = "low-health", health = 19, threshold = 20, helpers = 3, first = "Linen Bandage" } })
-  end)
+  it(
+    "fires below 20%, not at 20%, on screen with a sound, a notice and an alert entry naming what the player has",
+    function()
+      expect(setHealth(20)).to_equal("compare")
+      expect(sounds).to_equal(0)
+      setHealth(19)
+      local text = "Low health: 19%. You have: Linen Bandage, Minor Healing Potion (3), Shadowmeld"
+      expect(ns.Alert.frame.text.text).to_equal(text)
+      expect(ns.Alert.frame.shown).to_equal(true)
+      expect(ns.Alert.glow.shown).to_equal(true)
+      expect(sounds).to_equal(1)
+      expect(ns.Notices:Recent()[1].text).to_equal("Tauracle: " .. text)
+      local alerts = entries("alert")
+      expect(#alerts).to_equal(1)
+      expect({ alerts[1].subject, alerts[1].data }).to_equal({
+        "low-health",
+        { kind = "low-health", health = 19, threshold = 20, helpers = 3, first = "Linen Bandage" },
+      })
+    end
+  )
 
-  it("fires once per drop: quiet while health stays low or climbs short of 30%, again after it re-arms above 30%", function()
-    setHealth(12)
-    setHealth(25)
-    setHealth(15)
-    expect(sounds).to_equal(1)
-    setHealth(29)
-    setHealth(18)
-    expect(sounds).to_equal(1)
-    setHealth(30)
-    setHealth(18)
-    expect(sounds).to_equal(2)
-    expect(#entries("alert")).to_equal(2)
-  end)
+  it(
+    "fires once per drop: quiet while health stays low or climbs short of 30%, again after it re-arms above 30%",
+    function()
+      setHealth(12)
+      setHealth(25)
+      setHealth(15)
+      expect(sounds).to_equal(1)
+      setHealth(29)
+      setHealth(18)
+      expect(sounds).to_equal(1)
+      setHealth(30)
+      setHealth(18)
+      expect(sounds).to_equal(2)
+      expect(#entries("alert")).to_equal(2)
+    end
+  )
 
   it("moves to 35% with the earlier warning switched on", function()
     setHealth(100)
@@ -158,15 +175,18 @@ describe("Low-health alert", function()
 end)
 
 describe("Low-health alert while the game hides health", function()
-  it("binds the glow's alpha to the hidden value at the threshold, with no comparison, sound, notice or entry", function()
-    combat = true
-    local before, alerts, notices = sounds, #entries("alert"), #ns.Notices:Recent()
-    health = { nil, nil, true }
-    expect(S:CheckHealth()).to_equal("secret")
-    expect(ns.Alert.glow.alpha).to_equal("alpha below 0.2")
-    expect(ns.Alert.glow.shown).to_equal(true)
-    expect({ sounds, #entries("alert"), #ns.Notices:Recent() }).to_equal({ before, alerts, notices })
-  end)
+  it(
+    "binds the glow's alpha to the hidden value at the threshold, with no comparison, sound, notice or entry",
+    function()
+      combat = true
+      local before, alerts, notices = sounds, #entries("alert"), #ns.Notices:Recent()
+      health = { nil, nil, true }
+      expect(S:CheckHealth()).to_equal("secret")
+      expect(ns.Alert.glow.alpha).to_equal("alpha below 0.2")
+      expect(ns.Alert.glow.shown).to_equal(true)
+      expect({ sounds, #entries("alert"), #ns.Notices:Recent() }).to_equal({ before, alerts, notices })
+    end
+  )
 
   it("turns the glow off for the dead and the ghost, and back on after resurrection", function()
     local dead = false
@@ -176,8 +196,13 @@ describe("Low-health alert while the game hides health", function()
       ns.Events:Dispatch(event, ...)
       return ns.Alert.glow.shown
     end
-    expect({ after("UNIT_HEALTH", false, "player"), after("PLAYER_DEAD", true), after("UNIT_HEALTH", true, "player"),
-      after("PLAYER_ALIVE", true), after("PLAYER_UNGHOST", false) }).to_equal({ true, false, false, false, true })
+    expect({
+      after("UNIT_HEALTH", false, "player"),
+      after("PLAYER_DEAD", true),
+      after("UNIT_HEALTH", true, "player"),
+      after("PLAYER_ALIVE", true),
+      after("PLAYER_UNGHOST", false),
+    }).to_equal({ true, false, false, false, true })
     after("PLAYER_DEAD", true)
     expect(after("PLAYER_ALIVE", false)).to_equal(true)
     api.PlayerDead = function() return false end
@@ -198,15 +223,23 @@ describe("Low-health alert while the game hides health", function()
 
   it("journals the path the first time each is taken", function()
     local paths = {}
-    for i, e in ipairs(entries("alert-path")) do paths[i] = e.data.path end
+    for i, e in ipairs(entries("alert-path")) do
+      paths[i] = e.data.path
+    end
     expect(paths).to_equal({ "compare", "secret", "none" })
   end)
 
   it("probes whether health is secret once out of combat and once in combat", function()
     local probes = entries("health-probe")
     expect(#probes).to_equal(2)
-    expect({ probes[1].subject, probes[1].data }).to_equal({ "out", { combat = false, check = true, secret = false, alphaPath = true } })
-    expect({ probes[2].subject, probes[2].data }).to_equal({ "combat", { combat = true, check = true, secret = true, alphaPath = true } })
+    expect({ probes[1].subject, probes[1].data }).to_equal({
+      "out",
+      { combat = false, check = true, secret = false, alphaPath = true },
+    })
+    expect({ probes[2].subject, probes[2].data }).to_equal({
+      "combat",
+      { combat = true, check = true, secret = true, alphaPath = true },
+    })
   end)
 end)
 
@@ -258,8 +291,18 @@ describe("Drowning alert", function()
 end)
 
 describe("Survival section of the Now tab", function()
-  it("names the threshold and what the player has", function()
-    expect(S:Sections()).to_equal({ { title = "Survival", lines = {
-      "Low-health alert below 20% health.", "You have: Linen Bandage, Minor Healing Potion (3), Shadowmeld" } } })
-  end)
+  it(
+    "names the threshold and what the player has",
+    function()
+      expect(S:Sections()).to_equal({
+        {
+          title = "Survival",
+          lines = {
+            "Low-health alert below 20% health.",
+            "You have: Linen Bandage, Minor Healing Potion (3), Shadowmeld",
+          },
+        },
+      })
+    end
+  )
 end)

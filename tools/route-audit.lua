@@ -16,7 +16,11 @@ local function fake(kind)
   object.IsShown = function(self) return self.shown end
   object.CreateFontString = function() return fake("FontString") end
   object.CreateTexture = function() return fake("Texture") end
-  return setmetatable(object, { __index = function() return function() end end })
+  return setmetatable(object, {
+    __index = function()
+      return function() end
+    end,
+  })
 end
 api.CreateFrame = function() return fake("Frame") end
 api.Global = function(name) return name == "TauracleData" and TauracleData or fake("UIParent") end
@@ -108,7 +112,10 @@ api.IsQuestInLog = function(q) return log.inLog[q] == true end
 api.IsQuestComplete = function(q) return log.complete[q] == true end
 local function objectiveDone(q, i) return log.complete[q] == true or (log.objDone[q] and log.objDone[q][i]) == true end
 api.QuestObjectiveDone = objectiveDone
-api.QuestObjectiveCount = function(q) local i = info(q) return math.max(1, #(i and i.objectives or {})) end
+api.QuestObjectiveCount = function(q)
+  local i = info(q)
+  return math.max(1, #(i and i.objectives or {}))
+end
 api.QuestObjectives = function(q)
   local out = {}
   if not log.inLog[q] then return out end
@@ -137,7 +144,9 @@ api.KnownSpell = function() return false end
 local realPre = qs.Prerequisites
 qs.Prerequisites = function(self, id)
   local p = realPre(self, id)
-  if p then p.single, p.group, p.exclusive = {}, {}, {} end
+  if p then
+    p.single, p.group, p.exclusive = {}, {}, {}
+  end
   return p
 end
 local registry = ns.SourceRegistry.New()
@@ -147,7 +156,12 @@ registry:Register(ns.SourceAdapters.RestedXPTravel)
 registry:Load()
 ns.Sources = registry
 if __fixture then __fixture(ns) end
-ns.RouteChoices = { Skipped = function() return {} end, Excluded = function() return nil end, Note = function() return nil end, Forget = function() end }
+ns.RouteChoices = {
+  Skipped = function() return {} end,
+  Excluded = function() return nil end,
+  Note = function() return nil end,
+  Forget = function() end,
+}
 
 local function worldOf(point)
   if not point then return nil end
@@ -168,8 +182,18 @@ local function band(a, b)
   return shared
 end
 if __envOnly then
-  __env = { log = log, info = info, npcInfo = npcInfo, worldOf = worldOf, yards = yards, standAt = standAt, holds = holds, prerequisites = realPre, band = band,
-    setClass = function(class) currentClass = class end }
+  __env = {
+    log = log,
+    info = info,
+    npcInfo = npcInfo,
+    worldOf = worldOf,
+    yards = yards,
+    standAt = standAt,
+    holds = holds,
+    prerequisites = realPre,
+    band = band,
+    setClass = function(class) currentClass = class end,
+  }
   return
 end
 
@@ -178,8 +202,18 @@ local contexts = {}
 for _, variant in ipairs({ "standard", "survival" }) do
   for _, race in ipairs(__races) do
     for _, class in ipairs(CLASSES) do
-      contexts[#contexts + 1] = { class = class, race = race, faction = __faction, game = "FOREVER", gender = "MALE", locale = "enUS",
-        variant = variant, safe = variant == "survival", mode = "fast", skipped = {} }
+      contexts[#contexts + 1] = {
+        class = class,
+        race = race,
+        faction = __faction,
+        game = "FOREVER",
+        gender = "MALE",
+        locale = "enUS",
+        variant = variant,
+        safe = variant == "survival",
+        mode = "fast",
+        skipped = {},
+      }
     end
   end
 end
@@ -187,8 +221,12 @@ end
 local out, stats = {}, { steps = 0, elements = 0, aimed = 0, errors = 0, byKind = {} }
 local function flag(kind, row, extra)
   local r = {}
-  for k, v in pairs(row) do r[k] = v end
-  for k, v in pairs(extra or {}) do r[k] = v end
+  for k, v in pairs(row) do
+    r[k] = v
+  end
+  for k, v in pairs(extra or {}) do
+    r[k] = v
+  end
   r.kind = kind
   out[#out + 1] = r
 end
@@ -203,7 +241,16 @@ local function aimFrom(step, ctx, where, hostileNow)
     return { error = tostring(aim) }
   end
   if not (aim and aim.point) then return nil end
-  return { mode = aim.mode, uiMapId = aim.point.uiMapId, x = aim.point.x, y = aim.point.y, world = worldOf(aim.point), name = aim.name, patrol = aim.patrol, path = aim.path }
+  return {
+    mode = aim.mode,
+    uiMapId = aim.point.uiMapId,
+    x = aim.point.x,
+    y = aim.point.y,
+    world = worldOf(aim.point),
+    name = aim.name,
+    patrol = aim.patrol,
+    path = aim.path,
+  }
 end
 
 local function planFrom(step, ctx, where)
@@ -221,7 +268,9 @@ local function nearestGuide(w, gpts)
   local best, at
   for _, g in ipairs(gpts) do
     local d = yards(w, g.world)
-    if d and (not best or d < best) then best, at = d, g end
+    if d and (not best or d < best) then
+      best, at = d, g
+    end
   end
   return best, at
 end
@@ -231,9 +280,15 @@ local function objectivePlaces(o)
   local rows = src and ((src.kind == "object" and src.objects) or (src.kind == "npc" and src.npcs))
   local list = {}
   if rows then
-    for _, r in ipairs(rows) do for _, p in ipairs(r.points or {}) do list[#list + 1] = p end end
+    for _, r in ipairs(rows) do
+      for _, p in ipairs(r.points or {}) do
+        list[#list + 1] = p
+      end
+    end
   else
-    for _, p in ipairs(o.points or {}) do list[#list + 1] = p end
+    for _, p in ipairs(o.points or {}) do
+      list[#list + 1] = p
+    end
   end
   return list
 end
@@ -269,14 +324,30 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
   local own = Port.MapPoint(step.point, api.MapPosFromWorld)
   local gpts = {}
   local all = { step.point }
-  for _, p in ipairs(step.points or {}) do all[#all + 1] = p end
+  for _, p in ipairs(step.points or {}) do
+    all[#all + 1] = p
+  end
   for _, p in ipairs(all) do
     local mp = Port.MapPoint(p, api.MapPosFromWorld)
     if mp then gpts[#gpts + 1] = { uiMapId = mp.uiMapId, x = mp.x, y = mp.y, world = worldOf(mp) } end
   end
-  local base = { source = source, guide = guide.name, group = guide.group, gi = gi, step = si, id = step.id, text = step.text,
-    filter = step.filter, who = who, class = ctx.class, race = ctx.race, variant = ctx.variant,
-    guideMap = own and own.uiMapId, guideX = own and own.x, guideY = own and own.y }
+  local base = {
+    source = source,
+    guide = guide.name,
+    group = guide.group,
+    gi = gi,
+    step = si,
+    id = step.id,
+    text = step.text,
+    filter = step.filter,
+    who = who,
+    class = ctx.class,
+    race = ctx.race,
+    variant = ctx.variant,
+    guideMap = own and own.uiMapId,
+    guideX = own and own.x,
+    guideY = own and own.y,
+  }
   local quests, targets = {}, {}
   for _, e in ipairs(step.elements) do
     if e.kind == "target" and e.name then targets[#targets + 1] = string.lower(e.name) end
@@ -284,7 +355,9 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
   local function targeted(name)
     name = string.lower(name or "")
     for _, t in ipairs(targets) do
-      if name == t or string.sub(name, 1, #t + 1) == t .. " " or string.sub(t, 1, #name + 1) == name .. " " then return true end
+      if name == t or string.sub(name, 1, #t + 1) == t .. " " or string.sub(t, 1, #name + 1) == name .. " " then
+        return true
+      end
     end
     return false
   end
@@ -295,14 +368,18 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
   local level
   local function anyApplies(filter)
     if not filter then return true end
-    for _, c in ipairs(ctxs) do if Filter.Applies(filter, c) then return true end end
+    for _, c in ipairs(ctxs) do
+      if Filter.Applies(filter, c) then return true end
+    end
     return false
   end
   for _, e in ipairs(step.elements) do
     if e.questId and (e.kind == "accept" or e.kind == "turnin" or e.kind == "complete") and anyApplies(e.filter) then
       stats.elements = stats.elements + 1
       local row = {}
-      for k, v in pairs(base) do row[k] = v end
+      for k, v in pairs(base) do
+        row[k] = v
+      end
       row.element, row.questId, row.objective = e.kind, e.questId, e.objective
       local q = info(e.questId)
       if not q then
@@ -344,12 +421,18 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
           end
         end
         quests[#quests + 1] = { e = e, q = q, row = row }
-        if e.kind == "turnin" then log.inLog[e.questId], log.complete[e.questId] = true, true end
+        if e.kind == "turnin" then
+          log.inLog[e.questId], log.complete[e.questId] = true, true
+        end
         if e.kind == "complete" then log.inLog[e.questId] = true end
       end
     end
   end
-  for _, e in ipairs(step.elements) do if e.kind == "accept" and e.questId then log.inLog[e.questId], log.complete[e.questId] = nil, nil end end
+  for _, e in ipairs(step.elements) do
+    if e.kind == "accept" and e.questId then
+      log.inLog[e.questId], log.complete[e.questId] = nil, nil
+    end
+  end
   if #quests == 0 then return end
   stats.aimed = stats.aimed + 1
   log.level = math.max(1, level or tonumber(string.match(guide.name or "", "^(%d+)")) or 1)
@@ -365,7 +448,9 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
   end
   local listed, placed = false, false
   local function objectiveItem(q, item)
-    for _, o in ipairs(q.objectives or {}) do if o.kind == "item" and o.id == item then return true end end
+    for _, o in ipairs(q.objectives or {}) do
+      if o.kind == "item" and o.id == item then return true end
+    end
     return false
   end
   local function somewhere(e, q)
@@ -385,7 +470,10 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
     return false
   end
   for _, x in ipairs(quests) do
-    local wants = not ((x.e.kind == "accept" and x.q.startItem) or (x.e.kind == "complete" and x.e.item and not objectiveItem(x.q, x.e.item)))
+    local wants = not (
+      (x.e.kind == "accept" and x.q.startItem)
+      or (x.e.kind == "complete" and x.e.item and not objectiveItem(x.q, x.e.item))
+    )
     listed = listed or wants
     placed = placed or (wants and somewhere(x.e, x.q))
   end
@@ -402,12 +490,26 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
     end
     local d, at = nearestGuide(aim.world, gpts)
     if d and extra and extra.patrol and aim.path then d = math.min(d, walksNear(aim.path, gpts) or d) end
-    local r = { mode = aim.mode, aimName = aim.name, dataMap = aim.uiMapId, dataX = aim.x, dataY = aim.y, dataWorld = aim.world,
-      nearMap = at and at.uiMapId, nearX = at and at.x, nearY = at and at.y, nearWorld = at and at.world }
-    for k, v in pairs(extra or {}) do r[k] = v end
+    local r = {
+      mode = aim.mode,
+      aimName = aim.name,
+      dataMap = aim.uiMapId,
+      dataX = aim.x,
+      dataY = aim.y,
+      dataWorld = aim.world,
+      nearMap = at and at.uiMapId,
+      nearX = at and at.x,
+      nearY = at and at.y,
+      nearWorld = at and at.world,
+    }
+    for k, v in pairs(extra or {}) do
+      r[k] = v
+    end
     local qi = info(r.questId or first.questId)
     local o = qi and qi.objectives and qi.objectives[r.onlyObjective or first.objective or 0]
-    if o then r.objectiveKind, r.objectiveId = o.kind, o.id end
+    if o then
+      r.objectiveKind, r.objectiveId = o.kind, o.id
+    end
     if not d then
       flag(kind .. "-elsewhere", first, r)
     elseif d > limit then
@@ -417,8 +519,10 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
   end
   local npcIds = {}
   for _, x in ipairs(quests) do
-    if (x.e.kind == "accept" or x.e.kind == "turnin") then
-      for _, id in ipairs((x.e.kind == "accept" and x.q.starters or x.q.finishers) or {}) do npcIds[#npcIds + 1] = id end
+    if x.e.kind == "accept" or x.e.kind == "turnin" then
+      for _, id in ipairs((x.e.kind == "accept" and x.q.starters or x.q.finishers) or {}) do
+        npcIds[#npcIds + 1] = id
+      end
     end
   end
   local lead = aimA or aimG
@@ -426,13 +530,19 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
     for _, x in ipairs(quests) do
       if x.e.kind == "complete" then
         for i, o in ipairs(x.q.objectives or {}) do
-          if not x.e.objective or x.e.objective == i then for _, id in ipairs(o.npcs or {}) do npcIds[#npcIds + 1] = id end end
+          if not x.e.objective or x.e.objective == i then
+            for _, id in ipairs(o.npcs or {}) do
+              npcIds[#npcIds + 1] = id
+            end
+          end
         end
       end
     end
   end
   if lead and lead.patrol then
-    if aimG and aimG.mode ~= "trail" and aimG.mode ~= "sight" then judge(aimG, LIMITS.npc, "giver-off", { npcIds = npcIds, patrol = true }) end
+    if aimG and aimG.mode ~= "trail" and aimG.mode ~= "sight" then
+      judge(aimG, LIMITS.npc, "giver-off", { npcIds = npcIds, patrol = true })
+    end
   elseif lead and NPC_MODES[lead.mode] then
     judge(aimA, LIMITS.npc, "giver-off", { npcIds = npcIds })
   elseif lead and lead.mode == "spawn" then
@@ -443,10 +553,14 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
         if x.e.kind == "complete" and not x.e.objective and n >= 2 then
           for i = 1, n do
             log.objDone[x.e.questId] = {}
-            for j = 1, n do if j ~= i then log.objDone[x.e.questId][j] = true end end
+            for j = 1, n do
+              if j ~= i then log.objDone[x.e.questId][j] = true end
+            end
             local one = aimFrom(step, ctx, own, true)
             log.objDone[x.e.questId] = nil
-            if one and one.mode == "spawn" then judge(one, LIMITS.objective, "objective-off", { onlyObjective = i, questId = x.e.questId }) end
+            if one and one.mode == "spawn" then
+              judge(one, LIMITS.objective, "objective-off", { onlyObjective = i, questId = x.e.questId })
+            end
           end
         end
       end
@@ -461,21 +575,33 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
         local from = worldOf(where)
         local d = yards(from, tw)
         if d and d < LIMITS.crossing then
-          flag("false-crossing", first, { yards = round(d), plan = plan.text, from = where == own and "guide" or "approach", aimName = target and target.name, dataMap = target and target.uiMapId, dataX = target and target.x, dataY = target and target.y })
+          flag("false-crossing", first, {
+            yards = round(d),
+            plan = plan.text,
+            from = where == own and "guide" or "approach",
+            aimName = target and target.name,
+            dataMap = target and target.uiMapId,
+            dataX = target and target.x,
+            dataY = target and target.y,
+          })
         end
       end
     end
   end
   local spotsOn = ns.QuestSpots
   local stepTarget
-  for _, t in ipairs(step.elements) do if not stepTarget and t.kind == "target" and t.name then stepTarget = t.name end end
+  for _, t in ipairs(step.elements) do
+    if not stepTarget and t.kind == "target" and t.name then stepTarget = t.name end
+  end
   local function sourcedBy(o, name)
     for _, id in ipairs(o.npcs or {}) do
       local n = npcInfo(id)
       if n and n.name == name then return true end
     end
     for _, rows in ipairs({ o.objects or {}, o.mobs or {} }) do
-      for _, row in ipairs(rows) do if row.name == name then return true end end
+      for _, row in ipairs(rows) do
+        if row.name == name then return true end
+      end
     end
     return false
   end
@@ -496,7 +622,11 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
               if d and (not best or d < best) then best = d end
             end
             if #places > 0 and (not best or best > LIMITS.objective) then
-              flag("seed-spot-off", x.row, { onlyObjective = i, objectiveName = o.name, yards = round(best), sub = spot.sub })
+              flag(
+                "seed-spot-off",
+                x.row,
+                { onlyObjective = i, objectiveName = o.name, yards = round(best), sub = spot.sub }
+              )
             end
           end
         end
@@ -518,7 +648,13 @@ for _, r in ipairs(__routes) do
   for gi, guide in ipairs(r.guides) do
     local mine = {}
     for _, c in ipairs(contexts) do
-      if (guide.variant == nil or c.variant == guide.variant) and (guide.faction == nil or guide.faction == c.faction) and Filter.Applies(guide.filter, c) then mine[#mine + 1] = c end
+      if
+        (guide.variant == nil or c.variant == guide.variant)
+        and (guide.faction == nil or guide.faction == c.faction)
+        and Filter.Applies(guide.filter, c)
+      then
+        mine[#mine + 1] = c
+      end
     end
     local prev
     for si, step in ipairs(guide.steps) do
@@ -543,5 +679,7 @@ for _, r in ipairs(__routes) do
   end
 end
 
-for _, row in ipairs(out) do stats.byKind[row.kind] = (stats.byKind[row.kind] or 0) + 1 end
+for _, row in ipairs(out) do
+  stats.byKind[row.kind] = (stats.byKind[row.kind] or 0) + 1
+end
 __audit = { findings = out, stats = stats }

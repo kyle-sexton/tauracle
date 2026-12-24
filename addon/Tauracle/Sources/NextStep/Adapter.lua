@@ -12,7 +12,9 @@ local usable, skipped
 
 local function count(t)
   local n = 0
-  for _ in pairs(t) do n = n + 1 end
+  for _ in pairs(t) do
+    n = n + 1
+  end
   return n
 end
 
@@ -93,10 +95,21 @@ ns.SourceAdapters.NextStep = {
     if not s then return false, "Sources/NextStep/Data.lua did not load" end
     usable = nil
     local parts = {}
-    for inst, n in pairs(check() and skipped) do parts[#parts + 1] = "inst" .. tostring(inst) .. "=" .. n end
+    for inst, n in pairs(check() and skipped) do
+      parts[#parts + 1] = "inst" .. tostring(inst) .. "=" .. n
+    end
     table.sort(parts)
-    return true, string.format("version=%s spots=%d/%d skipped=%s caves=%d docks=%d crossings=%d", tostring(s.version), count(usable),
-      count(s.spots), #parts > 0 and table.concat(parts, ",") or "0", count(s.entrances), #s.ports, #s.crossings)
+    return true,
+      string.format(
+        "version=%s spots=%d/%d skipped=%s caves=%d docks=%d crossings=%d",
+        tostring(s.version),
+        count(usable),
+        count(s.spots),
+        #parts > 0 and table.concat(parts, ",") or "0",
+        count(s.entrances),
+        #s.ports,
+        #s.crossings
+      )
   end,
 }
 ns.Boot:Step("Sources\\NextStep\\Adapter.lua")

@@ -70,7 +70,9 @@ describe("Talents service", function()
   it("tells the player where to spend an unspent point and records it", function()
     printed = {}
     Tauracle.Talents:Notify()
-    expect(printed[1]).to_equal("Tauracle: next talent point: Ferocity 2 (Feral Combat). Spend it with one click in the Training tab or beside the talent window")
+    expect(printed[1]).to_equal(
+      "Tauracle: next talent point: Ferocity 2 (Feral Combat). Spend it with one click in the Training tab or beside the talent window"
+    )
     local last = TauracleJournal.entries[#TauracleJournal.entries]
     expect(last.kind).to_equal("talent-next")
     expect(last.data.talent).to_equal("Ferocity")
@@ -97,7 +99,8 @@ end)
 
 local tree, staged, committed, ctrl, inCombat, commitOk, dead
 local function resetTree()
-  tree = { Ferocity = { canPurchase = true }, ["Feral Instinct"] = { canPurchase = true }, Furor = { canPurchase = true } }
+  tree =
+    { Ferocity = { canPurchase = true }, ["Feral Instinct"] = { canPurchase = true }, Furor = { canPurchase = true } }
   staged, committed, ctrl, inCombat, commitOk, dead = {}, {}, false, false, true, false
 end
 resetTree()
@@ -181,7 +184,9 @@ describe("Spending talent points", function()
     tree["Feral Instinct"].canPurchase = false
     ns.Events:Dispatch("CHARACTER_POINTS_CHANGED")
     expect(#committed).to_equal(0)
-    expect(printed[1]).to_equal("Tauracle: the plan's next talent, Feral Instinct 1 (Feral Combat), was not spent: it cannot be learned yet (its tier or prerequisite is missing). Spend it yourself.")
+    expect(printed[1]).to_equal(
+      "Tauracle: the plan's next talent, Feral Instinct 1 (Feral Combat), was not spent: it cannot be learned yet (its tier or prerequisite is missing). Spend it yourself."
+    )
     ns.Events:Dispatch("CHARACTER_POINTS_CHANGED")
     expect(#printed).to_equal(1)
   end)

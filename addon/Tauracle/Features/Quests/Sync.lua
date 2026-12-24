@@ -52,10 +52,15 @@ local function newest(count)
   local list = {}
   for key, s in pairs(ns.QuestSpots:Own()) do
     local q, i = string.match(key, "^(%d+):o(%d+)$")
-    if q and s.x then list[#list + 1] = { questId = tonumber(q), index = tonumber(i), inst = s.inst, x = s.x, y = s.y, sub = s.sub, t = s.t or 0 } end
+    if q and s.x then
+      list[#list + 1] =
+        { questId = tonumber(q), index = tonumber(i), inst = s.inst, x = s.x, y = s.y, sub = s.sub, t = s.t or 0 }
+    end
   end
   table.sort(list, function(a, b) return a.t > b.t end)
-  for i = #list, count + 1, -1 do list[i] = nil end
+  for i = #list, count + 1, -1 do
+    list[i] = nil
+  end
   return list
 end
 
@@ -103,8 +108,12 @@ end
 
 function Sync:Receive(prefix, text, channel, sender)
   if prefix ~= Share.PREFIX or not on() then return 0 end
-  local kept, why = Share.Receive(Share:Store(), text, { channel = channel, sender = sender, now = api.Now() },
-    { self = api.PlayerName(), realm = api.PlayerRealm(), member = member, area = Sync.InArea })
+  local kept, why = Share.Receive(
+    Share:Store(),
+    text,
+    { channel = channel, sender = sender, now = api.Now() },
+    { self = api.PlayerName(), realm = api.PlayerRealm(), member = member, area = Sync.InArea }
+  )
   local told = tostring(sender) .. ":" .. tostring(kept > 0) .. ":" .. tostring(why)
   if why ~= "self" and why ~= "channel" and (kept > 0 or why) and not self.told[told] then
     self.told[told] = true

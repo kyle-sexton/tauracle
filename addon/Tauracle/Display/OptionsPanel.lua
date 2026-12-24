@@ -46,7 +46,11 @@ function Panel:Refresh(model)
   for i, o in ipairs(options(model)) do
     self.checks[i]:SetChecked(o.value == true)
     self.labels[i]:SetText(o.note and (o.label .. " " .. o.note) or o.label)
-    if o.useAccount then self.useAccount[i]:Show() else self.useAccount[i]:Hide() end
+    if o.useAccount then
+      self.useAccount[i]:Show()
+    else
+      self.useAccount[i]:Hide()
+    end
   end
   if self.goal.GenerateMenu then self.goal:GenerateMenu() end
   self.dateLine:SetText("Research as of: " .. (model.researchAsOf or "not in the plan"))
@@ -69,31 +73,47 @@ function Panel:Build(service)
   local targetText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   targetText:SetPoint("TOPLEFT", 20, y - 6)
   targetText:SetText(model.target.label)
-  self.target = api.RadioDropdown(frame, model.target.choices,
+  self.target = api.RadioDropdown(
+    frame,
+    model.target.choices,
     function(value) return service:PanelModel().target.value == value end,
-    changed(function(value) service[model.target.method](service, value) end))
+    changed(function(value) service[model.target.method](service, value) end)
+  )
   self.target:SetWidth(200)
   self.target:SetPoint("TOPLEFT", 160, y)
   y = y - ROW - 8
   for i, o in ipairs(options(model)) do
     self.checks[i], self.labels[i] = checkbox(frame, y, changed(function(on) service:Set(o.key, on) end))
-    self.useAccount[i] = button(frame, { x = 420, y = y, width = 160, text = "Use account setting",
-      onClick = changed(function() service:UseAccount(o.key) end) })
+    self.useAccount[i] = button(frame, {
+      x = 420,
+      y = y,
+      width = 160,
+      text = "Use account setting",
+      onClick = changed(function() service:UseAccount(o.key) end),
+    })
     y = y - ROW
   end
   y = y - 8
   local goalText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   goalText:SetPoint("TOPLEFT", 20, y - 6)
   goalText:SetText("Goal")
-  self.goal = api.RadioDropdown(frame, model.goals,
+  self.goal = api.RadioDropdown(
+    frame,
+    model.goals,
     function(value) return service:PanelModel().goal == value end,
-    function(value) service:SetGoal(value) end)
+    function(value) service:SetGoal(value) end
+  )
   self.goal:SetWidth(200)
   self.goal:SetPoint("TOPLEFT", 120, y)
   y = y - ROW - 8
   for i, action in ipairs(model.actions) do
-    button(frame, { x = 20 + (i - 1) * 170, y = y, width = 160, text = action.label,
-      onClick = changed(function() ns.OptionsView.Run(service, action) end) })
+    button(frame, {
+      x = 20 + (i - 1) * 170,
+      y = y,
+      width = 160,
+      text = action.label,
+      onClick = changed(function() ns.OptionsView.Run(service, action) end),
+    })
   end
   y = y - ROW - 8
   self.dateLine = line(frame, y, "")

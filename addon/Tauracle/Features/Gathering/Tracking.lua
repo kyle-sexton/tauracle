@@ -11,12 +11,17 @@ function Tracking.Notice(state, skills)
     if (skills[kind] or 0) > 0 and state.kinds[kind] then off[#off + 1] = state.kinds[kind] end
   end
   if #off == 0 then return nil end
-  return "Tauracle: no minimap tracking is on. " .. table.concat(off, " or ") .. " shows nodes as minimap dots (minimap tracking menu)."
+  return "Tauracle: no minimap tracking is on. "
+    .. table.concat(off, " or ")
+    .. " shows nodes as minimap dots (minimap tracking menu)."
 end
 
 function Tracking:Check()
   if self.told or not ns.Features:IsOn("gatheringTrackingNotice") or api.InInstance() or api.InCombat() then return end
-  local text = Tracking.Notice(api.GatheringTracking(), { mining = api.GatheringSkill("mining"), herbalism = api.GatheringSkill("herbalism") })
+  local text = Tracking.Notice(
+    api.GatheringTracking(),
+    { mining = api.GatheringSkill("mining"), herbalism = api.GatheringSkill("herbalism") }
+  )
   if not text then return end
   self.told = true
   ns.Notices:Say(text)
@@ -38,8 +43,12 @@ api.OnObjectTooltip(function(tooltip, title)
   tooltip:Show()
 end)
 
-local function check() api.After(5, function() Tracking:Check() end) end
-for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "SKILL_LINES_CHANGED" }) do ns.Events:On(event, check) end
+local function check()
+  api.After(5, function() Tracking:Check() end)
+end
+for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "SKILL_LINES_CHANGED" }) do
+  ns.Events:On(event, check)
+end
 
 ns.GatherTracking = Tracking
 ns.Boot:Step("Features\\Gathering\\Tracking.lua")

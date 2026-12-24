@@ -30,7 +30,11 @@ local function fake()
   object.SetScript = function(self, name, fn) self.scripts[name] = fn end
   object.GetStringHeight = function() return 12 end
   object.CreateFontString = function() return fake() end
-  return setmetatable(object, { __index = function() return function() end end })
+  return setmetatable(object, {
+    __index = function()
+      return function() end
+    end,
+  })
 end
 api.CreateFrame = function() return fake() end
 api.Global = function() return fake() end

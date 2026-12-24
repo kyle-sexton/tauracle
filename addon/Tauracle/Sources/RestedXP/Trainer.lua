@@ -11,7 +11,9 @@ ns.SourceAdapters.RestedXPTrainer = {
   provides = { TrainerSource = TrainerSource },
   probe = function()
     local count = 0
-    for _ in pairs(ns.RXPTrainerSpells or {}) do count = count + 1 end
+    for _ in pairs(ns.RXPTrainerSpells or {}) do
+      count = count + 1
+    end
     if count == 0 then return false, "no RestedXP trainer list vendored" end
     return true, "classes=" .. count
   end,

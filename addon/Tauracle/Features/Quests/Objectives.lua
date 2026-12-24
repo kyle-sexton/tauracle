@@ -3,13 +3,22 @@ local _, ns = ...
 local api = ns.ClientApi
 
 local ICON = {
-  creature = "Interface\\GossipFrame\\BattleMasterGossipIcon", killcredit = "Interface\\GossipFrame\\BattleMasterGossipIcon",
-  item = "Interface\\GossipFrame\\VendorGossipIcon", object = "Interface\\GossipFrame\\BinderGossipIcon",
-  event = "Interface\\GossipFrame\\TaxiGossipIcon", extra = "Interface\\GossipFrame\\TaxiGossipIcon",
+  creature = "Interface\\GossipFrame\\BattleMasterGossipIcon",
+  killcredit = "Interface\\GossipFrame\\BattleMasterGossipIcon",
+  item = "Interface\\GossipFrame\\VendorGossipIcon",
+  object = "Interface\\GossipFrame\\BinderGossipIcon",
+  event = "Interface\\GossipFrame\\TaxiGossipIcon",
+  extra = "Interface\\GossipFrame\\TaxiGossipIcon",
 }
 local VERB = { creature = "Kill", killcredit = "Kill", item = "Collect", object = "Use", event = "Go to", extra = "Do" }
 local PALETTE = {
-  { 0.25, 0.55, 1 }, { 0.1, 0.85, 0.95 }, { 0.2, 0.8, 0.25 }, { 0.7, 0.45, 1 }, { 1, 1, 1 }, { 0, 0.6, 0.55 }, { 1, 0.45, 0.85 },
+  { 0.25, 0.55, 1 },
+  { 0.1, 0.85, 0.95 },
+  { 0.2, 0.8, 0.25 },
+  { 0.7, 0.45, 1 },
+  { 1, 1, 1 },
+  { 0, 0.6, 0.55 },
+  { 1, 0.45, 0.85 },
 }
 
 local Objectives = {}
@@ -31,7 +40,9 @@ end
 local sources, sourcesFrom = {}, nil
 local function itemSource(o)
   if o.kind ~= "item" or not (o.id and ns.QuestRules) then return nil end
-  if sourcesFrom ~= ns.Sources then sources, sourcesFrom = {}, ns.Sources end
+  if sourcesFrom ~= ns.Sources then
+    sources, sourcesFrom = {}, ns.Sources
+  end
   if sources[o.id] == nil then
     local function npc(id) return ask("Npc", id) end
     local function rate(id) return ask("DropRate", o.id, id) end
@@ -50,7 +61,9 @@ local function nearest(rows, uiMapId, x, y)
     for _, p in ipairs(r.points or {}) do
       if p.uiMapId == uiMapId then
         local d = x and ((p.x - x) ^ 2 + (p.y - y) ^ 2) or 0
-        if d < bestD then best, row, bestD = p, r, d end
+        if d < bestD then
+          best, row, bestD = p, r, d
+        end
       end
     end
   end
@@ -59,7 +72,9 @@ end
 
 local function names(list)
   local out = {}
-  for i = 1, math.min(2, #list) do out[i] = list[i] end
+  for i = 1, math.min(2, #list) do
+    out[i] = list[i]
+  end
   return table.concat(out, ", ") .. (#list > 2 and (" + " .. (#list - 2) .. " more") or "")
 end
 
@@ -88,16 +103,27 @@ function Objectives.Where(o, uiMapId, x, y)
     local tags = {}
     if RANK[n.rank or 0] then tags[#tags + 1] = RANK[n.rank] end
     if #(n.points or {}) == 1 then tags[#tags + 1] = "one spawn" end
-    local text = "drops from " .. (n.name or "?") .. (#tags > 0 and (" (" .. table.concat(tags, ", ") .. ")") or "") .. at(src.npcs)
-    return { text = text .. (n.rate and (", " .. percent(n.rate) .. "% chance") or ""),
-      brief = not repeats(n.name, o) and ("from " .. (n.name or "?")) or nil }
+    local text = "drops from "
+      .. (n.name or "?")
+      .. (#tags > 0 and (" (" .. table.concat(tags, ", ") .. ")") or "")
+      .. at(src.npcs)
+    return {
+      text = text .. (n.rate and (", " .. percent(n.rate) .. "% chance") or ""),
+      brief = not repeats(n.name, o) and ("from " .. (n.name or "?")) or nil,
+    }
   end
   local list, low, high = {}, nil, nil
   for _, n in ipairs(src.npcs) do
     list[#list + 1] = n.name or "?"
-    if n.rate and low ~= false then low, high = math.min(low or n.rate, n.rate), math.max(high or n.rate, n.rate) else low = false end
+    if n.rate and low ~= false then
+      low, high = math.min(low or n.rate, n.rate), math.max(high or n.rate, n.rate)
+    else
+      low = false
+    end
   end
-  for _, obj in ipairs(src.objects) do list[#list + 1] = obj.name or "?" end
+  for _, obj in ipairs(src.objects) do
+    list[#list + 1] = obj.name or "?"
+  end
   local chance = low and (", " .. percent(low) .. (high > low and ("-" .. percent(high)) or "") .. "% chance") or ""
   return { text = "random drop from " .. names(list) .. chance, brief = "random drop" }
 end
@@ -107,7 +133,9 @@ function Objectives.Places(o)
   local out = {}
   for _, rows in ipairs(src and { src.npcs, src.objects } or { { o } }) do
     for _, r in ipairs(rows) do
-      for _, p in ipairs(r.points or {}) do out[#out + 1] = p end
+      for _, p in ipairs(r.points or {}) do
+        out[#out + 1] = p
+      end
     end
   end
   return out
@@ -146,7 +174,9 @@ function Objectives.GameIndexes(objectives, lines)
   local free = 1
   for i in ipairs(objectives) do
     if not out[i] then
-      while claimed[free] do free = free + 1 end
+      while claimed[free] do
+        free = free + 1
+      end
       claimed[free], out[i] = true, free
     end
   end
@@ -182,8 +212,12 @@ function Objectives:Open()
     end
     local objectives = q.objectives or {}
     local indexes = Objectives.GameIndexes(objectives, #objectives > 0 and logLines(q.id) or {})
-    for i, o in ipairs(objectives) do add(indexes[i], o) end
-    for _, o in ipairs(q.extraObjectives or {}) do add(o.index, o) end
+    for i, o in ipairs(objectives) do
+      add(indexes[i], o)
+    end
+    for _, o in ipairs(q.extraObjectives or {}) do
+      add(o.index, o)
+    end
   end
   return out
 end
@@ -220,8 +254,10 @@ local ORIGIN = { own = "where you finished it", seed = "where Next Step players 
 local function originLines(spot, origin, senders)
   local names = spot.senders or {}
   if origin == "unverified" then
-    return { { "Unverified: shared by " .. table.concat(names, ", "), 0.7, 0.7, 0.7 },
-      { "Right-click: Seen it, Wrong spot", 0.5, 0.5, 0.5 } }
+    return {
+      { "Unverified: shared by " .. table.concat(names, ", "), 0.7, 0.7, 0.7 },
+      { "Right-click: Seen it, Wrong spot", 0.5, 0.5, 0.5 },
+    }
   end
   if origin == "shared" then
     local text = (senders or 0) >= 2 and string.format("where %d players in your group or guild finished it", senders)
@@ -246,7 +282,11 @@ end
 function Objectives:WrongSpot(questId, index)
   local dispute = ns.QuestShare:Wrong(questId, index, api.PlayerName())
   if not dispute then return nil end
-  ns.Journal:Append("spot-disputed", ns.QuestSpots.Key(questId, index), { inst = dispute.inst, x = dispute.x, y = dispute.y })
+  ns.Journal:Append(
+    "spot-disputed",
+    ns.QuestSpots.Key(questId, index),
+    { inst = dispute.inst, x = dispute.x, y = dispute.y }
+  )
   if ns.QuestSync then ns.QuestSync:Offer(dispute) end
   self:Refresh()
   return dispute
@@ -257,10 +297,18 @@ function Objectives:SpotMenu(questId, index)
   if not spot then return {} end
   local items = {}
   if not spot.verified and not api.InCombat() and ns.QuestShare.CanSee(spot, ns.QuestSpots.Here()) then
-    items[#items + 1] = { text = "Seen it", run = function()
-      Objectives.confirm("Mark this shared spot as seen here? It shows as verified for you from now on.", "Seen it",
-        function(yes) if yes then Objectives:SeenSpot(questId, index) end end)
-    end }
+    items[#items + 1] = {
+      text = "Seen it",
+      run = function()
+        Objectives.confirm(
+          "Mark this shared spot as seen here? It shows as verified for you from now on.",
+          "Seen it",
+          function(yes)
+            if yes then Objectives:SeenSpot(questId, index) end
+          end
+        )
+      end,
+    }
   end
   items[#items + 1] = { text = "Wrong spot", run = function() Objectives:WrongSpot(questId, index) end }
   return items
@@ -274,13 +322,28 @@ local function spotPin(uiMapId, open, tip)
   if not x then return false end
   local q = open.quest
   local lines = {}
-  for i, line in ipairs(tip) do lines[i] = line end
-  for _, line in ipairs(originLines(spot, origin, senders)) do lines[#lines + 1] = line end
+  for i, line in ipairs(tip) do
+    lines[i] = line
+  end
+  for _, line in ipairs(originLines(spot, origin, senders)) do
+    lines[#lines + 1] = line
+  end
   local shared = origin == "shared" or origin == "unverified"
-  return { key = string.format("objective:%d:%d:spot", q.id, open.index), point = { uiMapId = uiMapId, x = x, y = y }, label = "",
-    title = q.name, dot = Objectives.Color(q.id), collapse = true, noSource = true, minimap = true, lines = lines,
-    provenance = open.provenance, learned = origin, dim = origin == "unverified" or nil,
-    menu = shared and function() return Objectives:SpotMenu(q.id, open.index) end or nil }
+  return {
+    key = string.format("objective:%d:%d:spot", q.id, open.index),
+    point = { uiMapId = uiMapId, x = x, y = y },
+    label = "",
+    title = q.name,
+    dot = Objectives.Color(q.id),
+    collapse = true,
+    noSource = true,
+    minimap = true,
+    lines = lines,
+    provenance = open.provenance,
+    learned = origin,
+    dim = origin == "unverified" or nil,
+    menu = shared and function() return Objectives:SpotMenu(q.id, open.index) end or nil,
+  }
 end
 
 Objectives.CLUSTER_RADIUS = 0.05
@@ -293,7 +356,10 @@ function Objectives.Cluster(points, radius)
   for _, p in ipairs(points) do
     local spot
     for _, s in ipairs(spots) do
-      if (s.sx - p.x) ^ 2 + (s.sy - p.y) ^ 2 <= radius * radius then spot = s break end
+      if (s.sx - p.x) ^ 2 + (s.sy - p.y) ^ 2 <= radius * radius then
+        spot = s
+        break
+      end
     end
     if spot then
       spot.n, spot.tx, spot.ty = spot.n + 1, spot.tx + p.x, spot.ty + p.y
@@ -303,14 +369,18 @@ function Objectives.Cluster(points, radius)
     end
   end
   local out = {}
-  for i, s in ipairs(spots) do out[i] = { uiMapId = s.uiMapId, x = s.tx / s.n, y = s.ty / s.n, n = s.n, points = s.points } end
+  for i, s in ipairs(spots) do
+    out[i] = { uiMapId = s.uiMapId, x = s.tx / s.n, y = s.ty / s.n, n = s.n, points = s.points }
+  end
   return out
 end
 
 local function spotTip(tip, n)
   if n < 2 then return tip end
   local lines = {}
-  for i, line in ipairs(tip) do lines[i] = line end
+  for i, line in ipairs(tip) do
+    lines[i] = line
+  end
   local line = tip[2]
   lines[2] = { string.format("%s (%d spawns)", line[1], n), line[2], line[3], line[4] }
   return lines
@@ -343,15 +413,25 @@ function Objectives:PinsFor(uiMapId, only, scope)
         for _, c in ipairs(Objectives.Cluster(here, Objectives.CLUSTER_RADIUS)) do
           pins[#pins + 1] = {
             key = string.format("objective:%d:%d:%d:%.3f:%.3f", q.id, open.index, uiMapId, c.x, c.y),
-            point = { uiMapId = uiMapId, x = c.x, y = c.y }, label = "", title = q.name, dot = Objectives.Color(q.id),
-            collapse = true, noSource = true, minimap = true, lines = spotTip(tip, c.n), provenance = open.provenance,
-            dim = offRoute, offRoute = offRoute,
+            point = { uiMapId = uiMapId, x = c.x, y = c.y },
+            label = "",
+            title = q.name,
+            dot = Objectives.Color(q.id),
+            collapse = true,
+            noSource = true,
+            minimap = true,
+            lines = spotTip(tip, c.n),
+            provenance = open.provenance,
+            dim = offRoute,
+            offRoute = offRoute,
           }
         end
       end
     end
   end
-  for _, pin in ipairs(other) do route[#route + 1] = pin end
+  for _, pin in ipairs(other) do
+    route[#route + 1] = pin
+  end
   return route
 end
 
@@ -364,7 +444,9 @@ function Objectives:Refresh()
   local sources, seen, keys, dimmed = {}, {}, {}, 0
   for _, pin in ipairs(pins) do
     local id = pin.provenance and pin.provenance.sourceId
-    if id and not seen[id] then seen[id], sources[#sources + 1] = true, id end
+    if id and not seen[id] then
+      seen[id], sources[#sources + 1] = true, id
+    end
     if pin.offRoute and not keys[pin.key] then dimmed = dimmed + 1 end
     keys[pin.key] = true
   end
@@ -372,7 +454,13 @@ function Objectives:Refresh()
   ns.CombatQueue:Run(function()
     local count = ns.MapPins:Replace("objectives", pins)
     local shown = ns.MapPins:Shown("objectives")
-    if count ~= self.count or scope ~= self.scope or dimmed ~= self.dimmed or shown ~= self.shown or uiMapId ~= self.mapId then
+    if
+      count ~= self.count
+      or scope ~= self.scope
+      or dimmed ~= self.dimmed
+      or shown ~= self.shown
+      or uiMapId ~= self.mapId
+    then
       self.count, self.scope, self.dimmed, self.shown = count, scope, dimmed, shown
       self.mapId, self.sources = uiMapId, table.concat(sources, ",")
       self:Journal()
@@ -383,8 +471,14 @@ end
 --- One objective-pins entry: the pins drawn on the player's map, how many dimmed, and how many show on the world map
 --- (shown, 0 while it is closed; CheckShown counts again when it opens on that map).
 function Objectives:Journal()
-  ns.Journal:Append("objective-pins", "map:" .. self.mapId, { uiMapId = self.mapId, count = self.count,
-    dimmed = self.dimmed, scope = self.scope, sources = self.sources, shown = self.shown })
+  ns.Journal:Append("objective-pins", "map:" .. self.mapId, {
+    uiMapId = self.mapId,
+    count = self.count,
+    dimmed = self.dimmed,
+    scope = self.scope,
+    sources = self.sources,
+    shown = self.shown,
+  })
 end
 
 --- The world map shows `uiMapId` (nil: it closed): on the map the pins were drawn for, journals how many of them show
@@ -414,7 +508,9 @@ ns.Events:On("PLAYER_LOGIN", function()
   if route and route.OnStep then route:OnStep(refresh) end
   if api.WatchWorldMap then
     local check = api.Protect("objective pins shown", function(uiMapId) Objectives:CheckShown(uiMapId) end)
-    api.WatchWorldMap(function(uiMapId) api.After(0.5, function() check(uiMapId) end) end)
+    api.WatchWorldMap(function(uiMapId)
+      api.After(0.5, function() check(uiMapId) end)
+    end)
   end
 end)
 

@@ -86,9 +86,18 @@ local LEVELS = { [747] = 1, [752] = 1, [753] = 3, [755] = 4, [3094] = 2, [750] =
 local OBJECTIVES = { [755] = { { kind = "item", name = "Claw" } } }
 local registry = ns.SourceRegistry.New()
 registry:Register(ns.SourceAdapters.RestedXP)
-registry:Register({ id = "Levels", trust = "verified", probe = function() return true end, provides = { QuestSource = {
-  Quest = function(_, id) return LEVELS[id] and { id = id, name = "Quest " .. id, level = LEVELS[id], objectives = OBJECTIVES[id] } or nil end,
-} } })
+registry:Register({
+  id = "Levels",
+  trust = "verified",
+  probe = function() return true end,
+  provides = {
+    QuestSource = {
+      Quest = function(_, id)
+        return LEVELS[id] and { id = id, name = "Quest " .. id, level = LEVELS[id], objectives = OBJECTIVES[id] } or nil
+      end,
+    },
+  },
+})
 registry:Load()
 ns.Sources = registry
 
@@ -96,7 +105,9 @@ local Route = ns.Facade.Route
 
 local function standAt(id, extra)
   TauracleCharacter.route = { mark = { standard = { id = id } } }
-  for k, v in pairs(extra or {}) do TauracleCharacter.route[k] = v end
+  for k, v in pairs(extra or {}) do
+    TauracleCharacter.route[k] = v
+  end
 end
 
 local function marks()
@@ -146,7 +157,9 @@ describe("Route mark", function()
     game.log[747] = true
     expect(Route:Current().value.id).to_equal("1-6 Mulgore#12")
     local behind = {}
-    for i, item in ipairs(Route:Behind()) do behind[i] = item.step.id end
+    for i, item in ipairs(Route:Behind()) do
+      behind[i] = item.step.id
+    end
     expect(behind).to_equal({ "1-6 Mulgore#9", "1-6 Mulgore#10" })
     expect(Route:Uses()[747]).to_equal(true)
     local _, _, at = Route:Uses()
@@ -164,18 +177,29 @@ describe("Route realign", function()
     standAt("1-6 Mulgore#2")
     local plan = Route:Realignment()
     expect(plan.id).to_equal("1-6 Mulgore#8")
-    expect(plan.line).to_equal("Realign: move from 1-6 Mulgore #2 to 1-6 Mulgore #8 — Loot the Water Pitcher (a quest in your log)")
+    expect(plan.line).to_equal(
+      "Realign: move from 1-6 Mulgore #2 to 1-6 Mulgore #8 — Loot the Water Pitcher (a quest in your log)"
+    )
     Route:Realign("button")
     expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#8")
     expect(Route:Realignment()).to_be_nil()
-    local sections = ns.RouteChoices:Sections(nil, function() return {} end, function() return nil end,
-      { undo = function() Route:Unrealign() end })
+    local sections = ns.RouteChoices:Sections(
+      nil,
+      function() return {} end,
+      function() return nil end,
+      { undo = function() Route:Unrealign() end }
+    )
     expect(sections[1].actions[1].label).to_equal("Undo realign")
     sections[1].actions[1].run()
     expect(Route:Current().value.id).to_equal("1-6 Mulgore#2")
-    expect(marks()).to_equal({ { "1-6 Mulgore#2", "1-6 Mulgore#8", "realign" }, { "1-6 Mulgore#8", "1-6 Mulgore#2", "undo" } })
+    expect(marks()).to_equal({
+      { "1-6 Mulgore#2", "1-6 Mulgore#8", "realign" },
+      { "1-6 Mulgore#8", "1-6 Mulgore#2", "undo" },
+    })
     local triggers = {}
-    for _, e in ipairs(TauracleJournal.entries) do if e.kind == "route-mark" and e.data.why == "realign" then triggers[#triggers + 1] = e.data.trigger end end
+    for _, e in ipairs(TauracleJournal.entries) do
+      if e.kind == "route-mark" and e.data.why == "realign" then triggers[#triggers + 1] = e.data.trigger end
+    end
     expect(triggers).to_equal({ "button" })
   end)
 
@@ -211,33 +235,46 @@ describe("Route mark on a fresh login", function()
   local function login()
     reset()
     later = {}
-    api.After = function(seconds, fn) if seconds >= 1 then later[#later + 1] = fn end end
+    api.After = function(seconds, fn)
+      if seconds >= 1 then later[#later + 1] = fn end
+    end
     game.listed, game.complete = {}, {}
     standAt("1-6 Mulgore#9", { aside = { 753 } })
     ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
   end
   local function loggedIds()
     local out = {}
-    for q in pairs(game.log) do out[#out + 1] = q end
+    for q in pairs(game.log) do
+      out[#out + 1] = q
+    end
     table.sort(out)
     return out
   end
   local function withLog(fn)
-    local after, ids, count, complete, point, rows = api.After, api.QuestLogIds, api.QuestObjectiveCount, api.IsQuestComplete,
-      api.PlayerWorldPosition, api.QuestObjectives
+    local after, ids, count, complete, point, rows =
+      api.After,
+      api.QuestLogIds,
+      api.QuestObjectiveCount,
+      api.IsQuestComplete,
+      api.PlayerWorldPosition,
+      api.QuestObjectives
     api.QuestLogIds = loggedIds
     api.QuestObjectiveCount = function(q) return game.log[q] and (game.listed[q] or 0) or nil end
     api.QuestObjectives = function(q)
       local out = {}
-      for i = 1, game.listed[q] or 0 do out[i] = { finished = false, fulfilled = 0, required = 1 } end
+      for i = 1, game.listed[q] or 0 do
+        out[i] = { finished = false, fulfilled = 0, required = 1 }
+      end
       return out
     end
     api.IsQuestComplete = function(q) return game.complete[q] == true end
     api.PlayerWorldPosition = function() return 500, 500, 1 end
     local ok, err = pcall(fn)
-    for _, done in ipairs(later or {}) do done() end
-    api.After, api.QuestLogIds, api.QuestObjectiveCount, api.IsQuestComplete, api.PlayerWorldPosition, api.QuestObjectives = after, ids, count,
-      complete, point, rows
+    for _, done in ipairs(later or {}) do
+      done()
+    end
+    api.After, api.QuestLogIds, api.QuestObjectiveCount, api.IsQuestComplete, api.PlayerWorldPosition, api.QuestObjectives =
+      after, ids, count, complete, point, rows
     if not ok then error(err, 0) end
   end
 

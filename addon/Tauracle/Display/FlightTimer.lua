@@ -15,7 +15,12 @@ local function build()
   local frame = api.CreateFrame("Frame", "TauracleFlightTimer", api.Global("UIParent"), "BackdropTemplate")
   frame:SetSize(220, 22)
   if not frame:IsUserPlaced() then frame:SetPoint("TOP", api.Global("UIParent"), "TOP", 0, -200) end
-  frame:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+  frame:SetBackdrop({
+    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    edgeSize = 12,
+    insets = { left = 3, right = 3, top = 3, bottom = 3 },
+  })
   frame:SetBackdropColor(0, 0, 0, 0.7)
   api.MakeDraggable(frame)
   frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")

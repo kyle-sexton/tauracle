@@ -8,7 +8,11 @@ local MOST = 200
 local function onePerCell(points, cell)
   local taken, out = {}, {}
   for _, p in ipairs(points) do
-    local key = cell and (math.floor(math.floor(p[1] * 10 + 0.5) / (cell * 10)) * 100000 + math.floor(math.floor(p[2] * 10 + 0.5) / (cell * 10))) or #out + 1
+    local key = cell
+        and (math.floor(math.floor(p[1] * 10 + 0.5) / (cell * 10)) * 100000 + math.floor(
+          math.floor(p[2] * 10 + 0.5) / (cell * 10)
+        ))
+      or #out + 1
     if (p[1] ~= 0 or p[2] ~= 0) and not taken[key] then
       taken[key] = true
       out[#out + 1] = p
@@ -32,7 +36,9 @@ local function addPoints(lib, starts, spawns, cell, maps)
         size = size * 2
         kept = onePerCell(kept, size)
       end
-      for _, p in ipairs(kept) do starts[#starts + 1] = { uiMapId = uiMapId, x = p[1] / 100, y = p[2] / 100 } end
+      for _, p in ipairs(kept) do
+        starts[#starts + 1] = { uiMapId = uiMapId, x = p[1] / 100, y = p[2] / 100 }
+      end
     end
   end
 end
@@ -44,8 +50,12 @@ local function pointsOf(lib, spawns, cell)
 end
 
 local function addGivers(lib, points, givers, cell, maps)
-  for _, npcId in ipairs(givers[1] or {}) do addPoints(lib, points, lib.Npc.Get(npcId, "spawns"), cell, maps) end
-  for _, objectId in ipairs(givers[2] or {}) do addPoints(lib, points, lib.Object.Get(objectId, "spawns"), cell, maps) end
+  for _, npcId in ipairs(givers[1] or {}) do
+    addPoints(lib, points, lib.Npc.Get(npcId, "spawns"), cell, maps)
+  end
+  for _, objectId in ipairs(givers[2] or {}) do
+    addPoints(lib, points, lib.Object.Get(objectId, "spawns"), cell, maps)
+  end
 end
 
 -- Elite is cmangos creature_template rank 1-3 (rank 4 is rare without elite):
@@ -65,14 +75,20 @@ local function mobRecord(lib, id, name)
 end
 
 local function objectRecord(lib, id, name)
-  return { id = id, name = name or lib.Object.Get(id, "name"), points = pointsOf(lib, lib.Object.Get(id, "spawns"), CELL) }
+  return {
+    id = id,
+    name = name or lib.Object.Get(id, "name"),
+    points = pointsOf(lib, lib.Object.Get(id, "spawns"), CELL),
+  }
 end
 
 local function questMaps(lib, id, field)
   local list = lib.QuestMaps and lib.QuestMaps(id, field)
   if type(list) ~= "table" or #list == 0 then return nil end
   local set = {}
-  for _, m in ipairs(list) do set[m] = true end
+  for _, m in ipairs(list) do
+    set[m] = true
+  end
   return set
 end
 
@@ -84,8 +100,12 @@ local function itemDrops(lib, itemId)
     addPoints(lib, points, entity.Get(id, "spawns"), CELL)
     from[#from + 1] = { kind = kind, id = id, name = entity.Get(id, "name") }
   end
-  for _, npcId in ipairs(lib.Item.Get(itemId, "npcDrops") or {}) do add("npc", lib.Npc, npcId) end
-  for _, objectId in ipairs(lib.Item.Get(itemId, "objectDrops") or {}) do add("object", lib.Object, objectId) end
+  for _, npcId in ipairs(lib.Item.Get(itemId, "npcDrops") or {}) do
+    add("npc", lib.Npc, npcId)
+  end
+  for _, objectId in ipairs(lib.Item.Get(itemId, "objectDrops") or {}) do
+    add("object", lib.Object, objectId)
+  end
   if #from == 0 and lib.ItemRewardOf then
     for _, questId in ipairs(lib.ItemRewardOf(itemId) or {}) do
       if #from >= ITEM_SOURCES then break end
@@ -118,8 +138,12 @@ local function itemSources(lib, itemId)
   if #vendors > 0 then return {}, {}, vendors end
   npcs, objects = {}, {}
   for _, container in ipairs(lib.Item.Get(itemId, "itemDrops") or {}) do
-    for _, id in ipairs(lib.Item.Get(container, "npcDrops") or {}) do npcs[#npcs + 1] = id end
-    for _, id in ipairs(lib.Item.Get(container, "objectDrops") or {}) do objects[#objects + 1] = id end
+    for _, id in ipairs(lib.Item.Get(container, "npcDrops") or {}) do
+      npcs[#npcs + 1] = id
+    end
+    for _, id in ipairs(lib.Item.Get(container, "objectDrops") or {}) do
+      objects[#objects + 1] = id
+    end
   end
   return npcs, objects, {}
 end
@@ -134,38 +158,80 @@ local function objectives(lib, id)
   local counts = (lib.ObjectiveCounts and lib.ObjectiveCounts(id)) or {}
   local function add(hint, o)
     o.required = o.id and counts[o.kind .. ":" .. o.id]
-    if hint and first(lib, hint, id) then table.insert(out, 1, o) else out[#out + 1] = o end
+    if hint and first(lib, hint, id) then
+      table.insert(out, 1, o)
+    else
+      out[#out + 1] = o
+    end
   end
   for _, o in ipairs(raw[1] or {}) do
     local points, elite = npcPoints(lib, { o[1] })
-    add(nil, { kind = "creature", id = o[1], name = lib.Npc.Get(o[1], "name"), text = o[2], points = points, elite = elite, npcs = { o[1] } })
+    add(nil, {
+      kind = "creature",
+      id = o[1],
+      name = lib.Npc.Get(o[1], "name"),
+      text = o[2],
+      points = points,
+      elite = elite,
+      npcs = { o[1] },
+    })
   end
   for _, o in ipairs(raw[2] or {}) do
-    add("object", { kind = "object", id = o[1], name = lib.Object.Get(o[1], "name"), text = o[2],
-      points = pointsOf(lib, lib.Object.Get(o[1], "spawns"), CELL), elite = false })
+    add("object", {
+      kind = "object",
+      id = o[1],
+      name = lib.Object.Get(o[1], "name"),
+      text = o[2],
+      points = pointsOf(lib, lib.Object.Get(o[1], "spawns"), CELL),
+      elite = false,
+    })
   end
   for _, o in ipairs(raw[3] or {}) do
     local droppers, objectDrops, vendors = itemSources(lib, o[1])
     local points, elite = npcPoints(lib, droppers)
     if #vendors > 0 then points = npcPoints(lib, vendors) end
     local mobs = {}
-    for _, npcId in ipairs(droppers) do mobs[#mobs + 1] = mobRecord(lib, npcId) end
+    for _, npcId in ipairs(droppers) do
+      mobs[#mobs + 1] = mobRecord(lib, npcId)
+    end
     local objects = {}
     for _, objectId in ipairs(objectDrops) do
       local object = objectRecord(lib, objectId)
-      for _, p in ipairs(object.points) do points[#points + 1] = p end
+      for _, p in ipairs(object.points) do
+        points[#points + 1] = p
+      end
       objects[#objects + 1] = object
       elite = false
     end
-    add("item", { kind = "item", id = o[1], name = lib.Item.Get(o[1], "name"), text = o[2], points = points, elite = elite, npcs = droppers,
-      objects = #objects > 0 and objects or nil, mobs = #mobs > 0 and mobs or nil, vendors = #vendors > 0 and vendors or nil })
+    add("item", {
+      kind = "item",
+      id = o[1],
+      name = lib.Item.Get(o[1], "name"),
+      text = o[2],
+      points = points,
+      elite = elite,
+      npcs = droppers,
+      objects = #objects > 0 and objects or nil,
+      mobs = #mobs > 0 and mobs or nil,
+      vendors = #vendors > 0 and vendors or nil,
+    })
   end
   if raw[4] then add(nil, { kind = "reputation", id = raw[4][1], points = {}, elite = false }) end
   for _, o in ipairs(raw[5] or {}) do
     local points, elite = npcPoints(lib, o[1] or {})
-    add("killCredit", { kind = "killcredit", id = o[2], name = lib.Npc.Get(o[2], "name"), text = o[3], points = points, elite = elite, npcs = o[1] or {} })
+    add("killCredit", {
+      kind = "killcredit",
+      id = o[2],
+      name = lib.Npc.Get(o[2], "name"),
+      text = o[3],
+      points = points,
+      elite = elite,
+      npcs = o[1] or {},
+    })
   end
-  for _, o in ipairs(raw[6] or {}) do add("spell", { kind = "spell", id = o[1], text = o[2], points = {}, elite = false }) end
+  for _, o in ipairs(raw[6] or {}) do
+    add("spell", { kind = "spell", id = o[1], text = o[2], points = {}, elite = false })
+  end
   local trigger = lib.Quest.Get(id, "triggerEnd")
   if trigger then
     add("event", { kind = "event", text = trigger[1], points = pointsOf(lib, trigger[2], CELL), elite = false })
@@ -176,9 +242,7 @@ end
 local function extraObjectives(lib, id)
   local out = {}
   for _, o in ipairs(lib.Quest.Get(id, "extraObjectives") or {}) do
-    if o[1] then
-      out[#out + 1] = { kind = "extra", text = o[3], index = o[4], points = pointsOf(lib, o[1], CELL) }
-    end
+    if o[1] then out[#out + 1] = { kind = "extra", text = o[3], index = o[4], points = pointsOf(lib, o[1], CELL) } end
   end
   return out
 end
@@ -190,7 +254,9 @@ local function keyOf(kind, id) return (CONSENSUS_KIND[kind] or kind) .. ":" .. t
 
 local function copyPoints(list)
   local out = {}
-  for i, p in ipairs(list or {}) do out[i] = { uiMapId = p.uiMapId, x = p.x, y = p.y } end
+  for i, p in ipairs(list or {}) do
+    out[i] = { uiMapId = p.uiMapId, x = p.x, y = p.y }
+  end
   return out
 end
 
@@ -198,11 +264,17 @@ local function endpoint(lib, e)
   local points = copyPoints(e.points)
   if e.kind == "item" then
     local from, rewardOf = {}, nil
-    for i, s in ipairs(e.from or {}) do from[i] = { kind = s.kind, id = s.id, name = s.name } end
-    if #points == 0 and e.id then points, from, rewardOf = itemDrops(lib, e.id) end
+    for i, s in ipairs(e.from or {}) do
+      from[i] = { kind = s.kind, id = s.id, name = s.name }
+    end
+    if #points == 0 and e.id then
+      points, from, rewardOf = itemDrops(lib, e.id)
+    end
     return points, {}, { id = e.id, name = e.name or lib.Item.Get(e.id, "name"), from = from, rewardOf = rewardOf }
   end
-  if #points == 0 and e.id then addPoints(lib, points, (e.kind == "object" and lib.Object or lib.Npc).Get(e.id, "spawns")) end
+  if #points == 0 and e.id then
+    addPoints(lib, points, (e.kind == "object" and lib.Object or lib.Npc).Get(e.id, "spawns"))
+  end
   return points, (e.kind == "npc" and e.id) and { e.id } or {}
 end
 
@@ -215,22 +287,34 @@ local APPLY = {
   objectives = function(q, list, lib)
     local known, byText = {}, {}
     for _, o in ipairs(q.objectives or {}) do
-      if o.id then known[keyOf(o.kind, o.id)] = o
-      elseif o.text then byText[o.kind .. ":" .. o.text] = o end
+      if o.id then
+        known[keyOf(o.kind, o.id)] = o
+      elseif o.text then
+        byText[o.kind .. ":" .. o.text] = o
+      end
     end
     local out = {}
     for i, w in ipairs(list) do
       local o
       if w.id then
         o = known[keyOf(w.kind, w.id)]
-        if o then o.name, o.count = w.name or o.name, w.count end
+        if o then
+          o.name, o.count = w.name or o.name, w.count
+        end
       else
         local key = w.kind .. ":" .. tostring(w.name)
         o, byText[key] = byText[key], nil
       end
       if not o then
-        o = { kind = KIND[w.kind] or w.kind, id = w.id, name = w.id and w.name or nil, text = not w.id and w.name or nil,
-          count = w.count, points = {}, elite = false }
+        o = {
+          kind = KIND[w.kind] or w.kind,
+          id = w.id,
+          name = w.id and w.name or nil,
+          text = not w.id and w.name or nil,
+          count = w.count,
+          points = {},
+          elite = false,
+        }
         if o.kind == "creature" and w.id then
           o.points, o.elite = npcPoints(lib, { w.id })
           o.npcs = { w.id }
@@ -327,13 +411,17 @@ end
 
 local function allQuestIds(lib)
   local ids, seen = {}, {}
-  for _, id in ipairs(lib.Quest.GetAllIds()) do ids[#ids + 1], seen[id] = id, true end
+  for _, id in ipairs(lib.Quest.GetAllIds()) do
+    ids[#ids + 1], seen[id] = id, true
+  end
   local extra = {}
   for id in pairs(ns.GeneratedQuests or {}) do
     if not seen[id] then extra[#extra + 1] = id end
   end
   table.sort(extra)
-  for _, id in ipairs(extra) do ids[#ids + 1] = id end
+  for _, id in ipairs(extra) do
+    ids[#ids + 1] = id
+  end
   return ids
 end
 
@@ -352,7 +440,9 @@ local function buildIndex(lib)
     end
     for uiMapId, points in pairs(perMap) do
       local entry = {}
-      for k, v in pairs(q) do entry[k] = v end
+      for k, v in pairs(q) do
+        entry[k] = v
+      end
       entry.starts = points
       local mapList = byMap[uiMapId] or {}
       byMap[uiMapId] = mapList
@@ -395,7 +485,8 @@ function QuestSource:Quest(id)
   q.objectives = objectives(lib, id)
   q.extraObjectives = extraObjectives(lib, id)
   q.flags, q.special = lib.Quest.Get(id, "questFlags"), lib.Quest.Get(id, "specialFlags")
-  q.sort, q.skill, q.exclusiveTo = lib.Quest.Get(id, "zoneOrSort"), lib.Quest.Get(id, "requiredSkill"), lib.Quest.Get(id, "exclusiveTo")
+  q.sort, q.skill, q.exclusiveTo =
+    lib.Quest.Get(id, "zoneOrSort"), lib.Quest.Get(id, "requiredSkill"), lib.Quest.Get(id, "exclusiveTo")
   return applyOverrides(lib, q, ORDER)
 end
 
@@ -406,13 +497,25 @@ function QuestSource:Rules(id)
   if not lib then return nil end
   local Q = lib.Quest
   local factions = {}
-  for _, npcId in ipairs((Q.Get(id, "startedBy") or {})[1] or {}) do factions[#factions + 1] = lib.Npc.Get(npcId, "friendlyToFaction") or false end
+  for _, npcId in ipairs((Q.Get(id, "startedBy") or {})[1] or {}) do
+    factions[#factions + 1] = lib.Npc.Get(npcId, "friendlyToFaction") or false
+  end
   local r = {
-    maxLevel = Q.Get(id, "requiredMaxLevel"), skill = Q.Get(id, "requiredSkill"), exclusiveTo = Q.Get(id, "exclusiveTo"),
-    nextInChain = Q.Get(id, "nextQuestInChain"), parent = Q.Get(id, "parentQuest"), breadcrumbFor = Q.Get(id, "breadcrumbForQuestId"),
-    breadcrumbs = Q.Get(id, "breadcrumbs"), flags = Q.Get(id, "questFlags"), special = Q.Get(id, "specialFlags"),
-    children = Q.Get(id, "childQuests"), reputation = Q.Get(id, "reputationReward"), starterFactions = factions,
-    spell = Q.Get(id, "requiredSpell"), disabledBy = Q.Get(id, "disabledByQuest"), untilDone = Q.Get(id, "availableUntilCompleted"),
+    maxLevel = Q.Get(id, "requiredMaxLevel"),
+    skill = Q.Get(id, "requiredSkill"),
+    exclusiveTo = Q.Get(id, "exclusiveTo"),
+    nextInChain = Q.Get(id, "nextQuestInChain"),
+    parent = Q.Get(id, "parentQuest"),
+    breadcrumbFor = Q.Get(id, "breadcrumbForQuestId"),
+    breadcrumbs = Q.Get(id, "breadcrumbs"),
+    flags = Q.Get(id, "questFlags"),
+    special = Q.Get(id, "specialFlags"),
+    children = Q.Get(id, "childQuests"),
+    reputation = Q.Get(id, "reputationReward"),
+    starterFactions = factions,
+    spell = Q.Get(id, "requiredSpell"),
+    disabledBy = Q.Get(id, "disabledByQuest"),
+    untilDone = Q.Get(id, "availableUntilCompleted"),
   }
   rules[id] = r
   return r
@@ -424,8 +527,13 @@ function QuestSource:Prerequisites(id)
   local name = Q and Q.Get(id, "name")
   if name == nil then return nil end
   local parent = Q.Get(id, "parentQuest") or 0
-  return { name = name, single = Q.Get(id, "preQuestSingle") or {}, group = Q.Get(id, "preQuestGroup") or {}, exclusive = Q.Get(id, "exclusiveTo") or {},
-    parent = parent > 0 and parent or nil }
+  return {
+    name = name,
+    single = Q.Get(id, "preQuestSingle") or {},
+    group = Q.Get(id, "preQuestGroup") or {},
+    exclusive = Q.Get(id, "exclusiveTo") or {},
+    parent = parent > 0 and parent or nil,
+  }
 end
 
 function QuestSource:Followers(id)
@@ -454,7 +562,9 @@ function QuestSource:Followers(id)
     end
   end
   add(Q.Get(id, "nextQuestInChain"))
-  for _, f in ipairs(openedBy[id] or {}) do add(f) end
+  for _, f in ipairs(openedBy[id] or {}) do
+    add(f)
+  end
   table.sort(out)
   return out
 end
@@ -469,15 +579,22 @@ function QuestSource:NpcsWithFlags(masks)
   local lib = self.lib()
   if not lib then return nil end
   local out = {}
-  for key in pairs(masks) do out[key] = {} end
+  for key in pairs(masks) do
+    out[key] = {}
+  end
   for _, id in ipairs(lib.Npc.GetAllIds()) do
     local flags = lib.Npc.Get(id, "npcFlags")
     if flags and flags > 0 then
       for key, mask in pairs(masks) do
         local name = api.HasBit(flags, mask) and lib.Npc.Get(id, "name")
         if name and string.sub(name, 1, 5) ~= "[DND]" then
-          table.insert(out[key], { id = id, name = name, subName = lib.Npc.Get(id, "subName"), friendly = lib.Npc.Get(id, "friendlyToFaction"),
-            points = pointsOf(lib, lib.Npc.Get(id, "spawns"), CELL) })
+          table.insert(out[key], {
+            id = id,
+            name = name,
+            subName = lib.Npc.Get(id, "subName"),
+            friendly = lib.Npc.Get(id, "friendlyToFaction"),
+            points = pointsOf(lib, lib.Npc.Get(id, "spawns"), CELL),
+          })
         end
       end
     end
@@ -491,7 +608,9 @@ function QuestSource:ObjectsNamed(names)
   local lib = self.lib()
   if not lib then return nil end
   local out = {}
-  for name in pairs(names) do out[name] = {} end
+  for name in pairs(names) do
+    out[name] = {}
+  end
   for _, id in ipairs(lib.Object.GetAllIds()) do
     local name = lib.Object.Get(id, "name")
     if name and out[name] then
@@ -505,8 +624,11 @@ end
 function QuestSource:ItemVendors(itemId)
   local lib = self.lib()
   if not lib then return nil end
-  return { name = lib.Item.Get(itemId, "name"), vendors = lib.Item.Get(itemId, "vendors") or {},
-    requiredLevel = lib.Item.Get(itemId, "requiredLevel") }
+  return {
+    name = lib.Item.Get(itemId, "name"),
+    vendors = lib.Item.Get(itemId, "vendors") or {},
+    requiredLevel = lib.Item.Get(itemId, "requiredLevel"),
+  }
 end
 
 function QuestSource:NpcFlags()
@@ -521,7 +643,9 @@ local function paths(lib, waypoints)
     if uiMapId then
       for _, path in ipairs(list) do
         local points = {}
-        for _, p in ipairs(path) do points[#points + 1] = { p[1] / 100, p[2] / 100 } end
+        for _, p in ipairs(path) do
+          points[#points + 1] = { p[1] / 100, p[2] / 100 }
+        end
         if #points > 1 then out[#out + 1] = { uiMapId = uiMapId, points = points } end
       end
     end
@@ -536,8 +660,13 @@ function QuestSource:Npc(id)
   local name = N.Get(id, "name")
   if name == nil then return nil end
   return {
-    id = id, name = name, minLevel = N.Get(id, "minLevel"), maxLevel = N.Get(id, "maxLevel"), rank = N.Get(id, "rank"),
-    friendly = N.Get(id, "friendlyToFaction"), points = pointsOf(lib, N.Get(id, "spawns"), CELL),
+    id = id,
+    name = name,
+    minLevel = N.Get(id, "minLevel"),
+    maxLevel = N.Get(id, "maxLevel"),
+    rank = N.Get(id, "rank"),
+    friendly = N.Get(id, "friendlyToFaction"),
+    points = pointsOf(lib, N.Get(id, "spawns"), CELL),
     paths = paths(lib, N.Get(id, "waypoints")),
   }
 end
@@ -561,10 +690,16 @@ function QuestSource:QuestItems(id)
     end
   end
   add(lib.Quest.Get(id, "sourceItemId"), "source")
-  for _, itemId in ipairs(lib.Quest.Get(id, "requiredSourceItems") or {}) do add(itemId, "source") end
+  for _, itemId in ipairs(lib.Quest.Get(id, "requiredSourceItems") or {}) do
+    add(itemId, "source")
+  end
   local raw = lib.Quest.Get(id, "objectives") or {}
-  for _, o in ipairs(raw[3] or {}) do add(o[1], "objective") end
-  for _, o in ipairs(raw[6] or {}) do add(o[3], "spell") end
+  for _, o in ipairs(raw[3] or {}) do
+    add(o[1], "objective")
+  end
+  for _, o in ipairs(raw[6] or {}) do
+    add(o[3], "spell")
+  end
   return out
 end
 
@@ -583,9 +718,7 @@ end
 
 local QuestPort = {}
 
-function QuestPort.New(lib)
-  return setmetatable({ lib = lib, rules = {} }, QuestSource)
-end
+function QuestPort.New(lib) return setmetatable({ lib = lib, rules = {} }, QuestSource) end
 
 ns.QuestPort = QuestPort
 ns.Boot:Step("Sources\\Quests\\Port.lua")

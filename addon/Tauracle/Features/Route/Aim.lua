@@ -1,15 +1,19 @@
 local _, ns = ...
 
 local api, Route, State, Trips = ns.ClientApi, ns.Facade.Route, ns.RouteState, ns.RouteTrips
-local state, questInfo, npcInfo, talkIds, LETTER = State.Player, State.QuestInfo, State.NpcInfo, State.TalkIds, State.LETTER
+local state, questInfo, npcInfo, talkIds, LETTER =
+  State.Player, State.QuestInfo, State.NpcInfo, State.TalkIds, State.LETTER
 local wants, objectiveDone, toFinish = State.Wants, State.ObjectiveDone, State.ToFinish
-local zoneOf, world, yardsBetween, onMap, CAPITALS = Trips.ZoneOf, Trips.World, Trips.YardsBetween, Trips.OnMap, Trips.CAPITALS
+local zoneOf, world, yardsBetween, onMap, CAPITALS =
+  Trips.ZoneOf, Trips.World, Trips.YardsBetween, Trips.OnMap, Trips.CAPITALS
 local playerPoint, origin = Trips.PlayerPoint, Trips.Origin
 
 local zoneAt, zoneBy = {}, nil
 local function place(point, name, item)
   local m = point.uiMapId
-  if zoneBy ~= api.MapZone then zoneAt, zoneBy = {}, api.MapZone end
+  if zoneBy ~= api.MapZone then
+    zoneAt, zoneBy = {}, api.MapZone
+  end
   if m and not zoneAt[m] then zoneAt[m] = zoneOf(m) end
   return { point = point, world = world(point), name = name, item = item, zone = m and zoneAt[m] }
 end
@@ -19,7 +23,9 @@ local function walks(list)
   for _, npc in ipairs(list) do
     if npc.paths then
       local own = not path
-      if own then path, lines = npc.paths, {} end
+      if own then
+        path, lines = npc.paths, {}
+      end
       for _, line in ipairs(npc.paths) do
         local walk = {}
         for _, xy in ipairs(line.points) do
@@ -29,7 +35,9 @@ local function walks(list)
         if own then lines[#lines + 1] = walk end
       end
     else
-      for _, p in ipairs(npc.points or {}) do places[#places + 1] = place(p, npc.name) end
+      for _, p in ipairs(npc.points or {}) do
+        places[#places + 1] = place(p, npc.name)
+      end
     end
   end
   return places, path, lines
@@ -40,7 +48,12 @@ Route.CARAVAN = 0.1
 local function caravanStop(stop, lines)
   for _, walk in ipairs(stop and lines or {}) do
     for _, p in ipairs(walk) do
-      if p.point.uiMapId == stop.uiMapId and math.sqrt((p.point.x - stop.x) ^ 2 + (p.point.y - stop.y) ^ 2) > Route.CARAVAN then return stop end
+      if
+        p.point.uiMapId == stop.uiMapId
+        and math.sqrt((p.point.x - stop.x) ^ 2 + (p.point.y - stop.y) ^ 2) > Route.CARAVAN
+      then
+        return stop
+      end
     end
   end
   return nil
@@ -51,20 +64,26 @@ local function closestGiver(list, at)
   for _, npc in ipairs(list) do
     for _, p in ipairs((walks({ npc }))) do
       local d = yardsBetween(p.world, at)
-      if d < bestD then best, bestD = npc, d end
+      if d < bestD then
+        best, bestD = npc, d
+      end
     end
   end
   return best
 end
 
 local function stepTarget(step)
-  for _, t in ipairs(step.elements) do if t.kind == "target" and t.name then return t.name end end
+  for _, t in ipairs(step.elements) do
+    if t.kind == "target" and t.name then return t.name end
+  end
   return nil
 end
 
 local function npcPlaces(step, e, info)
   local wanted = {}
-  for _, t in ipairs(step.elements) do if t.kind == "target" and t.name then wanted[t.name] = true end end
+  for _, t in ipairs(step.elements) do
+    if t.kind == "target" and t.name then wanted[t.name] = true end
+  end
   local found, named = {}, {}
   for _, id in ipairs(talkIds(e, info)) do
     local npc = npcInfo(id)
@@ -93,7 +112,9 @@ local function sourcedBy(o, name)
     if npc and npc.name == name then return true end
   end
   for _, rows in ipairs({ o.objects or {}, o.mobs or {} }) do
-    for _, row in ipairs(rows) do if row.name == name then return true end end
+    for _, row in ipairs(rows) do
+      if row.name == name then return true end
+    end
   end
   return false
 end
@@ -112,7 +133,12 @@ local function stepSpot(step)
   if not spots then return nil end
   for _, e in ipairs(step.elements) do
     local info = e.kind == "complete" and e.questId and questInfo(e.questId)
-    if e.kind == "complete" and e.questId and state:InLog(e.questId) and not (info and not aimsAtObjective(step, e, info)) then
+    if
+      e.kind == "complete"
+      and e.questId
+      and state:InLog(e.questId)
+      and not (info and not aimsAtObjective(step, e, info))
+    then
       local objectives = api.QuestObjectives(e.questId)
       local data = e.item and (questInfo(e.questId) or {}).objectives or {}
       for i = 1, math.max(#objectives, e.objective or 0, #data) do
@@ -138,20 +164,32 @@ local function beyondHim(o)
     local npc = npcInfo(id)
     if npc and npc.name then
       local friendly = npc.friendly == "AH" or (npc.friendly ~= nil and npc.friendly == LETTER[faction])
-      if friendly or (npc.minLevel or 0) <= top then able[npc.name] = true else over[npc.name] = true end
+      if friendly or (npc.minLevel or 0) <= top then
+        able[npc.name] = true
+      else
+        over[npc.name] = true
+      end
     end
   end
   for _, mob in ipairs(o.mobs) do
     if over[mob.name] and not able[mob.name] then
       shut = shut or {}
-      for _, p in ipairs(mob.points or {}) do shut[spotKey(p)] = true end
+      for _, p in ipairs(mob.points or {}) do
+        shut[spotKey(p)] = true
+      end
     end
   end
   if not shut then return nil end
   for _, mob in ipairs(o.mobs) do
-    if able[mob.name] then for _, p in ipairs(mob.points or {}) do shut[spotKey(p)] = nil end end
+    if able[mob.name] then
+      for _, p in ipairs(mob.points or {}) do
+        shut[spotKey(p)] = nil
+      end
+    end
   end
-  for _, p in ipairs(o.points or {}) do if not shut[spotKey(p)] then return shut end end
+  for _, p in ipairs(o.points or {}) do
+    if not shut[spotKey(p)] then return shut end
+  end
   return nil
 end
 
@@ -160,18 +198,28 @@ local function itemPlaces(o, src, guideZone, guideWorld)
   local out, shut = {}, beyondHim(o)
   if rows then
     for _, row in ipairs(rows) do
-      for _, p in ipairs(row.points or {}) do out[#out + 1] = place(p, row.name, o.name) end
+      for _, p in ipairs(row.points or {}) do
+        out[#out + 1] = place(p, row.name, o.name)
+      end
     end
   else
-    for _, p in ipairs(o.points or {}) do if not (shut and shut[spotKey(p)]) then out[#out + 1] = place(p, o.name) end end
+    for _, p in ipairs(o.points or {}) do
+      if not (shut and shut[spotKey(p)]) then out[#out + 1] = place(p, o.name) end
+    end
   end
   if not guideZone or o.kind ~= "item" then return out, rows end
-  for _, p in ipairs(out) do if p.zone == guideZone then return out, rows end end
+  for _, p in ipairs(out) do
+    if p.zone == guideZone then return out, rows end
+  end
   for _, mob in ipairs(o.mobs or {}) do
-    for _, p in ipairs(mob.points or {}) do if not (shut and shut[spotKey(p)]) then out[#out + 1] = place(p, mob.name, o.name) end end
+    for _, p in ipairs(mob.points or {}) do
+      if not (shut and shut[spotKey(p)]) then out[#out + 1] = place(p, mob.name, o.name) end
+    end
   end
   if rows then
-    for _, p in ipairs(o.points or {}) do out[#out + 1] = place(p, o.name) end
+    for _, p in ipairs(o.points or {}) do
+      out[#out + 1] = place(p, o.name)
+    end
   end
   local zone = {}
   for _, p in ipairs(out) do
@@ -181,12 +229,16 @@ local function itemPlaces(o, src, guideZone, guideWorld)
 end
 
 local CAPITAL = {}
-for _, uiMapId in ipairs(CAPITALS) do CAPITAL[uiMapId] = true end
+for _, uiMapId in ipairs(CAPITALS) do
+  CAPITAL[uiMapId] = true
+end
 
 local function cityCopies(found, guideZone)
   if not guideZone or CAPITAL[guideZone] then return found end
   local onZone = {}
-  for _, p in ipairs(found) do if p.zone == guideZone and p.name then onZone[p.name] = true end end
+  for _, p in ipairs(found) do
+    if p.zone == guideZone and p.name then onZone[p.name] = true end
+  end
   local out = {}
   for i, p in ipairs(found) do
     out[i] = p
@@ -199,7 +251,9 @@ local function cityCopies(found, guideZone)
 end
 
 local function usesItem(step)
-  for _, e in ipairs(step.elements) do if e.kind == "use" and e.itemId then return true end end
+  for _, e in ipairs(step.elements) do
+    if e.kind == "use" and e.itemId then return true end
+  end
   return false
 end
 
@@ -223,13 +277,17 @@ local function objectivePlaces(e, info, places, seen, need, guideZone, guideWorl
       local src = o.kind == "item" and ns.QuestRules and ns.QuestRules.ItemSource(o, npcInfo)
       local found, rows = itemPlaces(o, src, guideZone, guideWorld)
       need.npc = rows and src.kind == "npc" and rows[1] or nil
-      for _, p in ipairs(cityCopies(found, guideZone)) do places[#places + 1] = p end
+      for _, p in ipairs(cityCopies(found, guideZone)) do
+        places[#places + 1] = p
+      end
     end
   end
   for _, o in ipairs(info.extraObjectives or {}) do
     if o.index and not e.item and (not e.objective or e.objective == o.index) and not objectiveDone(log, o.index) then
       need.count = need.count + 1
-      for _, p in ipairs(o.points or {}) do places[#places + 1] = place(p, o.text) end
+      for _, p in ipairs(o.points or {}) do
+        places[#places + 1] = place(p, o.text)
+      end
     end
   end
 end
@@ -251,11 +309,15 @@ local function nameplateHint()
   local c = ns.Plan:Character()
   if c.nameplateHint or Route.friendlyPlates or not api.GetCVar then return end
   local on
-  for _, name in ipairs(FRIENDLY_NPC_PLATES) do on = on or api.GetCVar(name) end
+  for _, name in ipairs(FRIENDLY_NPC_PLATES) do
+    on = on or api.GetCVar(name)
+  end
   if on == nil or on == "1" then return end
   c.nameplateHint = api.Now()
-  ns.Notices:Say("Tauracle: turn on nameplates for friendly NPCs so the route can tell when a quest giver is away"
-    .. " (look for Nameplates in the game's options).")
+  ns.Notices:Say(
+    "Tauracle: turn on nameplates for friendly NPCs so the route can tell when a quest giver is away"
+      .. " (look for Nameplates in the game's options)."
+  )
   ns.Journal:Append("route-nameplates", "hint", { cvar = on })
 end
 
@@ -268,7 +330,13 @@ local function absentTarget(step, ctx)
       local why = info and ns.RoutePort.MayBeAbsent(step, e, info, npc)
       if not why or #ids == 0 then return nil end
       local places = npcPlaces(step, e, info)
-      return { questId = e.questId, npcIds = ids, name = (places[1] and places[1].name) or (npc and npc.name), why = why, places = places }
+      return {
+        questId = e.questId,
+        npcIds = ids,
+        name = (places[1] and places[1].name) or (npc and npc.name),
+        why = why,
+        places = places,
+      }
     end
   end
   return nil
@@ -282,25 +350,40 @@ local function absence(step, ctx)
     return nil
   end
   if not (Route.watch and Route.watch.stepId == step.id and Route.watch.questId == target.questId) then
-    Route.watch = { stepId = step.id, questId = target.questId, npcIds = target.npcIds, name = target.name, why = target.why }
+    Route.watch =
+      { stepId = step.id, questId = target.questId, npcIds = target.npcIds, name = target.name, why = target.why }
     nameplateHint()
   end
   local watch = Route.watch
   local now = api.Now()
   for _, id in ipairs(target.npcIds) do
     local s = Route.sightings[id]
-    if s and (not watch.seen or s.at > watch.seen) then watch.seen, watch.via = s.at, s.via end
+    if s and (not watch.seen or s.at > watch.seen) then
+      watch.seen, watch.via = s.at, s.via
+    end
   end
   for _, shown in ipairs(api.NameplateNpcIds and api.NameplateNpcIds() or {}) do
     notePlate(shown)
-    for _, id in ipairs(target.npcIds) do if shown == id then sighted(id, "nameplate") watch.seen, watch.via = now, "nameplate" end end
+    for _, id in ipairs(target.npcIds) do
+      if shown == id then
+        sighted(id, "nameplate")
+        watch.seen, watch.via = now, "nameplate"
+      end
+    end
   end
   local sight = api.UnitInSight and target.name and api.UnitInSight(target.name)
-  if sight then watch.seen, watch.via = now, sight end
+  if sight then
+    watch.seen, watch.via = now, sight
+  end
   local player, near = playerPoint(), false
   for _, p in ipairs(target.places) do
     local w = p.world
-    if player and w and w.inst == player.inst and (w.x - player.x) ^ 2 + (w.y - player.y) ^ 2 <= ns.RoutePort.ABSENT_YARDS ^ 2 then
+    if
+      player
+      and w
+      and w.inst == player.inst
+      and (w.x - player.x) ^ 2 + (w.y - player.y) ^ 2 <= ns.RoutePort.ABSENT_YARDS ^ 2
+    then
       near = true
       break
     end
@@ -311,11 +394,21 @@ local function absence(step, ctx)
   watch.verdict = verdict
   if verdict and not watch.absent then
     watch.absent = now
-    ns.Journal:Append("route-absent", watch.name or "?", { step = step.id, quest = watch.questId, why = watch.why, verdict = verdict,
-      seconds = watch.since and (now - watch.since) or nil, seen = watch.via })
+    ns.Journal:Append("route-absent", watch.name or "?", {
+      step = step.id,
+      quest = watch.questId,
+      why = watch.why,
+      verdict = verdict,
+      seconds = watch.since and (now - watch.since) or nil,
+      seen = watch.via,
+    })
   elseif not verdict and watch.absent then
     watch.absent, watch.taken = nil, nil
-    ns.Journal:Append("route-absent", watch.name or "?", { step = step.id, quest = watch.questId, verdict = "back", seen = watch.via })
+    ns.Journal:Append(
+      "route-absent",
+      watch.name or "?",
+      { step = step.id, quest = watch.questId, verdict = "back", seen = watch.via }
+    )
   end
   return verdict and watch or nil
 end
@@ -326,13 +419,17 @@ local function talked()
   local watch = Route.watch
   if not (watch and id) then return end
   local mine = false
-  for _, n in ipairs(watch.npcIds) do mine = mine or n == id end
+  for _, n in ipairs(watch.npcIds) do
+    mine = mine or n == id
+  end
   if not mine then return end
   local offered = false
   local _, available = api.GossipQuests()
   local _, greeting = api.GreetingQuests()
   for _, list in ipairs({ available or {}, greeting or {} }) do
-    for _, q in ipairs(list) do offered = offered or q.id == watch.questId end
+    for _, q in ipairs(list) do
+      offered = offered or q.id == watch.questId
+    end
   end
   if api.QuestId and api.QuestId() == watch.questId then offered = true end
   watch.taken = not offered and api.Now() or nil
@@ -355,13 +452,26 @@ local function patrolTexts(aim, sight)
     local slot = targetMacroSlot()
     local brief = name .. " in sight" .. (slot and (", TAUR_Target on " .. slot) or "")
     local how = sight == "target" and "you have it targeted" or "its nameplate shows"
-    return brief, name .. " in sight (" .. how .. "): the arrow stays on its path" .. (slot and ("; TAUR_Target on " .. slot .. " targets it") or "")
+    return brief,
+      name
+        .. " in sight ("
+        .. how
+        .. "): the arrow stays on its path"
+        .. (slot and ("; TAUR_Target on " .. slot .. " targets it") or "")
   end
   local brief = name .. " walks a path, following it"
   if aim.mode == "trail" then
-    return brief, string.format("%s walks a path: the arrow leads along its walk, point %d of %d; the line on the map shows the rest", name, aim.at, aim.count)
+    return brief,
+      string.format(
+        "%s walks a path: the arrow leads along its walk, point %d of %d; the line on the map shows the rest",
+        name,
+        aim.at,
+        aim.count
+      )
   end
-  return brief, name .. " walks a path: the arrow points at its nearest point until you reach it, then leads along its walk; the line on the map shows the rest"
+  return brief,
+    name
+      .. " walks a path: the arrow points at its nearest point until you reach it, then leads along its walk; the line on the map shows the rest"
 end
 
 function Route:Aim(step, ctx)
@@ -383,13 +493,19 @@ function Route:Aim(step, ctx)
         end
       elseif (e.kind == "accept" or e.kind == "turnin") and not kind and info then
         places, path, lines = npcPlaces(step, e, info)
-        local stand = e.kind == "accept" and math.floor((info.special or 0) / 2) % 2 == 1 and info.starts and caravanStop(info.starts[1], lines)
+        local stand = e.kind == "accept"
+          and math.floor((info.special or 0) / 2) % 2 == 1
+          and info.starts
+          and caravanStop(info.starts[1], lines)
         if stand then
-          places, path, lines, waitFor = { place(stand, places[1] and places[1].name) }, nil, nil, places[1] and places[1].name or "the quest giver"
+          places, path, lines, waitFor =
+            { place(stand, places[1] and places[1].name) }, nil, nil, places[1] and places[1].name or "the quest giver"
         end
         local ids = talkIds(e, info)
         if #places == 0 and #ids == 0 and not guidePoint and not (e.kind == "accept" and info.startItem) then
-          for _, p in ipairs((e.kind == "accept" and info.starts or info.ends) or {}) do places[#places + 1] = place(p) end
+          for _, p in ipairs((e.kind == "accept" and info.starts or info.ends) or {}) do
+            places[#places + 1] = place(p)
+          end
         end
         kind = #places > 0 and "npc" or nil
       end
@@ -399,15 +515,24 @@ function Route:Aim(step, ctx)
     local info = toFinish(e, ctx, state) and questInfo(e.questId)
     if info then
       objectivePlaces({ questId = e.questId }, info, places, seen, need)
-      if #places > 0 then kind, area, finishing = "area", true, true end
+      if #places > 0 then
+        kind, area, finishing = "area", true, true
+      end
     end
   end
   if kind == "area" and need.count == 1 and need.npc and need.npc.paths then
     places, path, lines = walks({ need.npc })
     kind = "npc"
   end
-  local input = { kind = kind, places = places, path = path ~= nil, player = origin(), zone = guideZone,
-    hostile = kind == "area" and api.HostileTarget and api.HostileTarget() or false, stay = need.count > 0 and need.sold == need.count }
+  local input = {
+    kind = kind,
+    places = places,
+    path = path ~= nil,
+    player = origin(),
+    zone = guideZone,
+    hostile = kind == "area" and api.HostileTarget and api.HostileTarget() or false,
+    stay = need.count > 0 and need.sold == need.count,
+  }
   if kind == "area" and ns.ThreatHolds and ns.Features:IsOn("threatHold") then
     local level, faction = ctx.level or api.PlayerLevel() or 1, api.PlayerFaction()
     input.risky = function(p) return p.point ~= nil and ns.ThreatHolds:Nearby(p.point, level, faction) ~= nil end
@@ -424,12 +549,17 @@ function Route:Aim(step, ctx)
       if point then input.loop[#input.loop + 1] = place(point) end
     end
     add(step.point)
-    for _, p in ipairs(step.points) do add(p) end
+    for _, p in ipairs(step.points) do
+      add(p)
+    end
   end
   local aim = ns.RouteGuide.Aim(input)
   if not aim then return nil end
   aim.path, aim.finishing = path, finishing
-  if waitFor then aim.brief, aim.text = waitFor .. " gives it here", waitFor .. " gives the quest at the arrow: if nobody is there, wait" end
+  if waitFor then
+    aim.brief, aim.text =
+      waitFor .. " gives it here", waitFor .. " gives the quest at the arrow: if nobody is there, wait"
+  end
   if aim.mode == "loop" then
     loopAt[step.id] = aim.at
     aim.text = string.format("Arrow: guide waypoint %d of %d", aim.at, aim.count)
@@ -447,7 +577,9 @@ end
 local function openObjectives(step, ctx)
   local out, seen = {}, {}
   for _, e in ipairs(step.elements) do
-    local info = e.questId and (e.kind == "complete" and ns.RoutePort.Element(e, ctx, state) == "open" or toFinish(e, ctx, state)) and questInfo(e.questId)
+    local info = e.questId
+      and (e.kind == "complete" and ns.RoutePort.Element(e, ctx, state) == "open" or toFinish(e, ctx, state))
+      and questInfo(e.questId)
     if info then
       local log = api.QuestObjectives(e.questId)
       for i, o in ipairs(info.objectives or {}) do
@@ -469,7 +601,9 @@ function Route:Kills(step, ctx)
     if o.kind == "creature" or o.kind == "killcredit" then
       out[#out + 1] = { name = o.name, points = o.points or {} }
     elseif o.kind == "item" then
-      for _, mob in ipairs(o.mobs or {}) do out[#out + 1] = { name = mob.name or o.name, points = mob.points or {} } end
+      for _, mob in ipairs(o.mobs or {}) do
+        out[#out + 1] = { name = mob.name or o.name, points = mob.points or {} }
+      end
     end
   end
   return out
@@ -480,7 +614,9 @@ function Route:Targets(step, ctx)
   for _, row in ipairs(openObjectives(step, ctx or self:Context())) do
     local kind, npcs = row.objective.kind, row.objective.npcs or {}
     local alone = kind == "creature" or kind == "killcredit" or nil
-    if (alone or kind == "item") and #npcs == 1 and row.required == 1 then out[#out + 1] = { npcId = npcs[1], alone = alone } end
+    if (alone or kind == "item") and #npcs == 1 and row.required == 1 then
+      out[#out + 1] = { npcId = npcs[1], alone = alone }
+    end
   end
   return out
 end

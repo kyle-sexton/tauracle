@@ -12,11 +12,20 @@ local function blockedAction(event)
     data.addon, data.call = (not macro) and first or nil, (macro and first or second) or "?"
     data.handler, data.before = active, before
     ns.Boot:Step("blocked:" .. tostring(data.addon) .. ":" .. data.call)
-    if ns.Journal.store then ns.Journal:Append("blocked-action", event, data) else blockedBeforeJournal[#blockedBeforeJournal + 1] = { event, data } end
+    if ns.Journal.store then
+      ns.Journal:Append("blocked-action", event, data)
+    else
+      blockedBeforeJournal[#blockedBeforeJournal + 1] = { event, data }
+    end
   end
 end
 
-for _, event in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "MACRO_ACTION_BLOCKED", "MACRO_ACTION_FORBIDDEN" }) do
+for _, event in ipairs({
+  "ADDON_ACTION_BLOCKED",
+  "ADDON_ACTION_FORBIDDEN",
+  "MACRO_ACTION_BLOCKED",
+  "MACRO_ACTION_FORBIDDEN",
+}) do
   ns.Events:On(event, blockedAction(event))
 end
 
@@ -27,22 +36,35 @@ ns.Events:On("ADDON_LOADED", function(name)
   ns.Boot:Step(ns.Boot.DataLine(api.Global("TauracleData"), api.AddOnMemoryKB("Tauracle_Data")))
   api.OnError = function(where, message) ns.Journal:Append("error", where, { message = message }) end
   ns.Journal:Init()
-  for _, event in ipairs(ns.Events.skipped) do ns.Journal:Append("unknown-event", event, {}) end
-  for _, event in ipairs(ns.Events.restricted) do ns.Journal:Append("restricted-event", event, {}) end
-  for _, early in ipairs(blockedBeforeJournal) do ns.Journal:Append("blocked-action", early[1], early[2]) end
+  for _, event in ipairs(ns.Events.skipped) do
+    ns.Journal:Append("unknown-event", event, {})
+  end
+  for _, event in ipairs(ns.Events.restricted) do
+    ns.Journal:Append("restricted-event", event, {})
+  end
+  for _, early in ipairs(blockedBeforeJournal) do
+    ns.Journal:Append("blocked-action", early[1], early[2])
+  end
   blockedBeforeJournal = {}
   local aceDB = api.Library("AceDB-3.0")
   if not aceDB then ns.Boot:Step("missing:AceDB-3.0") end
   local adapters = ns.SettingsAdapters
-  ns.Settings:Use(aceDB and adapters.AceDB.New(aceDB, "TauracleAccountSettings") or adapters.Memory.New(),
-    ns.Settings.CombatDeferred, ns.Settings.Journaled)
+  ns.Settings:Use(
+    aceDB and adapters.AceDB.New(aceDB, "TauracleAccountSettings") or adapters.Memory.New(),
+    ns.Settings.CombatDeferred,
+    ns.Settings.Journaled
+  )
   local moved = ns.Settings:Migrate(ns.Plan:Character())
   if moved > 0 then ns.Journal:Append("settings-migrated", "features", { moved = moved }) end
   local registry = ns.SourceRegistry.New()
   local ids = {}
-  for id in pairs(ns.SourceAdapters or {}) do ids[#ids + 1] = id end
+  for id in pairs(ns.SourceAdapters or {}) do
+    ids[#ids + 1] = id
+  end
   table.sort(ids)
-  for _, id in ipairs(ids) do registry:Register(ns.SourceAdapters[id]) end
+  for _, id in ipairs(ids) do
+    registry:Register(ns.SourceAdapters[id])
+  end
   registry:Load()
   ns.Sources = registry
 end)
@@ -53,8 +75,14 @@ ns.Events:On("PLAYER_ENTERING_WORLD", function(isLogin, isReload)
   if not (isLogin or isReload) then return end
   ns.Boot:Step("entering-world")
   ns.Journal:Append("load", api.PlayerName() or "?", {
-    class = api.PlayerClass(), level = api.PlayerLevel(), sources = #ns.Sources.order, errors = api.ErrorCount(),
-    wizardDone = ns.Plan:WizardDone(), spec = ns.Plan:Spec(), mode = ns.Plan:Mode(), safe = ns.Plan:Safe(),
+    class = api.PlayerClass(),
+    level = api.PlayerLevel(),
+    sources = #ns.Sources.order,
+    errors = api.ErrorCount(),
+    wizardDone = ns.Plan:WizardDone(),
+    spec = ns.Plan:Spec(),
+    mode = ns.Plan:Mode(),
+    safe = ns.Plan:Safe(),
     plan = ns.GeneratedPlan and ns.GeneratedPlan.refreshedAt,
   })
 end)
@@ -87,7 +115,11 @@ function commands.dump(what, uiMapId)
   local answer = ns.Sources:Ask("QuestSource", "QuestsOn", map)
   local rows = answer and answer.value or {}
   ns.Journal:Append("dump-quests", "map:" .. tostring(map), { uiMapId = map, rows = rows })
-  report("dump", "Dump", { string.format("Saved %d quests for map %s. /reload to write them to disk.", #rows, tostring(map)) })
+  report(
+    "dump",
+    "Dump",
+    { string.format("Saved %d quests for map %s. /reload to write them to disk.", #rows, tostring(map)) }
+  )
 end
 
 function commands.check(what)
@@ -168,9 +200,13 @@ function commands.why(id)
   local q, reasons = ns.Facade.Quests:Why(questId)
   local title = "Why quest " .. questId
   if not q then return report("why", title, { "No source knows quest " .. questId .. "." }) end
-  if #reasons == 0 then return report("why", title, { string.format("%s (%d) is available to you.", q.name, questId) }) end
+  if #reasons == 0 then
+    return report("why", title, { string.format("%s (%d) is available to you.", q.name, questId) })
+  end
   local lines = {}
-  for i, why in ipairs(reasons) do lines[i] = string.format("%s (%d) %s: %s.", q.name, questId, why[1], why[2]) end
+  for i, why in ipairs(reasons) do
+    lines[i] = string.format("%s (%d) %s: %s.", q.name, questId, why[1], why[2])
+  end
   report("why", title, lines)
 end
 
@@ -192,18 +228,24 @@ end
 function commands.options() open("options") end
 function commands.status() open("status") end
 
-local USAGE = { "/taur [now | training | gear | quests | gathering | log | tools | settings]",
+local USAGE = {
+  "/taur [now | training | gear | quests | gathering | log | tools | settings]",
   "/taur status | setup | combat [undo | preview | layout apply | layout undo] | train | talents | route [preview <level>] | why <questId> | orphans | check gear | dump quests [uiMapId | all] | dump api",
-  "/taur route skip | unskip | exclude | include <uiMapId> | note [text] | share clear" }
+  "/taur route skip | unskip | exclude | include <uiMapId> | note [text] | share clear",
+}
 
 local tabs = {}
-for _, tab in ipairs(ns.WindowModels and ns.WindowModels.TABS or {}) do tabs[tab.id] = true end
+for _, tab in ipairs(ns.WindowModels and ns.WindowModels.TABS or {}) do
+  tabs[tab.id] = true
+end
 
 ns.Commands = {}
 
 function ns.Commands.Run(input)
   local words = {}
-  for word in string.gmatch(input or "", "%S+") do words[#words + 1] = word end
+  for word in string.gmatch(input or "", "%S+") do
+    words[#words + 1] = word
+  end
   local name = words[1] and string.lower(words[1])
   if not name then return window():Toggle() end
   if tabs[name] then return window():Open(name) end

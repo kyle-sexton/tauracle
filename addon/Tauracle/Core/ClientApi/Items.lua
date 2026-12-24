@@ -31,14 +31,25 @@ function ClientApi.ItemMinLevel(link) return plain((select(5, C_Item.GetItemInfo
 function ClientApi.ItemTooltipLines(link)
   local data = C_TooltipInfo and C_TooltipInfo.GetHyperlink and C_TooltipInfo.GetHyperlink(link)
   local lines = {}
-  for i, line in ipairs(data and data.lines or {}) do lines[i] = { left = plain(line.leftText), right = plain(line.rightText) } end
+  for i, line in ipairs(data and data.lines or {}) do
+    lines[i] = { left = plain(line.leftText), right = plain(line.rightText) }
+  end
   return lines
 end
 
 function ClientApi.ItemTextFormats()
-  return { damage = DAMAGE_TEMPLATE, singleDamage = SINGLE_DAMAGE_TEMPLATE, schoolDamage = DAMAGE_TEMPLATE_WITH_SCHOOL, speed = SPEED,
-    random = ITEM_RANDOM_ENCHANT, unique = ITEM_UNIQUE, uniqueEquipped = ITEM_UNIQUE_EQUIPPABLE,
-    classes = ITEM_CLASSES_ALLOWED, skill = ITEM_MIN_SKILL, standing = ITEM_REQ_REPUTATION }
+  return {
+    damage = DAMAGE_TEMPLATE,
+    singleDamage = SINGLE_DAMAGE_TEMPLATE,
+    schoolDamage = DAMAGE_TEMPLATE_WITH_SCHOOL,
+    speed = SPEED,
+    random = ITEM_RANDOM_ENCHANT,
+    unique = ITEM_UNIQUE,
+    uniqueEquipped = ITEM_UNIQUE_EQUIPPABLE,
+    classes = ITEM_CLASSES_ALLOWED,
+    skill = ITEM_MIN_SKILL,
+    standing = ITEM_REQ_REPUTATION,
+  }
 end
 
 function ClientApi.CanDualWield() return plain(CanDualWield()) == true end
@@ -79,7 +90,8 @@ function ClientApi.OnObjectTooltip(handler)
     local lines = data and plain(data.lines)
     local title = lines and lines[1] and plain(lines[1].leftText)
     if type(title) ~= "string" then return end
-    title = title:gsub("|A.-|a", ""):gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):match("^%s*(.-)%s*$")
+    title =
+      title:gsub("|A.-|a", ""):gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):match("^%s*(.-)%s*$")
     safe(tooltip, title)
   end
   for _, kind in ipairs({ "MinimapMouseover", "Object" }) do
@@ -145,9 +157,17 @@ function ClientApi.BagConsumables()
     local name, _, _, _, minLevel, _, _, _, _, _, _, classId, subclassId = C_Item.GetItemInfo(id)
     if plain(classId) == 0 and plain(name) then
       local lines = {}
-      for _, line in ipairs(ClientApi.ItemTooltipLines("item:" .. id)) do lines[#lines + 1] = line.left end
-      list[#list + 1] = { id = id, name = plain(name), minLevel = plain(minLevel) or 0, subclass = plain(subclassId),
-        spell = ClientApi.ItemSpell(id), text = #lines > 0 and table.concat(lines, "\n") or nil }
+      for _, line in ipairs(ClientApi.ItemTooltipLines("item:" .. id)) do
+        lines[#lines + 1] = line.left
+      end
+      list[#list + 1] = {
+        id = id,
+        name = plain(name),
+        minLevel = plain(minLevel) or 0,
+        subclass = plain(subclassId),
+        spell = ClientApi.ItemSpell(id),
+        text = #lines > 0 and table.concat(lines, "\n") or nil,
+      }
     end
   end)
   return list
@@ -162,8 +182,12 @@ function ClientApi.BagItems()
   local questInfo = C_Container.GetContainerItemQuestInfo
   eachBagItem(function(id, bag, slot)
     local info = questInfo and questInfo(bag, slot)
-    list[#list + 1] = { id = id, spell = ClientApi.ItemSpell(id),
-      questId = info and plain(info.questID) or nil, active = info ~= nil and plain(info.isActive) == true }
+    list[#list + 1] = {
+      id = id,
+      spell = ClientApi.ItemSpell(id),
+      questId = info and plain(info.questID) or nil,
+      active = info ~= nil and plain(info.isActive) == true,
+    }
   end)
   return list
 end
@@ -173,7 +197,8 @@ function ClientApi.BagUsables()
   eachBagItem(function(id)
     local name, _, _, _, minLevel = C_Item.GetItemInfo(id)
     if plain(name) then
-      list[#list + 1] = { id = id, name = plain(name), minLevel = plain(minLevel) or 0, spell = ClientApi.ItemSpell(id) }
+      list[#list + 1] =
+        { id = id, name = plain(name), minLevel = plain(minLevel) or 0, spell = ClientApi.ItemSpell(id) }
     end
   end)
   return list
@@ -217,7 +242,8 @@ function ClientApi.ShowItemTooltip(owner, itemId, lines)
 end
 
 function ClientApi.ItemCount(itemId)
-  local count = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(itemId) or (GetItemCount and GetItemCount(itemId))
+  local count = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(itemId)
+    or (GetItemCount and GetItemCount(itemId))
   return plain(count) or 0
 end
 
@@ -236,8 +262,16 @@ function ClientApi.MerchantLinks()
 end
 
 function ClientApi.AuctionLinks()
-  if not (AuctionHouseFrame and AuctionHouseFrame:IsShown() and C_AuctionHouse
-    and type(C_AuctionHouse.GetBrowseResults) == "function") then return nil end
+  if
+    not (
+      AuctionHouseFrame
+      and AuctionHouseFrame:IsShown()
+      and C_AuctionHouse
+      and type(C_AuctionHouse.GetBrowseResults) == "function"
+    )
+  then
+    return nil
+  end
   local links = {}
   for _, result in ipairs(C_AuctionHouse.GetBrowseResults() or {}) do
     local key = result.itemKey
