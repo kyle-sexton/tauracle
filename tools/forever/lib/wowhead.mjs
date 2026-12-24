@@ -1,6 +1,5 @@
-import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 
 import { ParseError, parseListviews, parseMapperData } from "../../consensus.mjs";
 
@@ -325,24 +324,6 @@ export function parseEntityPage(type, html) {
   if (cappedHere.length) extra.cappedViews = cappedHere.sort();
   if (Object.keys(extra).length) fields.extra = extra;
   return fields;
-}
-
-export function writeAtomic(path, text) {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-  writeFileSync(tmp, text);
-  for (let tries = 0; ; tries += 1) {
-    try {
-      renameSync(tmp, path);
-      return;
-    } catch (error) {
-      if (!["EPERM", "EACCES", "EBUSY"].includes(error.code) || tries >= 20) {
-        rmSync(tmp, { force: true });
-        throw error;
-      }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
-    }
-  }
 }
 
 export const readJson = (path, fallback) =>

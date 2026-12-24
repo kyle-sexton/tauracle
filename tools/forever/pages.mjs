@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 
 import { repoRoot } from "../config.mjs";
 import { printLine } from "../print.mjs";
-import { fetchPage, liveOptions, rawBody } from "../web.mjs";
+import { fetchPage, liveOptions, rawBody, writeAtomic } from "../web.mjs";
 import { withRunLock } from "./lib/runlock.mjs";
 import {
   jsonlText,
@@ -15,7 +15,6 @@ import {
   parseEntityPage,
   readJson,
   readJsonl,
-  writeAtomic,
 } from "./lib/wowhead.mjs";
 
 const SOURCE = "wowhead-page";
