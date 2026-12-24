@@ -624,6 +624,29 @@ test('an item location placed only on its droppers friendly to both factions is 
   }
 });
 
+test("an item location on a friendly NPC whose own loot names the item is left out when the item's sources leave the drop out", () => {
+  const store = mkdtempSync(join(tmpdir(), 'tauracle-loot-'));
+  try {
+    const infantry = {
+      id: 15184,
+      fields: {
+        loot: [{ itemId: 3829 }],
+        spawns: [{ uiMapId: 1451, x: 47.8, y: 39.6 }],
+        extra: { react: [1, 1], classification: 1 },
+      },
+    };
+    const frostOil = { id: 3829, fields: { sources: [{ id: 3454, kind: 'craft' }] } };
+    writeFileSync(join(store, 'npc.jsonl'), JSON.stringify(infantry));
+    writeFileSync(join(store, 'item.jsonl'), JSON.stringify(frostOil));
+    const reject = itemPlacesOnFriendly(store);
+    const there = { value: [{ uiMapId: 1451, x: 0.478, y: 0.396 }] };
+    assert.equal(reject('713', 'location:item:3829', there), true, 'its loot names Frost Oil');
+    assert.equal(reject('1', 'location:item:6', there), false, 'its loot leaves item 6 out');
+  } finally {
+    rmSync(store, { recursive: true, force: true });
+  }
+});
+
 test("an item source that adds only a rare spawn's rare drop to an object that holds the item loses the mob and keeps the object; a common-rank mob, a likely drop or an unlikely object keeps both", () => {
   const store = mkdtempSync(join(tmpdir(), 'taur-rare-'));
   const jsonl = (name, rows) =>

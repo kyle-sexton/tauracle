@@ -558,9 +558,11 @@ ns.Events:On("ZONE_CHANGED_NEW_AREA", function()
   if RouteLine.step then RouteLine:Paint() end
 end)
 
-local queueRepaint = api.Coalesced(0.3, function() RouteLine:Paint() end)
+local queueRepaint
 ns.Events:On("QUEST_LOG_UPDATE", function()
-  if RouteLine.step then queueRepaint() end
+  if not RouteLine.step then return end
+  queueRepaint = queueRepaint or api.Coalesced(0.3, function() RouteLine:Paint() end)
+  queueRepaint()
 end)
 
 local function holdForCombat(held)
