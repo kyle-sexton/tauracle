@@ -13,6 +13,7 @@
 -- loads: addon/Tauracle/Display/Options.lua
 -- loads: addon/Tauracle/Features/Automation/Options.lua
 -- loads: addon/Tauracle/Features/Automation/Service.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -26,16 +27,18 @@ TauracleCharacter, TauracleJournal = { mode = "complete" }, nil
 ns.Journal:Init()
 
 local loaded = {}
-C_AddOns = { IsAddOnLoaded = function(name) return loaded[name] == true end }
-UnitGUID = function() return "Player-0000-00000001" end
+ns.TestGlobals.C_AddOns = { IsAddOnLoaded = function(name) return loaded[name] == true end }
+ns.TestGlobals.UnitGUID = function() return "Player-0000-00000001" end
 local function enhanceQoL(sellAllJunk)
-  EnhanceQoLDB = {
+  ns.TestGlobals.EnhanceQoLDB = {
     profileKeys = { ["Player-0000-00000001"] = "Default" },
     profileGlobal = "Default",
     profiles = { Default = { sellAllJunk = sellAllJunk } },
   }
 end
-local function dialogueUI(complete, gossip) DialogueUI_DB = { AutoCompleteQuest = complete, AutoSelectGossip = gossip } end
+local function dialogueUI(complete, gossip)
+  ns.TestGlobals.DialogueUI_DB = { AutoCompleteQuest = complete, AutoSelectGossip = gossip }
+end
 
 local did = {}
 api.ModifierHeld = function() return false end
@@ -83,8 +86,8 @@ describe("The other addons' settings", function()
       EnhanceQoL = { sellAllJunk = true },
       DialogueUI = { AutoCompleteQuest = false, AutoSelectGossip = true },
     })
-    EnhanceQoLDB.profileKeys = {}
-    EnhanceQoLDB.profiles = { Default = { sellAllJunk = false } }
+    ns.TestGlobals.EnhanceQoLDB.profileKeys = {}
+    ns.TestGlobals.EnhanceQoLDB.profiles = { Default = { sellAllJunk = false } }
     expect(api.OtherAddonAutomation().EnhanceQoL).to_equal({ sellAllJunk = false })
   end)
 end)

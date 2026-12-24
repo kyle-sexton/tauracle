@@ -250,8 +250,9 @@ describe("Setup steps on a second character of the account", function()
     local flow = character(shared)
     expect(flow:Current().canKeep).to_equal(false)
     expect(ns.Settings:AccountSetUp()).to_equal(false)
-    while not flow:Skip() do
-    end
+    repeat
+      local finished = flow:Skip()
+    until finished
     opened.finish(flow:Result())
     expect(wizardEntry().data.written).to_equal(0)
     expect(ns.Settings:AccountSetUp()).to_equal(true)

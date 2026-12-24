@@ -10,6 +10,7 @@
 -- loads: addon/Tauracle/Adapters/Settings/Memory.lua
 -- loads: addon/Tauracle/Features/Route/Options.lua
 -- loads: addon/Tauracle/Features/Leveling/Tracker.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -159,9 +160,9 @@ describe("The leveling tracker in play", function()
         },
       },
     })
-    GetXPExhaustion = function() return 39000 end
+    ns.TestGlobals.GetXPExhaustion = function() return 39000 end
     expect(extend.fn()[1].lines[2]).to_equal("Rested: the next 39000 experience from kills comes at double rate")
-    GetXPExhaustion = nil
+    ns.TestGlobals.GetXPExhaustion = nil
     ns.Settings:Set("levelingTracker", false)
     expect(extend.fn()).to_equal({})
   end)

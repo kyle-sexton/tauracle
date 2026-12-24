@@ -11,6 +11,7 @@
 -- loads: addon/Tauracle/Features/Quests/Spots.lua
 -- loads: addon/Tauracle/Features/Quests/Observed.lua
 -- loads: tests/lua/support/Journal.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -23,7 +24,7 @@ TauracleJournal = nil
 ns.Journal:Init()
 
 local log, objectives, onMap, mapId = {}, {}, {}, 1429
-C_QuestLog = {
+ns.TestGlobals.C_QuestLog = {
   GetQuestObjectives = function(questId) return objectives[questId] end,
   GetQuestsOnMap = function(uiMapId) return onMap[uiMapId] end,
 }
@@ -69,9 +70,9 @@ describe("ClientApi.QuestPoi", function()
     onMap[1429] = { { questID = 33, x = 0.42, y = 0.66 } }
     expect(api.QuestPoi(33, nil)).to_be_nil()
     local getter = C_QuestLog.GetQuestsOnMap
-    C_QuestLog.GetQuestsOnMap = nil
+    ns.TestGlobals.C_QuestLog.GetQuestsOnMap = nil
     expect(api.QuestPoi(33, 1429)).to_be_nil()
-    C_QuestLog.GetQuestsOnMap = getter
+    ns.TestGlobals.C_QuestLog.GetQuestsOnMap = getter
   end)
 end)
 
@@ -134,7 +135,7 @@ describe("The game's record of each quest in the log", function()
         clock = 1300
         log = { 33, 30 }
         objectives[30] = { row("Pendant of the Sea Lion: 0/1", "item", 0, 1) }
-        C_QuestLog.GetQuestsOnMap = nil
+        ns.TestGlobals.C_QuestLog.GetQuestsOnMap = nil
       end,
       quest = 30,
       want = {

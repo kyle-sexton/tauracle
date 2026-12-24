@@ -145,7 +145,7 @@ local function tipLines(q, o)
   local icon = ICON[o.kind]
   local lines = { { q.name }, { (icon and ("|T" .. icon .. ":12|t ") or "") .. Objectives.Text(o), 1, 1, 1 } }
   local where = Objectives.Where(o)
-  if where then lines[3] = { where.text, 0.7, 0.7, 0.7, once = true } end
+  if where then lines[3] = { where.text, 0.7, 0.7, 0.7, true } end
   return lines
 end
 
@@ -252,16 +252,16 @@ end
 local ORIGIN = { own = "where you finished it", seed = "where Next Step players finished it" }
 
 local function originLines(spot, origin, senders)
-  local names = spot.senders or {}
+  local senderNames = spot.senders or {}
   if origin == "unverified" then
     return {
-      { "Unverified: shared by " .. table.concat(names, ", "), 0.7, 0.7, 0.7 },
+      { "Unverified: shared by " .. table.concat(senderNames, ", "), 0.7, 0.7, 0.7 },
       { "Right-click: Seen it, Wrong spot", 0.5, 0.5, 0.5 },
     }
   end
   if origin == "shared" then
     local text = (senders or 0) >= 2 and string.format("where %d players in your group or guild finished it", senders)
-      or string.format("where %s finished it, checked by you", names[1] or "?")
+      or string.format("where %s finished it, checked by you", senderNames[1] or "?")
     return { { "Learned spot: " .. text, 0.6, 0.8, 1 }, { "Right-click: Wrong spot", 0.5, 0.5, 0.5 } }
   end
   return { { "Learned spot: " .. ORIGIN[origin], 0.6, 0.8, 1 } }
@@ -441,16 +441,16 @@ function Objectives:Refresh()
   self.byNpc = nil
   local only, scope = self:Scope()
   local pins = ns.Features:IsOn("questObjectives") and self:PinsFor(uiMapId, only, scope) or {}
-  local sources, seen, keys, dimmed = {}, {}, {}, 0
+  local sourceIds, seen, keys, dimmed = {}, {}, {}, 0
   for _, pin in ipairs(pins) do
     local id = pin.provenance and pin.provenance.sourceId
     if id and not seen[id] then
-      seen[id], sources[#sources + 1] = true, id
+      seen[id], sourceIds[#sourceIds + 1] = true, id
     end
     if pin.offRoute and not keys[pin.key] then dimmed = dimmed + 1 end
     keys[pin.key] = true
   end
-  table.sort(sources)
+  table.sort(sourceIds)
   ns.CombatQueue:Run(function()
     local count = ns.MapPins:Replace("objectives", pins)
     local shown = ns.MapPins:Shown("objectives")
@@ -462,7 +462,7 @@ function Objectives:Refresh()
       or uiMapId ~= self.mapId
     then
       self.count, self.scope, self.dimmed, self.shown = count, scope, dimmed, shown
-      self.mapId, self.sources = uiMapId, table.concat(sources, ",")
+      self.mapId, self.sources = uiMapId, table.concat(sourceIds, ",")
       self:Journal()
     end
   end)

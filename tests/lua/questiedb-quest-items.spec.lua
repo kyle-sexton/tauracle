@@ -20,7 +20,6 @@ local quests = {
 local items = { [10441] = { startQuest = 6981 }, [10327] = {} }
 local entity = ns.QuestieDBEntity
 TauracleQuestieDB = { Quest = entity(quests), Item = entity(items) }
-ns.ClientApi.Global = function(name) return _G[name] end
 local source = ns.SourceAdapters.QuestieDB.provides.QuestSource
 
 describe("QuestieDB quest items", function()

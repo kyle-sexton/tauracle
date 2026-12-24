@@ -541,7 +541,7 @@ describe("The route arrow on QuestieDB's places", function()
       },
     },
   }
-  local fake = {
+  local fakeQuestie = {
     id = "FakeQuestie",
     trust = "verified",
     probe = function() return true, "ok" end,
@@ -558,7 +558,7 @@ describe("The route arrow on QuestieDB's places", function()
     saved[name] = saved[name] or api[name]
     api[name] = fn
   end
-  local function world(uiMapId, x, y) return x * 10000, y * 10000, 1 end
+  local function world(_, x, y) return x * 10000, y * 10000, 1 end
   local function use(px, py)
     stub("MapToWorld", world)
     stub("PlayerWorldPosition", function() return px, py, 1 end)
@@ -568,10 +568,10 @@ describe("The route arrow on QuestieDB's places", function()
   end
   local real = ns.Sources
   local function sources()
-    local registry = ns.SourceRegistry.New()
-    registry:Register(fake)
-    registry:Load()
-    ns.Sources = registry
+    local questieOnly = ns.SourceRegistry.New()
+    questieOnly:Register(fakeQuestie)
+    questieOnly:Load()
+    ns.Sources = questieOnly
   end
   local function restore()
     for name, fn in pairs(saved) do

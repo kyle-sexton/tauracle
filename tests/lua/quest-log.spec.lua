@@ -200,7 +200,7 @@ describe("Objective pins", function()
       0.7,
       0.7,
       0.7,
-      once = true,
+      true,
     })
     expect(#drawn.objectives[1].lines).to_equal(2)
     local merged = ns.MapPins.TooltipLines({ drawn.objectives[2], drawn.objectives[2] })

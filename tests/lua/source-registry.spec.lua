@@ -22,7 +22,7 @@ local function source(id, trust, value, probe)
     id = id,
     trust = trust,
     probe = probe or function() return true, "ok" end,
-    provides = { QuestSource = { QuestName = function(_, questId) return value end } },
+    provides = { QuestSource = { QuestName = function() return value end } },
   }
 end
 

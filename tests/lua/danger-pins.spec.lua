@@ -149,8 +149,8 @@ describe("Dangerous mob near the step", function()
   end)
 
   it("finds the nearest threatening marked mob within 100 yards of the player or of the step's aim", function()
-    local nearest = function(level, places)
-      local row = ns.DangerPins.Nearest(rows(), 1429, level, places, yards)
+    local nearest = function(playerLevel, places)
+      local row = ns.DangerPins.Nearest(rows(), 1429, playerLevel, places, yards)
       return row and row.name
     end
     expect(nearest(10, { at(0.41, 0.41) })).to_equal("Ogre Mate")

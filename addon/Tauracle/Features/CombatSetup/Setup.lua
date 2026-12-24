@@ -376,12 +376,12 @@ local function skippedText(read)
 end
 
 local function snapshot()
-  local bars = {}
+  local actions = {}
   for slot = 1, 120 do
     local a = api.ActionAt(slot)
-    if a then bars[slot] = { kind = a.kind, id = a.id, name = a.name } end
+    if a then actions[slot] = { kind = a.kind, id = a.id, name = a.name } end
   end
-  return bars
+  return actions
 end
 
 local function shown(offer, slot, was)
@@ -622,16 +622,16 @@ function CS:PotionSections()
   for _, kind in ipairs({ "hpotion", "mpotion" }) do
     if CS.Strongest(kind, string.match(body, kind .. ":([%d|]+)"), items, level) then return {} end
   end
-  local env = { level = level }
+  local potionEnv = { level = level }
   local _, loaded = ask("NpcFlags")
   if loaded then
     local uiMapId, x, y = api.PlayerMapPosition()
-    env.here = uiMapId and { uiMapId = uiMapId, x = x, y = y }
-    env.faction = api.PlayerFaction()
-    env.vendors = function(id) return (ask("ItemVendors", id)) end
-    env.npc = function(id) return (ask("Npc", id)) end
+    potionEnv.here = uiMapId and { uiMapId = uiMapId, x = x, y = y }
+    potionEnv.faction = api.PlayerFaction()
+    potionEnv.vendors = function(id) return (ask("ItemVendors", id)) end
+    potionEnv.npc = function(id) return (ask("Npc", id)) end
   end
-  return { { title = "Potions", lines = { CS.BuyLine(string.match(body, "hpotion:([%d|]+)"), env) } } }
+  return { { title = "Potions", lines = { CS.BuyLine(string.match(body, "hpotion:([%d|]+)"), potionEnv) } } }
 end
 
 ns.Events:On("PLAYER_LOGIN", function()
@@ -652,10 +652,10 @@ end
 function CS:Undo()
   ns.CombatQueue:Run(function()
     local s = state()
-    local bars = type(s.barsBefore) == "table" and type(s.barsAfter) == "table"
+    local hasBars = type(s.barsBefore) == "table" and type(s.barsAfter) == "table"
     local lootAfter = type(s.lootAfter) == "table" and s.lootAfter or nil
-    if not bars and not lootAfter then return report({ "No setup to undo." }) end
-    local plan = bars and CS.Restore(s.barsBefore, s.barsAfter, api.ActionAt)
+    if not hasBars and not lootAfter then return report({ "No setup to undo." }) end
+    local plan = hasBars and CS.Restore(s.barsBefore, s.barsAfter, api.ActionAt)
       or { clears = {}, places = {}, changed = {}, skipped = {} }
     for _, slot in ipairs(plan.clears) do
       api.ClearAction(slot)
@@ -807,10 +807,10 @@ local function changed(kind)
 end
 
 local probedAt
-function CS:ProbeVitals(login)
+function CS:ProbeVitals(atLogin)
   local now = api.Now()
-  if not login and probedAt and now - probedAt < 60 then return end
-  if not (login or eatBody and string.find(eatBody, "/use", 1, true)) then return end
+  if not atLogin and probedAt and now - probedAt < 60 then return end
+  if not (atLogin or eatBody and string.find(eatBody, "/use", 1, true)) then return end
   if not state().confirmed then return end
   probedAt = now
   local _, _, healthHidden = api.PlayerHealth()
@@ -830,7 +830,7 @@ function CS:ProbeVitals(login)
       tostring(said.mana)
     )
   end
-  ns.Journal:Append("vitals-probe", login and "login" or "minute", {
+  ns.Journal:Append("vitals-probe", atLogin and "login" or "minute", {
     health = count("health", now),
     mana = count("mana", now),
     healthAgo = changedAt.health and now - changedAt.health or -1,

@@ -17,6 +17,7 @@
 -- loads: addon/Tauracle/Features/Quests/Spots.lua
 -- loads: addon/Tauracle/Features/Quests/Share.lua
 -- loads: addon/Tauracle/Features/Quests/Sync.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
@@ -142,11 +143,12 @@ describe("A shared spot", function()
 
   it("reads the realm from GetRealmName when the normalized name is missing", function()
     local saved = { GetNormalizedRealmName, GetRealmName }
-    GetNormalizedRealmName, GetRealmName = function() return nil end, function() return "Home Realm" end
+    ns.TestGlobals.GetNormalizedRealmName, ns.TestGlobals.GetRealmName =
+      function() return nil end, function() return "Home Realm" end
     expect(gamePlayerRealm()).to_equal("HomeRealm")
     expect(Share.IsSelf("Turok Home Realm", "Turok", gamePlayerRealm())).to_equal(true)
     expect(Share.IsSelf("Turok-Otherrealm", "Turok", gamePlayerRealm())).to_equal(false)
-    GetNormalizedRealmName, GetRealmName = saved[1], saved[2]
+    ns.TestGlobals.GetNormalizedRealmName, ns.TestGlobals.GetRealmName = saved[1], saved[2]
   end)
 
   it("is refused outside the objective's spawn area, and for an objective QuestieDB has no spawns for", function()
@@ -412,7 +414,7 @@ describe("Sending", function()
   it("keeps sending after the game refuses a message", function()
     local stubSend, scheduled, calls = api.SendAddon, {}, 0
     api.After = function(_, fn) scheduled[#scheduled + 1] = fn end
-    C_ChatInfo = {
+    ns.TestGlobals.C_ChatInfo = {
       SendAddonMessage = function(_, _, channel)
         calls = calls + 1
         if calls == 1 then error("throttled") end

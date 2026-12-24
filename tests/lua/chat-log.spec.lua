@@ -11,6 +11,7 @@
 -- loads: addon/Tauracle/Adapters/Settings/Memory.lua
 -- loads: addon/Tauracle/Features/Settings/Options.lua
 -- loads: addon/Tauracle/Features/Settings/Service.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -24,7 +25,7 @@ ns.Journal:Init()
 ns.Settings:Use(ns.SettingsAdapters.Memory.New())
 
 local logging, calls = false, 0
-LoggingChat = function(on)
+ns.TestGlobals.LoggingChat = function(on)
   if on ~= nil then
     calls = calls + 1
     logging = on
@@ -60,7 +61,7 @@ describe("Write the game's chat log", function()
   end)
 
   it("journals the log as off on a client without LoggingChat", function()
-    LoggingChat = nil
+    ns.TestGlobals.LoggingChat = nil
     ns.Settings:Set("chatLog", true)
     ns.Events:Dispatch("PLAYER_LOGIN")
     expect(last().data).to_equal({ on = false })

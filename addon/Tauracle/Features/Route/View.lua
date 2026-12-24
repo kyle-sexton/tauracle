@@ -295,8 +295,8 @@ function Route:View(step, ctx, st, waiting, note, now)
         and e.questId
         and ns.RoutePort.Element(e, ctx, st) == "open"
         and questName(e.questId)
-      local finish = name and "Finish " .. name
-      if finish and parts[#parts] ~= finish then parts[#parts + 1] = finish end
+      local finishText = name and "Finish " .. name
+      if finishText and parts[#parts] ~= finishText then parts[#parts + 1] = finishText end
     end
   end
   local view = {

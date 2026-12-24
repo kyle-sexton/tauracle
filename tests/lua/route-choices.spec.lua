@@ -30,8 +30,8 @@ local slash = {}
 api.Now = function() return 100 end
 api.Clock = function(t) return "t" .. t end
 api.InCombat = function() return false end
-api.RegisterSlash = function(_, command, handler) slash[command] = handler end
-api.NameBinding = function() end
+api.RegisterSlash = function(command, handler) slash[command] = handler end
+api.NameWindowBinding = function() end
 api.PlayerMapId = function() return nil end
 api.QuestLogIds = function() return {} end
 api.MapName = function(id) return ({ [1412] = "Mulgore", [1413] = "The Barrens" })[id] end

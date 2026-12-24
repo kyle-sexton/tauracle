@@ -39,7 +39,7 @@ local function fake()
   object.SetShown = function(self, shown) self.shown = shown == true end
   object.IsShown = function(self) return self.shown end
   object.SetPoint = function(self, ...) self.points[#self.points + 1] = { ... } end
-  object.GetPoint = function(self) return "TOPLEFT", nil, "BOTTOMLEFT", 300, 700 end
+  object.GetPoint = function() return "TOPLEFT", nil, "BOTTOMLEFT", 300, 700 end
   object.ClearAllPoints = function(self) self.points = {} end
   object.SetScript = function(self, name, fn) self.scripts[name] = fn end
   object.GetStringHeight = function(self)

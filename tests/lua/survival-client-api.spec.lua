@@ -1,11 +1,13 @@
 -- loads: addon/Tauracle/Core/Boot.lua
 -- loads: addon/Tauracle/Core/ClientApi/Base.lua
 -- loads: addon/Tauracle/Core/ClientApi/Survival.lua
+-- loads: tests/lua/support/Globals.lua
 
-local api = __addon_ns.ClientApi
+local ns = __addon_ns
+local api = ns.ClientApi
 local hidden = false
-UnitHealth = function() return hidden and "secret-health" or 40 end
-UnitHealthMax = function() return 200 end
+ns.TestGlobals.UnitHealth = function() return hidden and "secret-health" or 40 end
+ns.TestGlobals.UnitHealthMax = function() return 200 end
 
 describe("ClientApi health for the survival alerts", function()
   it("gives health and maximum when the client has no issecretvalue", function()
@@ -14,7 +16,7 @@ describe("ClientApi health for the survival alerts", function()
   end)
 
   it("gives nothing but the secret flag when issecretvalue marks health secret", function()
-    issecretvalue = function(v) return v == "secret-health" end
+    ns.TestGlobals.issecretvalue = function(v) return v == "secret-health" end
     hidden = true
     expect({ api.PlayerHealth() }).to_equal({ nil, nil, true })
     hidden = false
@@ -25,8 +27,8 @@ describe("ClientApi health for the survival alerts", function()
 
   it("builds one step curve per threshold, 1 below it and 0 from it, and passes it to UnitHealthPercent", function()
     local built = {}
-    Enum = { LuaCurveType = { Step = "step" } }
-    C_CurveUtil = {
+    ns.TestGlobals.Enum = { LuaCurveType = { Step = "step" } }
+    ns.TestGlobals.C_CurveUtil = {
       CreateCurve = function()
         local curve = { points = {} }
         function curve:SetType(t) self.type = t end
@@ -35,7 +37,7 @@ describe("ClientApi health for the survival alerts", function()
         return curve
       end,
     }
-    UnitHealthPercent = function(unit, _, curve) return { unit = unit, curve = curve } end
+    ns.TestGlobals.UnitHealthPercent = function(unit, _, curve) return { unit = unit, curve = curve } end
     local first = api.HealthAlpha(0.2)
     local again = api.HealthAlpha(0.2)
     expect(#built).to_equal(1)

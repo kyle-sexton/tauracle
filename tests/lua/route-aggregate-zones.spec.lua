@@ -492,7 +492,7 @@ describe("Aggregate adapter", function()
     planned({
       band(28, 32, ASHENVALE, { at("accept", 1, ASHENVALE, 0.5) }),
       band(28, 32, BARRENS, { at("accept", 2, BARRENS, 0.5) }),
-    }, { level = 30, uiMapId = ASHENVALE }, function(_, player, steps)
+    }, { level = 30, uiMapId = ASHENVALE }, function(_, _, steps)
       local ctx = select(2, steps())
       local function lead(uiMapId, led)
         ctx.uiMapId, ctx.led = uiMapId, led
@@ -510,7 +510,7 @@ describe("Aggregate adapter", function()
     planned({
       band(28, 32, ASHENVALE, { at("accept", 1, ASHENVALE, 0.5) }),
       band(28, 32, BARRENS, { at("accept", 2, BARRENS, 0.5) }),
-    }, { level = 30, uiMapId = ASHENVALE }, function(_, player, steps)
+    }, { level = 30, uiMapId = ASHENVALE }, function(_, _, steps)
       local ctx = select(2, steps())
       local function lead(uiMapId, saved)
         ctx.uiMapId, ctx.led, ctx.lead = uiMapId, "none", saved

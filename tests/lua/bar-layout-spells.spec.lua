@@ -4,6 +4,7 @@
 -- loads: addon/Tauracle/Features/BarLayout/Service.lua
 -- loads: addon/Tauracle/Features/BarLayout/PreviewText.lua
 -- loads: tests/lua/support/BarLayout.lua
+-- loads: tests/lua/support/Globals.lua
 -- loads: tests/lua/support/BarLayoutTable.lua
 -- json: data/research/bar-roles.json __roles
 -- json: data/research/druid-feral.json __feral
@@ -117,21 +118,21 @@ describe("bar layout: not placed only when the page shows the spell nowhere", fu
       casts = {},
     })
   end
-  local function listed(result, c)
+  local function listedAsUnplaced(result, c)
     return has(result.notPlaced, function(n) return n.name == c.spell and string.sub(n.why, 1, #c.label) == c.label end)
   end
   for _, c in ipairs(CASES) do
     it(
       c.label .. ": " .. c.spell .. " on key 11 at the same rank is not listed as not placed",
-      function() expect(listed(propose(c, c.top), c)).to_equal(false) end
+      function() expect(listedAsUnplaced(propose(c, c.top), c)).to_equal(false) end
     )
     it(
       c.label .. ": " .. c.spell .. " on key 11 at a lower rank is not listed as not placed",
-      function() expect(listed(propose(c, c.lower), c)).to_equal(false) end
+      function() expect(listedAsUnplaced(propose(c, c.lower), c)).to_equal(false) end
     )
     it(
       c.label .. ": " .. c.spell .. " nowhere on the page is listed as not placed",
-      function() expect(listed(propose(c, nil), c)).to_equal(true) end
+      function() expect(listedAsUnplaced(propose(c, nil), c)).to_equal(true) end
     )
   end
 end)

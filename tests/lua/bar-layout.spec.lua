@@ -5,6 +5,7 @@
 -- loads: addon/Tauracle/Features/BarLayout/Service.lua
 -- loads: addon/Tauracle/Features/BarLayout/PreviewText.lua
 -- loads: tests/lua/support/BarLayout.lua
+-- loads: tests/lua/support/Globals.lua
 -- loads: tests/lua/support/BarLayoutTable.lua
 -- json: data/research/bar-roles.json __roles
 -- json: data/research/druid-feral.json __feral
@@ -74,19 +75,19 @@ describe("bar layout table: no spell a page's TAUR macro names stays on keys 1 t
         visited = visited + 1
         for _, full in ipairs({ false, true }) do
           local plain = tableInput(spec, full)
-          local base, names = (page.page - 1) * 12, {}
+          local slotBase, names = (page.page - 1) * 12, {}
           for name in pairs(namedOn(plain, page)) do
             names[#names + 1] = name
           end
           table.sort(names)
           local free = {}
           for k = 1, 5 do
-            if not plain.actions[base + k] then free[#free + 1] = base + k end
+            if not plain.actions[slotBase + k] then free[#free + 1] = slotBase + k end
           end
           local cases = { { label = "as combat setup leaves them" } }
           for _, name in ipairs(names) do
             for _, slot in ipairs(free) do
-              cases[#cases + 1] = { label = name .. " on key " .. (slot - base), seed = { [slot] = name } }
+              cases[#cases + 1] = { label = name .. " on key " .. (slot - slotBase), seed = { [slot] = name } }
             end
           end
           if #names > 0 and #free > 0 then

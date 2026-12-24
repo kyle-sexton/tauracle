@@ -231,7 +231,7 @@ describe("Bar layout preview in the game", function()
 
   it("says in the Tools tab when the plan has no bar roles", function()
     local reported
-    ns.Facade:Register("Window", { Report = function(_, tab, title, lines) reported = lines[1] end })
+    ns.Facade:Register("Window", { Report = function(_, _, _, lines) reported = lines[1] end })
     ns.GeneratedPlan = {}
     ns.Facade.BarLayout:Preview()
     expect(reported).to_equal("No bar roles in the plan: run node tools/plan.mjs, then /reload.")

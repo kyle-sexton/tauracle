@@ -104,24 +104,40 @@ export async function readNextStep(dir) {
 }
 
 const naturalKey = (a, b) => a.localeCompare(b, "en", { numeric: true });
-const fields = (table) =>
+const luaString = (text) => {
+  const quoted = JSON.stringify(text);
+  if (text.split('"').length <= text.split("'").length) return quoted;
+  return `'${quoted.slice(1, -1).replaceAll('\\"', '"').replaceAll("'", "\\'")}'`;
+};
+const fieldHead = (k) => `${/^[A-Za-z_]\w*$/.test(k) ? k : `[${luaString(k)}]`} = `;
+const fields = (table, literal) =>
   Object.keys(table)
     .sort(naturalKey)
-    .map((k) => `${/^[A-Za-z_]\w*$/.test(k) ? k : `[${JSON.stringify(k)}]`} = ${inline(table[k])}`);
-const inline = (v) => {
-  if (!v || typeof v !== "object") return typeof v === "string" ? JSON.stringify(v) : String(v);
-  const entries = Array.isArray(v) ? v.map(inline) : fields(v);
-  return entries.length ? `{ ${entries.join(", ")} }` : "{}";
+    .map((k) => literal(fieldHead(k), table[k]));
+const inline = (head, v) => {
+  if (!v || typeof v !== "object")
+    return `${head}${typeof v === "string" ? luaString(v) : String(v)}`;
+  const entries = Array.isArray(v) ? v.map((x) => inline("", x)) : fields(v, inline);
+  return `${head}${entries.length ? `{ ${entries.join(", ")} }` : "{}"}`;
 };
 const onePerLine = (entries, indent) =>
   entries.length
     ? ["{", ...entries.map((entry) => `${indent}  ${entry},`), `${indent}}`].join("\n")
     : "{}";
+const STYLUA_COLUMN_WIDTH = 120;
+const row = (indent) => (head, v) => {
+  const line = inline(head, v);
+  const fits = Buffer.byteLength(`${indent}${line},`) <= STYLUA_COLUMN_WIDTH;
+  if (fits || !v || typeof v !== "object") return line;
+  const deeper = row(`${indent}  `);
+  const entries = Array.isArray(v) ? v.map((x) => deeper("", x)) : fields(v, deeper);
+  return `${head}${onePerLine(entries, indent)}`;
+};
 const keyed = (table, literal) =>
   onePerLine(
     Object.keys(table)
       .sort(naturalKey)
-      .map((k) => `[${JSON.stringify(k)}] = ${literal(table[k])}`),
+      .map((k) => literal(`[${luaString(k)}] = `, table[k])),
     "  ",
   );
 
@@ -132,15 +148,25 @@ export function seedLua(seed) {
     "-- with their instance; docks and crossings are zone map percent on Questie area ids.",
     "local _, ns = ...",
     "ns.NextStepSeed = {",
-    `  version = ${JSON.stringify(seed.version)},`,
-    `  spots = ${keyed(seed.spots, inline)},`,
-    `  entrances = ${keyed(seed.entrances, (points) => onePerLine(points.map(inline), "    "))},`,
-    `  notes = ${keyed(seed.notes, inline)},`,
+    `  version = ${luaString(seed.version)},`,
+    `  spots = ${keyed(seed.spots, row("    "))},`,
+    `  entrances = ${keyed(
+      seed.entrances,
+      (head, points) =>
+        `${head}${onePerLine(
+          points.map((point) => row("      ")("", point)),
+          "    ",
+        )}`,
+    )},`,
+    `  notes = ${keyed(seed.notes, row("    "))},`,
     `  ports = ${onePerLine(
-      seed.ports.map((port) => onePerLine(fields(port), "    ")),
+      seed.ports.map((port) => onePerLine(fields(port, row("      ")), "    ")),
       "  ",
     )},`,
-    `  crossings = ${onePerLine(seed.crossings.map(inline), "  ")},`,
+    `  crossings = ${onePerLine(
+      seed.crossings.map((crossing) => row("    ")("", crossing)),
+      "  ",
+    )},`,
     "}",
     'ns.Boot:Step("Sources\\\\NextStep\\\\Data.lua")',
     "",

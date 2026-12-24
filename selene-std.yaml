@@ -1,316 +1,414 @@
 base: standards-lua
 globals:
-  AbandonQuest: { any: true }
-  AcceptQuest: { any: true }
-  AuctionHouseFrame: { any: true }
-  C_AddOns: { any: true }
-  C_AuctionHouse: { any: true }
-  C_CVar: { any: true }
-  C_ChatInfo: { any: true }
-  C_ClassTalents: { any: true }
-  C_CombatLog: { any: true }
-  C_Container: { any: true }
-  C_CurveUtil: { any: true }
-  C_DeathInfo: { any: true }
-  C_EventUtils: { any: true }
-  C_GossipInfo: { any: true }
-  C_GuildInfo: { any: true }
-  C_Item: { any: true }
-  C_Map: { any: true }
-  C_MerchantFrame: { any: true }
-  C_Minimap: { any: true }
-  C_MountJournal: { any: true }
-  C_NamePlate: { any: true }
-  C_PlayerInfo: { any: true }
-  C_QuestLog: { any: true }
-  C_Reputation: { any: true }
-  C_SkillInfo: { any: true }
-  C_SpecializationInfo: { any: true }
-  C_Spell: { any: true }
-  C_SpellBook: { any: true }
-  C_Timer: { any: true }
-  C_TooltipInfo: { any: true }
-  C_Trainer: { any: true }
-  C_Traits: { any: true }
-  C_UnitAuras: { any: true }
-  CanDualWield: { any: true }
-  CanInspect: { any: true }
-  CastSpellByName: { any: true }
-  ChatEdit_InsertLink: { any: true }
-  ClearCursor: { any: true }
-  ClearInspectPlayer: { any: true }
-  CombatLogGetCurrentEventInfo: { any: true }
-  CompleteQuest: { any: true }
-  ConfirmBinder: { any: true }
-  Constants: { any: true }
-  CreateFrame: { any: true }
-  CreateMacro: { any: true }
-  CreateVector2D: { any: true }
-  DAMAGE_TEMPLATE: { any: true }
-  DAMAGE_TEMPLATE_WITH_SCHOOL: { any: true }
-  DEFAULT_CHAT_FRAME: { any: true }
-  DeleteMacro: { any: true }
-  DialogueUI_DB: { any: true }
-  ERR_NEWTAXIPATH: { any: true }
-  EUI_ClassicTalents: { any: true }
-  EditMacro: { any: true }
-  EnhanceQoLDB: { any: true }
-  Enum: { any: true }
-  EventRegistry: { any: true }
-  FALL: { any: true }
-  FlashClientIcon: { any: true }
-  GROUP_DEATH: { any: true }
-  GameTooltip: { any: true }
-  GetActionInfo: { any: true }
-  GetActionText: { any: true }
-  GetActiveQuestID: { any: true }
-  GetActiveTitle: { any: true }
-  GetAddOnMemoryUsage: { any: true }
-  GetAvailableQuestInfo: { any: true }
-  GetBindLocation: { any: true }
-  GetBindingAction: { any: true }
-  GetBindingKey: { any: true }
-  GetCoinTextureString: { any: true }
-  GetComboPoints: { any: true }
-  GetCurrentBindingSet: { any: true }
-  GetCursorInfo: { any: true }
-  GetCursorPosition: { any: true }
-  GetGuildRosterInfo: { any: true }
-  GetInstanceInfo: { any: true }
-  GetInventoryItemLink: { any: true }
-  GetItemCooldown: { any: true }
-  GetItemCount: { any: true }
-  GetItemSpell: { any: true }
-  GetLocale: { any: true }
-  GetLootRollItemLink: { any: true }
-  GetLootSlotLink: { any: true }
-  GetMacroIndexByName: { any: true }
-  GetMacroInfo: { any: true }
-  GetMaxPlayerLevel: { any: true }
-  GetMerchantItemLink: { any: true }
-  GetMerchantNumItems: { any: true }
-  GetMirrorTimerProgress: { any: true }
-  GetMoney: { any: true }
-  GetNormalizedRealmName: { any: true }
-  GetNumActiveQuests: { any: true }
-  GetNumAvailableQuests: { any: true }
-  GetNumGroupMembers: { any: true }
-  GetNumGuildMembers: { any: true }
-  GetNumLootItems: { any: true }
-  GetNumMacros: { any: true }
-  GetNumQuestChoices: { any: true }
-  GetNumQuestLogChoices: { any: true }
-  GetNumQuestLogEntries: { any: true }
-  GetNumQuestLogRewards: { any: true }
-  GetNumRoutes: { any: true }
-  GetNumShapeshiftForms: { any: true }
-  GetNumSpecGroups: { any: true }
-  GetNumSubgroupMembers: { any: true }
-  GetNumTalentTabs: { any: true }
-  GetNumTalents: { any: true }
-  GetNumTrainerServices: { any: true }
-  GetPlayerFacing: { any: true }
-  GetQuestGreenRange: { any: true }
-  GetQuestID: { any: true }
-  GetQuestItemLink: { any: true }
-  GetQuestLogItemLink: { any: true }
-  GetQuestLogLeaderBoard: { any: true }
-  GetQuestLogRewardMoney: { any: true }
-  GetQuestLogSelection: { any: true }
-  GetQuestLogSpecialItemInfo: { any: true }
-  GetQuestLogTitle: { any: true }
-  GetQuestPOIBlobCount: { any: true }
-  GetQuestReward: { any: true }
-  GetRealmName: { any: true }
-  GetShapeshiftForm: { any: true }
-  GetShapeshiftFormInfo: { any: true }
-  GetSpecializationInfoForClassID: { any: true }
-  GetSubZoneText: { any: true }
-  GetTalentInfo: { any: true }
-  GetTalentTabInfo: { any: true }
-  GetTime: { any: true }
-  GetTrainerServiceCost: { any: true }
-  GetTrainerServiceInfo: { any: true }
-  GetTrainerServiceTypeFilter: { any: true }
-  GetUnspentTalentPoints: { any: true }
-  GetXPExhaustion: { any: true }
-  GetZoneText: { any: true }
-  GossipFrame: { any: true }
-  GuildRoster: { any: true }
-  H: { any: true }
-  HasAction: { any: true }
-  HaveQuestData: { any: true }
-  ITEM_CLASSES_ALLOWED: { any: true }
-  ITEM_MIN_SKILL: { any: true }
-  ITEM_RANDOM_ENCHANT: { any: true }
-  ITEM_REQ_REPUTATION: { any: true }
-  ITEM_UNIQUE: { any: true }
-  ITEM_UNIQUE_EQUIPPABLE: { any: true }
-  InCombatLockdown: { any: true }
-  InspectFrame: { any: true }
-  IsAddOnLoaded: { any: true }
-  IsControlKeyDown: { any: true }
-  IsInGroup: { any: true }
-  IsInGuild: { any: true }
-  IsInInstance: { any: true }
-  IsInRaid: { any: true }
-  IsIndoors: { any: true }
-  IsQuestCompletable: { any: true }
-  IsQuestComplete: { any: true }
-  IsShiftKeyDown: { any: true }
-  IsTradeskillTrainer: { any: true }
-  LibStub: { any: true }
-  LoadAddOn: { any: true }
-  LoggingChat: { any: true }
-  MAX_ACCOUNT_MACROS: { any: true }
-  MAX_CHARACTER_MACROS: { any: true }
-  MenuUtil: { any: true }
-  MerchantFrame: { any: true }
-  Minimap: { any: true }
-  NUM_GROUP_LOOT_FRAMES: { any: true }
-  NotifyInspect: { any: true }
-  NumTaxiNodes: { any: true }
-  OVER_LEVEL_PULL: { any: true }
-  ObjectiveTrackerFrame: { any: true }
-  OpenWorldMap: { any: true }
-  PawnGetItemData: { any: true }
-  PawnGetSingleValueFromItem: { any: true }
-  PawnIsItemAnUpgrade: { any: true }
-  PickupAction: { any: true }
-  PickupItem: { any: true }
-  PickupMacro: { any: true }
-  PickupSpell: { any: true }
-  PlaceAction: { any: true }
-  PlaySound: { any: true }
-  PlayerSpellsFrame: { any: true }
-  QuestFrame: { any: true }
-  QuestInfoRewardsFrame: { any: true }
-  QuestPOIGetIconInfo: { any: true }
-  SINGLE_DAMAGE_TEMPLATE: { any: true }
-  SOUNDKIT: { any: true }
-  SPEED: { any: true }
-  SaveBindings: { any: true }
-  SelectActiveQuest: { any: true }
-  SelectAvailableQuest: { any: true }
-  SelectQuestLogEntry: { any: true }
-  SetAbandonQuest: { any: true }
-  SetBinding: { any: true }
-  SetBindingMacro: { any: true }
-  Settings: { any: true }
-  SettingsPanel: { any: true }
-  ShowUIPanel: { any: true }
-  SlashCmdList: { any: true }
-  SpellBookFrame: { any: true }
-  StaticPopup_Hide: { any: true }
-  TakeTaxiNode: { any: true }
-  Tauracle: { any: true }
-  TauracleAccountSettings: { any: true }
-  TauracleCharacter: { any: true }
-  TauracleData: { any: true }
-  TauracleDump: { any: true }
-  TauracleJournal: { any: true }
-  TauracleQuestieDB: { any: true }
-  TaxiGetDestX: { any: true }
-  TaxiGetDestY: { any: true }
-  TaxiGetNodeSlot: { any: true }
-  TaxiNodeGetType: { any: true }
-  TaxiNodeName: { any: true }
-  TaxiNodeOnButtonEnter: { any: true }
-  TaxiNodePosition: { any: true }
-  TooltipDataProcessor: { any: true }
-  UIParent: { any: true }
-  UISpecialFrames: { any: true }
-  UnitCanAssist: { any: true }
-  UnitCanAttack: { any: true }
-  UnitCharacterPoints: { any: true }
-  UnitClass: { any: true }
-  UnitClassification: { any: true }
-  UnitExists: { any: true }
-  UnitFactionGroup: { any: true }
-  UnitGUID: { any: true }
-  UnitGroupRolesAssigned: { any: true }
-  UnitHealth: { any: true }
-  UnitHealthMax: { any: true }
-  UnitHealthPercent: { any: true }
-  UnitInParty: { any: true }
-  UnitInRange: { any: true }
-  UnitIsConnected: { any: true }
-  UnitIsDead: { any: true }
-  UnitIsDeadOrGhost: { any: true }
-  UnitIsGhost: { any: true }
-  UnitIsUnit: { any: true }
-  UnitIsVisible: { any: true }
-  UnitLevel: { any: true }
-  UnitName: { any: true }
-  UnitOnTaxi: { any: true }
-  UnitPower: { any: true }
-  UnitPowerMax: { any: true }
-  UnitRace: { any: true }
-  UnitSex: { any: true }
-  UnitXP: { any: true }
-  UnitXPMax: { any: true }
-  UpdateAddOnMemoryUsage: { any: true }
-  WEAPON_SPEED: { any: true }
-  WorldMapFrame: { any: true }
-  __addon_ns: { any: true }
-  __arrows: { any: true }
-  __assess: { any: true }
-  __audit: { any: true }
-  __baseXp: { any: true }
-  __bench: { any: true }
-  __bestArmor: { any: true }
-  __class_druid_feral: { any: true }
-  __class_hunter_beast_mastery: { any: true }
-  __class_paladin_retribution: { any: true }
-  __class_priest_shadow: { any: true }
-  __class_rogue_combat: { any: true }
-  __class_warrior_arms: { any: true }
-  __clientMaps: { any: true }
-  __counts: { any: true }
-  __deferred: { any: true }
-  __element: { any: true }
-  __env: { any: true }
-  __envOnly: { any: true }
-  __faction: { any: true }
-  __factionRaces: { any: true }
-  __feral: { any: true }
-  __fitGuides: { any: true }
-  __fixture: { any: true }
-  __flights: { any: true }
-  __frames: { any: true }
-  __harness: { any: true }
-  __hunter: { any: true }
-  __known: { any: true }
-  __knownRaces: { any: true }
-  __limits: { any: true }
-  __maps: { any: true }
-  __model: { any: true }
-  __names: { any: true }
-  __need: { any: true }
-  __npcs: { any: true }
-  __ns: { any: true }
-  __options: { any: true }
-  __quests: { any: true }
-  __races: { any: true }
-  __replay: { any: true }
-  __roles: { any: true }
-  __route: { any: true }
-  __routes: { any: true }
-  __run: { any: true }
-  __runs: { any: true }
-  __shared: { any: true }
-  __threat: { any: true }
-  __walk: { any: true }
-  __warrior: { any: true }
-  __zones: { any: true }
-  bit: { any: true }
-  date: { any: true }
-  debugprofilestop: { any: true }
-  debugstack: { any: true }
-  describe: { any: true }
-  expect: { any: true }
-  hooksecurefunc: { any: true }
-  issecretvalue: { any: true }
-  it: { any: true }
-  table.unpack: { any: true }
-  time: { any: true }
+  AbandonQuest: { args: [] }
+  AcceptQuest: { args: [] }
+  AuctionHouseFrame.IsShown: { method: true, args: [] }
+  BINDING_NAME_TAURACLE_WINDOW: { property: full-write }
+  C_AddOns.GetAddOnMemoryUsage: { args: [{ type: any }] }
+  C_AddOns.IsAddOnLoaded: { args: [{ type: any }] }
+  C_AddOns.LoadAddOn: { args: [{ type: any }] }
+  C_AddOns.UpdateAddOnMemoryUsage: { args: [] }
+  C_AuctionHouse.GetBrowseResults: { args: [] }
+  C_CVar.GetCVar: { args: [{ type: string }] }
+  C_CVar.SetCVar: { args: [{ type: string }, { type: any, required: false }] }
+  C_ChatInfo.RegisterAddonMessagePrefix: { args: [{ type: string }] }
+  C_ChatInfo.SendAddonMessage: { args: [{ type: string }, { type: string }, { type: string, required: false }, { type: any, required: false }] }
+  C_ClassTalents.CommitConfig: { args: [{ type: number, required: false }] }
+  C_ClassTalents.GetActiveConfigID: { args: [] }
+  C_ClassTalents.GetLastSelectedSavedConfigID: { args: [{ type: number }] }
+  C_CombatLog.GetCurrentEventInfo: { args: [] }
+  C_Container.GetContainerItemID: { args: [{ type: number }, { type: number }] }
+  C_Container.GetContainerItemInfo: { args: [{ type: number }, { type: number }] }
+  C_Container.GetContainerItemLink: { args: [{ type: number }, { type: number }] }
+  C_Container.GetContainerItemQuestInfo: { args: [{ type: number }, { type: number }] }
+  C_Container.GetContainerNumSlots: { args: [{ type: number }] }
+  C_Container.GetItemCooldown: { args: [{ type: number }] }
+  C_CurveUtil.CreateCurve: { args: [] }
+  C_DeathInfo.GetCorpseMapPosition: { args: [{ type: number }] }
+  C_EventUtils.IsEventValid: { args: [{ type: string }] }
+  C_GossipInfo.GetActiveQuests: { args: [] }
+  C_GossipInfo.GetAvailableQuests: { args: [] }
+  C_GossipInfo.GetOptions: { args: [] }
+  C_GossipInfo.SelectActiveQuest: { args: [{ type: number }] }
+  C_GossipInfo.SelectAvailableQuest: { args: [{ type: number }] }
+  C_GossipInfo.SelectOption: { args: [{ type: number }, { type: string, required: false }, { type: bool, required: false }] }
+  C_GossipInfo.SelectOptionByIndex: { args: [{ type: number }, { type: string, required: false }, { type: bool, required: false }] }
+  C_GuildInfo.GuildRoster: { args: [] }
+  C_Item.GetItemCount: { args: [{ type: any }, { type: bool, required: false }, { type: bool, required: false }, { type: bool, required: false }, { type: bool, required: false }] }
+  C_Item.GetItemIconByID: { args: [{ type: any }] }
+  C_Item.GetItemInfo: { args: [{ type: any }] }
+  C_Item.GetItemInfoInstant: { args: [{ type: any }] }
+  C_Item.GetItemSpell: { args: [{ type: any }] }
+  C_Item.GetItemStats: { args: [{ type: string }] }
+  C_Item.PickupItem: { args: [{ type: any }] }
+  C_Map.GetAreaInfo: { args: [{ type: number }] }
+  C_Map.GetBestMapForUnit: { args: [{ type: string }] }
+  C_Map.GetMapInfo: { args: [{ type: number }] }
+  C_Map.GetMapPosFromWorldPos: { args: [{ type: number }, { type: any }, { type: number, required: false }] }
+  C_Map.GetPlayerMapPosition: { args: [{ type: number }, { type: string }] }
+  C_MerchantFrame.IsSellAllJunkEnabled: { args: [] }
+  C_MerchantFrame.SellAllJunkItems: { args: [] }
+  C_Minimap.GetNumTrackingTypes: { args: [] }
+  C_Minimap.GetTrackingInfo: { args: [{ type: number }] }
+  C_MountJournal.GetDisplayedMountInfo: { args: [{ type: number }] }
+  C_MountJournal.GetMountIDs: { args: [] }
+  C_MountJournal.GetMountInfoByID: { args: [{ type: number }] }
+  C_MountJournal.GetMountInfoExtraByID: { args: [{ type: number }] }
+  C_MountJournal.GetNumDisplayedMounts: { args: [] }
+  C_MountJournal.Pickup: { args: [{ type: number }] }
+  C_NamePlate.GetNamePlateForUnit: { args: [{ type: string }, { type: bool, required: false }] }
+  C_NamePlate.GetNamePlates: { args: [{ type: bool, required: false }] }
+  C_PlayerInfo.GetContentDifficultyQuestForPlayer: { args: [{ type: number }] }
+  C_QuestLog.AbandonQuest: { args: [] }
+  C_QuestLog.GetAllCompletedQuestIDs: { args: [] }
+  C_QuestLog.GetInfo: { args: [{ type: number }] }
+  C_QuestLog.GetLogIndexForQuestID: { args: [{ type: number }] }
+  C_QuestLog.GetNumQuestLogEntries: { args: [] }
+  C_QuestLog.GetQuestObjectives: { args: [{ type: number }] }
+  C_QuestLog.GetQuestTagInfo: { args: [{ type: number }] }
+  C_QuestLog.GetQuestWatchType: { args: [{ type: number }] }
+  C_QuestLog.GetQuestsOnMap: { args: [{ type: number }] }
+  C_QuestLog.GetSelectedQuest: { args: [] }
+  C_QuestLog.GetTrivialRange: { args: [] }
+  C_QuestLog.IsComplete: { args: [{ type: number }] }
+  C_QuestLog.IsFailed: { args: [{ type: number }] }
+  C_QuestLog.IsQuestFlaggedCompleted: { args: [{ type: number }] }
+  C_QuestLog.SetAbandonQuest: { args: [] }
+  C_QuestLog.SetSelectedQuest: { args: [{ type: number }] }
+  C_Reputation.GetFactionDataByID: { args: [{ type: number }] }
+  C_SkillInfo.GetSkillLineInfoByID: { args: [{ type: number }] }
+  C_SpecializationInfo.GetActiveSpecGroup: { args: [{ type: bool, required: false }, { type: bool, required: false }] }
+  C_SpecializationInfo.GetInspectSpecialization: { args: [{ type: string, required: false }] }
+  C_SpecializationInfo.GetNumSpecializationsForClassID: { args: [{ type: number }] }
+  C_SpecializationInfo.GetSpecialization: { args: [{ type: bool, required: false }, { type: bool, required: false }, { type: number, required: false }] }
+  C_SpecializationInfo.GetSpecializationInfo: { args: [{ type: number }, { type: bool, required: false }, { type: bool, required: false }, { type: string, required: false }, { type: number, required: false }, { type: number, required: false }, { type: number, required: false }] }
+  C_Spell.GetSpellInfo: { args: [{ type: any }] }
+  C_Spell.GetSpellLink: { args: [{ type: any }, { type: number, required: false }] }
+  C_Spell.GetSpellName: { args: [{ type: any }] }
+  C_Spell.GetSpellSubtext: { args: [{ type: any }] }
+  C_Spell.GetSpellTexture: { args: [{ type: any }] }
+  C_Spell.PickupSpell: { args: [{ type: any }] }
+  C_SpellBook.IsSpellInSpellBook: { args: [{ type: number }, { type: number, required: false }, { type: bool, required: false }] }
+  C_SpellBook.IsSpellKnown: { args: [{ type: number }, { type: number, required: false }] }
+  C_Timer.After: { args: [{ type: number }, { type: function }] }
+  C_Timer.NewTicker: { args: [{ type: number }, { type: function }, { type: number, required: false }] }
+  C_TooltipInfo.GetHyperlink: { args: [{ type: string }, { type: number, required: false }, { type: number, required: false }, { type: bool, required: false }] }
+  C_TooltipInfo.GetTrainerService: { args: [{ type: number }] }
+  C_Trainer.GetTrainerType: { args: [] }
+  C_Traits.ConfigHasStagedChanges: { args: [{ type: number }] }
+  C_Traits.GetConfigInfo: { args: [{ type: number }] }
+  C_Traits.GetDefinitionInfo: { args: [{ type: number }] }
+  C_Traits.GetEntryInfo: { args: [{ type: number }, { type: number }] }
+  C_Traits.GetGroupCurrencyInfo: { args: [{ type: number }, { type: table }] }
+  C_Traits.GetGroupDisplayInfoByTreeID: { args: [{ type: number }] }
+  C_Traits.GetNodeInfo: { args: [{ type: number }, { type: number }] }
+  C_Traits.GetTreeCurrencyInfo: { args: [{ type: number }, { type: number }, { type: bool }] }
+  C_Traits.GetTreeNodes: { args: [{ type: number }] }
+  C_Traits.PurchaseRank: { args: [{ type: number }, { type: number }] }
+  C_Traits.RollbackConfig: { args: [{ type: number }] }
+  C_UnitAuras.GetAuraDataBySpellName: { args: [{ type: string }, { type: string }, { type: string, required: false }] }
+  CanDualWield: { args: [] }
+  CanInspect: { args: [{ type: string }, { type: bool, required: false }] }
+  CastSpellByName: { args: [{ type: string }, { type: string, required: false }] }
+  ChatEdit_InsertLink: { args: [{ type: string }] }
+  ClassTalentFrame: { property: read-only }
+  ClearCursor: { args: [] }
+  ClearInspectPlayer: { args: [] }
+  CombatLogGetCurrentEventInfo: { args: [] }
+  CompleteQuest: { args: [] }
+  ConfirmBinder: { args: [] }
+  Constants.TraitConsts.STARTER_BUILD_TRAIT_CONFIG_ID: { property: read-only }
+  CreateFrame: { args: [{ type: string }, { type: string, required: false }, { type: any, required: false }, { type: string, required: false }, { type: number, required: false }] }
+  CreateMacro: { args: [{ type: string }, { type: any }, { type: string, required: false }, { type: bool, required: false }] }
+  CreateVector2D: { args: [{ type: number }, { type: number }] }
+  DAMAGE_TEMPLATE: { property: read-only }
+  DAMAGE_TEMPLATE_WITH_SCHOOL: { property: read-only }
+  DEFAULT_CHAT_FRAME.AddMessage: { method: true, args: [{ type: string }, { type: number, required: false }, { type: number, required: false }, { type: number, required: false }] }
+  DeleteMacro: { args: [{ type: any }] }
+  DialogueUI_DB.AutoCompleteQuest: { property: read-only }
+  DialogueUI_DB.AutoSelectGossip: { property: read-only }
+  ERR_NEWTAXIPATH: { property: read-only }
+  EUI_ClassicTalents: { property: read-only }
+  EditMacro: { args: [{ type: any }, { type: string, required: false }, { type: any, required: false }, { type: string, required: false }] }
+  EnhanceQoLDB.profileGlobal: { property: read-only }
+  EnhanceQoLDB.profileKeys: { property: read-only }
+  EnhanceQoLDB.profiles: { property: read-only }
+  Enum.LuaCurveType.Step: { property: read-only }
+  Enum.RelativeContentDifficulty: { property: read-only }
+  Enum.SpellBookItemType.Spell: { property: read-only }
+  Enum.SpellBookSpellBank.Pet: { property: read-only }
+  Enum.SpellBookSpellBank.Player: { property: read-only }
+  Enum.TooltipDataType.Item: { property: read-only }
+  Enum.TooltipDataType.Spell: { property: read-only }
+  Enum.TrainerType.General: { property: read-only }
+  EventRegistry.RegisterCallback: { method: true, args: [{ type: string }, { type: function }, { type: any, required: false }, { type: "...", required: false }] }
+  FALL: { property: read-only }
+  FlashClientIcon: { args: [] }
+  GROUP_DEATH: { property: read-only }
+  GameTooltip.IsForbidden: { method: true, args: [] }
+  GetActionInfo: { args: [{ type: number }] }
+  GetActionText: { args: [{ type: number }] }
+  GetActiveQuestID: { args: [{ type: number }] }
+  GetActiveTitle: { args: [{ type: number }] }
+  GetAddOnMemoryUsage: { args: [{ type: any }] }
+  GetAvailableQuestInfo: { args: [{ type: number }] }
+  GetBindLocation: { args: [] }
+  GetBindingAction: { args: [{ type: string }, { type: bool, required: false }] }
+  GetBindingKey: { args: [{ type: string }, { type: number, required: false }] }
+  GetCoinTextureString: { args: [{ type: number }, { type: number, required: false }] }
+  GetComboPoints: { args: [{ type: string }, { type: string }] }
+  GetCurrentBindingSet: { args: [] }
+  GetCursorInfo: { args: [] }
+  GetCursorPosition: { args: [] }
+  GetGuildRosterInfo: { args: [{ type: number }] }
+  GetInstanceInfo: { args: [] }
+  GetInventoryItemLink: { args: [{ type: string }, { type: number }] }
+  GetItemCooldown: { args: [{ type: any }] }
+  GetItemCount: { args: [{ type: any }, { type: bool, required: false }, { type: bool, required: false }, { type: bool, required: false }, { type: bool, required: false }] }
+  GetItemSpell: { args: [{ type: any }] }
+  GetLocale: { args: [] }
+  GetLootRollItemLink: { args: [{ type: number }] }
+  GetLootSlotLink: { args: [{ type: number }] }
+  GetMacroIndexByName: { args: [{ type: string }] }
+  GetMacroInfo: { args: [{ type: any }] }
+  GetMaxPlayerLevel: { args: [] }
+  GetMerchantItemLink: { args: [{ type: number }] }
+  GetMerchantNumItems: { args: [] }
+  GetMirrorTimerProgress: { args: [{ type: string }] }
+  GetMoney: { args: [] }
+  GetNormalizedRealmName: { args: [] }
+  GetNumActiveQuests: { args: [] }
+  GetNumAvailableQuests: { args: [] }
+  GetNumGroupMembers: { args: [{ type: number, required: false }] }
+  GetNumGuildMembers: { args: [] }
+  GetNumLootItems: { args: [] }
+  GetNumMacros: { args: [] }
+  GetNumQuestChoices: { args: [] }
+  GetNumQuestLogChoices: { args: [{ type: number }, { type: bool, required: false }] }
+  GetNumQuestLogEntries: { args: [] }
+  GetNumQuestLogRewards: { args: [{ type: number, required: false }] }
+  GetNumRoutes: { args: [{ type: number }] }
+  GetNumShapeshiftForms: { args: [] }
+  GetNumSpecGroups: { args: [{ type: bool, required: false }, { type: bool, required: false }] }
+  GetNumSubgroupMembers: { args: [{ type: number, required: false }] }
+  GetNumTalentTabs: { args: [{ type: bool, required: false }, { type: bool, required: false }] }
+  GetNumTalents: { args: [{ type: number }, { type: bool, required: false }, { type: bool, required: false }] }
+  GetNumTrainerServices: { args: [] }
+  GetPlayerFacing: { args: [] }
+  GetQuestGreenRange: { args: [{ type: string, required: false }] }
+  GetQuestID: { args: [] }
+  GetQuestItemLink: { args: [{ type: string }, { type: number }] }
+  GetQuestLogItemLink: { args: [{ type: string }, { type: number }, { type: number, required: false }] }
+  GetQuestLogLeaderBoard: { args: [{ type: number }, { type: number, required: false }] }
+  GetQuestLogRewardMoney: { args: [{ type: number, required: false }] }
+  GetQuestLogSelection: { args: [] }
+  GetQuestLogSpecialItemInfo: { args: [{ type: number }] }
+  GetQuestLogTitle: { args: [{ type: number }] }
+  GetQuestPOIBlobCount: { args: [{ type: number }] }
+  GetQuestReward: { args: [{ type: number }] }
+  GetRealmName: { args: [] }
+  GetShapeshiftForm: { args: [{ type: bool, required: false }] }
+  GetShapeshiftFormInfo: { args: [{ type: number }] }
+  GetSpecializationInfoForClassID: { args: [{ type: number }, { type: number }, { type: number, required: false }] }
+  GetSubZoneText: { args: [] }
+  GetTalentInfo: { args: [{ type: number }, { type: number }, { type: bool, required: false }, { type: bool, required: false }, { type: number, required: false }] }
+  GetTalentTabInfo: { args: [{ type: number }, { type: bool, required: false }, { type: bool, required: false }, { type: number, required: false }] }
+  GetTime: { args: [] }
+  GetTrainerServiceCost: { args: [{ type: number }] }
+  GetTrainerServiceInfo: { args: [{ type: number }] }
+  GetTrainerServiceTypeFilter: { args: [{ type: string }] }
+  GetUnspentTalentPoints: { args: [{ type: bool, required: false }, { type: bool, required: false }, { type: number, required: false }] }
+  GetXPExhaustion: { args: [] }
+  GetZoneText: { args: [] }
+  GossipFrame: { property: read-only }
+  GuildRoster: { args: [] }
+  H: { property: full-write }
+  HasAction: { args: [{ type: number }] }
+  HaveQuestData: { args: [{ type: number }] }
+  ITEM_CLASSES_ALLOWED: { property: read-only }
+  ITEM_MIN_SKILL: { property: read-only }
+  ITEM_RANDOM_ENCHANT: { property: read-only }
+  ITEM_REQ_REPUTATION: { property: read-only }
+  ITEM_UNIQUE: { property: read-only }
+  ITEM_UNIQUE_EQUIPPABLE: { property: read-only }
+  InCombatLockdown: { args: [] }
+  InspectFrame: { property: read-only }
+  IsAddOnLoaded: { args: [{ type: any }] }
+  IsControlKeyDown: { args: [] }
+  IsInGroup: { args: [{ type: number, required: false }] }
+  IsInGuild: { args: [] }
+  IsInInstance: { args: [] }
+  IsInRaid: { args: [{ type: number, required: false }] }
+  IsIndoors: { args: [] }
+  IsQuestCompletable: { args: [] }
+  IsQuestComplete: { args: [{ type: number }] }
+  IsShiftKeyDown: { args: [] }
+  IsTradeskillTrainer: { args: [] }
+  LibStub: { args: [{ type: string }, { type: bool, required: false }] }
+  LoadAddOn: { args: [{ type: any }] }
+  LoggingChat: { args: [{ type: bool, required: false }] }
+  MAX_ACCOUNT_MACROS: { property: read-only }
+  MAX_CHARACTER_MACROS: { property: read-only }
+  MenuUtil.CreateContextMenu: { args: [{ type: any }, { type: function }, { type: "...", required: false }] }
+  MenuUtil.CreateRadioMenu: { args: [{ type: any }, { type: function }, { type: function }, { type: "...", required: false }] }
+  MerchantFrame.IsShown: { method: true, args: [] }
+  Minimap.GetCenter: { method: true, args: [] }
+  Minimap.GetEffectiveScale: { method: true, args: [] }
+  Minimap.GetWidth: { method: true, args: [] }
+  NUM_GROUP_LOOT_FRAMES: { property: read-only }
+  NotifyInspect: { args: [{ type: string }] }
+  NumTaxiNodes: { args: [] }
+  OVER_LEVEL_PULL.events: { property: read-only }
+  ObjectiveTrackerFrame: { property: read-only }
+  OpenWorldMap: { args: [{ type: number, required: false }] }
+  PawnGetItemData: { args: [{ type: string }] }
+  PawnGetSingleValueFromItem: { args: [{ type: table }, { type: string }] }
+  PawnIsItemAnUpgrade: { args: [{ type: table }, { type: bool, required: false }] }
+  PickupAction: { args: [{ type: number }] }
+  PickupItem: { args: [{ type: any }] }
+  PickupMacro: { args: [{ type: any }] }
+  PickupSpell: { args: [{ type: any }] }
+  PlaceAction: { args: [{ type: number }] }
+  PlaySound: { args: [{ type: number }, { type: string, required: false }, { type: bool, required: false }, { type: bool, required: false }, { type: number, required: false }] }
+  PlayerSpellsFrame.SpellBookFrame: { property: read-only }
+  PlayerTalentFrame: { property: read-only }
+  QuestFrame: { property: read-only }
+  QuestInfoRewardsFrame: { property: read-only }
+  QuestPOIGetIconInfo: { args: [{ type: number }] }
+  SINGLE_DAMAGE_TEMPLATE: { property: read-only }
+  SLASH_TAURACLE1: { property: full-write }
+  SOUNDKIT.RAID_WARNING: { property: read-only }
+  SPEED: { property: read-only }
+  SaveBindings: { args: [{ type: number }] }
+  SelectActiveQuest: { args: [{ type: number }] }
+  SelectAvailableQuest: { args: [{ type: number }] }
+  SelectQuestLogEntry: { args: [{ type: number }] }
+  SetAbandonQuest: { args: [] }
+  SetBinding: { args: [{ type: string }, { type: string, required: false }, { type: number, required: false }] }
+  SetBindingMacro: { args: [{ type: string }, { type: any }, { type: number, required: false }] }
+  Settings.OpenToCategory: { args: [{ type: any }, { type: string, required: false }] }
+  Settings.RegisterAddOnCategory: { args: [{ type: table }] }
+  Settings.RegisterCanvasLayoutCategory: { args: [{ type: table }, { type: string }] }
+  SettingsPanel.Hide: { method: true, args: [] }
+  SettingsPanel.IsShown: { method: true, args: [] }
+  ShowUIPanel: { args: [{ type: table }, { type: bool, required: false }] }
+  SlashCmdList: { property: new-fields }
+  SpellBookFrame: { property: read-only }
+  StaticPopup_Hide: { args: [{ type: string }, { type: any, required: false }] }
+  TakeTaxiNode: { args: [{ type: number }] }
+  Tauracle: { property: full-write }
+  TauracleAccountSettings.char: { property: read-only }
+  TauracleAccountSettings.global: { any: true }
+  TauracleCharacter: { property: full-write }
+  TauracleData: { property: full-write }
+  TauracleDump: { property: full-write }
+  TauracleJournal: { property: full-write }
+  TauracleQuestieDB: { property: full-write }
+  TaxiGetDestX: { args: [{ type: number }, { type: number }] }
+  TaxiGetDestY: { args: [{ type: number }, { type: number }] }
+  TaxiGetNodeSlot: { args: [{ type: number }, { type: number }, { type: bool }] }
+  TaxiNodeGetType: { args: [{ type: number }] }
+  TaxiNodeName: { args: [{ type: number }] }
+  TaxiNodeOnButtonEnter: { args: [{ type: table }] }
+  TaxiNodePosition: { args: [{ type: number }] }
+  TooltipDataProcessor.AddTooltipPostCall: { args: [{ type: any }, { type: function }] }
+  UIParent.GetHeight: { method: true, args: [] }
+  UISpecialFrames: { property: read-only }
+  UnitCanAssist: { args: [{ type: string }, { type: string }] }
+  UnitCanAttack: { args: [{ type: string }, { type: string }] }
+  UnitCharacterPoints: { args: [{ type: string }] }
+  UnitClass: { args: [{ type: string }] }
+  UnitClassification: { args: [{ type: string }] }
+  UnitExists: { args: [{ type: string }] }
+  UnitFactionGroup: { args: [{ type: string }, { type: bool, required: false }] }
+  UnitGUID: { args: [{ type: string }] }
+  UnitGroupRolesAssigned: { args: [{ type: string }] }
+  UnitHealth: { args: [{ type: string }] }
+  UnitHealthMax: { args: [{ type: string }] }
+  UnitHealthPercent: { args: [{ type: string }, { type: bool, required: false }, { type: any, required: false }] }
+  UnitInParty: { args: [{ type: string }, { type: number, required: false }] }
+  UnitInRange: { args: [{ type: string }] }
+  UnitIsConnected: { args: [{ type: string }] }
+  UnitIsDead: { args: [{ type: string }] }
+  UnitIsDeadOrGhost: { args: [{ type: string }] }
+  UnitIsGhost: { args: [{ type: string }] }
+  UnitIsUnit: { args: [{ type: string }, { type: string }] }
+  UnitIsVisible: { args: [{ type: string }] }
+  UnitLevel: { args: [{ type: string }] }
+  UnitName: { args: [{ type: string }] }
+  UnitOnTaxi: { args: [{ type: string }] }
+  UnitPower: { args: [{ type: string }, { type: number, required: false }, { type: bool, required: false }] }
+  UnitPowerMax: { args: [{ type: string }, { type: number, required: false }, { type: bool, required: false }] }
+  UnitRace: { args: [{ type: string }] }
+  UnitSex: { args: [{ type: string }] }
+  UnitXP: { args: [{ type: string }] }
+  UnitXPMax: { args: [{ type: string }] }
+  UpdateAddOnMemoryUsage: { args: [] }
+  WEAPON_SPEED: { property: read-only }
+  WhatsTrainingLauncher: { property: read-only }
+  WorldMapFrame.GetMapID: { method: true, args: [] }
+  WorldMapFrame.IsVisible: { method: true, args: [] }
+  WorldMapFrame.SetMapID: { method: true, args: [{ type: number }] }
+  __addon_ns: { property: new-fields }
+  __arrows.aggregate: { property: read-only }
+  __arrows.route: { property: read-only }
+  __assess: { property: full-write }
+  __audit: { property: full-write }
+  __baseXp: { property: read-only }
+  __bench: { property: full-write }
+  __bestArmor.classes: { property: read-only }
+  __clientMaps: { property: read-only }
+  __counts: { property: read-only }
+  __deferred: { property: read-only }
+  __element: { property: full-write }
+  __env: { property: full-write }
+  __envOnly: { property: read-only }
+  __faction: { property: read-only }
+  __factionRaces: { property: read-only }
+  __feral.macros: { property: full-write }
+  __feral.spec: { property: read-only }
+  __fitGuides: { property: read-only }
+  __fixture: { args: [{ type: any }] }
+  __flights: { property: read-only }
+  __frames: { property: read-only }
+  __harness: { property: full-write }
+  __hunter.macros: { property: read-only }
+  __known: { property: read-only }
+  __knownRaces: { property: read-only }
+  __limits: { property: read-only }
+  __maps: { property: read-only }
+  __model: { property: read-only }
+  __names: { property: read-only }
+  __need: { property: read-only }
+  __npcs: { property: read-only }
+  __ns: { property: read-only }
+  __options: { property: read-only }
+  __quests: { property: read-only }
+  __races: { property: read-only }
+  __replay: { property: full-write }
+  __roles.classes: { property: read-only }
+  __roles.items: { any: true }
+  __roles.modes.list: { property: read-only }
+  __roles.shared: { any: true }
+  __route.guides: { property: read-only }
+  __routes.aggregate: { property: read-only }
+  __routes.route: { property: read-only }
+  __run: { property: full-write }
+  __runs: { property: read-only }
+  __shared.classes: { any: true }
+  __shared.macros: { property: read-only }
+  __threat: { property: read-only }
+  __walk: { property: full-write }
+  __warrior.macros: { property: read-only }
+  __zones: { property: read-only }
+  bit.band: { args: [{ type: number }, { type: number }, { type: "...", required: false }] }
+  date: { args: [{ type: string, required: false }, { type: number, required: false }] }
+  debugprofilestop: { args: [] }
+  debugstack: { args: [{ type: number, required: false }, { type: number, required: false }, { type: number, required: false }] }
+  describe: { args: [{ type: string }, { type: function }] }
+  expect: { args: [{ type: any }] }
+  hooksecurefunc: { args: [{ type: any }, { type: any }, { type: function, required: false }] }
+  issecretvalue: { args: [{ type: any }] }
+  it: { args: [{ type: string }, { type: function }] }
+  table.unpack: { args: [{ type: table }, { type: number, required: false }, { type: number, required: false }] }
+  time: { args: [{ type: table, required: false }] }

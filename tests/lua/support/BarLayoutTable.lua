@@ -7,12 +7,12 @@ local check, record = TestBarLayout.check, TestBarLayout.record
 
 local function allSpecs()
   local keys, specs = {}, {}
-  for key in pairs(_G) do
+  for key in pairs(ns.TestGlobals) do
     if string.sub(key, 1, 8) == "__class_" then keys[#keys + 1] = key end
   end
   table.sort(keys)
   for i, key in ipairs(keys) do
-    specs[i] = _G[key]
+    specs[i] = ns.TestGlobals[key]
   end
   return specs
 end

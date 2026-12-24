@@ -19,6 +19,7 @@
 -- loads: addon/Tauracle/Features/Context/Service.lua
 -- loads: addon/Tauracle/Features/Context/Options.lua
 -- loads: addon/Tauracle/Features/Context/Live.lua
+-- loads: tests/lua/support/Globals.lua
 -- json: data/research/bar-roles.json __roles
 -- json: data/research/shared-macros.json __shared
 -- json: data/research/hunter-beast-mastery.json __hunter
@@ -262,26 +263,26 @@ describe("the group the game reports", function()
   local SECRET = {}
   local function withGame(units, fn)
     for _, n in ipairs(NAMES) do
-      saved[n] = _G[n]
+      saved[n] = ns.TestGlobals[n]
     end
-    IsInRaid = function() return false end
-    IsInGroup = function() return true end
-    GetNumGroupMembers = function() return #units + 1 end
-    GetNumSubgroupMembers = function() return #units end
-    IsInInstance = function() return true end
-    GetInstanceInfo = function() return "The Deadmines", "party" end
-    UnitExists = function(u) return units[tonumber(string.match(u, "%d+"))] ~= nil end
-    UnitIsUnit = function() return false end
-    UnitClass = function(u)
+    ns.TestGlobals.IsInRaid = function() return false end
+    ns.TestGlobals.IsInGroup = function() return true end
+    ns.TestGlobals.GetNumGroupMembers = function() return #units + 1 end
+    ns.TestGlobals.GetNumSubgroupMembers = function() return #units end
+    ns.TestGlobals.IsInInstance = function() return true end
+    ns.TestGlobals.GetInstanceInfo = function() return "The Deadmines", "party" end
+    ns.TestGlobals.UnitExists = function(u) return units[tonumber(string.match(u, "%d+"))] ~= nil end
+    ns.TestGlobals.UnitIsUnit = function() return false end
+    ns.TestGlobals.UnitClass = function(u)
       local x = units[tonumber(string.match(u, "%d+"))]
       return x.class, x.class, x.id
     end
-    UnitGUID = function(u) return "guid-" .. u end
-    UnitGroupRolesAssigned = function(u) return units[tonumber(string.match(u, "%d+"))].role end
-    issecretvalue = function(v) return v == SECRET end
+    ns.TestGlobals.UnitGUID = function(u) return "guid-" .. u end
+    ns.TestGlobals.UnitGroupRolesAssigned = function(u) return units[tonumber(string.match(u, "%d+"))].role end
+    ns.TestGlobals.issecretvalue = function(v) return v == SECRET end
     local ok, err = pcall(fn)
     for _, n in ipairs(NAMES) do
-      _G[n] = saved[n]
+      ns.TestGlobals[n] = saved[n]
     end
     if not ok then error(err, 0) end
   end

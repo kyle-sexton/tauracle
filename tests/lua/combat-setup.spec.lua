@@ -29,6 +29,7 @@
 -- loads: addon/Tauracle/Features/CombatSetup/Confirm.lua
 -- loads: addon/Tauracle/Features/CombatSetup/Setup.lua
 -- loads: tests/lua/support/CombatSetup.lua
+-- loads: tests/lua/support/Globals.lua
 -- json: data/research/bar-roles.json __roles
 
 local ns = __addon_ns
@@ -649,13 +650,13 @@ describe("ClientApi writes", function()
     }
     local calls, saved, inCombat = 0, {}, api.InCombat
     for _, name in ipairs(names) do
-      saved[name] = _G[name]
-      _G[name] = function()
+      saved[name] = ns.TestGlobals[name]
+      ns.TestGlobals[name] = function()
         calls = calls + 1
         return true
       end
     end
-    _G.InCombatLockdown = function() return true end
+    ns.TestGlobals.InCombatLockdown = function() return true end
     api.InCombat = real.InCombat
     expect(real.CreateMacro("TAUR_X", "/cast x")).to_equal(false)
     expect(real.EditMacro("TAUR_X", "/cast x")).to_equal(false)
@@ -670,7 +671,7 @@ describe("ClientApi writes", function()
     expect(real.PlaceSaved({ kind = "spell", id = 1079, name = "Rip" }, 7)).to_equal(false)
     expect(calls).to_equal(0)
     for _, name in ipairs(names) do
-      _G[name] = saved[name]
+      ns.TestGlobals[name] = saved[name]
     end
     api.InCombat = inCombat
   end)
@@ -688,22 +689,22 @@ describe("ClientApi writes", function()
     }
     local saved, spell, item, inCombat, hasAction = {}, C_Spell, C_Item, api.InCombat, api.HasAction
     for _, name in ipairs(names) do
-      saved[name] = _G[name]
+      saved[name] = ns.TestGlobals[name]
     end
     local slots, cursor, macros = {}, nil, { TAUR_Builder = true }
-    _G.InCombatLockdown = function() return false end
-    _G.HasAction = function(slot) return slots[slot] ~= nil end
-    _G.GetCursorInfo = function() return cursor end
-    _G.PickupSpell = function(id) cursor = "spell:" .. id end
-    _G.PickupItem = function(id) cursor = "item:" .. id end
-    _G.PickupMacro = function(name)
+    ns.TestGlobals.InCombatLockdown = function() return false end
+    ns.TestGlobals.HasAction = function(slot) return slots[slot] ~= nil end
+    ns.TestGlobals.GetCursorInfo = function() return cursor end
+    ns.TestGlobals.PickupSpell = function(id) cursor = "spell:" .. id end
+    ns.TestGlobals.PickupItem = function(id) cursor = "item:" .. id end
+    ns.TestGlobals.PickupMacro = function(name)
       if macros[name] then cursor = "macro:" .. name end
     end
-    _G.PlaceAction = function(slot)
+    ns.TestGlobals.PlaceAction = function(slot)
       slots[slot], cursor = cursor, nil
     end
-    _G.ClearCursor = function() cursor = nil end
-    C_Spell, C_Item = nil, nil
+    ns.TestGlobals.ClearCursor = function() cursor = nil end
+    ns.TestGlobals.C_Spell, ns.TestGlobals.C_Item = nil, nil
     api.InCombat, api.HasAction = real.InCombat, real.HasAction
     expect(real.PlaceSaved({ kind = "spell", id = 1079 }, 7)).to_equal(true)
     expect(slots[7]).to_equal("spell:1079")
@@ -713,8 +714,8 @@ describe("ClientApi writes", function()
     expect(real.PlaceSaved({ kind = "macro", name = "TAUR_Builder" }, 9)).to_equal(true)
     expect(real.PlaceSaved({ kind = "flyout", id = 9 }, 10)).to_equal(false)
     for _, name in ipairs(names) do
-      _G[name] = saved[name]
+      ns.TestGlobals[name] = saved[name]
     end
-    C_Spell, C_Item, api.InCombat, api.HasAction = spell, item, inCombat, hasAction
+    ns.TestGlobals.C_Spell, ns.TestGlobals.C_Item, api.InCombat, api.HasAction = spell, item, inCombat, hasAction
   end)
 end)

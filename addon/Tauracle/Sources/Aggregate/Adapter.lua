@@ -111,23 +111,23 @@ local function placeOf(step, guide) return zoneOf(step.point and step.point.uiMa
 
 local questZones = setmetatable({}, { __mode = "k" })
 local function zonesOf(guides, questId)
-  local zones = questZones[guides]
-  if not zones then
-    zones = {}
-    questZones[guides] = zones
+  local byQuest = questZones[guides]
+  if not byQuest then
+    byQuest = {}
+    questZones[guides] = byQuest
     for _, guide in ipairs(guides) do
       for _, step in ipairs(guide.steps) do
         for _, e in ipairs(step.elements) do
           if e.questId then
-            local list = zones[e.questId] or {}
-            zones[e.questId] = list
+            local list = byQuest[e.questId] or {}
+            byQuest[e.questId] = list
             list[placeOf(step, guide)] = true
           end
         end
       end
     end
   end
-  return zones[questId]
+  return byQuest[questId]
 end
 
 local ABILITY, DUE, OTHER = 1, 2, 3

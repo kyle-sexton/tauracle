@@ -641,18 +641,18 @@ local function spellSections(self, d, sections)
   if #d.due > 0 then lines[#lines + 1] = string.format("Tauracle: total %s.", costText(self, d.due)) end
   section(sections, "Due now", lines)
   lines = {}
-  local byLevel, levels = {}, {}
+  local groups, levels = {}, {}
   for _, s in ipairs(d.upcoming) do
-    local group = byLevel[s.level]
+    local group = groups[s.level]
     if not group then
       group = {}
-      byLevel[s.level], levels[#levels + 1] = group, s.level
+      groups[s.level], levels[#levels + 1] = group, s.level
     end
     group[#group + 1] = s
   end
   table.sort(levels)
   for _, level in ipairs(levels) do
-    local group = byLevel[level]
+    local group = groups[level]
     lines[#lines + 1] = string.format("Tauracle: Level %d, %s: %s", level, (self:CostLabel(group)), names(group))
   end
   section(sections, "Next two levels", lines)

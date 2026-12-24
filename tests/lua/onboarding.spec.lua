@@ -25,6 +25,7 @@
 -- loads: addon/Tauracle/Features/Settings/Options.lua
 -- loads: addon/Tauracle/Features/CombatSetup/Options.lua
 -- loads: addon/Tauracle/Features/Onboarding/Service.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
@@ -186,8 +187,8 @@ end)
 
 describe("Talent tabs from the game", function()
   it("reads name and points in both return shapes and keeps the raw returns", function()
-    GetNumTalentTabs = function() return 2 end
-    GetTalentTabInfo = function(tab)
+    ns.TestGlobals.GetNumTalentTabs = function() return 2 end
+    ns.TestGlobals.GetTalentTabInfo = function(tab)
       if tab == 1 then return 283, "Balance", "Spells of nature", 136096, 5 end
       return "Feral Combat", 132276, 9, "DruidFeralCombat"
     end
@@ -203,9 +204,9 @@ describe("Talent tabs from the game", function()
     "reads Forever's trait tree: tabs in group order with points spent, unspent points, and ranks by talent name",
     function()
       local savedNum = GetNumTalentTabs
-      GetNumTalentTabs = nil
-      C_ClassTalents = { GetActiveConfigID = function() return 7 end }
-      C_Traits = {
+      ns.TestGlobals.GetNumTalentTabs = nil
+      ns.TestGlobals.C_ClassTalents = { GetActiveConfigID = function() return 7 end }
+      ns.TestGlobals.C_Traits = {
         GetConfigInfo = function(id) return id == 7 and { treeIDs = { 9 } } or nil end,
         GetGroupDisplayInfoByTreeID = function()
           return {
@@ -227,7 +228,7 @@ describe("Talent tabs from the game", function()
         GetDefinitionInfo = function(def) return { spellID = def } end,
       }
       local savedSpell = C_Spell
-      C_Spell =
+      ns.TestGlobals.C_Spell =
         { GetSpellInfo = function(id) return { name = ({ [601] = "Ferocity", [602] = "Feral Instinct" })[id] } end }
       local read = realTalentTabs()
       expect(#read).to_equal(3)
@@ -236,17 +237,18 @@ describe("Talent tabs from the game", function()
       expect(read[2].points).to_equal(14)
       expect(api.UnspentTalentPoints()).to_equal(2)
       expect(api.TalentRanks()).to_equal({ Ferocity = 3, ["Feral Instinct"] = 0 })
-      C_ClassTalents, C_Traits, C_Spell, GetNumTalentTabs = nil, nil, savedSpell, savedNum
+      ns.TestGlobals.C_ClassTalents, ns.TestGlobals.C_Traits, ns.TestGlobals.C_Spell, ns.TestGlobals.GetNumTalentTabs =
+        nil, nil, savedSpell, savedNum
     end
   )
 
   it(
     "counts unspent points as level - 9 minus the points in the tabs when the client has no unspent-points API",
     function()
-      GetUnspentTalentPoints, UnitCharacterPoints = nil, nil
-      UnitLevel = function() return 25 end
+      ns.TestGlobals.GetUnspentTalentPoints, ns.TestGlobals.UnitCharacterPoints = nil, nil
+      ns.TestGlobals.UnitLevel = function() return 25 end
       expect(api.UnspentTalentPoints()).to_equal(2)
-      UnitLevel = function() return 5 end
+      ns.TestGlobals.UnitLevel = function() return 5 end
       expect(api.UnspentTalentPoints()).to_equal(0)
     end
   )

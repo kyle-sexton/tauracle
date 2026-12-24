@@ -454,7 +454,7 @@ function Port.Realign(steps, ctx, state, look)
   local bar = 0
   for i, step in ipairs(steps) do
     if (openCount(step, ctx, state) or 0) > 0 then
-      local serves, fit, tooHigh, worth, counted, quests = false, false, false, 0, {}, {}
+      local serves, fit, overLevel, worth, counted, quests = false, false, false, 0, {}, {}
       for _, element in ipairs(step.elements) do
         local id = element.questId
         if id and Port.Element(element, ctx, state) == "open" then
@@ -468,7 +468,7 @@ function Port.Realign(steps, ctx, state, look)
             if q ~= nil and q >= gray then
               fit, pays = true, true
             end
-            if q ~= nil and q > red then tooHigh = true end
+            if q ~= nil and q > red then overLevel = true end
           end
           if pays and not counted[id] then
             counted[id], quests[#quests + 1] = true, id
@@ -480,7 +480,7 @@ function Port.Realign(steps, ctx, state, look)
       local seconds = weigh and look.seconds and look.seconds(step) or nil
       local score = weigh and worth / ((seconds or Port.REALIGN_FAR) + Port.REALIGN_WORK) or 0
       if weigh and i == look.from then bar = score end
-      if (serves or (fit and (weigh or not fresh))) and not tooHigh and not passes(i) then
+      if (serves or (fit and (weigh or not fresh))) and not overLevel and not passes(i) then
         if back then
           if serves and weigh and worth > 0 and worth >= (look.least or 0) then
             behind[#behind + 1] =
@@ -498,18 +498,18 @@ function Port.Realign(steps, ctx, state, look)
   end
   local pick = best.log or best.new
   if pick then bar = math.max(bar, pick.score) end
-  local aside = {}
+  local others = {}
   for _, b in ipairs(behind) do
-    if b.score >= bar then aside[#aside + 1] = b end
+    if b.score >= bar then others[#others + 1] = b end
   end
-  table.sort(aside, function(a, b)
+  table.sort(others, function(a, b)
     if (a.seconds == nil) ~= (b.seconds == nil) then return a.seconds ~= nil end
     if a.seconds ~= b.seconds then return a.seconds < b.seconds end
     return a.position < b.position
   end)
-  if pick then return pick.i, steps[pick.i], best.log and "log" or "new", aside end
-  if fresh then return fresh, steps[fresh], "new", aside end
-  return nil, nil, nil, aside
+  if pick then return pick.i, steps[pick.i], best.log and "log" or "new", others end
+  if fresh then return fresh, steps[fresh], "new", others end
+  return nil, nil, nil, others
 end
 
 function Port.Current(steps, ctx, state)
@@ -572,8 +572,8 @@ local labelsOf = setmetatable({}, { __mode = "k" })
 
 local function hasLabel(step, label)
   if step.label == label then return true end
-  for _, carried in ipairs(step.carriedLabels or {}) do
-    if carried == label then return true end
+  for _, carriedLabel in ipairs(step.carriedLabels or {}) do
+    if carriedLabel == label then return true end
   end
   return false
 end
@@ -584,8 +584,8 @@ local function labels(steps)
     found = {}
     for i, step in ipairs(steps) do
       if step.label and not found[step.label] then found[step.label] = i end
-      for _, carried in ipairs(step.carriedLabels or {}) do
-        found[carried] = found[carried] or i
+      for _, carriedLabel in ipairs(step.carriedLabels or {}) do
+        found[carriedLabel] = found[carriedLabel] or i
       end
     end
     labelsOf[steps] = found

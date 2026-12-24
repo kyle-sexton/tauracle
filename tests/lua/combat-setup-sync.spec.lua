@@ -146,7 +146,7 @@ describe("TAUR_EatDrink follows health and mana", function()
   )
 
   it("ends in the sync that finds health still even when its timer runs early (time() counts whole seconds)", function()
-    local now, early = api.Now, api.After
+    local currentNow, early = api.Now, api.After
     game.healthHidden = true
     api.Now = function() return math.floor(clock) end
     api.After = function(seconds, fn) timers[#timers + 1] = { at = clock + seconds - 0.5, fn = fn } end
@@ -155,7 +155,7 @@ describe("TAUR_EatDrink follows health and mana", function()
     expect(game.macros.TAUR_EatDrink).to_equal(FOOD)
     tick(20)
     expect(game.macros.TAUR_EatDrink).to_equal(NOTHING)
-    game.healthHidden, api.Now, api.After = nil, now, early
+    game.healthHidden, api.Now, api.After = nil, currentNow, early
   end)
 
   it("tries again at the next sync when the edit to stop eating did not take", function()

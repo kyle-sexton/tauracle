@@ -73,7 +73,7 @@ describe("The step frame's reasons an accept is closed", function()
     [31] = "Call of Water",
   }
   local waits = { [21] = { needs = 20 }, [22] = { needs = 20 }, [31] = { needs = 30 } }
-  local look = {
+  local closed = {
     status = function() return "unavailable" end,
     xp = function() return nil end,
     name = function(q) return names[q] end,
@@ -87,7 +87,7 @@ describe("The step frame's reasons an accept is closed", function()
     for i, q in ipairs({ ... }) do
       elements[i] = { kind = "accept", questId = q, text = "Accept " .. names[q] }
     end
-    return RouteLine.Describe({ index = 1, elements = elements }, { text = "x" }, look).why
+    return RouteLine.Describe({ index = 1, elements = elements }, { text = "x" }, closed).why
   end
 
   it("says each reason once, and names a quest of the same name as its earlier part", function()
@@ -270,9 +270,9 @@ describe("The step frame's model of a step", function()
       l.objectives = function() return 3 end
       l.progress = function(_, i) return game[i][1], game[i][2], game[i][3] end
       l.source = function(q, i) return q == 843 and where[i] or nil end
-      local step =
+      local dig =
         { index = 120, text = "Kill dwarves at the digsite.", elements = { { kind = "complete", questId = 843 } } }
-      local m = RouteLine.Describe(step, { text = "Kill dwarves at the digsite." }, l)
+      local m = RouteLine.Describe(dig, { text = "Kill dwarves at the digsite." }, l)
       expect(RouteLine.Headline(m)).to_equal(
         "|cffffd100120|r"
           .. DOT
@@ -287,7 +287,7 @@ describe("The step frame's model of a step", function()
       )
       game[2] = { "Bael'dun Foreman slain: 3/5", 3, 5 }
       where[2] = { text = "Bael'dun Foreman: no source", brief = "x" }
-      m = RouteLine.Describe(step, { text = "Kill dwarves at the digsite." }, l)
+      m = RouteLine.Describe(dig, { text = "Kill dwarves at the digsite." }, l)
       expect(RouteLine.Headline(m)).to_equal(
         "|cffffd100120|r" .. DOT .. "Gann's Reclamation" .. DOT .. "Foreman 3/5" .. DOT .. "Journal 0/1"
       )

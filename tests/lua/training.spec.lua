@@ -33,6 +33,7 @@
 -- loads: addon/Tauracle/Features/Training/Service.lua
 -- loads: addon/Tauracle/Features/Training/Overlay.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
@@ -279,8 +280,8 @@ describe("Training service", function()
     reset()
     local slots = {}
     local savedBook, savedEnum, data = C_SpellBook, Enum, ns.TrainerData
-    Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 } }
-    C_SpellBook = {
+    ns.TestGlobals.Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 } }
+    ns.TestGlobals.C_SpellBook = {
       GetNumSpellBookSkillLines = function() return 1 end,
       GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = #slots } end,
       GetSpellBookItemType = function(slot) return 1, slots[slot], slots[slot] end,
@@ -305,7 +306,7 @@ describe("Training service", function()
     known = { [1126] = true, [8921] = true, [774] = true, [5487] = true }
     T:Notify()
     expect({ ids(T:Due()), #printed }).to_equal({ { 99, 5232 }, 1 })
-    C_SpellBook, Enum, ns.TrainerData = savedBook, savedEnum, data
+    ns.TestGlobals.C_SpellBook, ns.TestGlobals.Enum, ns.TrainerData = savedBook, savedEnum, data
   end)
 
   it("counts a spell in the spellbook as known, as well as a known one", function()

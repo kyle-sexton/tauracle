@@ -19,6 +19,7 @@
 -- loads: addon/Tauracle/Adapters/Settings/AceDB.lua
 -- loads: addon/Tauracle/Features/Quests/Options.lua
 -- loads: addon/Tauracle/Features/Window/Models.lua
+-- loads: tests/lua/support/Globals.lua
 -- defer: addon/Tauracle/Core/Bootstrap.lua
 
 local ns = __addon_ns
@@ -31,8 +32,8 @@ api.PlayerClass = function() return "DRUID" end
 api.PlayerLevel = function() return 12 end
 api.PlayerMapId = function() return 1438 end
 api.Print = function(text) printed[#printed + 1] = text end
-api.RegisterSlash = function(key, command, handler) slash[command] = handler end
-errors = 0
+api.RegisterSlash = function(command, handler) slash[command] = handler end
+local errors = 0
 api.ErrorCount = function() return errors end
 local registered = {}
 api.CreateFrame = function()
@@ -51,8 +52,9 @@ local aceCalls = {}
 local aceDB = {
   New = function(_, name, defaults, defaultProfile)
     aceCalls[#aceCalls + 1] = { name = name, defaults = defaults, defaultProfile = defaultProfile }
-    _G[name] = _G[name] or { global = {}, char = { ["Turok - PvE"] = {} } }
-    return { global = _G[name].global, char = _G[name].char["Turok - PvE"] }
+    local stored = ns.TestGlobals[name] or { global = {}, char = { ["Turok - PvE"] = {} } }
+    ns.TestGlobals[name] = stored
+    return { global = stored.global, char = stored.char["Turok - PvE"] }
   end,
 }
 local withAceDB = false

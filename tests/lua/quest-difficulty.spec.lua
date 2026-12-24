@@ -2,6 +2,7 @@
 -- loads: addon/Tauracle/Core/ClientApi/Base.lua
 -- loads: addon/Tauracle/Core/ClientApi/Quests.lua
 -- loads: addon/Tauracle/Features/Quests/Rules.lua
+-- loads: tests/lua/support/Globals.lua
 
 -- D45: gray is the game's own per-quest difficulty (C_PlayerInfo.GetContentDifficultyQuestForPlayer, read only when
 -- HaveQuestData, as installed Questie's QuestieCompat.GetQuestDifficulty reads it), else the level rule (quest level
@@ -10,12 +11,13 @@ local ns = __addon_ns
 local api = ns.ClientApi
 local Rules = ns.QuestRules
 
-C_QuestLog = {}
+ns.TestGlobals.C_QuestLog = {}
 local cached, difficulty = {}, {}
 local function install()
-  Enum = { RelativeContentDifficulty = { Trivial = 40, Easy = 41, Fair = 42, Difficult = 43, Impossible = 44 } }
-  HaveQuestData = function(id) return cached[id] == true end
-  C_PlayerInfo = { GetContentDifficultyQuestForPlayer = function(id) return difficulty[id] end }
+  ns.TestGlobals.Enum =
+    { RelativeContentDifficulty = { Trivial = 40, Easy = 41, Fair = 42, Difficult = 43, Impossible = 44 } }
+  ns.TestGlobals.HaveQuestData = function(id) return cached[id] == true end
+  ns.TestGlobals.C_PlayerInfo = { GetContentDifficultyQuestForPlayer = function(id) return difficulty[id] end }
 end
 install()
 
@@ -32,13 +34,13 @@ describe("ClientApi.QuestDifficulty", function()
       cached[1062], difficulty[1062] = false, 40
       cached[899], difficulty[899] = true, 99
       expect({ api.QuestDifficulty(1062), api.QuestDifficulty(899) }).to_equal({})
-      C_PlayerInfo = nil
+      ns.TestGlobals.C_PlayerInfo = nil
       expect(api.QuestDifficulty(6442)).to_be_nil()
       install()
-      Enum = nil
+      ns.TestGlobals.Enum = nil
       expect(api.QuestDifficulty(6442)).to_be_nil()
       install()
-      HaveQuestData = nil
+      ns.TestGlobals.HaveQuestData = nil
       expect(api.QuestDifficulty(6442)).to_be_nil()
       install()
     end

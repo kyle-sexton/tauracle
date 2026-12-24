@@ -102,7 +102,7 @@ ns.QuestiePolicy = { supplies = { food = {}, drink = {} } }
 
 local drawn
 ns.MapPins = {
-  Replace = function(_, layer, pins)
+  Replace = function(_, _, pins)
     drawn = pins
     return #pins
   end,

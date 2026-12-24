@@ -130,18 +130,23 @@ function ClientApi.TalentsStaged()
   return plain(C_Traits.ConfigHasStagedChanges(configId)) == true
 end
 
-local TALENT_FRAMES = { "PlayerTalentFrame", "PlayerSpellsFrame", "ClassTalentFrame", "EUI_ClassicTalents" }
+local TALENT_FRAMES = {
+  PlayerTalentFrame = function() return PlayerTalentFrame end,
+  PlayerSpellsFrame = function() return PlayerSpellsFrame end,
+  ClassTalentFrame = function() return ClassTalentFrame end,
+  EUI_ClassicTalents = function() return EUI_ClassicTalents end,
+}
 local LAZY_FRAMES = { EUI_ClassicTalents = "EUIStandaloneForeverEssentials" }
 
 function ClientApi.OnTalentFrameShow(handler)
   local pending = {}
-  for _, name in ipairs(TALENT_FRAMES) do
-    pending[name] = true
+  for name, read in pairs(TALENT_FRAMES) do
+    pending[name] = read
   end
   local watcher, ticker = CreateFrame("Frame"), nil
   local function look()
-    for name in pairs(pending) do
-      local frame = _G[name]
+    for name, read in pairs(pending) do
+      local frame = read()
       if frame and frame.HookScript then
         pending[name] = nil
         frame:HookScript("OnShow", handler)

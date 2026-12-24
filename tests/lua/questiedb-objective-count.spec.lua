@@ -73,7 +73,6 @@ local objects = { [200] = { name = "Water Pool", spawns = { [141] = { { 20, 80 }
 local items = { [400] = { name = "Raptor Horn", npcDrops = { 300 }, objectDrops = {} } }
 local entity = ns.QuestieDBEntity
 TauracleQuestieDB = { Quest = entity(quests), Npc = entity(npcs), Object = entity(objects), Item = entity(items) }
-ns.ClientApi.Global = function(name) return _G[name] end
 TauracleData = { zones = { [141] = { 1438 } } }
 
 local source = ns.SourceAdapters.QuestieDB.provides.QuestSource

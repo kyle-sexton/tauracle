@@ -110,7 +110,6 @@ TauracleQuestieDB = {
   ObjectiveFirst = { itemObjectiveFirst = { [5] = true } },
   Support = { Get = function(name) return support[name] end },
 }
-ns.ClientApi.Global = function(name) return _G[name] end
 TauracleData = { zones = { [141] = { 1438 }, [1] = { 1426 } } }
 
 local adapter = ns.SourceAdapters.QuestieDB

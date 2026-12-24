@@ -114,7 +114,7 @@ function Fill.Bar(rate, pool, toGo, c)
   return c.xp / (grindMinutes(rate, pool, total) - grindMinutes(rate, left, total - c.xp))
 end
 
-local function mobLevel(m) return math.floor(((m.minLevel or m.maxLevel or 0) + (m.maxLevel or m.minLevel or 0)) / 2) end
+local function meanLevel(m) return math.floor(((m.minLevel or m.maxLevel or 0) + (m.maxLevel or m.minLevel or 0)) / 2) end
 
 function Fill.KillSeconds(mobLevel, level, base)
   base = base or Fill.KILL_SECONDS
@@ -123,8 +123,8 @@ function Fill.KillSeconds(mobLevel, level, base)
 end
 
 local function guardSeconds(m, level, base)
-  return Fill.KillSeconds(mobLevel(m), level, base)
-    * ns.Threat.Health({ rank = m.rank, level = math.max(level, mobLevel(m)) }, level)
+  return Fill.KillSeconds(meanLevel(m), level, base)
+    * ns.Threat.Health({ rank = m.rank, level = math.max(level, meanLevel(m)) }, level)
 end
 
 local function guardMax() return ns.ThreatHolds and ns.ThreatHolds:Max() or ns.Threat.SOLO_MAX end
@@ -135,7 +135,7 @@ local function soloable(m, level)
   local T = ns.Threat
   local low, high = m.minLevel or m.maxLevel or 0, m.maxLevel or m.minLevel or 0
   return not T
-    or T.Score({ { level = high - low <= Fill.LEVEL_SPAN and high or mobLevel(m), rank = m.rank } }, level)
+    or T.Score({ { level = high - low <= Fill.LEVEL_SPAN and high or meanLevel(m), rank = m.rank } }, level)
       <= T.SOLO_MAX
 end
 
@@ -156,7 +156,7 @@ function Fill.GrindRate(spawns, input)
     local m = input.mob(s.npcId)
     local xp = hostile(m, input.faction)
         and grindable(m, input.faction, input.level)
-        and Fill.MobXp(mobLevel(m), input.level, m.rank)
+        and Fill.MobXp(meanLevel(m), input.level, m.rank)
       or 0
     if xp > 0 then
       total, count = total + xp, count + 1
@@ -195,7 +195,7 @@ local function raresBeside(input, point, w, h)
       and hostile(m, input.faction)
       and RARE[m.rank]
       and (not ns.Threat or m.maxLevel < ns.Threat.UNKNOWN_LEVEL)
-      and Fill.MobXp(mobLevel(m), input.level, m.rank) > 0
+      and Fill.MobXp(meanLevel(m), input.level, m.rank) > 0
     then
       local r = seen[s.npcId]
       if not r then
@@ -219,7 +219,7 @@ end
 local function campMob(m, input)
   local faction, level = input.faction, input.level
   if not hostile(m, faction) then return false end
-  local worth = Fill.MobXp(mobLevel(m), level, m.rank)
+  local worth = Fill.MobXp(meanLevel(m), level, m.rank)
   if worth > 0 and grindable(m, faction, level) then
     return { mob = m, xp = worth, seconds = guardSeconds(m, level, input.killSeconds) }
   end
@@ -428,8 +428,8 @@ local function work(o, left, input)
   end
   npc = npc or (o.npcs and o.npcs[1])
   local m = npc and look.mob and look.mob(npc)
-  local kill = Fill.KillSeconds(m and mobLevel(m), input.ctx.level, input.killSeconds)
-  local each = m and Fill.MobXp(mobLevel(m), input.ctx.level, m.rank) or 0
+  local kill = Fill.KillSeconds(m and meanLevel(m), input.ctx.level, input.killSeconds)
+  local each = m and Fill.MobXp(meanLevel(m), input.ctx.level, m.rank) or 0
   if (o.kind == "creature" or o.kind == "killcredit") and npc then return left * kill, left * each end
   if o.kind == "item" and npc then
     local kills = left * (rate and (100 / rate) or Fill.ITEM_KILLS)
@@ -441,7 +441,7 @@ local function work(o, left, input)
     local seconds, xp = Fill.OBJECT_SECONDS, 0
     for _, g in ipairs(guard and guard.mobs or {}) do
       seconds = seconds + guardSeconds(g, input.ctx.level, input.killSeconds)
-      xp = xp + Fill.MobXp(mobLevel(g), input.ctx.level, g.rank)
+      xp = xp + Fill.MobXp(meanLevel(g), input.ctx.level, g.rank)
     end
     return left * seconds, left * xp, guard
   end

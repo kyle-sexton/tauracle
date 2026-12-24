@@ -8,10 +8,11 @@
 -- loads: addon/Tauracle/Core/ClientApi/Automation.lua
 -- loads: addon/Tauracle/Core/ClientApi/Frames.lua
 -- loads: addon/Tauracle/Core/Events.lua
+-- loads: tests/lua/support/Globals.lua
 
 local ns = __addon_ns
 local KNOWN = { ADDON_LOADED = true, PLAYER_LOGIN = true, PLAYER_LEVEL_UP = true, COMBAT_LOG_EVENT_UNFILTERED = true }
-C_EventUtils = { IsEventValid = function(event) return KNOWN[event] == true end }
+ns.TestGlobals.C_EventUtils = { IsEventValid = function(event) return KNOWN[event] == true end }
 
 local scripts, registered = {}, {}
 local frame = {
@@ -50,12 +51,12 @@ describe("Events", function()
   end)
 
   it("leaves the combat log unregistered on a secret-values client, and registers it on one without", function()
-    issecretvalue = function() return false end
+    ns.TestGlobals.issecretvalue = function() return false end
     ns.Events:On("COMBAT_LOG_EVENT_UNFILTERED", function() end)
     expect(registered.COMBAT_LOG_EVENT_UNFILTERED).to_be_nil()
     expect(ns.Events.restricted).to_equal({ "COMBAT_LOG_EVENT_UNFILTERED" })
     expect(has(ns.Boot.steps, "restricted-event:COMBAT_LOG_EVENT_UNFILTERED")).to_equal(true)
-    issecretvalue = nil
+    ns.TestGlobals.issecretvalue = nil
     ns.Events.handlers.COMBAT_LOG_EVENT_UNFILTERED = nil
     ns.Events:On("COMBAT_LOG_EVENT_UNFILTERED", function() end)
     expect(registered.COMBAT_LOG_EVENT_UNFILTERED).to_equal(true)

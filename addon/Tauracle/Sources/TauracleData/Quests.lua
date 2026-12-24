@@ -159,8 +159,8 @@ end
 local QuestSource = ns.QuestPort.New(lib)
 
 function QuestSource:Xp(id)
-  local row = lib() and library.Quest.Get(id, "xp")
-  if row then return { level = row[1], xp = row[2] } end
+  local xpRow = lib() and library.Quest.Get(id, "xp")
+  if xpRow then return { level = xpRow[1], xp = xpRow[2] } end
   return nil
 end
 
