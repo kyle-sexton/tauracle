@@ -3,6 +3,8 @@ import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { unknownNames } from "./unknown-names.mjs";
+
 const root = join(import.meta.dirname, "..");
 const listFile = "addon/Tauracle/Core/ClientApi/Frames.lua";
 const [, body] = /^local GLOBALS = \{\n([\s\S]*?)^\}/m.exec(
@@ -11,18 +13,14 @@ const [, body] = /^local GLOBALS = \{\n([\s\S]*?)^\}/m.exec(
 const listed = new Set([...body.matchAll(/^ {2}(\w+) = /gm)].map((m) => m[1]));
 
 const missingNames = (file, source) =>
-  source
-    .split("\n")
-    .flatMap((line, i) =>
-      [...line.matchAll(/[.:]Global\((["'])(\w+)\1\)/g)]
-        .filter(([, , name]) => !listed.has(name))
-        .map(
-          ([, , name]) =>
-            `${file}:${i + 1}: ${name} is not in GLOBALS in ${listFile}, so Global returns nil. ` +
-            `Correct the spelling, or add the name there and to selene-std.yaml. ` +
-            `Building the name from a variable is not a fix.`,
-        ),
-    );
+  unknownNames(file, source, {
+    pattern: /[.:]Global\((["'])(\w+)\1\)/g,
+    isKnown: (name) => listed.has(name),
+    problem: (name) =>
+      `${name} is not in GLOBALS in ${listFile}, so Global returns nil. ` +
+      `Correct the spelling, or add the name there and to selene-std.yaml. ` +
+      `Building the name from a variable is not a fix.`,
+  });
 
 test("a name that ClientApi.Global does not know is reported with its place", () => {
   const found = missingNames("a.lua", 'api.Global("UIParent")\nif api.Global("Nope") then end');
