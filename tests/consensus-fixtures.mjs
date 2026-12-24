@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { areaMap } from "../tools/consensus.mjs";
+import { fixtureText } from "./jsonl-files.mjs";
 
 const dir = join(import.meta.dirname, "fixtures", "consensus");
-export const fixture = (name) => readFileSync(join(dir, name), "utf8").replace(/^--[^\n]*\n/, "");
+export const fixture = (name) => fixtureText("consensus", name);
 export const questieRows = JSON.parse(
   readFileSync(join(dir, "questie-quests.json"), "utf8"),
 ).quests;

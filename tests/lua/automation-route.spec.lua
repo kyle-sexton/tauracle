@@ -495,7 +495,10 @@ describe("Route helpers", function()
     expect(did).to_equal({})
     expect(Helpers.buttons == nil or Helpers.buttons[1] == nil or Helpers.buttons[1].shown == false).to_equal(true)
     game.combat = false
+    local after = api.After
+    api.After = function(_, run) run() end
     E:Dispatch("PLAYER_REGEN_ENABLED")
+    api.After = after
     expect(did).to_equal({ "edit:TAUR_Target" })
     expect(Helpers.buttons[1].shown).to_equal(true)
     expect(Helpers.buttons[1].attributes).to_equal({ type1 = "item", item = "item:2894" })
@@ -517,7 +520,6 @@ describe("Route helpers", function()
     reset()
     local after, elements = api.After, current().elements
     api.After = function(_, run) run() end
-    Helpers.scheduled = false
     table.insert(elements, { kind = "hs", text = "Hearth to Splintertree Post" })
     game.items = { [6948] = 1 }
     place.bound, place.ready, place.zone = "Splintertree Post", true, "Ashenvale"
