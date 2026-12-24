@@ -132,8 +132,8 @@ test('a field difference is float below 1e-9, order of the same points, or a val
 
 test('two data/quests folders compare per map, row and field; a row or map one side lacks is unexplained', (t) => {
   const dir = () => tempDir(t, 'taur-parity-');
-  const a = dir(),
-    b = dir();
+  const a = dir();
+  const b = dir();
   const write = (d, name, v) => writeFileSync(join(d, name), JSON.stringify(v));
   const quest = (id, x) => ({ id, name: `Q${id}`, starts: [{ uiMapId: 1411, x, y: 0.5 }] });
   write(a, '1411.json', {
@@ -187,13 +187,13 @@ const pinnedVersion = existsSync(join(REFERENCE_DIR, 'questiedb.txt'))
   : null;
 const paritySkip = loadMissing.length
   ? `missing ${loadMissing.join(', ')}`
-  : !existsSync(join(REFERENCE_DIR, '1411.json'))
-    ? `missing ${REFERENCE_DIR}`
-    : !existsSync(pinnedAdapter) || !pinnedVersion
+  : existsSync(join(REFERENCE_DIR, '1411.json'))
+    ? !existsSync(pinnedAdapter) || !pinnedVersion
       ? `the in-game dump has no adapter copy or QuestieDB version beside it: ${redump}`
-      : pinnedVersion !== questieVersion(addonsDir)
-        ? `the in-game dump ran QuestieDB ${pinnedVersion}, the install is ${questieVersion(addonsDir)}: ${redump}`
-        : false;
+      : pinnedVersion === questieVersion(addonsDir)
+        ? false
+        : `the in-game dump ran QuestieDB ${pinnedVersion}, the install is ${questieVersion(addonsDir)}: ${redump}`
+    : `missing ${REFERENCE_DIR}`;
 
 test(
   'the headless load and dump of the live adapter runs with no error and no global the stubs lack',

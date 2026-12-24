@@ -6,6 +6,7 @@ import { CLASS_IDS } from './forever/extract/whatstraining.mjs';
 import { savePath } from './journal.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { buildPlan, pickResearch, renderPlanLua } from './plan.mjs';
+import { printLine } from './print.mjs';
 import { toLua } from './route-audit.mjs';
 
 const FILES = [
@@ -150,7 +151,7 @@ export async function readCharacter(
     );
   const level = Number(
     trainer?.data?.level ??
-      String(trainer?.subject ?? '').match(/level:(\d+)/)?.[1] ??
+      /level:(\d+)/.exec(trainer?.subject)?.[1] ??
       saved.leveling?.snap?.level,
   );
   if (!(level > 0))
@@ -172,7 +173,7 @@ export async function readCharacter(
   const stances = String(branch.data.stances)
     .split(',')
     .map((s) => Number(s.split('=')[0]));
-  const spec = String(preview.data.spec).match(/^(?:spec \d+ of \d+, )?(.+) \((\d+) points\)$/);
+  const spec = /^(?:spec \d+ of \d+, )?(.+) \((\d+) points\)$/.exec(preview.data.spec);
   const classFile = classOf(Object.values(saved.barLayout?.seen ?? {}), spells);
   const book = bookOf({
     seen: saved.barLayout?.seen,
@@ -413,17 +414,17 @@ export async function replayBars(real, { repo = repoRoot } = {}) {
         const state = { form: p.form, stealth: p.stealth, grouped: false };
         const saved =
           a?.kind === 'macro' ? real.macros.find((m) => m.name === a.name)?.body : undefined;
-        const casts = !a
-          ? null
-          : a.kind === 'macro'
+        const casts = a
+          ? a.kind === 'macro'
             ? castOf(out.bodies[a.name] ?? saved, state)
-            : a.name;
+            : a.name
+          : null;
         keys.push({
           key,
           slot,
           action: a ? `${a.kind}:${a.name}` : null,
           casts,
-          ...(saved !== undefined ? { was: castOf(saved, state) } : {}),
+          ...(saved === undefined ? {} : { was: castOf(saved, state) }),
         });
       }
       return { ...p, keys };
@@ -466,5 +467,5 @@ if (import.meta.main) {
   });
   const real = await readCharacter(cli.character, cli.forever ? { foreverDir: cli.forever } : {});
   const out = await replayBars(real);
-  console.log(cli.json ? JSON.stringify(out, null, 1) : formatReplay(cli.character, out));
+  printLine(cli.json ? JSON.stringify(out, null, 1) : formatReplay(cli.character, out));
 }

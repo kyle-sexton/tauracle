@@ -24,6 +24,7 @@ import {
 import { buildData, overrideObjectIds } from '../tools/data.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
+import { byNumber } from '../tools/order.mjs';
 import { loadAdapter, run, stubEngine, tauracleDataRows } from '../tools/questie.mjs';
 import { skipIf } from './skip-if.mjs';
 import { tempDir } from './temp-dir.mjs';
@@ -216,7 +217,7 @@ test('rows both factions agree on are shared; a differing field or a one-faction
   assert.equal(c.base.quest.has(11), false);
   assert.equal(c.factions.Horde.quest.get(11).name, 'Horde Only');
   assert.equal(c.factions.Alliance.quest.has(11), false);
-  assert.deepEqual(c.rows.sort(), [10, 11]);
+  assert.deepEqual(c.rows.sort(byNumber), [10, 11]);
 });
 
 test('only the objects and items a QuestSource method reads are kept', () => {
@@ -576,7 +577,7 @@ test("Forever's own sources' maps of a giver are those of ForeverDB and QuestieD
   };
   assert.deepEqual([...foreverMaps(page, row)], [1413]);
   assert.deepEqual(
-    [...foreverMaps(undefined, row)].sort(),
+    [...foreverMaps(undefined, row)].sort(byNumber),
     [1413, 1436],
     'QuestieDB spawns are shipped',
   );
@@ -702,8 +703,8 @@ test(
   () => {
     const lines = readFileSync(storeQuests, 'utf8').split('\n');
     const real = (id) => JSON.parse(lines.find((l) => l.startsWith(`{"id":${id},`)));
-    const herak = real(99080),
-      rib = real(1131);
+    const herak = real(99080);
+    const rib = real(1131);
     assert.match(
       herak.fields.objectives[0].text,
       /^Kill 6 Galak Centaurs, 4 Galak Outrunners, and bring the head of Herak/,

@@ -96,8 +96,8 @@ export function uiMapFrames(uiMapCsv, assignmentCsv) {
     toWorld(id, mx, my) {
       const f = frame(id);
       if (!f) return null;
-      const fx = (mx - f.u0) / (f.u1 - f.u0),
-        fy = (my - f.v0) / (f.v1 - f.v0);
+      const fx = (mx - f.u0) / (f.u1 - f.u0);
+      const fy = (my - f.v0) / (f.v1 - f.v0);
       return {
         x: f.maxY - fx * (f.maxY - f.minY),
         y: f.maxX - fy * (f.maxX - f.minX),
@@ -107,8 +107,8 @@ export function uiMapFrames(uiMapCsv, assignmentCsv) {
     toMap(id, w) {
       const f = frame(id);
       if (!f || (w.inst !== undefined && w.inst !== f.inst)) return null;
-      const fx = (f.maxY - w.x) / (f.maxY - f.minY),
-        fy = (f.maxX - w.y) / (f.maxX - f.minX);
+      const fx = (f.maxY - w.x) / (f.maxY - f.minY);
+      const fy = (f.maxX - w.y) / (f.maxX - f.minX);
       return { x: f.u0 + fx * (f.u1 - f.u0), y: f.v0 + fy * (f.v1 - f.v0) };
     },
     size(id) {

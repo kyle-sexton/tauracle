@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, defaultStoreDir, repoRoot } from './config.mjs';
 import { globalAsJson } from './lua.mjs';
+import { printLine } from './print.mjs';
 import { auditFaction, defaultFrames, toLua } from './route-audit.mjs';
 import { CLASS_IDS } from './forever/extract/whatstraining.mjs';
 import { hasBit, raceClasses } from './races.mjs';
@@ -54,8 +55,8 @@ export function allStarts(faction, dir = join(repoRoot, 'data', 'quests')) {
 }
 
 export function storeFacts(store = defaultStoreDir) {
-  const xp = {},
-    counts = {};
+  const xp = {};
+  const counts = {};
   const file = join(store, 'quest.jsonl');
   if (!existsSync(file)) return { xp, counts };
   for (const line of readFileSync(file, 'utf8').split('\n')) {
@@ -72,8 +73,8 @@ export function storeFacts(store = defaultStoreDir) {
 
 /** { [class token]: { [spell id]: the level the class learns it } } for `ids`, from the store. */
 export function spellLevels(ids, store = defaultStoreDir) {
-  const out = {},
-    wanted = new Set(ids);
+  const out = {};
+  const wanted = new Set(ids);
   const file = join(store, 'spell.jsonl');
   if (!existsSync(file)) return out;
   for (const line of readFileSync(file, 'utf8').split('\n')) {
@@ -185,12 +186,12 @@ const sum = (levels, lo, hi, field) =>
     .reduce((n, [, v]) => n + (v[field] ?? 0), 0);
 
 export function bandRows(run, bands = BANDS) {
-  const lo = Math.min(...bands.map((b) => b[0])),
-    hi = Math.max(...bands.map((b) => b[1]));
+  const lo = Math.min(...bands.map((b) => b[0]));
+  const hi = Math.max(...bands.map((b) => b[1]));
   return (bands.length > 1 ? [...bands, [lo, hi]] : bands).map(([a, b]) => {
     const f = (k) => sum(run.levels, a, b, k);
-    const seconds = f('seconds'),
-      xp = f('quest') + f('kill') + f('grind');
+    const seconds = f('seconds');
+    const xp = f('quest') + f('kill') + f('grind');
     return {
       band: `${a}-${b}`,
       hours: seconds / 3600,
@@ -213,10 +214,10 @@ export function bandRows(run, bands = BANDS) {
 }
 
 export function questChoice(route, aggregate) {
-  const rate = (q) => (q.seconds > 0 ? q.xp / (q.seconds / 3600) : Infinity);
+  const rate = (q) => (q.seconds > 0 ? q.xp / (q.seconds / 3600) : Number.POSITIVE_INFINITY);
   const ids = (run) => new Map(run.quests.map((q) => [q.questId, q]));
-  const r = ids(route),
-    a = ids(aggregate);
+  const r = ids(route);
+  const a = ids(aggregate);
   const only = (x, y) =>
     [...x.values()].filter((q) => !y.has(q.questId)).map((q) => ({ ...q, perHour: rate(q) }));
   const median = (list) => {
@@ -413,7 +414,7 @@ async function main() {
   const factions = values.faction ? [values.faction] : ['Horde', 'Alliance'];
   const outDir = values.out ?? join(repoRoot, '.work', 'route-bench');
   mkdirSync(outDir, { recursive: true });
-  if (rules && !values.json) console.log(formatRules(rules, model));
+  if (rules && !values.json) printLine(formatRules(rules, model));
   const frames = defaultFrames();
   const facts = storeFacts();
   for (const faction of factions) {
@@ -433,8 +434,8 @@ async function main() {
       model,
     });
     writeFileSync(join(outDir, `${faction}.json`), JSON.stringify(runs, null, 1));
-    if (!values.json) console.log(formatRuns(faction, runs, rules));
-    console.log(formatSummary(faction, summary(runs), rules));
+    if (!values.json) printLine(formatRuns(faction, runs, rules));
+    printLine(formatSummary(faction, summary(runs), rules));
   }
 }
 

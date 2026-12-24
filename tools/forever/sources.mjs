@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig, repoRoot } from '../config.mjs';
+import { printLine } from '../print.mjs';
 import { liveOptions, writeAtomic } from '../web.mjs';
 import { formatAgainst, totals } from './accuracy.mjs';
 import { tocMetadata } from './extract/lib.mjs';
@@ -398,5 +399,5 @@ if (import.meta.main) {
     addonsDir,
     plain: values.releases ? liveOptions({}).plain : null,
   }))
-    console.log(line);
+    printLine(line);
 }

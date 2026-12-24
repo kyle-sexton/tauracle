@@ -22,12 +22,12 @@ const isWeighed = ({ verdict: v }) =>
   v.usable && v.score !== undefined && !(v.trinket || v.wrongArmor || v.needs || v.equipped);
 const namesEffect = ({ line }) => /its effect is not counted/.test(line);
 
-const AUTO_SHOT = 75,
-  STAVES = 136,
-  THROWN = 16,
-  MAIL = 3,
-  WEAPON = 2,
-  ARMOR = 4;
+const AUTO_SHOT = 75;
+const STAVES = 136;
+const THROWN = 16;
+const MAIL = 3;
+const WEAPON = 2;
+const ARMOR = 4;
 const WHO = {
   druid: { class: 'DRUID', classId: 11, spec: 2 },
   mage: { class: 'MAGE', classId: 8, spec: 3 },
@@ -114,9 +114,9 @@ for (const [key, who] of Object.entries(WHO)) {
   }
 }
 
-const KHOOS_POINT = 13058,
-  DUSTWALLOW_DIRK = 279474,
-  HULKING_SHIELD = 15891;
+const KHOOS_POINT = 13058;
+const DUSTWALLOW_DIRK = 279474;
+const HULKING_SHIELD = 15891;
 for (const [holding, who] of [
   ['druid with a staff', LEVEL_28_TAUREN_AS_WORN],
   [

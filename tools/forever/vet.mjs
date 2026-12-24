@@ -169,8 +169,8 @@ function placeOf(rule, source) {
 /** A comparator of source names: listed best first, then unlisted by name. */
 export function bySourceRank(rule) {
   return (a, b) => {
-    const pa = placeOf(rule, a) ?? [Infinity, 0];
-    const pb = placeOf(rule, b) ?? [Infinity, 0];
+    const pa = placeOf(rule, a) ?? [Number.POSITIVE_INFINITY, 0];
+    const pb = placeOf(rule, b) ?? [Number.POSITIVE_INFINITY, 0];
     return pa[0] - pb[0] || pa[1] - pb[1] || (a < b ? -1 : a > b ? 1 : 0);
   };
 }

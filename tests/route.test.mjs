@@ -440,8 +440,8 @@ test("a faction's route holds its own guides and those for either faction, never
 });
 
 test("a guide for both factions gives each side its own quest: the other side takes the twin its givers hold, or skips a step of one side's quests", () => {
-  const ALLIANCE = 1 + 4 + 8 + 64 + 2 ** 32,
-    HORDE = 2 + 16 + 32 + 128 + 2 ** 33;
+  const ALLIANCE = 1 + 4 + 8 + 64 + 2 ** 32;
+  const HORDE = 2 + 16 + 32 + 128 + 2 ** 33;
   const quest = (id, name, races, givers) => [
     id,
     { id, name, races, starters: [givers], finishers: [givers + 1] },
@@ -650,7 +650,7 @@ test('rendering refuses a value that is not a finite number, which Lua would rea
   assert.throws(
     () =>
       renderRouteLua({
-        guides: [{ steps: [{ guards: [{ kind: 'maxlevel', level: NaN }] }] }],
+        guides: [{ steps: [{ guards: [{ kind: 'maxlevel', level: Number.NaN }] }] }],
         report: { version: 'v', hash: 'h' },
       }),
     /not a finite number/,

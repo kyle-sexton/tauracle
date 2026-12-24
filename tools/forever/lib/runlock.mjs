@@ -14,6 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { repoRoot } from '../../config.mjs';
+import { printLine } from '../../print.mjs';
 
 export const LOCK_ENV = 'TAURACLE_RUN_LOCK';
 const LOCK_PATH = join(repoRoot, 'data', 'forever', 'state', 'run.lock');
@@ -159,7 +160,7 @@ export const blockedLine = (holder) =>
 /**
  * Runs body() under the lock, or logs blockedLine and resolves 0 without running it. Resolves body's result.
  */
-export async function withRunLock(body, { log = console.log, ...opts } = {}) {
+export async function withRunLock(body, { log = printLine, ...opts } = {}) {
   const lock = takeSharedLock({ log, ...opts });
   if (!lock.ok) {
     log(blockedLine(lock.holder));

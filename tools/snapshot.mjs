@@ -18,6 +18,8 @@ import { parseArgs } from 'node:util';
 import { addonRoot, loadConfig, refuseWhileGameRuns, repoRoot } from './config.mjs';
 import { readJournal } from './journal.mjs';
 import { readGlobals } from './lua.mjs';
+import { byCodeUnit } from './order.mjs';
+import { printLine } from './print.mjs';
 import { questieVersion, SOURCE_FILES, TAURACLE_FILES } from './questie.mjs';
 
 /** Writes the newest dump per map into `outDir`; returns the file names written. */
@@ -31,7 +33,7 @@ export function writeSnapshots(dumpEntries, outDir) {
     writeFileSync(join(outDir, name), `${JSON.stringify(rows, null, 2)}\n`);
     written.push(name);
   }
-  return written.sort();
+  return written.sort(byCodeUnit);
 }
 
 /** <wtf>/Account/<account>/SavedVariables/Tauracle.lua (the account-wide save, TauracleDump), or null. */
@@ -74,7 +76,7 @@ export function stripQuestDataCounts(dir) {
   if (!existsSync(dir)) return { files: 0, changed: [], stripped: 0 };
   const files = readdirSync(dir)
     .filter((f) => f.endsWith('.json'))
-    .sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+    .sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10));
   const changed = [];
   let stripped = 0;
   for (const name of files) {
@@ -134,7 +136,7 @@ export function writeQuestData(dump, outDir, { prune = false } = {}) {
       (f) => /^\d+\.json$/.test(f) && !written.includes(f),
     ))
       rmSync(join(outDir, name));
-  return written.sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+  return written.sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10));
 }
 
 /**
@@ -193,7 +195,7 @@ if (import.meta.main) {
   });
   if (values['strip-counts']) {
     const r = stripQuestDataCounts(join(repoRoot, 'data', 'quests'));
-    console.log(`files=${r.files} changed=${r.changed.length} stripped=${r.stripped}`);
+    printLine(`files=${r.files} changed=${r.changed.length} stripped=${r.stripped}`);
     process.exit(0);
   }
   const { wowRoot } = loadConfig();
@@ -214,13 +216,13 @@ if (import.meta.main) {
       questieVersion(join(wowRoot, 'Interface', 'AddOns')),
     );
     acknowledgeDump(file);
-    console.log(
+    printLine(
       `maps=${written.length} quests=${Object.keys(dump.quests ?? {}).length} npcs=${Object.keys(dump.npcs ?? {}).length} inputs=${copied.length} out=${out} acknowledged=${file}`,
     );
   } else {
     if (!values.character) throw new Error('--character or --all is required');
     const entries = await readJournal(wtf, values.character, { kind: 'dump-quests' });
     for (const name of writeSnapshots(entries, join(repoRoot, 'tests', 'fixtures', 'questiedb')))
-      console.log(name);
+      printLine(name);
   }
 }

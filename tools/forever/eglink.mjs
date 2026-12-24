@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { printLine } from '../print.mjs';
 import { liveOptions, writeAtomic } from '../web.mjs';
 import { foreverRoot } from './build.mjs';
 import { spotOf, writeSource } from './extract/lib.mjs';
@@ -252,7 +253,7 @@ export async function collect({
   plain,
   root = foreverRoot,
   now = () => new Date(),
-  log = console.log,
+  log = printLine,
 }) {
   const statePath = join(root, 'state', 'eglink.json');
   const state = readJson(statePath, { files: {} });

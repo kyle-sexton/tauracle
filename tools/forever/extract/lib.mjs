@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateRawSync, inflateSync } from 'node:zlib';
+import { byCodeUnit } from '../../order.mjs';
 import { writeAtomic } from '../../web.mjs';
 import { canonical, sha256, typed } from '../lib/jsonl.mjs';
 
@@ -59,7 +60,7 @@ export function writeSource(
   const dir = join(root, 'out', source);
   const manifest = { source, build, ranAt, types: {} };
   const counts = {};
-  for (const type of Object.keys(byType).sort()) {
+  for (const type of Object.keys(byType).sort(byCodeUnit)) {
     const text = contractLines(source, type, byType[type]);
     writeAtomic(join(dir, `${type}.jsonl`), text);
     counts[type] = byType[type].length;
@@ -133,8 +134,8 @@ export function decodeCbor(bytes) {
         ? mant * 2 ** -24
         : exp === 31
           ? mant
-            ? NaN
-            : Infinity
+            ? Number.NaN
+            : Number.POSITIVE_INFINITY
           : (mant + 1024) * 2 ** (exp - 25);
     return h & 0x8000 ? -v : v;
   };

@@ -67,7 +67,7 @@ const toForever = ([sx, ox, sy, oy], p) => ({
 
 const distance = (p, points) =>
   Math.min(
-    Infinity,
+    Number.POSITIVE_INFINITY,
     ...points.filter((q) => q.uiMapId === p.uiMapId).map((q) => Math.hypot(q.x - p.x, q.y - p.y)),
   );
 

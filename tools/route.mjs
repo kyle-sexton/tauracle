@@ -18,17 +18,20 @@ import {
   renameSync,
   writeFileSync,
 } from 'node:fs';
-import { createInterface } from 'node:readline';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
+
 import { addonRoot, defaultStoreDir, loadConfig, repoRoot, tocInterface } from './config.mjs';
+import { handedStartItem, raceSide, SIDE_FACTION } from './data/quests.mjs';
+import { installedFrames } from './forever/frames.mjs';
 import { readJsonl } from './forever/lib/jsonl.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
-import { installedFrames } from './forever/frames.mjs';
-import { MODEL } from './route-model.mjs';
+import { byCodeUnit } from './order.mjs';
+import { printLine } from './print.mjs';
 import { laterPhaseQuests } from './questie-phases.mjs';
-import { SIDE_FACTION, handedStartItem, raceSide } from './data/quests.mjs';
-import { RACES, hasBit } from './races.mjs';
+import { hasBit, RACES } from './races.mjs';
+import { MODEL } from './route-model.mjs';
 
 const QUEST = new Set(['accept', 'turnin', 'complete']);
 const GUARD = new Set([
@@ -171,8 +174,8 @@ const round4 = (v) => Math.round(v * 10000) / 10000;
 function foreverFrame(uiMapId, name, x, y) {
   const r = REFRAMED[uiMapId];
   if (!r || name === 'StormwindNew') return [x, y];
-  const [cl, ct, cw, ch] = r.classic,
-    [fl, ft, fw, fh] = r.forever;
+  const [cl, ct, cw, ch] = r.classic;
+  const [fl, ft, fw, fh] = r.forever;
   return [round4((fl - (cl - x * cw)) / fw), round4((ft - (ct - y * ch)) / fh)];
 }
 
@@ -182,8 +185,8 @@ const OVERLAPPING = {
 };
 
 const onMap = (r, wx, wy) => {
-  const x = (r.left - wx) / r.w,
-    y = (r.top - wy) / r.h;
+  const x = (r.left - wx) / r.w;
+  const y = (r.top - wy) / r.h;
   return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? [x, y] : null;
 };
 
@@ -279,8 +282,8 @@ function spawnIndex(rows, frames) {
   return (w, yards) => {
     const votes = new Map();
     const span = Math.ceil(yards / CELL);
-    const cx = Math.floor(w.x / CELL),
-      cy = Math.floor(w.y / CELL);
+    const cx = Math.floor(w.x / CELL);
+    const cy = Math.floor(w.y / CELL);
     for (let i = cx - span; i <= cx + span; i++)
       for (let j = cy - span; j <= cy + span; j++) {
         for (const s of cells.get(`${w.inst}:${i}:${j}`) ?? []) {
@@ -302,8 +305,8 @@ const guideWorld = (p, frames) =>
 
 function relabelSteps(steps, quests, frames, spawnsNear, questieNear) {
   const near = (a, b) => a.inst === b.inst && Math.hypot(a.x - b.x, a.y - b.y) <= RELABEL_YARDS;
-  const moved = [],
-    rest = [];
+  const moved = [];
+  const rest = [];
   const move = (p, w, to) => {
     const at = frames.toMap(to, w);
     if (!at || at.x < 0 || at.x > 1 || at.y < 0 || at.y > 1) return;
@@ -356,7 +359,7 @@ function relabelSteps(steps, quests, frames, spawnsNear, questieNear) {
     const best =
       questieNear &&
       (top(questieNear(w, RELABEL_YARDS)) ??
-        (only !== undefined ? top(questieNear(w, 2 * RELABEL_YARDS)) : undefined));
+        (only === undefined ? undefined : top(questieNear(w, 2 * RELABEL_YARDS))));
     if (best !== undefined && best !== p.uiMapId && top(store) === best) move(p, w, best);
   }
   return steps;
@@ -364,8 +367,8 @@ function relabelSteps(steps, quests, frames, spawnsNear, questieNear) {
 
 const targetsName = (targets, name) =>
   targets.some((t) => {
-    const a = t.toLowerCase(),
-      b = name.toLowerCase();
+    const a = t.toLowerCase();
+    const b = name.toLowerCase();
     return a === b || b.startsWith(`${a} `) || a.startsWith(`${b} `);
   });
 
@@ -539,8 +542,8 @@ function parsePin(arg, zones) {
 function xpRateKeeps(value) {
   const m = /^([<>]?)\s*(\d+\.?\d*)-?(\d*\.?\d*)/.exec(value.trim());
   if (!m) return true;
-  let min = Number(m[2]),
-    max = m[3] ? Number(m[3]) : 0xfff;
+  let min = Number(m[2]);
+  let max = m[3] ? Number(m[3]) : 0xfff;
   if (m[1] === '<') [min, max] = [0, Number(m[2]) - 1e-4];
   else if (m[1] === '>') [min, max] = [Number(m[2]) + 1e-4, 0xfff];
   return 1 >= min && 1 <= max;
@@ -570,8 +573,8 @@ function keepForVariant(tagLines, variant) {
     for (let i = lines.length - 1; i >= 0; i -= 1) {
       const drop = !keeps(lines[i].value, variant);
       const filter = lines[i].filter;
-      if (!filter) hide = drop;
-      else hide = drop ? anyOf(`(${filter})`, hide) : allOf(`!(${filter})`, hide);
+      if (filter) hide = drop ? anyOf(`(${filter})`, hide) : allOf(`!(${filter})`, hide);
+      else hide = drop;
     }
     if (typeof hide === 'string') hides.push(hide);
     else if (hide) return { keep: false };
@@ -610,7 +613,7 @@ function parseReputation(arg) {
   const [faction, str = '', value, skip] = args(arg);
   const factionId = Number(faction);
   const m = /(<?)\s*([\da-z]+)([+.-]?\d*)/i.exec(str.replace(/ /g, ''));
-  const standing = m ? (STANDING[m[2].toLowerCase()] ?? Number(m[2])) : NaN;
+  const standing = m ? (STANDING[m[2].toLowerCase()] ?? Number(m[2])) : Number.NaN;
   if (!factionId || !Number.isInteger(standing) || standing < 1) return null;
   const v = value === undefined ? undefined : /(<?)\s*(-?\d+\.?\d*)/.exec(value);
   const below = value === undefined ? m[1] === '<' : v?.[1] === '<';
@@ -641,8 +644,8 @@ function parseStep(lines, report, zones) {
   const step = { elements: [], guards: [], warnings: [] };
   const tagLines = [];
   const filtered = { completewith: [], label: [] };
-  const texts = [],
-    gotos = [];
+  const texts = [];
+  const gotos = [];
   for (const raw of lines) {
     const line = raw.trim();
     if (!line || line.startsWith('--')) continue;
@@ -733,13 +736,13 @@ function parseStep(lines, report, zones) {
       else step.elements.push(withFilter({ kind: 'text', text: words ?? directive }));
     } else if (QUEST.has(directive)) {
       const [questId, second, objMax] = args(arg).map(Number);
-      let id = questId,
-        extra =
-          directive === 'complete' && second
-            ? { objective: second, ...(objMax > 0 ? { objMax } : {}) }
-            : directive === 'turnin' && second > 0
-              ? { reward: second }
-              : {};
+      let id = questId;
+      let extra =
+        directive === 'complete' && second
+          ? { objective: second, ...(objMax > 0 ? { objMax } : {}) }
+          : directive === 'turnin' && second > 0
+            ? { reward: second }
+            : {};
       if (directive === 'turnin' && questId < 0) {
         id = -questId;
         extra = { skipIfMissing: true, ...(second > 0 ? { skipIfIncomplete: true } : {}) };
@@ -806,8 +809,7 @@ function parseStep(lines, report, zones) {
       // "N,skip" or ">N,skip" hides it once reached; "N-M" means M xp short of level N, "N+M" M xp into it, "N.F" the
       // fraction F of the way into it (0.75: 75%).
       const x = /^([<>]?)\s*(\d+)(?:([+-])(\d+)|(\.\d+))?\s*(,\s*-?\d+)?/.exec(arg.trim());
-      if (!x) ignore(report, directive);
-      else {
+      if (x) {
         const [, op, level, sign, amount, fraction, skip] = x;
         const xp = amount
           ? sign === '-'
@@ -825,7 +827,7 @@ function parseStep(lines, report, zones) {
           step.elements.push(
             withFilter({ kind: 'xp', ...reached, text: words ?? xpText(reached) }),
           );
-      }
+      } else ignore(report, directive);
     } else if (GUARD.has(directive)) {
       const ids = ANY_ID_GUARDS.has(directive) ? numbers(arg) : [leadingNumber(arg)];
       step.guards.push(
@@ -1156,8 +1158,8 @@ function linkExtraGuides(guides) {
   }
 }
 
-const firstLevel = (name) => Number(/^(\d+)/.exec(name ?? '')?.[1] ?? NaN) || undefined;
-const topLevel = (name) => Number(/^\d+-(\d+)/.exec(name ?? '')?.[1] ?? NaN) || undefined;
+const firstLevel = (name) => Number(/^(\d+)/.exec(name ?? '')?.[1] ?? Number.NaN) || undefined;
+const topLevel = (name) => Number(/^\d+-(\d+)/.exec(name ?? '')?.[1] ?? Number.NaN) || undefined;
 
 /** The installed RXPGuides version and a hash of the guide files the route compiles: { version, hash }. */
 export function guideHash(rxpDir) {
@@ -1260,8 +1262,8 @@ export function arrivalQuests(guide, quests) {
   for (const s of guide.steps) {
     const onQuest = s.guards.filter((g) => g.kind === 'isOnQuest');
     if (!s.arrive || onQuest.length !== 1 || s.elements.some((e) => COUNTED.has(e.kind))) continue;
-    const q = onQuest[0].questId,
-      info = quests.get(q);
+    const q = onQuest[0].questId;
+    const info = quests.get(q);
     if (info && !completes.has(q) && (info.special & 2) === 2 && !info.objectives?.length)
       s.elements.push({ kind: 'complete', questId: q, objective: 1 });
   }
@@ -1319,8 +1321,8 @@ export function sideQuests(guide, quests, sides) {
         : null;
     };
     const both = (e) => {
-      const side = sideFor(e),
-        twin = side && twinOf(e.questId);
+      const side = sideFor(e);
+      const twin = side && twinOf(e.questId);
       return [
         side ? { ...e, filter: toSide(e.filter, side) } : e,
         ...(twin ? [{ ...e, questId: twin, filter: toSide(e.filter, sideOf(twin)) }] : []),
@@ -1751,7 +1753,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
  */
 function nearest(points, from, home, continentOf = () => undefined) {
   let best = null;
-  let bestDistance = Infinity;
+  let bestDistance = Number.POSITIVE_INFINITY;
   const side = continentOf(home);
   for (const p of points) {
     const d =
@@ -1808,7 +1810,7 @@ function orderTasks(quests, start, home, continentOf) {
   while (left.length) {
     const open = left.filter((t) => t.after.every((k) => done.has(k)));
     let pick = null;
-    let pickDistance = Infinity;
+    let pickDistance = Number.POSITIVE_INFINITY;
     for (const t of open.length ? open : left) {
       const placed = t.points.filter((p) => p.x >= 0 && p.y >= 0);
       const [point, d] = placed.length ? nearest(placed, at, home, continentOf) : [null, 0];
@@ -1879,11 +1881,11 @@ function workText(o, q, label, fact = {}, rewards = new Map()) {
       : kill && CREDIT_ORDER.test(label)
         ? label.replace(CREDIT_ORDER, '')
         : `${o.via === 'vendor' ? 'Buy' : (VERB[o.kind] ?? 'Complete')} ${label}`;
-  const text = !ask
-    ? plain
-    : q.objectives.length > 1
+  const text = ask
+    ? q.objectives.length > 1
       ? `${label.replace(CREDIT_ORDER, '').replace(/[.!]+$/, '')}. ${ask}`
-      : ask;
+      : ask
+    : plain;
   const holder =
     o.kind === 'item' && !ask
       ? o.objects?.find((x) => x.name && !sameText(x.name, o.name))?.name
@@ -2266,8 +2268,8 @@ function homesOf(quests, { bandOf, researched, routable, continentOf }) {
       researched(band).find((m) => options.includes(m)) ??
       options.find((m) => !CAPITALS.has(m)) ??
       work.find((m) => !CAPITALS.has(m) && (side === undefined || continentOf(m) === side));
-    if (home !== undefined) homes.set(q.id, home);
-    else pending.push([q, options[0]]);
+    if (home === undefined) pending.push([q, options[0]]);
+    else homes.set(q.id, home);
   }
   const linked = new Map();
   const link = (a, b) => linked.set(a, [...(linked.get(a) ?? []), b]);
@@ -2313,7 +2315,7 @@ function keepQuestOrder(guides, rank, proposed) {
     if (questOf(s) !== undefined) byQuest.set(questOf(s), [...(byQuest.get(questOf(s)) ?? []), s]);
   for (const list of byQuest.values()) {
     list.sort((a, b) => rank.get(a) - rank.get(b));
-    let ceiling = Infinity;
+    let ceiling = Number.POSITIVE_INFINITY;
     for (let i = list.length - 1; i >= 0; i -= 1) {
       const s = list[i];
       if (proposed.has(s) && guides[proposed.get(s)].from > ceiling) proposed.delete(s);
@@ -2511,7 +2513,7 @@ export async function readForeverFacts(storeDir) {
           .filter((item) => tools.has(item))
           .map((item) => `item:${item}`),
       ]),
-    ].sort();
+    ].sort(byCodeUnit);
     if (teaches.length) Object.assign(fact, { ability: true, teaches });
     if (handing.has(id)) fact.handsStartItem = true;
   }
@@ -2524,7 +2526,7 @@ export async function readForeverFacts(storeDir) {
   if (dropping.size && existsSync(file('npc'))) {
     for await (const line of createInterface({
       input: createReadStream(file('npc')),
-      crlfDelay: Infinity,
+      crlfDelay: Number.POSITIVE_INFINITY,
     })) {
       const id = Number(/^\{"id":(\d+)/.exec(line)?.[1]);
       if (!dropping.has(id)) continue;
@@ -2587,7 +2589,7 @@ function grindCost(tasks, { frames, model, levelOf, band }) {
   for (const s of spots) {
     let seconds = s.talk ? model.talkSeconds : 0;
     if (s.at) {
-      let yards = Infinity;
+      let yards = Number.POSITIVE_INFINITY;
       for (const o of spots)
         if (o.id !== s.id && o.at?.inst === s.at.inst)
           yards = Math.min(yards, Math.hypot(o.at.x - s.at.x, o.at.y - s.at.y));
@@ -2610,8 +2612,8 @@ function grindCost(tasks, { frames, model, levelOf, band }) {
  * (`model.entrySeconds`), walking from place to place in their order and talking at each giver and finisher.
  */
 function tripCost(tasks, { frames, model, level }) {
-  let seconds = model.entrySeconds,
-    at = null;
+  let seconds = model.entrySeconds;
+  let at = null;
   for (const { task, point } of tasks) {
     if (task.kind !== 'complete') seconds += model.talkSeconds;
     const w = point && frames.toWorld(point.uiMapId, point.x, point.y);
@@ -2757,8 +2759,8 @@ export function buildAggregate({
     const fits = usable
       .filter((q) => questFilter(q, faction) !== null && !otherSide(q) && !q.starts.every(enemy))
       .map((q) => {
-        const starts = ourSide(friendly(q.starts)),
-          ends = ourSide(friendly(q.ends));
+        const starts = ourSide(friendly(q.starts));
+        const ends = ourSide(friendly(q.ends));
         const given = new Set([...(starts ?? []), ...(ends ?? [])].map((p) => p.uiMapId));
         const objectives = q.objectives?.map((o) =>
           o.points?.length ? { ...o, points: ourSide(o.points, given) } : o,
@@ -3160,7 +3162,7 @@ export function buildAggregate({
       ),
     };
   }
-  report.unresolvedZones = [...unresolved].sort();
+  report.unresolvedZones = [...unresolved].sort(byCodeUnit);
   return { factions, asOf: leveling.asOf, sources: leveling.sources, report };
 }
 
@@ -3332,30 +3334,30 @@ async function aggregateMain({ dataAddon, out, listUnroutable, listLeft, store }
     const f = r[faction];
     if (listLeft) {
       for (const q of f.left)
-        console.log(
+        printLine(
           `left faction=${faction} quest=${q.id} level=${q.level} why=${q.far ? 'farZone' : 'belowGrind'} name="${q.name}"`,
         );
       for (const o of f.orphans)
-        console.log(`orphan faction=${faction} quest=${o.questId} needs=${o.needs.join(',')}`);
+        printLine(`orphan faction=${faction} quest=${o.questId} needs=${o.needs.join(',')}`);
     }
     for (const c of f.itemCycles)
-      console.log(`item-cycle faction=${faction} quest=${c.questId} reward=${c.reward}`);
+      printLine(`item-cycle faction=${faction} quest=${c.questId} reward=${c.reward}`);
     for (const q of f.unreachableAbility)
-      console.log(
+      printLine(
         `unreachable-ability faction=${faction} quest=${q.id} name="${q.name}" blocked=${q.blocked.join('; ') || 'none'}`,
       );
-    console.log(
+    printLine(
       `faction=${faction} maps=${maps[faction].length} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} group=${f.group} steps=${f.steps} offband=${f.offband} belowGrind=${f.belowGrind} farZone=${f.farZone} orphans=${f.orphans.length} otherFaction=${f.otherFaction} carried=${f.carried} gaps=${f.gaps} addon=${factionAddon(faction)} bytes=${Buffer.byteLength(text)}`,
     );
   }
-  console.log(`excluded=${counts(r.excluded)}`);
-  console.log(`grouped=${counts(r.grouped) || 'none'}`);
-  console.log(
+  printLine(`excluded=${counts(r.excluded)}`);
+  printLine(`grouped=${counts(r.grouped) || 'none'}`);
+  printLine(
     `unroutable=${r.unroutableQuests.length} by=${counts(r.unroutable) || 'none'} placed=${counts(r.placedObjectives) || 'none'}`,
   );
   if (listUnroutable)
     for (const q of r.unroutableQuests)
-      console.log(`unroutable quest=${q.id} reason=${q.reason} name="${q.name}"`);
+      printLine(`unroutable quest=${q.id} reason=${q.reason} name="${q.name}"`);
   if (r.unresolvedZones.length) console.error(`unresolved zones: ${r.unresolvedZones.join(', ')}`);
 }
 
@@ -3389,25 +3391,23 @@ if (import.meta.main && cli.aggregate) {
   const r = compiled.report;
   const steps = compiled.guides.reduce((n, g) => n + g.steps.length, 0);
   for (const g of compiled.guides.filter((x) => x.extra))
-    console.log(
+    printLine(
       `guide="${g.name}" faction=${g.faction} steps=${g.steps.length} dropped=${g.dropped}`,
     );
   for (const [faction, f] of Object.entries(factionSummary(compiled.guides)))
-    console.log(
-      `faction=${faction} guides=${f.guides} maxLevel=${f.maxLevel} dropped=${f.dropped}`,
-    );
+    printLine(`faction=${faction} guides=${f.guides} maxLevel=${f.maxLevel} dropped=${f.dropped}`);
   for (const faction of FACTIONS) {
     const text = factionRouteLua(compiled, faction);
     writeFactionData(addonRoot, faction, 'Route.lua', text);
-    console.log(
+    printLine(
       `faction=${faction} addon=${factionAddon(faction)} file=Route.lua bytes=${Buffer.byteLength(text)}`,
     );
   }
-  console.log(
+  printLine(
     `listed=${r.listed} skipped=${r.skipped} parsed=${r.parsed} extra=${r.extra} dropped=${r.dropped} guides=${compiled.guides.length} steps=${steps} world=${r.world} zone=${r.zone} unresolved=${r.unresolved} unknown=${Object.keys(r.unknown).length} version=${r.version} hash=${r.hash}`,
   );
-  console.log(`notLeveling=${counts(r.notLeveling) || 'none'}`);
-  console.log(`ignored=${counts(r.ignored)}`);
+  printLine(`notLeveling=${counts(r.notLeveling) || 'none'}`);
+  printLine(`ignored=${counts(r.ignored)}`);
   if (r.unresolved) console.error(`unresolved zones: ${JSON.stringify(r.unresolvedZones)}`);
   if (Object.keys(r.unknown).length || r.unresolved) {
     console.error(`unknown directives: ${JSON.stringify(r.unknown)}`);

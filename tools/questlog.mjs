@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { loadConfig } from './config.mjs';
 import { requireSavePath } from './journal.mjs';
 import { luaValues, readGlobals } from './lua.mjs';
+import { printLine } from './print.mjs';
 
 /** The saved quest log: { at, quests: [{ id, title, level, complete, failed, objectives: [{ text, done, have, need }] }] }. */
 export async function readQuestLog(wtfDir, character) {
@@ -45,6 +46,6 @@ if (import.meta.main) {
   if (!values.character) throw new Error('--character is required');
   const log = await readQuestLog(values.wtf ?? join(loadConfig().wowRoot, 'WTF'), values.character);
   if (values.json)
-    console.log(JSON.stringify({ at: log.at, quests: sortByLevel(log.quests) }, null, 2));
-  else for (const line of formatQuestLog(log)) console.log(line);
+    printLine(JSON.stringify({ at: log.at, quests: sortByLevel(log.quests) }, null, 2));
+  else for (const line of formatQuestLog(log)) printLine(line);
 }

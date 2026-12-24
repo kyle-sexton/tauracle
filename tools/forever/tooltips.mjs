@@ -24,6 +24,7 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, repoRoot } from '../config.mjs';
 import { ParseError, areaMap } from '../consensus.mjs';
+import { printLine } from '../print.mjs';
 import { fetchPage, hostLimits, liveOptions, rawBody, writeAtomic } from '../web.mjs';
 import { clientBuild } from './build.mjs';
 import { withRunLock } from './lib/runlock.mjs';
@@ -123,7 +124,7 @@ export async function runTooltips({
   dryRun = false,
   clock = Date.now,
   sleep,
-  log = console.log,
+  log = printLine,
   fetch = fetchPage,
 }) {
   const outDir = join(outRoot, SOURCE);
@@ -175,13 +176,13 @@ export async function runTooltips({
     const started = clock();
     const before = requests;
     const prev = state.types[type];
-    const last = !idsArg ? prev : prev?.range?.ids === idsArg ? prev.range : null;
+    const last = idsArg ? (prev?.range?.ids === idsArg ? prev.range : null) : prev;
     const resumeMark =
-      last && !last.complete && last.watermark != null ? last.watermark : -Infinity;
+      last && !last.complete && last.watermark != null ? last.watermark : Number.NEGATIVE_INFINITY;
     const mode = checkMode({ prev, build, full, now: now() });
     const pass = {
-      startedAt: resumeMark > -Infinity ? last.startedAt : now().toISOString(),
-      watermark: resumeMark > -Infinity ? resumeMark : null,
+      startedAt: resumeMark > Number.NEGATIVE_INFINITY ? last.startedAt : now().toISOString(),
+      watermark: resumeMark > Number.NEGATIVE_INFINITY ? resumeMark : null,
       complete: false,
     };
     const st = {
@@ -229,7 +230,8 @@ export async function runTooltips({
         touched.push(id);
       }
       const recheck = recheckAll || (known && mode === 'gated');
-      const age = unchanged || id <= resumeMark ? Infinity : recheck ? -1 : maxAgeDays;
+      const age =
+        unchanged || id <= resumeMark ? Number.POSITIVE_INFINITY : recheck ? -1 : maxAgeDays;
       let page;
       try {
         page = await fetch(url, { ...opts, maxAgeDays: age });
@@ -358,7 +360,7 @@ async function main() {
   const maxAgeDays = cli['max-age'] === undefined ? 1 : Number(cli['max-age']);
   if (!(maxAgeDays >= 0)) throw new Error(`--max-age takes days, got ${cli['max-age']}`);
   const live = liveOptions(config);
-  const build = await clientBuild({ config, web: live, log: console.log });
+  const build = await clientBuild({ config, web: live, log: printLine });
   await runTooltips({
     build,
     full: Boolean(cli.full),
@@ -367,7 +369,7 @@ async function main() {
     web: { ...live, ...tooltipCache(forever) },
     outRoot,
     statePath: join(forever, 'state', `${SOURCE}.json`),
-    areas: loadAreas(cli, config, console.log),
+    areas: loadAreas(cli, config, printLine),
     maxAgeDays,
     max,
     dryRun: cli['dry-run'],

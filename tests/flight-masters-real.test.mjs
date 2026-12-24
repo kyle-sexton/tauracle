@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { globalAsJson } from '../tools/lua.mjs';
+import { byCodeUnit } from '../tools/order.mjs';
 import { harness, missing } from './route-stops/harness.mjs';
 import { skipIf } from './skip-if.mjs';
 
@@ -49,7 +50,10 @@ test(
         ],
       );
       const served = new Set(masters.map((m) => m.names[0]));
-      assert.deepEqual(named.filter((n) => !served.has(n)).sort(), Object.keys(NO_MASTER).sort());
+      assert.deepEqual(
+        named.filter((n) => !served.has(n)).sort(),
+        Object.keys(NO_MASTER).sort(byCodeUnit),
+      );
       const offered = Object.fromEntries(unlearned.map((m) => [m.id, [m.town, m.location]]));
       assert.deepEqual(
         offered[2858],

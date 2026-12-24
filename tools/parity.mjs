@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, repoRoot } from './config.mjs';
 import { readJournalFile, savePaths } from './journal.mjs';
+import { printLine } from './print.mjs';
 
 export const PARITY_DIR = join(repoRoot, 'data', 'parity');
 const VALUES = ['high', 'medium', 'low'];
@@ -196,13 +197,13 @@ if (import.meta.main) {
   if (option('--compare')) {
     try {
       const wtf = option('--wtf') ?? join(loadConfig().wowRoot, 'WTF');
-      console.log(await runCompare(option('--compare'), wtf, option('--character')));
+      printLine(await runCompare(option('--compare'), wtf, option('--character')));
     } catch (error) {
       console.error(error.message);
       process.exit(1);
     }
   } else if (args.includes('--report')) {
-    console.log(formatReport(readLedgers(dir)));
+    printLine(formatReport(readLedgers(dir)));
   } else if (option('--check')) {
     const addon = option('--check');
     const ledger = readLedger(addon, dir);
@@ -211,7 +212,7 @@ if (import.meta.main) {
       process.exit(1);
     }
     const result = checkLedger(ledger);
-    console.log(formatCheck(addon, result));
+    printLine(formatCheck(addon, result));
     process.exitCode = result.ok ? 0 : 1;
   } else {
     console.error('usage: node tools/parity.mjs --check <addon> | --report [--dir <folder>]');

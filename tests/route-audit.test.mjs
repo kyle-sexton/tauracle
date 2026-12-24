@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { byCodeUnit, byNumber } from '../tools/order.mjs';
 import {
   aggregateGuides,
   auditFaction,
@@ -396,8 +397,8 @@ test(
   "a route step of a quest only the other faction's races take is flagged, whole-side masks with the Skyborne bit included",
   skipIf(noData),
   async () => {
-    const HORDE = 2 + 16 + 32 + 128 + 2 ** 33,
-      ALLIANCE = 1 + 4 + 8 + 64 + 2 ** 32;
+    const HORDE = 2 + 16 + 32 + 128 + 2 ** 33;
+    const ALLIANCE = 1 + 4 + 8 + 64 + 2 ** 32;
     const races = {
       990021: HORDE,
       990022: 2 ** 33,
@@ -480,7 +481,7 @@ test(
               off[p.uiMapId] = (off[p.uiMapId] ?? 0) + 1;
           }
     }
-    assert.deepEqual(Object.keys(off).map(Number).sort(), []);
+    assert.deepEqual(Object.keys(off).map(Number).sort(byNumber), []);
   },
 );
 
@@ -513,7 +514,7 @@ test('merging held accepts adds the new ones, drops the gone ones, and leaves ev
     new Set([held(2), held(3), 'route|npc-far|data|5-11 Dun Morogh|8|turnin|']),
   );
   assert.deepEqual(merged, {
-    known: [held(2), held(3), arrow].sort(),
+    known: [held(2), held(3), arrow].sort(byCodeUnit),
     added: [held(3)],
     removed: [held(1)],
   });
@@ -540,12 +541,12 @@ for (const faction of ['Horde', 'Alliance']) {
       assert.equal(found.filter((r) => r.kind === 'quest-missing').length, 0);
       const keys = new Set(found.map(findingKey));
       assert.deepEqual(
-        [...keys].filter((k) => !known.has(k)).sort(),
+        [...keys].filter((k) => !known.has(k)).sort(byCodeUnit),
         [],
         'a new misdirection (node tools/route-audit.mjs lists them all)',
       );
       assert.deepEqual(
-        [...known].filter((k) => k.includes('|accept-held|') && !keys.has(k)).sort(),
+        [...known].filter((k) => k.includes('|accept-held|') && !keys.has(k)).sort(byCodeUnit),
         [],
         'a held accept the threat check no longer holds: shrink the list (node tools/route-audit.mjs --known)',
       );

@@ -19,7 +19,9 @@
 // names below are UNVERIFIED and read defensively: a field the answer lacks is left out.
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+
 import { checkKnobs, repoRoot } from '../config.mjs';
+import { printLine } from '../print.mjs';
 import {
   createLimiter,
   fetchPage,
@@ -29,6 +31,7 @@ import {
   writeAtomic,
 } from '../web.mjs';
 import { foreverRoot } from './build.mjs';
+import { mergeRecords } from './foreverdb/merge-records.mjs';
 import { readJson, sha256 } from './lib/jsonl.mjs';
 
 const SOURCE = 'foreverdb';
@@ -563,20 +566,6 @@ class Stop extends Error {
   }
 }
 
-/** Merges b into a: scalars keep a's value, arrays are unioned, extra is merged key by key. */
-function merge(a, b) {
-  const fields = { ...a.fields };
-  for (const [k, v] of Object.entries(b.fields)) {
-    if (fields[k] === undefined) fields[k] = v;
-    else if (Array.isArray(fields[k]) && Array.isArray(v)) {
-      const seen = new Set(fields[k].map((x) => JSON.stringify(x)));
-      fields[k] = [...fields[k], ...v.filter((x) => !seen.has(JSON.stringify(x)))];
-    } else if (k === 'extra') fields.extra = { ...v, ...fields.extra };
-  }
-  const hash = a.hash === b.hash ? a.hash : sha256([a.hash, b.hash].sort().join('\n'));
-  return { ...a, fields, hash };
-}
-
 function parseIds(spec) {
   if (!spec) return undefined;
   const m = /^(\d+)(?:-(\d+))?$/.exec(spec);
@@ -601,7 +590,7 @@ export async function collect(opts) {
   const {
     now = () => new Date(),
     sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
-    log = console.log,
+    log = printLine,
   } = opts;
   const root = opts.root ?? foreverRoot;
   const outDir = join(root, 'out', SOURCE);
@@ -720,7 +709,7 @@ export async function collect(opts) {
       if (!records.has(r.type)) records.set(r.type, new Map());
       const byId = records.get(r.type);
       const prev = byId.get(r.id);
-      byId.set(r.id, !prev ? r : priority ? merge(r, prev) : merge(prev, r));
+      byId.set(r.id, prev ? (priority ? mergeRecords(r, prev) : mergeRecords(prev, r)) : r);
     }
   };
   const docs = new Map();
@@ -783,9 +772,9 @@ export async function collect(opts) {
       }
       if (spec.paging !== 'list' || !page.length) break;
       if (
-        pageTotal !== undefined
-          ? offset + page.length >= pageTotal
-          : answer.body?.meta?.next === null || page.length < settings.pageSize
+        pageTotal === undefined
+          ? answer.body?.meta?.next === null || page.length < settings.pageSize
+          : offset + page.length >= pageTotal
       )
         break;
     }
@@ -867,11 +856,7 @@ export async function collect(opts) {
           return !known;
         },
       );
-      if (!state.changes.baselined) {
-        for (const fp of fresh.keys()) seen[fp] = true;
-        state.changes.baselined = true;
-        saveState();
-      } else {
+      if (state.changes.baselined) {
         const pending = [];
         for (const [fp, entry] of fresh) {
           changes.new += 1;
@@ -911,6 +896,10 @@ export async function collect(opts) {
             );
           }
         }
+      } else {
+        for (const fp of fresh.keys()) seen[fp] = true;
+        state.changes.baselined = true;
+        saveState();
       }
     }
   } catch (error) {
@@ -925,9 +914,11 @@ export async function collect(opts) {
     ]),
   );
   for (const [url, kind] of refreshedUrls) {
-    const cached = await fetchPage(url, { ...web, maxAgeDays: Infinity, cacheOnly: true }).catch(
-      () => null,
-    );
+    const cached = await fetchPage(url, {
+      ...web,
+      maxAgeDays: Number.POSITIVE_INFINITY,
+      cacheOnly: true,
+    }).catch(() => null);
     if (cached)
       add(
         rowsOf(JSON.parse(rawBody(cached.text)).data).flatMap((row) => REFRESH[kind].map(row)),

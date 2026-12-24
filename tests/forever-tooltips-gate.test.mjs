@@ -3,6 +3,7 @@
 // always fetched; a build change, a 7-day-old full re-check or --full re-checks every id conditionally.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { byCodeUnit } from '../tools/order.mjs';
 import { NETHER, npcBody, tooltipSandbox } from './tooltip-sandbox.mjs';
 
 const body = (id, v = 1) => npcBody(id, `Npc ${id} v${v}`);
@@ -43,7 +44,7 @@ test('a changed list hash and a new id are fetched; the rest are not', async (t)
     s.calls
       .slice(4)
       .map((c) => c.url)
-      .sort(),
+      .sort(byCodeUnit),
     [`${NETHER}/npc/2`, `${NETHER}/npc/5`],
   );
   assert.equal(s.records().find((r) => r.id === 2).fields.name, 'Npc 2 v2');

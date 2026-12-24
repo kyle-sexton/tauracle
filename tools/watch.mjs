@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync, watch, watchFile } from 'node:fs';
 import { join, sep } from 'node:path';
 import { tail, wanted } from './chatlog.mjs';
 import { loadConfig } from './config.mjs';
+import { printLine } from './print.mjs';
 
 const game = process.argv[2] ?? loadConfig().wowRoot;
 const seen = new Map();
@@ -10,7 +11,7 @@ const emit = (line) => {
   const last = seen.get(line);
   if (last && Date.now() - last < 5000) return;
   seen.set(line, Date.now());
-  console.log(`${new Date().toISOString()} ${line}`);
+  printLine(`${new Date().toISOString()} ${line}`);
 };
 
 const account = join(game, 'WTF', 'Account');
@@ -48,6 +49,6 @@ const chatPath = join(game, 'Logs', 'WoWChatLog.txt');
 const chat = tail(chatPath);
 watchFile(chatPath, { interval: 1000 }, () => {
   for (const line of chat.read())
-    if (wanted(line)) console.log(`${new Date().toISOString()} chat ${line}`);
+    if (wanted(line)) printLine(`${new Date().toISOString()} chat ${line}`);
 });
-console.log(`watching ${game}`);
+printLine(`watching ${game}`);

@@ -1,4 +1,3 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   cpSync,
@@ -11,18 +10,10 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { test } from 'node:test';
+
 import { writePlan } from '../tools/plan.mjs';
 import { checkDue, readLedger } from '../tools/refresh.mjs';
-import {
-  baseDeps,
-  feral,
-  liveFeral,
-  pick,
-  refreshCheckout,
-  SPEC,
-  write,
-} from './refresh-sandbox.mjs';
-import { tempDir } from './temp-dir.mjs';
 import {
   copyBuildInputs,
   cutOffRun,
@@ -40,19 +31,20 @@ import {
   waitForLock,
   workBranchOf,
 } from '../tools/refresh-run.mjs';
+import { hasExactUrl } from './has-exact-url.mjs';
+import {
+  baseDeps,
+  feral,
+  liveFeral,
+  pick,
+  refreshCheckout,
+  SPEC,
+  write,
+} from './refresh-sandbox.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const root = join(import.meta.dirname, '..');
 const URL_A = 'https://www.icy-veins.com/wow-forever/feral-druid-leveling';
-const hasExactUrl = (text, target) => {
-  const expected = new URL(target).href;
-  return [...text.matchAll(/https?:\/\/[^\s)>\]"']+/g)].some(([raw]) => {
-    try {
-      return new URL(raw).href === expected;
-    } catch {
-      return false;
-    }
-  });
-};
 
 const BRANCH = 'refresh/2026-12-04';
 const PULL = 'https://github.example/pull/9';

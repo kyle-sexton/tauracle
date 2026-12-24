@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { byCodeUnit } from '../tools/order.mjs';
 import { buildPlan, strayCommand } from '../tools/plan.mjs';
 
 const root = join(import.meta.dirname, '..');
@@ -307,8 +308,8 @@ test('every class and spec gets TAUR_EatDrink and TAUR_Panic, the same in every 
   const eat = pick(first, 'TAUR_EatDrink');
   assert.equal(eat.icon, 'INV_Misc_Food_11');
   assert.equal(eat.doneIcon, 'Spell_Holy_Renew');
-  const heals = new Set(),
-    buffs = new Set();
+  const heals = new Set();
+  const buffs = new Set();
   for (const [s, plan] of plans) {
     const what = `${classes[s.classId].file} ${s.scaleName}`;
     for (const name of ['TAUR_EatDrink', 'TAUR_Panic'])
@@ -338,8 +339,15 @@ test('every class and spec gets TAUR_EatDrink and TAUR_Panic, the same in every 
       );
     }
   }
-  assert.deepEqual([...heals].sort(), ['DRUID', 'PALADIN', 'PRIEST', 'SHAMAN']);
-  assert.deepEqual([...buffs].sort(), ['DRUID', 'MAGE', 'PALADIN', 'PRIEST', 'SHAMAN', 'WARLOCK']);
+  assert.deepEqual([...heals].sort(byCodeUnit), ['DRUID', 'PALADIN', 'PRIEST', 'SHAMAN']);
+  assert.deepEqual([...buffs].sort(byCodeUnit), [
+    'DRUID',
+    'MAGE',
+    'PALADIN',
+    'PRIEST',
+    'SHAMAN',
+    'WARLOCK',
+  ]);
   const hunter = plans.find(([s]) => s.research.endsWith('hunter-beast-mastery.json'))[1];
   for (const m of read('data/research/hunter-beast-mastery.json').macros)
     assert.deepEqual(pick(hunter, m.name).body, m.body, `hunter ${m.name} kept`);

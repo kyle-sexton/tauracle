@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TABLE_MAP, TYPES, runDb2 } from '../tools/forever/db2.mjs';
+import { byCodeUnit } from '../tools/order.mjs';
 import { fixtureText, readLines } from './jsonl-files.mjs';
 import { tempDir } from './temp-dir.mjs';
 
@@ -78,7 +79,7 @@ function sandbox(t, { absent = [], status = {} } = {}) {
 const fieldsById = (records) => Object.fromEntries(records.map((r) => [r.id, r.fields]));
 
 test('every contract type the client carries has its wago table in the map, and each table names a contract type', () => {
-  assert.deepEqual([...TYPES].sort(), [
+  assert.deepEqual([...TYPES].sort(byCodeUnit), [
     'encounter',
     'faction',
     'item',
@@ -550,6 +551,6 @@ test('records are deterministic: a second build of the same CSVs writes identica
   assert.deepEqual(Object.fromEntries(TYPES.map((ty) => [ty, s.out(ty)])), first);
   assert.deepEqual(
     readdirSync(join(s.root, 'out', 'db2')).sort(),
-    [...TYPES.map((ty) => `${ty}.jsonl`), 'manifest.json'].sort(),
+    [...TYPES.map((ty) => `${ty}.jsonl`), 'manifest.json'].sort(byCodeUnit),
   );
 });

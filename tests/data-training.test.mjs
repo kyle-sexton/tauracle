@@ -6,6 +6,7 @@ import { addonRoot } from '../tools/config.mjs';
 import { buildData } from '../tools/data.mjs';
 import { compileTraining } from '../tools/data/training.mjs';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { byCodeUnit } from '../tools/order.mjs';
 import { run } from '../tools/questie.mjs';
 import { tempDir } from './temp-dir.mjs';
 
@@ -306,7 +307,7 @@ test("profession ranks take the store trainer's price and weapon masters the sto
     disagreements
       .filter((d) => d.kind === 'rank-cost' || d.kind === 'weapon-master')
       .map((d) => d.kind)
-      .sort(),
+      .sort(byCodeUnit),
     ['rank-cost', 'weapon-master'],
   );
   assert.deepEqual(tables.groups, { DRUID: [[5487, 9634]] });

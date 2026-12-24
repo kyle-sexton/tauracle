@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { readGlobals } from './lua.mjs';
+import { printLine } from './print.mjs';
 import { tableLiteral } from './vendor.mjs';
 
 const DOWNLOADED = join(
@@ -22,8 +23,8 @@ export const OUT = join(addonRoot, 'Tauracle', 'Sources', 'NextStep', 'Data.lua'
 
 /** Lua source with every comment outside a string removed, so a quote inside a comment ("Un'Goro") cannot open a string. */
 export function stripComments(src) {
-  let out = '',
-    quote = null;
+  let out = '';
+  let quote = null;
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
     if (quote) {
@@ -86,7 +87,7 @@ export async function readNextStep(dir) {
       x: s.x,
       y: s.y,
       inst: s.inst,
-      ...(s.zone !== undefined ? { zone: s.zone } : {}),
+      ...(s.zone === undefined ? {} : { zone: s.zone }),
       ...(s.sub ? { sub: s.sub } : {}),
     };
   }
@@ -165,7 +166,7 @@ if (import.meta.main) {
   writeFileSync(OUT, seedLua(seed));
   const byInst = {};
   for (const s of Object.values(seed.spots)) byInst[s.inst] = (byInst[s.inst] ?? 0) + 1;
-  console.log(
+  printLine(
     `nextstep ${seed.version} spots=${Object.keys(seed.spots).length} dropped=${seed.dropped} caves=${Object.keys(seed.entrances).length}` +
       ` notes=${Object.keys(seed.notes).length} docks=${seed.ports.length} crossings=${seed.crossings.length}` +
       ` byInstance=${Object.entries(byInst)

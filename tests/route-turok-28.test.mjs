@@ -14,11 +14,11 @@ const missing = [routeFile, questDir, XP_FILE].filter((f) => !existsSync(f));
 
 const FROM = '17-22 Stonetalon/Barrens/Ashenvale#268';
 const TURNIN = '26-30 Ashenvale / Thousand Needles#147';
-const STEELSNAP = 1131,
-  THUNDER_BLUFF = 1456,
-  NEEDLES = 1441;
-const SPYING = '26-30 Ashenvale / Thousand Needles#162',
-  HINT = '26-30 Ashenvale / Thousand Needles#131';
+const STEELSNAP = 1131;
+const THUNDER_BLUFF = 1456;
+const NEEDLES = 1441;
+const SPYING = '26-30 Ashenvale / Thousand Needles#162';
+const HINT = '26-30 Ashenvale / Thousand Needles#131';
 const CLOSER = '26-30 Ashenvale / Thousand Needles#134';
 
 const WALK = String.raw`

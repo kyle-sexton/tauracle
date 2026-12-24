@@ -263,7 +263,7 @@ export function withBackoff(
       if ((res.status !== 429 && res.status !== 503) || attempt >= retries) return res;
       const header =
         res.retryAfter == null
-          ? NaN
+          ? Number.NaN
           : Number.isFinite(Number(res.retryAfter))
             ? Number(res.retryAfter) * 1000
             : Date.parse(res.retryAfter) - clock();

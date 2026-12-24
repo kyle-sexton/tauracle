@@ -18,15 +18,15 @@ const frames = defaultFrames();
 const wowAddons = installedAddons();
 const store = join(repoRoot, 'data', 'forever', 'store');
 const questDir = join(repoRoot, 'data', 'quests');
-const noCompile = !frames
-  ? 'missing the db2 UiMap tables'
-  : !wowAddons || !existsSync(join(wowAddons, 'RXPGuides'))
+const noCompile = frames
+  ? !wowAddons || !existsSync(join(wowAddons, 'RXPGuides'))
     ? 'RXPGuides not installed'
-    : !existsSync(join(store, 'npc.jsonl'))
-      ? 'missing the Forever store'
-      : !existsSync(questDir)
-        ? 'missing data/quests'
-        : false;
+    : existsSync(join(store, 'npc.jsonl'))
+      ? existsSync(questDir)
+        ? false
+        : 'missing data/quests'
+      : 'missing the Forever store'
+  : 'missing the db2 UiMap tables';
 
 let compiled;
 const guides = () => {
@@ -213,11 +213,11 @@ const need = [
 ]
   .map((f) => join(addonRoot, f))
   .filter((f) => !existsSync(f));
-const noData = !frames
-  ? 'missing the db2 UiMap tables'
-  : need.length
+const noData = frames
+  ? need.length
     ? `missing ${need.join(', ')}`
-    : false;
+    : false
+  : 'missing the db2 UiMap tables';
 
 const kinds = (findings) => findings.map((f) => `${f.kind} #${f.step} ${f.element} ${f.questId}`);
 

@@ -341,8 +341,8 @@ export function objectiveCounts(record, row, rows) {
     (record?.fields?.extra?.wants ?? []).map((w) => [`${w.kind}:${w.id}`, positive(w.count)]),
   );
   if (!required.size && !wanted.size) return undefined;
-  const o = row.objectives,
-    out = {};
+  const o = row.objectives;
+  const out = {};
   const alone =
     required.size === 1 && [1, 2, 3, 4, 5, 6].flatMap((i) => list(at(o, i))).length === 1
       ? [...required.values()][0]
@@ -398,11 +398,11 @@ function factionRows(
     const questieXp = q.xp?.[key];
     const storeXp = win('quest', 'xp', positive(storeWinner(s, 'extra.xp')));
     r.xp =
-      storeXp !== undefined
-        ? [r.questLevel, storeXp]
-        : questieXp
+      storeXp === undefined
+        ? questieXp
           ? [at(questieXp, 1), at(questieXp, 2)]
-          : undefined;
+          : undefined
+        : [r.questLevel, storeXp];
     out.quest.set(id, r);
   }
   for (const [key, row] of Object.entries(q.npc ?? {})) {
@@ -623,12 +623,12 @@ function startItems(out, store, win, cycles) {
  * sells. Everything else QuestieDB holds no QuestSource method reads.
  */
 function keptIds(rows, extraObjectIds) {
-  const objects = new Set(extraObjectIds),
-    items = new Set();
+  const objects = new Set(extraObjectIds);
+  const items = new Set();
   for (const r of rows.quest.values()) {
-    const o = r.objectives,
-      sb = r.startedBy,
-      fb = r.finishedBy;
+    const o = r.objectives;
+    const sb = r.startedBy;
+    const fb = r.finishedBy;
     for (const x of list(at(o, 2))) objects.add(at(x, 1));
     for (const x of list(at(sb, 2))) objects.add(x);
     for (const x of list(at(fb, 2))) objects.add(x);
@@ -688,8 +688,8 @@ export function compileQuests({
     ]),
   );
   const kept = names.map((f) => keptIds(perFaction[f], extraObjectIds));
-  const base = {},
-    delta = Object.fromEntries(names.map((f) => [f, {}]));
+  const base = {};
+  const delta = Object.fromEntries(names.map((f) => [f, {}]));
   for (const kind of KINDS) {
     base[kind] = new Map();
     for (const f of names) delta[f][kind] = new Map();
@@ -771,7 +771,7 @@ function luaValue(v) {
 const rowLua = (kind, row) => luaValue(FIELDS[kind].map((f) => row[f]));
 const sparseLua = (kind, row) =>
   `{${FIELDS[kind]
-    .map((f, i) => (row[f] != null ? `[${i + 1}]=${luaValue(row[f])}` : null))
+    .map((f, i) => (row[f] == null ? null : `[${i + 1}]=${luaValue(row[f])}`))
     .filter(Boolean)
     .join(',')}}`;
 
@@ -839,9 +839,9 @@ export async function storeRecords(storeDir, type) {
   const out = new Map();
   if (!existsSync(path)) return out;
   for await (const r of readJsonl(path)) {
-    const fields = {},
-      sources = {},
-      unresolved = {};
+    const fields = {};
+    const sources = {};
+    const unresolved = {};
     for (const p of STORE_PATHS) {
       const value = valueAt(r.fields, p);
       if (value !== undefined) {

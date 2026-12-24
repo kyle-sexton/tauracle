@@ -8,6 +8,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { listFetcher } from '../tools/forever/lists.mjs';
 import { isPageOf, needsFetch, pageFetcher, runPages } from '../tools/forever/pages.mjs';
+import { byCodeUnit } from '../tools/order.mjs';
 import { fetchPage } from '../tools/web.mjs';
 import { fixtureText, readLines, writeLines } from './jsonl-files.mjs';
 import { tempDir } from './temp-dir.mjs';
@@ -101,7 +102,7 @@ test('--max bounds the pages read; a rerun reads only what is left, and a third 
   s.writeList('object', [listRow('object', 119, 'new')]);
 
   const first = await s.run(2);
-  assert.deepEqual([...s.calls].sort(), ['npc=157', 'npc=999']);
+  assert.deepEqual([...s.calls].sort(byCodeUnit), ['npc=157', 'npc=999']);
   assert.equal(first.stopped, 'BUDGET');
   let manifest = s.manifest();
   assert.deepEqual(
@@ -118,7 +119,7 @@ test('--max bounds the pages read; a rerun reads only what is left, and a third 
   );
 
   await s.run(5);
-  assert.deepEqual([...s.calls].sort(), ['npc=157', 'npc=999', 'object=119']);
+  assert.deepEqual([...s.calls].sort(byCodeUnit), ['npc=157', 'npc=999', 'object=119']);
   const npc = s.text('npc');
   await s.run(5);
   assert.equal(s.calls.length, 3, 'nothing changed: no page is read again');
@@ -177,7 +178,7 @@ test('a run killed before it saved its state resumes from the page cache without
   rmSync(join(s.out, 'state'), { recursive: true, force: true });
   rmSync(join(s.out, 'out', 'wowhead-page'), { recursive: true, force: true });
   await s.run(5);
-  assert.deepEqual([...s.calls].sort(), ['npc=157', 'npc=999', 'object=119']);
+  assert.deepEqual([...s.calls].sort(byCodeUnit), ['npc=157', 'npc=999', 'object=119']);
   assert.equal(s.records('npc').length, 2);
 });
 

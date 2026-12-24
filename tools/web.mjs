@@ -49,6 +49,8 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { repoRoot } from './config.mjs';
 import { textHash } from './guide-text.mjs';
+import { byCodeUnit } from './order.mjs';
+import { printLine } from './print.mjs';
 import { runProcess } from './process.mjs';
 
 export const LIMITS = {
@@ -286,7 +288,7 @@ export function createLimiter(
   { clock = Date.now, sleep = pause } = {},
 ) {
   let active = 0;
-  let nextStart = -Infinity;
+  let nextStart = Number.NEGATIVE_INFINITY;
   const waiting = [];
   const pump = () => {
     while (active < concurrency && waiting.length) {
@@ -370,7 +372,7 @@ export async function fetchPage(url, opts) {
   const record = readRecord(recordPath);
   const cachedText = existsSync(path) ? readFileSync(path, 'utf8') : null;
   const headerAt = cachedText ? /^fetchedAt: (.+)$/m.exec(cachedText)?.[1] : undefined;
-  const lastAt = [headerAt, record?.fetchedAt].filter(Boolean).sort().at(-1);
+  const lastAt = [headerAt, record?.fetchedAt].filter(Boolean).sort(byCodeUnit).at(-1);
   const hashOf = (text) =>
     record?.hash && record.path === rel ? record.hash : sha256(rawBody(text));
   if (cachedText && fresh(lastAt, maxAgeDays, now))
@@ -595,7 +597,7 @@ if (import.meta.main) {
       plainOnly: rest.includes('--plain-only'),
       force: rest.includes('--force'),
     });
-    console.log(
+    printLine(
       `via=${page.via} path=${page.path} bytes=${page.text.length} hash=${page.hash} changed=${page.changed}`,
     );
   } catch (error) {

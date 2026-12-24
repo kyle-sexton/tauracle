@@ -16,8 +16,8 @@ const missing = [routeFile, questDir, join(dataDir, 'Mobs.lua')]
   .filter((f) => !existsSync(f))
   .concat(MISSING_MAPS);
 
-const STEELSNAP = 1131,
-  NEEDLES = 1441;
+const STEELSNAP = 1131;
+const NEEDLES = 1441;
 
 const REPLAY = String.raw`
 local ns = __addon_ns

@@ -308,13 +308,13 @@ test('a scripted quest of a giver that walks far is taken where it stops; any ot
   const starts = (special, points) =>
     onGivers({ id: 5821, special, starts: [stop], starters: [11625] }, giver(points)).starts;
   const far = [
-      [0.665, 0.375],
-      [0.581, 0.636],
-    ],
-    loop = [
-      [0.665, 0.375],
-      [0.68, 0.38],
-    ];
+    [0.665, 0.375],
+    [0.581, 0.636],
+  ];
+  const loop = [
+    [0.665, 0.375],
+    [0.68, 0.38],
+  ];
   assert.deepEqual(starts(2, far), [stop]);
   assert.deepEqual(
     starts(0, far).map((p) => p.y),

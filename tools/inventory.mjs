@@ -10,6 +10,7 @@ import {
 import { join } from 'node:path';
 import { loadedFiles, scanActingCalls } from './addon-scan.mjs';
 import { loadConfig, repoRoot, tocInterface } from './config.mjs';
+import { printLine } from './print.mjs';
 
 const FOREVER_INTERFACE = tocInterface();
 
@@ -225,6 +226,6 @@ if (import.meta.main) {
       d.isDirectory() || (d.isSymbolicLink() && statSync(join(addonsDir, d.name)).isDirectory()),
   ).length;
   const entries = new Set(inventory.map((e) => e.name)).size;
-  console.log(`folders=${folders} entries=${entries}`);
+  printLine(`folders=${folders} entries=${entries}`);
   process.exitCode = folders === entries && entries === inventory.length ? 0 : 1;
 }

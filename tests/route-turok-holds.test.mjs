@@ -26,9 +26,9 @@ const missing = needed.filter((f) => !existsSync(f));
 const frames = missing.length ? null : defaultFrames();
 const skip = missing.length
   ? `missing ${missing.join(', ')}`
-  : !frames
-    ? 'missing the client map frames'
-    : false;
+  : frames
+    ? false
+    : 'missing the client map frames';
 
 const skipHarness =
   skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false);

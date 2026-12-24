@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } fr
 import { join } from 'node:path';
 import { loadConfig, refuseWhileGameRuns, repoRoot } from './config.mjs';
 import { PARITY_DIR, checkLedger, readLedger } from './parity.mjs';
+import { printLine } from './print.mjs';
 
 const BACKUP = 'AddOns.txt.tauracle-backup-';
 
@@ -121,8 +122,8 @@ if (import.meta.main) {
   }
   const rows = checkSources(wtf, replaced);
   for (const r of rows)
-    console.log(
+    printLine(
       `character=${r.character} duplicates=${r.enabled.length}${r.enabled.length ? ` enabled=${r.enabled.join(',')}` : ''}`,
     );
-  console.log(`duplicates=${rows.reduce((n, r) => n + r.enabled.length, 0)}`);
+  printLine(`duplicates=${rows.reduce((n, r) => n + r.enabled.length, 0)}`);
 }

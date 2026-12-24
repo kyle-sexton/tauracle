@@ -22,6 +22,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { repoRoot } from '../config.mjs';
+import { printLine } from '../print.mjs';
 import { fetchPage, liveOptions, rawBody } from '../web.mjs';
 import {
   jsonlText,
@@ -81,7 +82,10 @@ export function needsFetch(entry, record, tooltipHash) {
  * in this source's raw cache or the shared one is used whatever its age; otherwise, or when neither holds it, it is
  * a network read, at most `max` of them (then BUDGET). dryRun never reads the network (CACHE_MISS).
  */
-export function pageFetcher(opts, { sharedRawRoot, max = Infinity, dryRun = false } = {}) {
+export function pageFetcher(
+  opts,
+  { sharedRawRoot, max = Number.POSITIVE_INFINITY, dryRun = false } = {},
+) {
   if (!(max >= 0)) throw new Error('--max takes the number of network fetches allowed');
   const spent = { network: 0, firecrawl: 0 };
   const fromCache = async (url, rawCacheRoot) => {
@@ -91,7 +95,7 @@ export function pageFetcher(opts, { sharedRawRoot, max = Infinity, dryRun = fals
         rawCacheRoot,
         raw: true,
         cacheOnly: true,
-        maxAgeDays: Infinity,
+        maxAgeDays: Number.POSITIVE_INFINITY,
       });
     } catch (error) {
       if (error.code === 'CACHE_MISS') return null;
@@ -130,7 +134,7 @@ export async function runPages({
   parser = PARSER,
   now = () => new Date(),
   dryRun = false,
-  log = console.log,
+  log = printLine,
   concurrency = PAGE_CONCURRENCY,
 }) {
   const outPath = join(outDir, 'out', SOURCE);
@@ -287,7 +291,7 @@ if (import.meta.main) {
     const opts = { ...live, rawCacheRoot: join(outDir, 'raw', SOURCE), budget: 'daily' };
     const fetchEntity = pageFetcher(opts, {
       sharedRawRoot: live.rawCacheRoot,
-      max: values.max === undefined ? Infinity : Number(values.max),
+      max: values.max === undefined ? Number.POSITIVE_INFINITY : Number(values.max),
       dryRun: values['dry-run'],
     });
     const { stopped } = await runPages({
@@ -297,7 +301,7 @@ if (import.meta.main) {
       ids,
       dryRun: values['dry-run'],
     });
-    console.log(
+    printLine(
       `done ${SOURCE} types=${types.length} stopped=${stopped ?? 'no'} network=${fetchEntity.spent.network} credits=${fetchEntity.spent.firecrawl}`,
     );
   });

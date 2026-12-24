@@ -38,8 +38,8 @@ const keyOf = (k) =>
       : `[${luaString(k)}]`;
 
 function byKey(a, b) {
-  const na = INTEGER.test(a),
-    nb = INTEGER.test(b);
+  const na = INTEGER.test(a);
+  const nb = INTEGER.test(b);
   if (na && nb) return Number(a) - Number(b);
   if (na !== nb) return na ? -1 : 1;
   return a < b ? -1 : a > b ? 1 : 0;

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { addonRoot } from '../tools/config.mjs';
 import { uiMapFrames } from '../tools/forever/maps.mjs';
+import { byNumber } from '../tools/order.mjs';
 import { auditFaction, toLua } from '../tools/route-audit.mjs';
 import { benchFaction } from '../tools/route-bench.mjs';
 import { tempDir } from './temp-dir.mjs';
@@ -93,7 +94,7 @@ for (const [faction, otherFactionQuests] of [
       aggregate: false,
     });
     const flagged = findings.filter((f) => f.kind === 'quest-other-faction').map((f) => f.questId);
-    assert.deepEqual([...new Set(flagged)].sort(), otherFactionQuests);
+    assert.deepEqual([...new Set(flagged)].sort(byNumber), otherFactionQuests);
   });
 
 for (const [elementState, expected] of [

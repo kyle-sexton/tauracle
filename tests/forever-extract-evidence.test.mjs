@@ -78,9 +78,9 @@ test('a cache file of another kind is refused, and no cache folder gives nothing
 
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789()';
 function printable(bytes) {
-  let out = '',
-    acc = 0,
-    bits = 0;
+  let out = '';
+  let acc = 0;
+  let bits = 0;
   for (const b of bytes) {
     acc |= b << bits;
     bits += 8;

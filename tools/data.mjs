@@ -12,6 +12,7 @@ import { parseArgs } from 'node:util';
 import { addonRoot, defaultStoreDir, loadConfig, repoRoot, tocInterface } from './config.mjs';
 import { readJsonl } from './forever/lib/jsonl.mjs';
 import { createEngine, globalAsJson } from './lua.mjs';
+import { byCodeUnit } from './order.mjs';
 import { FACTIONS, readQuestData } from './route.mjs';
 import { mobName } from './forever/extract/rxp.mjs';
 import { dangersToForever, installedRedrawn, installedSizes } from './forever/frames.mjs';
@@ -164,11 +165,14 @@ const CLASSIC_END = 12000;
 function standingPoints(r, sightings, { grouped, alone, yards }) {
   if (grouped.has(r.id)) return sightings;
   const total = (p) =>
-    sightings.reduce((n, s) => n + (s.uiMapId === p.uiMapId ? yards(s, p) : Infinity), 0);
+    sightings.reduce(
+      (n, s) => n + (s.uiMapId === p.uiMapId ? yards(s, p) : Number.POSITIVE_INFINITY),
+      0,
+    );
   if (alone.has(r.id))
     return sightings.length ? [sightings.reduce((a, b) => (total(b) < total(a) ? b : a))] : [];
-  const classic = field(r, 'extra.firstseenpatch') < CLASSIC_END,
-    spawns = questiePoints(r) ?? [];
+  const classic = field(r, 'extra.firstseenpatch') < CLASSIC_END;
+  const spawns = questiePoints(r) ?? [];
   if (classic && spawns.length === 1 && sightings.some((s) => s.uiMapId === spawns[0].uiMapId))
     return witnessedSpawns(r, sightings, [], yards);
   return Object.values(Object.groupBy(sightings, (s) => s.uiMapId)).flatMap((seen) => {
@@ -216,11 +220,11 @@ const levelElsewhere = (r, path) =>
   );
 
 function mobLevels(r) {
-  const level = field(r, 'level'),
-    min = field(r, 'minLevel') ?? level;
+  const level = field(r, 'level');
+  const min = field(r, 'minLevel') ?? level;
   if (!(typeof level === 'number' && level >= PLACEHOLDER_LEVEL)) return [min, level];
-  const max = levelElsewhere(r, 'level'),
-    low = levelElsewhere(r, 'minLevel');
+  const max = levelElsewhere(r, 'level');
+  const low = levelElsewhere(r, 'minLevel');
   return max && low ? [Math.min(low, max), max] : [level, level];
 }
 
@@ -234,13 +238,13 @@ const familyOf = (r) => {
 /** Douglas-Peucker on [x, y] points: drops each point within `tolerance` of the line its kept neighbors draw. */
 export function simplify(points, tolerance) {
   if (points.length < 3) return points;
-  const [ax, ay] = points[0],
-    [bx, by] = points[points.length - 1];
-  const dx = bx - ax,
-    dy = by - ay,
-    len = Math.hypot(dx, dy);
-  let far = 0,
-    at = 0;
+  const [ax, ay] = points[0];
+  const [bx, by] = points[points.length - 1];
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len = Math.hypot(dx, dy);
+  let far = 0;
+  let at = 0;
   for (let i = 1; i < points.length - 1; i++) {
     const [px, py] = points[i];
     const d = len ? Math.abs(dy * (px - ax) - dx * (py - ay)) / len : Math.hypot(px - ax, py - ay);
@@ -417,8 +421,8 @@ export function compileMobs(
       const index = i + 1;
       for (const xy of byMap.get(uiMapId).get(id)) {
         const [tx, ty] = xy.split(',').map(Number);
-        const cx = Math.floor(tx / (CELL * 10)),
-          cy = Math.floor(ty / (CELL * 10));
+        const cx = Math.floor(tx / (CELL * 10));
+        const cy = Math.floor(ty / (CELL * 10));
         const key = cx * CELLS_PER_SIDE + cy;
         const packed = digit2(index) + DIGITS[tx - cx * CELL * 10] + DIGITS[ty - cy * CELL * 10];
         if (!cells.has(key)) cells.set(key, []);
@@ -454,7 +458,7 @@ export function compileMobs(
 }
 
 function renderMobsLua(rows, { maps }) {
-  const families = [...new Set(rows.map((r) => r[5]))].sort();
+  const families = [...new Set(rows.map((r) => r[5]))].sort(byCodeUnit);
   const family = new Map(families.map((f, i) => [f, i + 1]));
   return [
     HEADER,

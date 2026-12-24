@@ -11,6 +11,8 @@ import {
 import { join } from 'node:path';
 import { addonRoot, loadConfig } from './config.mjs';
 import { readGlobals } from './lua.mjs';
+import { byCodeUnit } from './order.mjs';
+import { printLine } from './print.mjs';
 import { phaseLua } from './questie-phases.mjs';
 import { zoneIds } from './route.mjs';
 
@@ -189,7 +191,7 @@ export async function readRXPStatWeights(src) {
     ['__weights'],
   );
   return Object.keys(__weights)
-    .sort()
+    .sort(byCodeUnit)
     .map((key) => {
       const raw = __weights[key];
       const weights = Object.fromEntries(
@@ -231,8 +233,8 @@ const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function tableLiteral(src, name) {
   const start = new RegExp(`${escapeRegex(name)}\\s*=\\s*\\{`).exec(src);
   if (!start) return null;
-  let depth = 0,
-    quote = null;
+  let depth = 0;
+  let quote = null;
   for (let i = start.index + start[0].length - 1; i < src.length; i++) {
     const c = src[i];
     if (quote) {
@@ -249,8 +251,8 @@ const RACE_TOKENS = { 'Night Elf': 'NightElf' };
 
 /** One place per row from a dangerous-mob Location: each `.pin` point, and a `.line` patrol at its first point with its whole `path` ([x, y] in 0-1). */
 export function dangerPlaces(location, zones) {
-  const places = [],
-    seen = new Set();
+  const places = [];
+  const seen = new Set();
   let unresolved = 0;
   for (const part of location.split(/[;\r\n]+/)) {
     const m = /^\s*\.(pin|line)\s+([^,]+),(.*)$/.exec(part);
@@ -303,8 +305,8 @@ export async function readRXPDangers(addonsDir) {
     ),
   );
   const dangers = {};
-  let count = 0,
-    unresolved = 0;
+  let count = 0;
+  let unresolved = 0;
   for (const [faction, byZone] of Object.entries(__mobs ?? {})) {
     const mobs = Object.values(byZone)
       .flatMap((zone) => Object.entries(zone))
@@ -386,10 +388,10 @@ export async function rxpTravel(dir) {
     ].join('\n'),
     ['__fp', '__healers', '__zones'],
   );
-  const flights = {},
-    zones = {},
-    healers = {},
-    masters = {};
+  const flights = {};
+  const zones = {};
+  const healers = {};
+  const masters = {};
   for (const [faction, nodes] of entries(__fp)) {
     const names = Object.fromEntries(
       entries(nodes)
@@ -739,5 +741,5 @@ if (import.meta.main) {
   const addonsDir = join(loadConfig().wowRoot, 'Interface', 'AddOns');
   if (!existsSync(join(addonsDir, 'QuestieDB')))
     throw new Error(`QuestieDB is not installed in ${addonsDir}`);
-  for (const r of await vendorAll(addonsDir, addonRoot)) console.log(`${r.source} ${r.version}`);
+  for (const r of await vendorAll(addonsDir, addonRoot)) printLine(`${r.source} ${r.version}`);
 }

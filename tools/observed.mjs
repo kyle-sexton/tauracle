@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util';
 import { loadConfig, repoRoot } from './config.mjs';
 import { requireSavePath, savePath } from './journal.mjs';
 import { luaValues, readGlobals } from './lua.mjs';
+import { printLine } from './print.mjs';
 
 /** <wtf>/Account/<account>/SavedVariables/Tauracle.lua of the account the character is on, or null. */
 export function accountSaveFor(wtfDir, character) {
@@ -74,5 +75,5 @@ if (import.meta.main) {
     character: values.character,
     outFile,
   });
-  console.log(`read=${read} quests=${quests} file=${outFile}`);
+  printLine(`read=${read} quests=${quests} file=${outFile}`);
 }

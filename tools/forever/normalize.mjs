@@ -47,6 +47,8 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { parseArgs } from 'node:util';
 import { repoRoot } from '../config.mjs';
+import { byCodeUnit } from '../order.mjs';
+import { printLine } from '../print.mjs';
 import { foreverRoot } from './build.mjs';
 import {
   canonical,
@@ -145,7 +147,7 @@ export function mergeEntity(type, id, bySource, options = {}) {
     Object.fromEntries(Object.entries(bySeen(bySource)).map(([s, f]) => [s, flatFields(f)])),
     redrawn,
   );
-  const names = [...new Set(Object.values(flat).flatMap((f) => Object.keys(f)))].sort();
+  const names = [...new Set(Object.values(flat).flatMap((f) => Object.keys(f)))].sort(byCodeUnit);
   const fields = {};
   const extra = {};
   const sources = {};
@@ -167,7 +169,7 @@ export function mergeEntity(type, id, bySource, options = {}) {
           );
     const at = Object.fromEntries(all.map((s, i) => [s, i]));
     const compare = (a, b) =>
-      kinds[at[a]] !== kinds[at[b]] ? undefined : keys[at[a]] !== keys[at[b]];
+      kinds[at[a]] === kinds[at[b]] ? keys[at[a]] !== keys[at[b]] : undefined;
     const d = decide(rule, Object.fromEntries(all.map((s) => [s, { value: given[s] }])), compare);
     if (!d) continue;
     const { winner } = d;
@@ -267,7 +269,7 @@ export function fromQuestie(row) {
     races: nonZero(row.races),
     objectives: (row.objectives ?? []).map((o) => ({
       kind: QUESTIE_KINDS[o.kind] ?? o.kind,
-      ...(o.id != null ? { id: o.id } : {}),
+      ...(o.id == null ? {} : { id: o.id }),
       ...(o.name ? { text: o.name } : {}),
     })),
     extra: { flags: row.flags, special: row.special, sort: row.sort },
@@ -289,7 +291,7 @@ const mapNames = (dir) =>
   existsSync(dir)
     ? readdirSync(dir)
         .filter((f) => /^\d+\.json$/.test(f))
-        .sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
+        .sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10))
     : [];
 
 /** The map files of a data/quests folder as [{ faction, name }], name relative to it ('Horde/1411.json'); faction '' in a folder with no faction folders. */
@@ -406,7 +408,7 @@ async function* mergeStreams(streams) {
   for (const s of streams) {
     const it = s.records[Symbol.asyncIterator]();
     const next = await it.next();
-    if (!next.done) live.push({ ...s, it, head: next.value, prev: -Infinity });
+    if (!next.done) live.push({ ...s, it, head: next.value, prev: Number.NEGATIVE_INFINITY });
   }
   while (live.length) {
     const id = Math.min(...live.map((s) => s.head.id));
@@ -640,7 +642,7 @@ export async function normalize({
   questsDir,
   types,
   force = false,
-  log = console.log,
+  log = printLine,
   authority = AUTHORITY,
   uiMaps,
   redrawn,
@@ -656,8 +658,8 @@ export async function normalize({
   if (manifest.version !== VERSION) Object.assign(manifest, fresh());
   manifest.authority = sha256(canonical(rules));
   const maps =
-    uiMaps !== undefined ? uiMaps : loadUiMapTypes({ db2Dir: join(outDir, 'db2'), rawCacheRoot });
-  const old = redrawn !== undefined ? redrawn : installedRedrawn(inRoot, { rawCacheRoot });
+    uiMaps === undefined ? loadUiMapTypes({ db2Dir: join(outDir, 'db2'), rawCacheRoot }) : uiMaps;
+  const old = redrawn === undefined ? installedRedrawn(inRoot, { rawCacheRoot }) : redrawn;
   if (!maps)
     log(
       'skipped rule=zone-positions reason="no UiMap table from tools/forever/db2.mjs; continent points stand"',
@@ -673,7 +675,7 @@ export async function normalize({
   if ((observedFile || questieDir) && !found.quest) found.quest = [];
   const chosen = Object.keys(found)
     .filter((t) => !types || types.includes(t))
-    .sort();
+    .sort(byCodeUnit);
   const result = { types: {} };
   const statsPath = join(storeDir, 'input-stats.json');
   const stats = readJson(statsPath, {});

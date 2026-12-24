@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { globalAsJson, luaValues } from '../../tools/lua.mjs';
+import { printLine } from '../../tools/print.mjs';
 import { XP_TO_LEVEL } from '../../tools/route-bench.mjs';
 import { harness, missing, toLua } from '../route-stops/harness.mjs';
 
@@ -108,9 +109,9 @@ if (import.meta.main) {
   const state = JSON.parse(readFileSync(values.state ?? TUROK, 'utf8'));
   const { steps, inferred } = await walk(state, { to: Number(values.to ?? 40) });
   if (values.json) writeFileSync(values.json, JSON.stringify({ steps, inferred }, null, 1));
-  console.log(
+  printLine(
     `done recorded ${recordedDone(state).length}, inferred before the mark ${inferred.length}; ${steps.length} steps; last level ${steps.at(-1)?.level}`,
   );
   for (const [i, s] of steps.slice(0, Number(values.show ?? 15)).entries())
-    console.log(formatStep(s, i));
+    printLine(formatStep(s, i));
 }

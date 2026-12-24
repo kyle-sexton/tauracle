@@ -12,6 +12,7 @@ import { addonRoot, repoRoot } from './config.mjs';
 import { KEYWORDS } from './data/literal.mjs';
 import { readJson as readJsonIf } from './forever/lib/jsonl.mjs';
 import { readGlobals } from './lua.mjs';
+import { printLine } from './print.mjs';
 
 const WEAPON_SUBCLASS = {
   'One-Handed Axes': 0,
@@ -130,7 +131,7 @@ const macroOf =
     role,
     learnedAt,
     body: bodyOf(name, body, items),
-    ...(bar !== undefined ? { bar } : {}),
+    ...(bar === undefined ? {} : { bar }),
     ...(pages ? { pages } : {}),
     ...(modes
       ? {
@@ -671,11 +672,11 @@ if (import.meta.main) {
     process.exit(1);
   }
   for (const p of plans) {
-    console.log(
+    printLine(
       `class=${p.scale.class} spec=${p.scale.spec} scale=${p.scale.name}${p.leveling ? ' leveling' : ''} talents=${p.talentBuild.length} research=${p.researchAsOf} from=${p.from}`,
     );
   }
-  console.log(
+  printLine(
     `quest-overrides quests=${quests.count} ${OVERRIDE_KINDS.map((k) => `${k}=${quests.counts[k]}`).join(' ')}`,
   );
 }

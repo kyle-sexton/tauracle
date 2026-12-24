@@ -17,13 +17,13 @@ const pathOf = (ids) => ids.join('>');
  */
 function usualRoute(routes, goingOn) {
   const [first] = routes;
-  const onward = (r) => goingOn.get(pathOf(r.ids)) ?? Infinity;
+  const onward = (r) => goingOn.get(pathOf(r.ids)) ?? Number.POSITIVE_INFINITY;
   const quicker = routes
     .filter((r) => onward(r) < first.seconds)
     .sort((a, b) => a.seconds - b.seconds);
   if (quicker.length) return quicker[0];
   const least = Math.min(...routes.map((r) => r.seconds));
-  return alike(first.seconds, least) || onward(first) < Infinity ? first : null;
+  return alike(first.seconds, least) || onward(first) < Number.POSITIVE_INFINITY ? first : null;
 }
 
 /**
@@ -60,7 +60,7 @@ export function flightRoutes(text, nodeOf) {
     (flights.get(key) ?? flights.set(key, []).get(key)).push({ ids, seconds });
     for (let n = 2; n < ids.length; n += 1) {
       const path = pathOf(ids.slice(0, n));
-      goingOn.set(path, Math.min(seconds, goingOn.get(path) ?? Infinity));
+      goingOn.set(path, Math.min(seconds, goingOn.get(path) ?? Number.POSITIVE_INFINITY));
     }
   }
   const rows = [...flights.values()].map((routes) => usualRoute(routes, goingOn)).filter(Boolean);

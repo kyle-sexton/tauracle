@@ -1,3 +1,5 @@
+import { byCodeUnit } from '../order.mjs';
+
 const MEDIAN_TAXI_YARDS_PER_SECOND = 30.3;
 /** Seconds, or share of the flight, two times of one flight may differ by: takeoff and landing are timed by hand. */
 const SAME_SECONDS = 5;
@@ -29,7 +31,7 @@ export function mergeFlights(flat, order) {
   const out = { seconds: {}, only: {}, differ: {}, from };
   for (const side of [
     ...new Set(from.flatMap((s) => Object.keys(flat[s]['extra.flightSeconds']))),
-  ].sort()) {
+  ].sort(byCodeUnit)) {
     const at = (s, to) => flat[s]['extra.flightSeconds'][side]?.[to];
     const off = (s, to) =>
       Math.abs(at(s, to) * MEDIAN_TAXI_YARDS_PER_SECOND - yards[to]) / yards[to];

@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { loadConfig } from './config.mjs';
 import { readTracking, requireSavePath } from './journal.mjs';
 import { luaValues, readGlobals } from './lua.mjs';
+import { printLine } from './print.mjs';
 
 const ids = (set) => [...set].sort((a, b) => a - b);
 const keyIds = (table) => ids(Object.keys(table ?? {}).map(Number));
@@ -129,5 +130,5 @@ if (import.meta.main) {
   if (values.out) {
     const notice = `game-observation TauracleCharacter, TauracleJournal and RXPCTrackingData of ${values.character} in his SavedVariables, read by tools/character-state.mjs`;
     writeFileSync(values.out, `${JSON.stringify({ licence: notice, ...state }, null, 1)}\n`);
-  } else console.log(JSON.stringify(state, null, 1));
+  } else printLine(JSON.stringify(state, null, 1));
 }

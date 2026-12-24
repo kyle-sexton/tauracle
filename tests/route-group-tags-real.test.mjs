@@ -16,11 +16,11 @@ const NEED = [
 ];
 const frames = defaultFrames();
 const missing = NEED.filter((f) => !existsSync(f));
-const noData = !frames
-  ? 'missing the db2 UiMap tables (node tools/forever/db2.mjs)'
-  : missing.length
+const noData = frames
+  ? missing.length
     ? `missing ${missing.join(', ')} (node tools/data.mjs, tools/plan.mjs, tools/route.mjs --aggregate)`
-    : false;
+    : false
+  : 'missing the db2 UiMap tables (node tools/forever/db2.mjs)';
 
 const POISONS_CHAIN = [2478, 2479, 2480];
 const ELITE_STEP = 2478;

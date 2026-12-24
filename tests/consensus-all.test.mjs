@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { allQuestIds, runConsensus, stableJson } from '../tools/consensus.mjs';
+import { byCodeUnit } from '../tools/order.mjs';
 import { PAGES, WH, areas, fixture, questieRows } from './consensus-fixtures.mjs';
 
 const DAY = 86400000;
@@ -244,7 +245,7 @@ test('a page that reads on retry leaves the failed record', async () => {
     merge: true,
   });
   assert.ok(ok(h.net).includes(`${WH}/object=177790`));
-  assert.deepEqual(Object.keys(r.state[30].failed).sort(), ['item=15883', 'item=15885']);
+  assert.deepEqual(Object.keys(r.state[30].failed).sort(byCodeUnit), ['item=15883', 'item=15885']);
 });
 
 test('a read stopped by --cache-only or the page budget is no failed fetch: nothing is recorded', async () => {

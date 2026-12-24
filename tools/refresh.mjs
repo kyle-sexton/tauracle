@@ -14,6 +14,7 @@ import { parseArgs } from 'node:util';
 import { loadConfig, localConfig, repoRoot } from './config.mjs';
 import { textHash } from './guide-text.mjs';
 import { pickResearch } from './plan.mjs';
+import { printLine } from './print.mjs';
 import { guideHash } from './route.mjs';
 import { installedVersions } from './vendor.mjs';
 import {
@@ -214,7 +215,7 @@ export function researchTargets(ctx) {
   const cap = (ctx.limits ?? LIMITS).dailyCap;
   const left =
     cap == null
-      ? Infinity
+      ? Number.POSITIVE_INFINITY
       : Math.max(0, cap - (web.day === today(ctx.now) ? (web.creditsToday ?? 0) : 0));
   return {
     plain,
@@ -298,11 +299,11 @@ if (import.meta.main) {
   });
   if (v.promote) {
     const copied = promote(liveContext(v));
-    for (const path of copied) console.log(`promoted=${path}`);
-    console.log(`promoted ${copied.length}; review and commit them in an attended session`);
+    for (const path of copied) printLine(`promoted=${path}`);
+    printLine(`promoted ${copied.length}; review and commit them in an attended session`);
   } else if (v.record) {
     const r = await record(liveContext(v));
-    console.log(
+    printLine(
       `lastRun=${r.lastRun} sources=${r.sources.map((s) => `${s.id}:${s.version}`).join(',')} rxp=${r.rxp.version}/${r.rxp.hash} specs=${r.specs.length}`,
     );
   } else if (v.research) {
@@ -318,15 +319,15 @@ if (import.meta.main) {
         r.via.startsWith('planned') || r.via === 'error'
           ? ''
           : ` cache=${join(ctx.cacheRoot, slug(r.url).host, slug(r.url).name)}`;
-      console.log(
+      printLine(
         `url=${r.url} via=${r.via} changed=${r.changed ?? '-'} files=${r.files.join(',')}${page}${r.error ? ` error=${r.error}` : ''}`,
       );
     }
-    console.log(
+    printLine(
       `pages=${results.length} changed=${results.filter((r) => r.changed).length} deferred=${targets.deferred}`,
     );
   } else if (v.check) {
-    for (const line of formatCheck(checkDue(liveContext(v)))) console.log(line);
+    for (const line of formatCheck(checkDue(liveContext(v)))) printLine(line);
   } else {
     console.error(
       'usage: node tools/refresh.mjs --check | --record | --research [--dry-run] | --promote',

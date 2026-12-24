@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { addonRoot, loadConfig } from '../config.mjs';
 import { globalAsJson } from '../lua.mjs';
+import { printLine } from '../print.mjs';
 import { compileQuests, FLIGHT_MASTER_TITLE, gatherQuestie, renderQuestsLua } from './quests.mjs';
 
 const DRIVER = String.raw`
@@ -170,7 +171,7 @@ if (import.meta.main) {
     every: Number(values.every ?? 10),
     quests: values.quests ?? null,
   });
-  console.log(
+  printLine(
     `compared=${r.compared} differences=${r.differences.length} maps=${JSON.stringify(r.maps)}`,
   );
   const byPath = new Map();
@@ -179,5 +180,5 @@ if (import.meta.main) {
     byPath.set(key, [...(byPath.get(key) ?? []), d.id]);
   }
   for (const [key, ids] of [...byPath].sort((x, y) => y[1].length - x[1].length))
-    console.log(`${ids.length} ${key} e.g. ${ids.slice(0, 5).join(',')}`);
+    printLine(`${ids.length} ${key} e.g. ${ids.slice(0, 5).join(',')}`);
 }

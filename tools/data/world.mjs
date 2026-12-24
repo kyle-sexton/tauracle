@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { byCodeUnit } from '../order.mjs';
 import {
   GATHER_ICONS,
   readGatherNodes,
@@ -161,8 +162,8 @@ function roads(records, frames) {
   return [...marks].flatMap(([key, e]) => {
     const [a, b] = key.split(':').map(Number);
     const back = a < b && marks.get(`${b}:${a}`);
-    const from = back && frames?.toWorld(a, e.x / 100, e.y / 100),
-      to = back && frames?.toWorld(b, back.x / 100, back.y / 100);
+    const from = back && frames?.toWorld(a, e.x / 100, e.y / 100);
+    const to = back && frames?.toWorld(b, back.x / 100, back.y / 100);
     if (!from || !to || from.inst !== to.inst) return [];
     const apart = Math.hypot(from.x - to.x, from.y - to.y);
     return apart <= ROAD_YARDS && apart > COPIED_YARDS
@@ -280,7 +281,7 @@ export function compileSurvival({
   const index = new Map();
   const places = {};
   const rows = [];
-  for (const faction of Object.keys(dangers).sort()) {
+  for (const faction of Object.keys(dangers).sort(byCodeUnit)) {
     for (const uiMapId of Object.keys(dangers[faction]).sort((a, b) => a - b)) {
       places[faction] ??= {};
       places[faction][uiMapId] = dangers[faction][uiMapId].map((row) => {

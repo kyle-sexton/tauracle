@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig } from './config.mjs';
 import { readJournal } from './journal.mjs';
+import { printLine } from './print.mjs';
 
 const KILLER_ENV = { FALLING: 'falling', DROWNING: 'drowning' };
 
@@ -96,7 +97,7 @@ export function formatDeath(entry, clock) {
   if (debuffs.length) out.push(`  Debuffs: ${debuffs.join(', ')}`);
   const members = list(r.group?.members).map(
     (m) =>
-      `${m.class ?? '?'} ${m.level ?? '?'}${m.dead ? ' dead' : m.health != null ? ` ${m.health}%` : ''}`,
+      `${m.class ?? '?'} ${m.level ?? '?'}${m.dead ? ' dead' : m.health == null ? '' : ` ${m.health}%`}`,
   );
   if (members.length) out.push(`  Group: ${members.join(', ')}`);
   if (r.healerYards != null) out.push(`  Spirit healer: ${r.healerYards} yards`);
@@ -152,9 +153,9 @@ if (import.meta.main) {
   const clock = (t) => new Date(t * 1000).toLocaleString();
   const shown = values.last ? entries.slice(-1) : entries;
   for (const e of shown) {
-    for (const line of formatDeath(e, clock)) console.log(line);
-    console.log('');
+    for (const line of formatDeath(e, clock)) printLine(line);
+    printLine('');
   }
-  if (!values.last) for (const line of aggregate(entries)) console.log(line);
+  if (!values.last) for (const line of aggregate(entries)) printLine(line);
   process.exitCode = entries.length ? 0 : 1;
 }

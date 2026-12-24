@@ -152,7 +152,7 @@ export function compileTraining({
       if (storeCost !== undefined && w?.cost !== undefined && w.cost !== storeCost)
         differ('cost', id, { store: storeCost, whatstraining: w.cost });
       const sides = new Set(offers.map((t) => t.side));
-      const storeSide = !taught ? undefined : sides.size === 1 ? [...sides][0] : 0;
+      const storeSide = taught ? (sides.size === 1 ? [...sides][0] : 0) : undefined;
       const wtSide = w?.faction ? SIDES[w.faction] : 0;
       const side = storeSide ?? wtSide;
       if (storeSide !== undefined && w && storeSide !== wtSide)
