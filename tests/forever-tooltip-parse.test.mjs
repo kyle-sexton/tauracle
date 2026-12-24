@@ -1,6 +1,3 @@
-// Wowhead Forever tooltip JSON (nether.wowhead.com/forever/tooltip/<type>/<id>) -> contract records, one parser per
-// type. Expected values are read by hand off the committed fixtures (tests/fixtures/forever/wowhead-tooltip/).
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -16,7 +13,6 @@ import { byCodeUnit } from "../tools/order.mjs";
 import { fixtureText } from "./jsonl-files.mjs";
 
 const body = (name) => fixtureText("forever", "wowhead-tooltip", `${name}.txt`);
-/** Area id -> uiMapId as QuestieDB's areaIdToUiMapId.lua lists them (Durotar, Silverpine Forest, Molten Core). */
 const AREAS = new Map([
   [14, 1411],
   [130, 1421],

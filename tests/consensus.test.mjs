@@ -1,6 +1,3 @@
-// Precedence, disagreement rules and the run of tools/consensus.mjs. The precedence and the rules are the table and
-// bullets of .work/tauracle/research-forever-sources.md section 5; page values come from tests/fixtures/consensus.
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -321,7 +318,6 @@ test("item sources: equal (kind, id) sets agree, any difference disagrees", () =
   );
 });
 
-/** runConsensus deps over the fixtures; `reads` records each read as `<url> <maxAgeDays>`. */
 function harness({
   pages = PAGES,
   cachedUrls = Object.keys(PAGES),
@@ -614,7 +610,6 @@ test("a quest whose objective NPC page has no g_mapperData decides without that 
   assert.equal(r.overrides[30]["location:item:15882"], undefined);
 });
 
-/** A run of quest 123 alone: Wowhead and QuestieDB have no quest 123, ForeverDB says item `itemId` starts it. */
 function itemStart(itemId, name) {
   const fdb = JSON.stringify({ seenInForever: true, starts: [{ type: "item", id: itemId, name }] });
   const pages = {

@@ -1,13 +1,3 @@
-// The hover panel's Next list (Display/RouteLine.lua RouteLine:Upcoming -> Port.Upcoming) on the real Horde route, for
-// every race and class: it lists the route's own next steps in route order, never a step of a guide the character's
-// chain does not hold. The case behind it: Turok (level-28 Tauren druid in Ashenvale) saw "Get the The Sepulcher flight
-// path" after 17-22 #268 and 20-23 #185. That is "22-25 Hillsbrad / South Barrens" #12, the step at Karos Razok in
-// Silverpine Forest (RestedXP Horde 20-30.lua, `.fp The Sepulcher` under `#name 22-25 Hillsbrad / South Barrens`), on
-// the road from Undercity to Hillsbrad that every Horde race takes at this band; the number is the step's in its own
-// guide, the steps the compile drops counted. The Sepulcher path of the Undead start ("12-14 Silverpine Forest") stays
-// off a chain that does not go through Silverpine (Tauren, Troll, an Orc shaman: RestedXP's `#next` of their 10-12 guides names 12-17 The Barrens).
-// The compiled route is machine-local (git-ignored): the test is skipped without it.
-
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -34,7 +24,7 @@ const CASES = [
 
 const WANT = [`${HILLSBRAD}#12`, `${HILLSBRAD}#14`, `${HILLSBRAD}#15`];
 
-const WALK = String.raw`
+const WALK = `
 local P = __addon_ns.RoutePort
 __out = {}
 for _, c in ipairs(__cases) do

@@ -18,10 +18,6 @@ export const SOURCE = "rxp";
 
 const FACTIONS = { Alliance: "A", Horde: "H" };
 
-/**
- * RXPGuides' flight table (FPDB: { <faction>: { <nodeId>: { name, <toNodeId>: seconds } } }, node ids are TaxiNodes ids)
- * as taxi records: name and extra.flightSeconds { <toNodeId>: seconds } per faction letter.
- */
 export function taxiRecords(fpdb) {
   const byId = new Map();
   for (const [faction, nodes] of Object.entries(fpdb ?? {})) {
@@ -43,10 +39,6 @@ export function taxiRecords(fpdb) {
   return [...byId.values()];
 }
 
-/**
- * RXPGuides' trainer list ({ <CLASS>: { <level>: [spellId] } }) and emergency spells ({ <race or professions>:
- * { <spellId>: label } }) as spell records: level (the lowest listed), extra.trainerClasses, extra.emergency.
- */
 export function spellRecords(trainerList, emergencySpells) {
   const { at, records } = extraRecords();
   for (const [token, levels] of Object.entries(trainerList ?? {})) {
@@ -73,18 +65,11 @@ export function spellRecords(trainerList, emergencySpells) {
   return records();
 }
 
-/** RXPGuides' emergency items ({ <itemId>: label }) as item records with extra.emergency. */
 export const itemRecords = (emergencyItems) =>
   Object.entries(emergencyItems ?? {})
     .filter(([id]) => /^\d+$/.test(id))
     .map(([id, label]) => ({ id: Number(id), fields: { extra: { emergency: label } } }));
 
-/**
- * RXPGuides' stat weight sets (vendor.mjs readRXPStatWeights) as scale records, one per class, spec and level band:
- * id classId * 10000 + spec * 100 + minLevel (spec the 0-based place of the set's spec name among its class's, sorted),
- * clear of Pawn's classId * 100 + spec; classes (the class bitmask); extra { classId, spec, kind, title, minLevel,
- * maxLevel, weights }. A set of an unknown class is dropped.
- */
 export function weightRecords(sets) {
   const specs = {};
   for (const s of sets) {
@@ -114,15 +99,8 @@ export function weightRecords(sets) {
     });
 }
 
-/** A dangerous mob's name as an NPC name: without a trailing <title> and outer spaces. */
 export const mobName = (name) => name.replace(/\s*<[^>]*>\s*$/, "").trim();
 
-/**
- * RXPGuides' dangerous mobs (vendor.mjs readRXPDangers: faction -> uiMapId -> rows, by mob name) as npc records by the
- * ids `idsByName` gives each mobName (every NPC of that exact name): extra.danger [{ faction: A|H, minLevel, maxLevel,
- * class, move?, notes?, places: [{ uiMapId, x, y, patrol? }] }], places in map percent. Returns { records, unresolved }
- * (the names no NPC has).
- */
 export function dangerRecords(dangers, idsByName) {
   const byId = new Map();
   const unresolved = new Set();
@@ -164,7 +142,6 @@ export function dangerRecords(dangers, idsByName) {
   return { records: [...byId.values()], unresolved: [...unresolved].sort(byCodeUnit) };
 }
 
-/** name -> NPC ids for each of `names`, from the quest database loaded headlessly (LibQuestieDB.Npc.IdsByName; a faction's fixes change no name). */
 export async function npcIdsByName(addonsDir, names) {
   const { lua } = await loadQuestieDB(addonsDir, { faction: "Horde" });
   try {
@@ -180,22 +157,12 @@ export async function npcIdsByName(addonsDir, names) {
   }
 }
 
-/** Percent of a map within which two guide steps name one place. */
-const SAME_PLACE = 1;
-/** A step's text that sends the player to a thing, not a person. */
+const SAME_PLACE_PERCENT = 1;
 const ELSEWHERE = /^(Click|Go to|Use|Loot|Open)\b/;
 const ENDS = { accept: ["starts", "startAt", "startNames"], turnin: ["ends", "endAt", "endNames"] };
 
-/** The map percent place of a guide point, or null for world yards with no zone place beside them. */
 const placeOf = (p) => (p?.uiMapId && p.zx !== undefined ? spotOf(p.uiMapId, p.zx, p.zy) : null);
 
-/**
- * Who gives and takes each quest, and where, as the guides say: a step that accepts or turns in, names one target and
- * has one place. extra.startAt and endAt: the places; starts and ends: { kind: 'npc', id } for a target whose name
- * `idsByName` gives one NPC; extra.startNames and endNames: the names it gives none or several. A step whose text names
- * something else to click or walk to ("Click the Wanted Poster") says nothing of who. The survival guides are older:
- * they speak only for an end no standard guide has. A guide id of 0 is dropped.
- */
 export function guideQuestRecords(guides, idsByName = new Map()) {
   const { at: fieldsOf, records } = extraRecords();
   const standard = new Set();
@@ -221,7 +188,8 @@ export function guideQuestRecords(guides, idsByName = new Map()) {
         if (
           !places.some(
             (p) =>
-              p.uiMapId === place.uiMapId && Math.hypot(p.x - place.x, p.y - place.y) < SAME_PLACE,
+              p.uiMapId === place.uiMapId &&
+              Math.hypot(p.x - place.x, p.y - place.y) < SAME_PLACE_PERCENT,
           )
         )
           places.push(place);
@@ -238,7 +206,6 @@ export function guideQuestRecords(guides, idsByName = new Map()) {
   return records();
 }
 
-/** Every name a guide step targets. */
 const targetNames = (guides) =>
   guides
     .flatMap((g) => g.steps)
@@ -248,7 +215,6 @@ const targetNames = (guides) =>
 
 const HEADER = /^local\s+\w+\s*,\s*addon\s*=\s*\.\.\.\s*$/m;
 
-/** { build, byType } for RXPGuides' Forever data under the AddOns folder; a missing file adds nothing. */
 export async function extract(addonsDir) {
   const root = join(addonsDir, "RXPGuides");
   const dir = join(root, "DB", "forever");

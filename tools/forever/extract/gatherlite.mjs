@@ -6,11 +6,6 @@ import { luaList, spotOf, tocVersion } from "./lib.mjs";
 
 export const SOURCE = "gatherlite";
 
-/**
- * GatherLite's gatherable objects ({ <objectId>: { kind, label, minSkill?, levels? } }) and Forever node positions
- * ({ <objectId>: { <uiMapId>: [x1, y1, ...] } } in 0-1 units) as object records: name (the English label), spawns,
- * extra.gather { kind, minSkill, levels }. A node with no object entry keeps its spawns only.
- */
 export function objectRecords(objects, nodes) {
   const byId = new Map();
   for (const [id, o] of Object.entries(objects ?? {})) {
@@ -39,7 +34,6 @@ export function objectRecords(objects, nodes) {
   return [...byId.values()];
 }
 
-/** { build, byType } for GatherLite under the AddOns folder; a missing addon adds nothing. */
 export async function extract(addonsDir) {
   const root = join(addonsDir, "GatherLite");
   if (!existsSync(join(root, "scripts", "nodes.lua"))) return { build: null, byType: {} };

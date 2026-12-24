@@ -35,23 +35,19 @@ end
 __tauracle_to_json = function(v) return encode(v, {}) end
 `;
 
-/** Creates a fresh Lua engine with the JSON encoder installed. Close it when done. */
 export async function createEngine() {
   const lua = await factory.createEngine();
   await lua.doString(TO_JSON);
   return lua;
 }
 
-/** Converts a Lua value held in a global to plain JSON data. */
 export async function globalAsJson(lua, name) {
   await lua.doString(`__tauracle_out = __tauracle_to_json(${name})`);
   return JSON.parse(lua.global.get("__tauracle_out"));
 }
 
-/** The values of a Lua table that globalAsJson gave as an array or, when its keys have gaps, as an object. */
 export const luaValues = (value) => (Array.isArray(value) ? value : Object.values(value ?? {}));
 
-/** Runs a Lua chunk and returns the named globals it defines, as plain data. */
 export async function readGlobals(source, names) {
   const lua = await createEngine();
   try {

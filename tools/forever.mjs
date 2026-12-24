@@ -1,27 +1,3 @@
-// The Forever pipeline front door. Usage:
-//   node tools/forever.mjs --report [--json] [--out <data/forever>]
-//   node tools/forever.mjs --run [--config <tauracle.config.json>] [normalize options]
-//   node tools/forever.mjs --daily [--full] [--no-consensus] [--config <tauracle.config.json>]
-//
-// --report reads <out>/store/manifest.json (tools/forever/normalize.mjs) and prints per type: expected (the largest
-// total a source manifest gives: Wowhead list totals, DB2 row counts), collected (store records), per-source counts,
-// missing ids (named missing or failed by a source and in no source, plus expected - collected; first 20 with their
-// reasons), single-source ids, hidden in the client (DB2 ids without a name row), not in the client (store ids no DB2
-// table has), conflicts by field and formatting-only differences by field, then the `stale` section (tools/forever/stale.mjs): per type the entities never
-// fetched, failures by class with when they are tried again, and the last full re-check. Always exits 0; --json prints
-// the same as JSON ({ types, stale }).
-//
-// --run is the nightly job: the collectors cheapest first (STEPS: build, db2, lists, tooltips, pages, foreverdb), each
-// its own `node tools/forever/<step>.mjs` (each resumable and skipping unchanged work itself), then normalize, then the
-// report, one after another. Output goes to .work/forever-run.log; a failed step is logged and the next one runs; the
-// exit code is 1 when any step failed.
-//
-// --daily is the cheap delta the refresh runs every day: tools/forever/daily.mjs STEP_TABLE (build, db2, spell-supersede,
-// lists, tooltips, pages, foreverdb, consensus-all, consensus, normalize, report) in one process with gates per step;
-// see that file for what a quiet day costs. --full lifts every gate (a full conditional re-check); --no-consensus
-// leaves the daily consensus to the caller (tools/refresh-run.mjs runs it itself). Output goes to
-// .work/forever-daily.log as well. --run and --daily take the shared run lock (tools/forever/lib/runlock.mjs); a blocked
-// run logs `skipped: another run holds the lock (pid N, since T)` and exits 0.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import {
@@ -48,7 +24,6 @@ import { liveOptions } from "./web.mjs";
 const STEPS = Object.freeze(["build", "db2", "lists", "tooltips", "pages", "foreverdb"]);
 const SHOW_MISSING = 20;
 
-/** The report rows, one per type in name order, from a store manifest. */
 export function reportOf(manifest) {
   const types = Object.entries(manifest?.types ?? {})
     .sort(([a], [b]) => (a < b ? -1 : 1))
@@ -101,7 +76,6 @@ const pairs = (o) =>
 
 const byCount = (o) => pairs(Object.fromEntries(Object.entries(o).sort(([, a], [, b]) => b - a)));
 
-/** The report as text: a summary line per type and indented detail lines. */
 export function formatReport(report) {
   const lines = [];
   for (const t of report.types) {
@@ -133,7 +107,6 @@ function readReport(outRoot) {
   return existsSync(path) ? reportOf(JSON.parse(readFileSync(path, "utf8"))) : null;
 }
 
-/** Makes the log's folder, git-ignored when it is .work; the function returned logs a line and adds it, dated, to the file. */
 function openRunLog(logPath, { log = printLine, now = () => new Date() } = {}) {
   const dir = dirname(logPath);
   mkdirSync(dir, { recursive: true });
@@ -145,10 +118,6 @@ function openRunLog(logPath, { log = printLine, now = () => new Date() } = {}) {
   };
 }
 
-/**
- * Runs STEPS, then normalize, then report. deps: { exec(step) -> exit code, normalize(log), report(log), logPath, log }.
- * Returns the exit code: 1 when any step failed.
- */
 export async function runForever({
   exec,
   normalize: runNormalize,
@@ -186,7 +155,6 @@ export async function runForever({
   return failed.length ? 1 : 0;
 }
 
-/** Runs tools/forever/<step>.mjs with its output appended to the log; resolves to its exit code. */
 function execStep(step, { logPath, config }) {
   const fd = openSync(logPath, "a");
   const child = spawn(

@@ -128,7 +128,6 @@ function bookOf({ seen = {}, noticed = "", level, classId, unbought = [], spells
   return [...book].map(([name, id]) => ({ name, id })).sort((a, b) => a.id - b.id);
 }
 
-/** The real data of one character: save, journal, macros, spellbook. Throws naming what is missing. */
 export async function readCharacter(
   character,
   { config = loadConfig(), foreverDir = join(repoRoot, "data", "forever") } = {},
@@ -214,7 +213,7 @@ function planLua(repo = repoRoot) {
   return renderPlanLua(plans, { barRoles });
 }
 
-const DRIVER = String.raw`
+const DRIVER = `
 local ns = __addon_ns
 local api = ns.ClientApi
 local r = __real
@@ -329,7 +328,6 @@ out.writes = writes
 __replay = out
 `;
 
-/** Whether one [..] group of a macro clause holds for a key pressed with no modifier, `state` the form and group. */
 function holds(group, state) {
   for (const raw of group.split(",")) {
     const t = raw.trim();
@@ -371,7 +369,6 @@ function castOf(body, state) {
   return null;
 }
 
-/** Runs the replay for one character's real data: { mode, spec, pages: [{ key, label, keys: [{ key, slot, action, casts }] }], ... }. */
 export async function replayBars(real, { repo = repoRoot } = {}) {
   const lua = await createEngine();
   try {

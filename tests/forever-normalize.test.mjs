@@ -1,7 +1,3 @@
-// tools/forever/normalize.mjs: every source's records merged per (type, id) into one store record with the winner per
-// field by the precedence table, every disagreement kept as a conflict, byte-identical output for the same input, a
-// skipped type when its inputs are unchanged, and JSONL read a line at a time.
-
 import assert from "node:assert/strict";
 import { createReadStream, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,7 +16,6 @@ const merge = (root, opts = {}) => normalize({ inRoot: root, log: () => {}, ...o
 
 const storeLines = (root, type) => readLines(join(root, "store", `${type}.jsonl`));
 
-/** The item and npc sources the precedence tests read: each field's winner is named in the test. */
 function itemWorld(root) {
   putSource(
     root,

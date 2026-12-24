@@ -1,9 +1,5 @@
 import { defaultFrames } from "../tools/route-audit.mjs";
 
-/**
- * The client's own map frames for the Lua harnesses: { maps: uiMapId -> [width, height, left, top, instance], names:
- * uiMapId -> name }, yards as C_Map gives them, or null when tools/forever/db2.mjs has fetched no map tables.
- */
 export function clientMaps() {
   const frames = defaultFrames();
   if (!frames) return null;

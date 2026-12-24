@@ -17,7 +17,7 @@ const walkInputs = (faction) => [
   join(storeDir, "zone.jsonl"),
 ];
 
-const WALK = String.raw`
+const WALK = `
 local faction, race, class, k, start, stop = __args[1], __args[2], __args[3], __args[4], __args[5], __args[6]
 local Port, source = NS.RoutePort, NS.SourceAdapters.Aggregate.provides.RouteSource
 local NEED = {} for i = 1, 59 do NEED[i] = __xp[i + 1] end
@@ -113,12 +113,6 @@ end
 __walk = out
 `;
 
-/**
- * A model walk of the real aggregate route from `start` to `stop` through the real Sources/Aggregate/Adapter.lua and
- * Features/Route/Port.lua: every quest below `start` done, the player standing where the last step pointed, each
- * quest paying its QuestXP formula on turn-in and `k - 1` times its base XP in kills. Returns what share of the XP
- * came from the route's grind steps (`dry`), how often it showed nothing (`empty`) and how often it crossed continents.
- */
 export async function walkAggregate({
   faction,
   race,

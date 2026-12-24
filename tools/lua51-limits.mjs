@@ -7,7 +7,7 @@ import { printLine } from "./print.mjs";
 
 const LIMITS = { upvalues: 60, locals: 200, registers: 250, constants: 262143 };
 
-const READER = String.raw`
+const READER = `
 function __lua51_stats(src, name)
   local chunk, err = load(src, "@" .. name)
   if not chunk then return { error = err } end
@@ -60,7 +60,6 @@ function __lua51_stats(src, name)
 end
 `;
 
-/** Distinct string, number and name tokens in a Lua source, near what 5.1 would hold as constants. */
 export function literalCount(src) {
   const TOKEN =
     /--\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*|\[(=*)\[[\s\S]*?\]\2\]|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|0[xX][0-9a-fA-F]+|\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?|[A-Za-z_]\w*/g;
@@ -68,7 +67,6 @@ export function literalCount(src) {
   return new Set(tokens).size;
 }
 
-/** Per-function counts for one source, and each count over its Lua 5.1 limit. */
 export async function checkSource(lua, src, name) {
   lua.global.set("__lua51_src", src);
   await lua.doString(`__lua51_out = __lua51_stats(__lua51_src, ${JSON.stringify(name)})`);
@@ -100,7 +98,6 @@ export async function checkSource(lua, src, name) {
   };
 }
 
-/** Checks every Lua file an addon folder's TOC loads. */
 export async function checkAddon(addonDir) {
   const lua = await createChecker();
   try {
@@ -115,7 +112,6 @@ export async function checkAddon(addonDir) {
   }
 }
 
-/** A fresh engine with the reader installed, for checking single sources. Close it when done. */
 export async function createChecker() {
   const lua = await createEngine();
   await lua.doString(READER);

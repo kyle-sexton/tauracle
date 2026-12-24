@@ -7,7 +7,6 @@ import { printLine } from "./print.mjs";
 
 const BACKUP = "AddOns.txt.tauracle-backup-";
 
-/** Every character folder under WTF/Account/<account>/<realm>/<character> that has an AddOns.txt. */
 function characterDirs(wtfRoot) {
   const out = [];
   const list = (dir) =>
@@ -43,7 +42,6 @@ function disableEnabledLine(text, name) {
 }
 const label = (dir) => dir.split(/[\\/]/).pop();
 
-/** [{ character, enabled }]: the replaced addons each character still loads (no line counts as enabled). */
 export function checkSources(wtfRoot, replaced) {
   return characterDirs(wtfRoot).map((dir) => {
     const text = readFileSync(join(dir, "AddOns.txt"), "utf8");
@@ -54,7 +52,6 @@ export function checkSources(wtfRoot, replaced) {
   });
 }
 
-/** Writes `name: disabled` for each replaced addon, after a first-time backup stamped `stamp`. */
 export function disableSources(wtfRoot, replaced, stamp) {
   for (const dir of characterDirs(wtfRoot)) {
     const file = join(dir, "AddOns.txt");
@@ -70,7 +67,6 @@ export function disableSources(wtfRoot, replaced, stamp) {
   }
 }
 
-/** Copies each character's oldest backup back over its AddOns.txt. */
 export function restoreSources(wtfRoot) {
   for (const dir of characterDirs(wtfRoot)) {
     const oldest = readdirSync(dir)
@@ -80,7 +76,6 @@ export function restoreSources(wtfRoot) {
   }
 }
 
-/** Why `addon` may not be turned off yet, or null: it must be a replaced addon whose parity ledger passes. */
 export function disableRefusal(addon, replaced, parityDir = PARITY_DIR) {
   if (!addon)
     return "--disable needs --addon <name>: addons are turned off one at a time, each after its parity check";

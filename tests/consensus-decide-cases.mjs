@@ -42,7 +42,6 @@ const cite = (source) =>
     ? { url: `https://src/${source}` }
     : { file: `src/${source}` };
 
-/** [{ name, field, candidates }]: every combination of sources and values per quest field, in a fixed order. */
 export function decideCases() {
   const cases = [];
   for (const [field, sources] of Object.entries(FIELDS)) {
@@ -77,7 +76,6 @@ export function decideCases() {
   return cases;
 }
 
-/** One case's decide() result as a line: winner|disagree|override source and others|tie-break. */
 export function decideLine(d) {
   if (!d) return "none";
   const override = d.override

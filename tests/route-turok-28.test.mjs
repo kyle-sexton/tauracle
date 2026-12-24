@@ -22,7 +22,7 @@ const SPYING = "26-30 Ashenvale / Thousand Needles#162";
 const HINT = "26-30 Ashenvale / Thousand Needles#131";
 const CLOSER = "26-30 Ashenvale / Thousand Needles#134";
 
-const WALK = String.raw`
+const WALK = `
 local P, R = __addon_ns.RoutePort, __addon_ns.QuestRules
 local levels, xp, inLog, complete, objectives = __levels, __xp, {}, {}, {}
 for _, q in ipairs(__log) do inLog[q.id], complete[q.id], objectives[q.id] = true, q.complete == true, q.objectives end

@@ -1,7 +1,3 @@
-// tools/forever/stale.mjs and `node tools/forever.mjs --report`'s stale section: per type the ids never fetched, the
-// failures by class (transient: next run; permanent: failureRetryDays after the failure web.mjs recorded), and the last
-// full re-check. Every count below is worked by hand from the files the sandbox writes.
-
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";

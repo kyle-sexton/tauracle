@@ -1,6 +1,3 @@
-// tools/forever/build.mjs: the installed Forever build from the launcher's .build.info, matched against wago.tools
-// /api/builds, and whether it changed since data/forever/state/build.json.
-
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

@@ -17,7 +17,6 @@ const node = (id, name, flags, mapId = 0, paths = [{ id: 1, to: 2 }]) => ({
   id,
   fields: { name, extra: { mapId, flags, ...(paths ? { paths } : {}) } },
 });
-/** The client's Booty Bay rows: the old node 9 flies nowhere, 18 is the Horde's and 19 the Alliance's. */
 const NODES = [
   node(2, "Stormwind, Elwynn", 1025),
   node(9, "Booty Bay, Stranglethorn", 1024, 0, null),
@@ -59,7 +58,6 @@ test("a flight keeps its usual route's time; a route through the other side's ma
   assert.deepEqual(skipped, ["Booty Bay, Kargath"]);
 });
 
-/** flightRoutes of [seconds, 'Stop, Stop'] rows, as { 'from>to': seconds }. */
 const timesOf = (list) => {
   const stops = [...new Set(list.flatMap(([, names]) => names.split(", ")))];
   const { rows } = flightRoutes(

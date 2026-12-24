@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { laterPhaseQuests } from "../tools/questie-phases.mjs";
-import { questiePolicy, readRXPTrainerList, vendorFiles, vendorLibs } from "../tools/vendor.mjs";
+import {
+  questiePolicy,
+  readRXPTrainerList,
+  vendorFiles,
+  vendorGatherLite,
+  vendorLibs,
+} from "../tools/vendor.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const addonsDir = join(import.meta.dirname, "fixtures", "vendor", "AddOns");
@@ -109,6 +115,16 @@ test("Ace3's license travels with the Ace copies, and a missing one is refused",
   const dir = addonsCopy(t);
   rmSync(join(dir, "GatherLite", "scripts", "libraries", "Ace3-LICENSE.txt"));
   assert.throws(() => vendorLibs(dir, join(dir, "out")), /Ace3-LICENSE\.txt is missing/);
+});
+
+test("of GatherLite only the icons and the MIT license are copied, never its GPL route navigation", async (t) => {
+  assert.ok(existsSync(join(addonsDir, "GatherLite", "plugins", "routes", "navigation")));
+  const out = tempDir(t, "tauracle-vendor-");
+  await vendorGatherLite(addonsDir, out);
+  assert.deepEqual(readdirSync(join(out, "Tauracle", "Vendor", "GatherLite")).toSorted(), [
+    "LICENSE",
+    "icons",
+  ]);
 });
 
 test("an RXPGuides trainer list with another header is refused with what to update", async (t) => {

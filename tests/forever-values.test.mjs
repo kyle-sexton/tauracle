@@ -1,7 +1,3 @@
-// tools/forever/values.mjs: per field type, values that differ only in formatting compare equal and real disagreements
-// do not. Each row names where its values come from: a committed fixture or data file, or (marked "at <source>
-// precision/format") a fixture value written the way another source's parser writes that field.
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

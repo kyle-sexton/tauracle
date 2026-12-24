@@ -9,7 +9,6 @@ import { formatAgainst, totals } from "./accuracy.mjs";
 import { tocMetadata } from "./extract/lib.mjs";
 import { badLines } from "./lib/jsonl.mjs";
 
-/** What each source tag gives; `addon` the installed folder it is read from. */
 export const SOURCES = Object.freeze({
   db2: { gives: "client tables: spells, items, zones, flights, talents" },
   "client-cache": { gives: "quests, NPCs and objects the server sent this client" },
@@ -34,7 +33,6 @@ export const SOURCES = Object.freeze({
   },
 });
 
-/** Installed addons read for no facts, by folder name, with why. An addon in neither list is reported as new to look at. */
 export const NO_FACTS = Object.freeze([
   [/^Tauracle/, "this addon"],
   [
@@ -61,7 +59,6 @@ export const NO_FACTS = Object.freeze([
 const readJson = (path, fallback) =>
   existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : fallback;
 
-/** { <folder>: { version, curse } } of every addon under `addonsDir` by its TOC (the Forever one first). */
 export function installedAddons(addonsDir) {
   const out = {};
   for (const folder of readdirSync(addonsDir).sort()) {
@@ -87,7 +84,6 @@ const isRead = (folder) =>
   Object.values(SOURCES).some((s) => s.addon === folder) ||
   NO_FACTS.some(([re]) => re.test(folder));
 
-/** { added, removed, updated: ['<folder> <was> -> <now>'], unread: folders nothing says what they hold }. */
 export function addonChanges(was, now) {
   const before = was ?? now;
   return {
@@ -105,7 +101,6 @@ const versionOf = (manifest) => {
   return typeof b === "object" && b ? b.version : b ? String(b) : null;
 };
 
-/** { hashes: record id -> hash prefix of one contract file (each line ends with the record's `hash`), bad: the lines that hold none }. */
 function hashesIn(path) {
   const hashes = new Map();
   const bad = [];
@@ -123,7 +118,6 @@ function hashesIn(path) {
   return { hashes, bad };
 }
 
-/** { added, removed, changed, ids: the first five } between two hashesIn maps, or null when nothing differs. */
 function diffHashes(old, hashes) {
   const added = [...hashes.keys()].filter((id) => !old.has(id));
   const changed = [...hashes]
@@ -239,11 +233,6 @@ const wholeVersion = (version) =>
     "i",
   );
 
-/**
- * The newest public release of each installed addon whose TOC names its project: { <folder>: { installed, newest, date,
- * newer } } (`newer` null when no listed release carries the installed version), or { error } when the list could not
- * be read. `game`: the client version a release must name, such as 1.60. One request per project, no account.
- */
 export async function newestReleases({ plain, addons, game = "1.60" }) {
   const out = {};
   const byProject = new Map();
@@ -308,7 +297,6 @@ function formatChanges({ sources, gone = [], addons, releases = {} }) {
   return lines;
 }
 
-/** The source table the report prints: source, what it gives, version or date, facts, agreement with the evidence. */
 export function formatTable({ state, accuracy }) {
   const rows = Object.entries(SOURCES)
     .filter(([s]) => state?.sources?.[s])
@@ -338,7 +326,6 @@ export function formatTable({ state, accuracy }) {
   ];
 }
 
-/** The report's source table, the ranking the measurement contradicts and the last run's changes, from the files under `root`. */
 export function sourceReport(root) {
   const state = readJson(join(root, "state", "sources.json"), null);
   const accuracy = readJson(join(root, "state", "accuracy.json"), null);
@@ -359,10 +346,6 @@ export function sourceReport(root) {
     : lines;
 }
 
-/**
- * Records what changed, the installed addons and, with `plain`, their newest releases: the text lines of formatChanges.
- * `failed`: { <source>: reason } the sources today's run could not read.
- */
 export async function runSources({
   root = join(repoRoot, "data", "forever"),
   addonsDir = null,

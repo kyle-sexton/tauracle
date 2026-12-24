@@ -41,7 +41,6 @@ function questXp(entries) {
   return { n: rows.length, exact: rows.filter((e) => e.data.actual === e.data.predicted).length };
 }
 
-/** Straight-line yards a second between consecutive logged player positions, outside every logged flight. */
 export function moves(entries, frames) {
   const flown = entries
     .filter((e) => e.kind === "flight")
@@ -68,7 +67,6 @@ export function moves(entries, frames) {
   return out;
 }
 
-/** Kill lines: experience without the rested bonus against Fill.MobXp at the store's level range, and the seconds of each chained kill as the route reads them (Pace.KillSamples). */
 export function kills(entries, { mobXp, mobLevels, killSamples }) {
   const rows = entries.filter((e) => e.kind === "kill-xp" && Number.isFinite(e.data?.xp));
   const ratios = [];
@@ -97,11 +95,6 @@ export function kills(entries, { mobXp, mobLevels, killSamples }) {
   };
 }
 
-/**
- * The /played time and deaths of each finished level, oldest first: { from, to, seconds, deaths, grouped }, from the guide
- * addon's tracking (its first row holds every level before it was installed) and then Tauracle's own leveling tracker.
- * `grouped` is the experience earned in a group, where the tracking has it.
- */
 export function playedLevels(tracking, leveling) {
   const rows = new Map();
   for (const profile of Object.values(tracking?.profiles ?? {})) {
@@ -132,7 +125,6 @@ export function playedLevels(tracking, leveling) {
   return [...rows.values()].sort((a, b) => a.to - b.to);
 }
 
-/** Each played row beside a yardstick run's levels: its hours, the pulls over the solo limit it makes and the deaths it expects. */
 export function againstRun(played, run) {
   const rows = played
     .map((p) => {

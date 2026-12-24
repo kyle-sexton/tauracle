@@ -1,7 +1,3 @@
-// tools/forever/tooltips.mjs over tools/web.mjs with an injected server: contract outputs and manifest, a same-day
-// rerun with no requests, a next-day rerun of conditional requests answered 304, a stopped run that resumes without
-// asking again for what it already read, back-off on 429/503, and where each type's ids come from.
-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";

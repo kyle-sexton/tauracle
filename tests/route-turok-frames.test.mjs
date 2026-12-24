@@ -8,7 +8,7 @@ import { recordedDone, TUROK } from "./route-walk/run.mjs";
 
 const skipOpts = { skip: missing.length ? `missing ${missing.join(", ")}` : false };
 
-const FRAME_BUDGET_LUA = String.raw`
+const FRAME_BUDGET_LUA = `
 local ns, H = __addon_ns, __harness
 local api, route, holds, T = ns.ClientApi, ns.Facade.Route, ns.ThreatHolds, ns.Threat
 local CHECK_MS = 3

@@ -1,8 +1,3 @@
-// tools/forever/lists.mjs against a fake Wowhead NPC list that applies the id filter the way the live site was seen to
-// (2026-12-04: `filter=37:37;2:5;1:1000` listed ids 3-999 and no note; `filter=37;2;260000` listed ids >= 260000 with
-// "1,649 NPCs found (1,000 displayed)"; a sent `id >= 0` was dropped from the page's activeFilters). The fake lists at most 1,000 rows in a popularity-like order and states the
-// total in the note, as the real page does. Expected totals and id sets come from the fake's own id universe.
-
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,7 +8,6 @@ import { readLines } from "./jsonl-files.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
-/** 2,600 ids: a dense classic block and a sparse block far above it, like Wowhead's 1-30000 and 2xxxxx NPC ids. */
 const UNIVERSE = [...range(1, 1500), ...range(200000, 201099)];
 
 function fakeWowhead(ids, { statedTotal, ignoreFilter = false } = {}) {
@@ -117,7 +111,6 @@ test("a site that ignores the id filter stops the type instead of collecting the
   );
 });
 
-/** fetchPage options over temp dirs: every plain request is refused (as www.wowhead.com does), firecrawl serves the fake. */
 function webOptions(root, site, clock) {
   const calls = { firecrawl: 0 };
   return {

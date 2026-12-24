@@ -376,7 +376,6 @@ test("a patrolling or roaming NPC is placed at its spawns, not at every sighting
   assert.deepEqual(patrolPoints, [10182, 10204]);
 });
 
-/** How many points compileMobs gives a mob of `classification` sighted at `seen` points that the quest database spawns at `spawned`. */
 function pointsKept(classification, seen, spawned) {
   const points = (n) => Array.from({ length: n }, (_, i) => ({ uiMapId: 1443, x: i + 1, y: 50 }));
   const { maps } = compileMobs([
@@ -413,7 +412,6 @@ test("a mob stands at as many points as it has creatures: at its spawns, and whe
     assert.equal(pointsKept(classification, seen, spawned), kept, name);
 });
 
-/** Where compileMobs stands a mob of `classification`, as "map:x,y"; `walk` is its patrol on map 1443. */
 function stands(classification, seen, spawned, options = {}) {
   const { walk, grouped, firstseenpatch = 11302 } = options;
   const { maps } = compileMobs(

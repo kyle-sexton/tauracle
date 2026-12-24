@@ -1,10 +1,3 @@
-/**
- * The quests domain of Tauracle_Data: every quest, NPC, object and item field the QuestSource port reads
- * (Sources/Quests/Port.lua), compiled from QuestieDB loaded headlessly for each faction (a build input, D74) with the
- * vetted store's winner laid over the fields the store resolves (D73): quest name, level, required level and XP; NPC
- * and object name and spawns; NPC levels; item name; drop chances. Spawns are put on their uiMap at build time and
- * packed four digits a point (tenths of a map percent).
- */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -92,7 +85,7 @@ export const FLIGHT_MASTER_TITLE =
 const LIBRARY = { quest: "Quest", npc: "Npc", object: "Object", item: "Item" };
 const OBJECT_NAMES = ["Mailbox"];
 
-const GATHER_LUA = (fields) => String.raw`
+const GATHER_LUA = (fields) => `
 local lib = LibQuestieDB
 local fields = ${luaValue(fields)}
 local library = ${luaValue(LIBRARY)}
@@ -126,13 +119,11 @@ const entries = (v) =>
     : v && typeof v === "object"
       ? Object.entries(v).map(([k, x]) => [Number.isNaN(Number(k)) ? k : Number(k), x])
       : [];
-/** A Lua sequence's values from its JSON form, holes dropped. */
 const list = (v) =>
   entries(v)
     .filter(([k]) => typeof k === "number")
     .sort((a, b) => a[0] - b[0])
     .map(([, x]) => x);
-/** A Lua point list's numeric [x, y] pairs from its JSON form, other entries dropped. */
 const pointsOf = (v) =>
   list(v)
     .map((p) => [at(p, 1), at(p, 2)])
@@ -148,7 +139,6 @@ async function readQuestieFaction(addonsDir, faction) {
   }
 }
 
-/** The rows readQuestieFaction returns, from an engine that already holds LibQuestieDB. */
 export async function gatherQuestie(lua) {
   await lua.doString(GATHER_LUA(QUESTIE_FIELDS));
   return globalAsJson(lua, "__q");
@@ -163,14 +153,9 @@ const OFFSET = 10;
 const tenths = (v) =>
   Math.max(0, Math.min(DIGITS.length ** 2 - 1, Math.round(v * 10 + 1e-6) + OFFSET));
 
-/**
- * Points ([[x, y]] in map percent) as four digits each: x then y in tenths of a percent plus OFFSET (QuestieDB's -1, an
- * unplaced instance spawn, stays -1), two base-90 digits apiece.
- */
 export const packPoints = (points) =>
   points.map(([x, y]) => digit2(tenths(x)) + digit2(tenths(y))).join("");
 
-/** An area-keyed point table ({ [areaId]: [[x, y]] }) on maps: { [uiMapId]: [[x, y]] }, an area no map holds dropped. */
 export function onMaps(byArea, areaToMap, entrances = new Map()) {
   const out = {};
   for (const [area, points] of entries(byArea)) {
@@ -210,7 +195,6 @@ const packedPaths = (byArea, areaToMap) => {
   return Object.keys(out).length ? out : undefined;
 };
 
-/** The store record's value at a dotted field when a source above QuestieDB won it; undefined otherwise (D73). */
 export function questItemObjects(record, objectDrops) {
   const sources = storeWinner(record, "sources");
   if (record?.fields?.class !== QUEST_ITEM_CLASS || !Array.isArray(sources)) return undefined;
@@ -248,14 +232,9 @@ const storeSpawns = (record) => {
   return Object.keys(out).length ? out : undefined;
 };
 
-/** Judgment, map percent: two sources' points this near are one place. */
-const HOME_RADIUS = 3;
+const HOME_RADIUS_PERCENT = 3;
 const HOME_SOURCES = ["foreverdb", "eglink"];
 
-/**
- * A quest NPC's one database spawn (`byMap`) that a record of Forever bears out, undefined otherwise: the store's winner
- * lists every place players saw an escort along his walk. One who takes back a quest he gives may do so where his walk ends.
- */
 export function homeSpawn(record, row, byMap) {
   const [[uiMapId, points] = [], ...more] = Object.entries(byMap);
   const gives = list(row.questStarts);
@@ -271,7 +250,7 @@ export function homeSpawn(record, row, byMap) {
   const [x, y] = points[0];
   const borneOut = HOME_SOURCES.some((s) =>
     (values[s] ?? []).some(
-      (p) => p.uiMapId === Number(uiMapId) && Math.hypot(p.x - x, p.y - y) <= HOME_RADIUS,
+      (p) => p.uiMapId === Number(uiMapId) && Math.hypot(p.x - x, p.y - y) <= HOME_RADIUS_PERCENT,
     ),
   );
   return borneOut ? byMap : undefined;
@@ -302,7 +281,6 @@ export function questLevelOf(record, field) {
 }
 
 const COUNT_SOURCES = ["observed", "wowhead-tooltip"];
-/** A creature's name without the developers' marks ("[DNT] Kill Credit: Place Explosives"), undefined when nothing else names it. */
 export const shownName = (name) =>
   typeof name === "string" && /\bDNT\b|\bkill credit\b/i.test(name)
     ? name
@@ -330,12 +308,6 @@ function requiredByName(record) {
   return out;
 }
 
-/**
- * A QuestieDB quest row's required amount per objective ({ 'creature:id' | 'object:id' | 'item:id' | 'killcredit:id':
- * count }), by the objective's own text or its NPC, object or item name in `rows`, or by standing alone on both sides
- * (a kill the log words its own way, "Rog'mar Trainee fed"), else by the id players' clients recorded; undefined when the
- * store names none.
- */
 export function objectiveCounts(record, row, rows) {
   const required = requiredByName(record);
   const wanted = new Map(
@@ -368,7 +340,6 @@ export function objectiveCounts(record, row, rows) {
   return Object.keys(out).length ? out : undefined;
 }
 
-/** One faction's QuestieDB rows as the rows Tauracle_Data ships, the store's winners laid over them; `stats` counts each store win. */
 function factionRows(
   q,
   { store, areaToMap, stats, entrances, cycles = [], places = true, cleanNames = true },
@@ -469,19 +440,28 @@ function factionRows(
   return out;
 }
 
-/** Each side's starting zones and capitals: Elwynn Forest, Dun Morogh, Teldrassil, Stormwind, Ironforge, Darnassus; Durotar, Mulgore, Tirisfal Glades, Orgrimmar, Thunder Bluff, Undercity. */
+const ALLIANCE_HOMES = {
+  elwynnForest: 1429,
+  dunMorogh: 1426,
+  teldrassil: 1438,
+  stormwind: 1453,
+  ironforge: 1455,
+  darnassus: 1457,
+};
+const HORDE_HOMES = {
+  durotar: 1411,
+  mulgore: 1412,
+  tirisfalGlades: 1420,
+  orgrimmar: 1454,
+  thunderBluff: 1456,
+  undercity: 1458,
+};
 export const HOME_MAPS = {
-  A: new Set([1429, 1426, 1438, 1453, 1455, 1457]),
-  H: new Set([1411, 1412, 1420, 1454, 1456, 1458]),
+  A: new Set(Object.values(ALLIANCE_HOMES)),
+  H: new Set(Object.values(HORDE_HOMES)),
 };
 export const SIDE_FACTION = { A: "Alliance", H: "Horde" };
 
-/**
- * Every race of the side the store gives a quest (its `faction`, A or H) where QuestieDB's requiredRaces admit only the
- * other side's and every NPC that starts it is friendly to the store's side, such as A Donation of Runecloth (99199), given
- * in Mulgore by the Horde's Oura Stormspinner; no race limit (0) where the store gives the quest both sides and every NPC
- * that starts or ends it is friendly to both; undefined otherwise.
- */
 export function storeSideRaces(record, row, rows) {
   const side = storeWinner(record, "faction");
   const raced = raceSide(row.requiredRaces);
@@ -502,10 +482,6 @@ export function storeSideRaces(record, row, rows) {
     : undefined;
 }
 
-/**
- * The uiMaps where Forever's own sources, ForeverDB and QuestieDB, put a giver's spawns in its store record (`record`);
- * every map of its shipped row (`row`) when the store holds no spawns of its own for it, since QuestieDB's are shipped.
- */
 export function foreverMaps(record, row) {
   const shipped = Object.keys(row?.spawns ?? {}).map(Number);
   const source = record?.sources?.spawns;
@@ -524,7 +500,6 @@ export function foreverMaps(record, row) {
   );
 }
 
-/** 'A' or 'H' when a requiredRaces mask admits only that side's races, else null. */
 export function raceSide(races) {
   if (!positive(races)) return null;
   const admits = (side) =>
@@ -532,14 +507,6 @@ export function raceSide(races) {
   return admits("A") && !admits("H") ? "A" : admits("H") && !admits("A") ? "H" : null;
 }
 
-/**
- * The uiMaps a quest row's start (startedBy NPCs and objects) and end (finishedBy) are had on, where its givers' spawns
- * (`rows` npc and object, keyed by uiMap) hold more: a giver spawned on several maps, one entry shared by unrelated
- * places such as the Bubbling Cauldron of Grom'gol (2076), keeps the maps of the quest's store zone (`zone`) and of the
- * same side's givers spawned on one map only, and every map Forever's own sources put it on (`held(kind, id)`,
- * foreverMaps); then a quest for one side's races loses the other side's HOME_MAPS. Each is undefined when every map
- * stays.
- */
 export function questMaps(row, rows, zone, held = () => new Set()) {
   const giversOf = (by) =>
     [...list(at(by, 1)).map((id) => ["npc", id]), ...list(at(by, 2)).map((id) => ["object", id])]
@@ -571,7 +538,6 @@ export function questMaps(row, rows, zone, held = () => new Set()) {
 
 const ITEM_SOURCE_FIELDS = ["npcDrops", "objectDrops", "vendors", "itemDrops"];
 
-/** A store item record's start quest (its db2 `startQuestId`) and the quests its store sources name it the reward of; undefined for an item that starts no quest. */
 export function handedStartItem(record) {
   const questId = positive(storeWinner(record, "extra.startQuestId"));
   if (questId === undefined) return undefined;
@@ -584,12 +550,6 @@ export function handedStartItem(record) {
   };
 }
 
-/**
- * The store's start items laid over QuestieDB's quest and item rows (handedStartItem): a quest QuestieDB gives no
- * starter takes the item the store says starts it, and a start item no QuestieDB mob, object, vendor or container holds
- * gets `rewardOf`, the quests that hand it out. A reward quest that itself waits on the item's quest would close a
- * loop: it is left out and listed in `cycles`.
- */
 function startItems(out, store, win, cycles) {
   for (const [itemId, s] of store.item ?? new Map()) {
     const item = out.item.get(itemId);
@@ -618,11 +578,6 @@ function startItems(out, store, win, cycles) {
   }
 }
 
-/**
- * The ids each kind ships: every quest and NPC (any NPC can be asked for by id); the objects a quest, a quest item or
- * `extraObjectIds` names, and those named in OBJECT_NAMES; the items a quest names, that start a quest or that a vendor
- * sells. Everything else QuestieDB holds no QuestSource method reads.
- */
 function keptIds(rows, extraObjectIds) {
   const objects = new Set(extraObjectIds);
   const items = new Set();
@@ -655,13 +610,6 @@ function keptIds(rows, extraObjectIds) {
 
 const same = (a, b) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-/**
- * QuestieDB's rows for each faction (readQuestieFaction) and the vetted store (`store`: kind -> Map<id, record>) as the
- * quests domain: { rows, skipped, base, factions, stats, cycles, first, npcFlags, drops }. `base` holds kind -> Map<id, row>
- * of the values both factions agree on; `factions[faction]` kind -> Map<id, { field: value }> the values only that
- * faction has (QuestieDB applies faction fixes); `places` false leaves out questMaps' startMaps and endMaps. `rows` lists the quest ids; `stats` counts store wins per field;
- * `cycles` the start items whose reward quest waits on their own quest (startItems).
- */
 export function compileQuests({
   factions,
   store = {},
@@ -834,7 +782,6 @@ const STORE_PATHS = [
 ];
 const CONFLICT_PATHS = new Set(["level", "minLevel", "spawns", "objectives"]);
 
-/** The store's records of `type` as Map<id, record>, each cut to the STORE_PATHS fields; empty without the file. */
 export async function storeRecords(storeDir, type) {
   const path = join(storeDir, `${type}.jsonl`);
   const out = new Map();
@@ -864,10 +811,6 @@ export async function storeRecords(storeDir, type) {
   return out;
 }
 
-/**
- * The quests domain from QuestieDB under `addonsDir` and the store at `storeDir`: compileQuests' result, or null
- * without a QuestieDB that loads. `zoneRows` (compileZones) maps areas to uiMaps; `factions` the faction names to load.
- */
 export async function buildQuests({
   storeDir,
   addonsDir,

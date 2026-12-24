@@ -1,10 +1,3 @@
-/**
- * QuestieDB loaded headlessly (tools/questie.mjs). The encoding stand-ins are checked against the RFC vectors; the
- * parity test runs the whole load and dump against an in-game `/taur dump quests all` (tools/snapshot.mjs --all writes
- * it to .work/questie-dump-reference with the Plan.lua, zone table, adapter files and QuestieDB version the game loaded)
- * and is skipped on a machine without the install or that dump, or when the install's QuestieDB differs from the dump's. Every difference it finds must have one of the causes in CAUSES.
- */
-
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

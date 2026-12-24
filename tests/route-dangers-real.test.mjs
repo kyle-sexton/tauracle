@@ -24,7 +24,6 @@ const missing = (faction) =>
 
 const INNKEEPER = 128;
 
-/** The store's innkeepers: { name, map, x, y, react: [alliance, horde] }. */
 const innkeepers = () =>
   readFileSync(storeNpcs, "utf8")
     .split("\n")
@@ -39,7 +38,6 @@ const innkeepers = () =>
       react: f.extra.react,
     }));
 
-/** { [map]: { [npcId]: true } } for each mob of Classic the quest database spawns once: one creature, unless listed as coming in groups. */
 function spawnedOnce() {
   const out = {};
   const grouped = readGroupedMobs();
@@ -57,7 +55,6 @@ function spawnedOnce() {
   return out;
 }
 
-/** Each step some character of the faction walks, with the line its point gives a warrior of the level the step opens at. */
 const LINES = `
 local ns, api, log = __addon_ns, __addon_ns.ClientApi, __env.log
 local Applies = ns.RouteFilter.Applies
@@ -267,7 +264,6 @@ test(
   },
 );
 
-/** The step frame's danger line for a step on a quest whose arrow stands at __case, the player 200 yards west of it. */
 const FRAME = `
 local ns, api, log = __addon_ns, __addon_ns.ClientApi, __env.log
 log.level = __case.level

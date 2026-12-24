@@ -7,16 +7,13 @@ import { tocMetadata } from "./lib.mjs";
 
 export const SOURCE = "spoken";
 
-/** PlayableRaceBit masks of each side's races (a race's bit, Skyborne's 32 and 33). */
 const SIDES = Object.freeze({ A: 0x4dn | (1n << 32n), H: 0xb2n | (1n << 33n) });
 
-/** A, H or AH for a race mask; undefined for one that names no playable race. */
 export function sideOfRaces(mask) {
   const races = BigInt(mask);
   return ["A", "H"].filter((side) => races & SIDES[side]).join("") || undefined;
 }
 
-/** Spoken_Quests' compendium ({ <questId>: { title, zones, races, classes, prev, ender, enderObject } }) as quest records: name, faction, classes, ends, extra.previous. */
 export const questRecords = (quests) =>
   Object.entries(quests ?? {})
     .filter(([id]) => /^\d+$/.test(id))
@@ -35,7 +32,6 @@ export const questRecords = (quests) =>
       },
     }));
 
-/** { build, byType } for Spoken_Quests under the AddOns folder; a missing addon adds nothing. */
 export async function extract(addonsDir) {
   const root = join(addonsDir, "Spoken_Quests");
   const file = join(root, "Data", "Compendium.lua");

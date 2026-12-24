@@ -7,7 +7,6 @@ export const SOURCE = "client-cache";
 
 const HEADER = 24;
 
-/** The records of a client cache file (.wdb): its build and [{ id, data }]. A file of another kind than `signature` throws BAD_WDB. */
 export function wdbRecords(bytes, signature) {
   const found = bytes.length >= HEADER ? bytes.toString("latin1", 0, 4) : "";
   if (found !== signature)
@@ -58,7 +57,6 @@ const KINDS = Object.freeze({
   },
 });
 
-/** { build, byType } of the server's answers the game client keeps on disk (enUS); a missing file adds nothing. */
 export async function extract(addonsDir) {
   const dir = join(addonsDir, "..", "..", "Cache", "WDB", "enUS");
   const byType = {};

@@ -13,7 +13,6 @@ const PHASES = [16, 17, 18, 19, 20, 21, 22, 25];
 const gating = (row) => row.value !== "low" && row.status === "todo";
 const phased = (row) => row.value !== "low" && ["todo", "ported", "covered"].includes(row.status);
 
-/** The schema problems of one ledger, as strings; [] when it is well formed. */
 export function validateLedger(ledger) {
   const errors = [];
   if (typeof ledger.addon !== "string" || !ledger.addon) errors.push("addon is missing");
@@ -37,7 +36,6 @@ export function validateLedger(ledger) {
   return errors;
 }
 
-/** The ledger of `addon` from `dir`, or null when there is none. Throws on a malformed ledger. */
 export function readLedger(addon, dir = PARITY_DIR) {
   const file = join(dir, `${addon}.json`);
   if (!existsSync(file)) return null;
@@ -48,7 +46,6 @@ export function readLedger(addon, dir = PARITY_DIR) {
   return ledger;
 }
 
-/** Every ledger in `dir`, sorted by addon name. */
 export function readLedgers(dir = PARITY_DIR) {
   return readdirSync(dir)
     .filter((f) => f.endsWith(".json"))

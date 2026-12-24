@@ -1,7 +1,3 @@
-// tools/route.mjs withOverrides lays an objectives override over a data/quests row as the QuestieDB port does in the
-// game: an override entry with no id (an event, which tools/consensus.mjs keeps under QuestieDB's own text) is
-// QuestieDB's event, spawns and all, whatever objective kind won beside it.
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

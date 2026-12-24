@@ -29,7 +29,7 @@ const TUROK = `
 __addon_ns.ClientApi.PlayerClass = function() return "DRUID" end
 __addon_ns.ClientApi.KnownSpell = function(id) return id == 5487 end`;
 
-const REPLAY = String.raw`
+const REPLAY = `
 local ns = __addon_ns
 ns.ClientApi.HasBit = function(mask, bitValue) return math.floor(mask / bitValue) % 2 == 1 end
 ns.ClientApi.PlayerFaction = function() return "Horde" end

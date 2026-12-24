@@ -1,8 +1,3 @@
-// Turns /taur dump quests entries from the Journal into test fixtures: tests/fixtures/questiedb/<uiMapId>.json.
-// Usage: node tools/snapshot.mjs --character Turok
-//        node tools/snapshot.mjs --all [--out <folder>]   (game closed: /taur dump quests all into REFERENCE_DIR,
-//          then acknowledges it so the addon clears it)
-//        node tools/snapshot.mjs --strip-counts   (drops the objective `count` older dumps carry from data/quests)
 import {
   copyFileSync,
   existsSync,
@@ -23,7 +18,6 @@ import { byCodeUnit } from "./order.mjs";
 import { printLine } from "./print.mjs";
 import { questieVersion, SOURCE_FILES, TAURACLE_FILES } from "./questie.mjs";
 
-/** Writes the newest dump per map into `outDir`; returns the file names written. */
 export function writeSnapshots(dumpEntries, outDir) {
   const byMap = new Map();
   for (const e of dumpEntries) byMap.set(e.data.uiMapId, e.data.rows);
@@ -37,7 +31,6 @@ export function writeSnapshots(dumpEntries, outDir) {
   return written.sort(byCodeUnit);
 }
 
-/** <wtf>/Account/<account>/SavedVariables/Tauracle.lua (the account-wide save, TauracleDump), or null. */
 export function accountSavePath(wtfDir) {
   const accounts = join(wtfDir, "Account");
   if (!existsSync(accounts)) return null;
@@ -53,10 +46,6 @@ export async function readDump(file) {
   return TauracleDump;
 }
 
-/**
- * One data/quests map with `count` removed from every quest objective, and how many it removed. QuestieDB stores no
- * required amount; a `count` in a dump is the objective's map icon.
- */
 export function stripObjectiveCounts(map) {
   let stripped = 0;
   const quests = (map.quests ?? []).map((q) => {
@@ -72,7 +61,6 @@ export function stripObjectiveCounts(map) {
   return { map: stripped ? { ...map, quests } : map, stripped };
 }
 
-/** Rewrites each <uiMapId>.json in `dir` that holds an objective count, without it: { files, changed, stripped }. */
 export function stripQuestDataCounts(dir) {
   if (!existsSync(dir)) return { files: 0, changed: [], stripped: 0 };
   const files = readdirSync(dir)
@@ -110,11 +98,6 @@ export function questRows(dump) {
   });
 }
 
-/**
- * data/quests/<uiMapId>.json per dumped map: { uiMapId, quests, npcs }, each NPC with only its points on that map.
- * A file whose content is unchanged is left untouched; `prune` removes the other <uiMapId>.json files of `outDir`.
- * Returns the file names of the dump. Refuses a dump that has not finished.
- */
 export function writeQuestData(dump, outDir, { prune = false } = {}) {
   if (dump?.state !== "done")
     throw new Error(
@@ -140,16 +123,8 @@ export function writeQuestData(dump, outDir, { prune = false } = {}) {
   return written.sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10));
 }
 
-/**
- * Where --all writes the in-game dump, beside the Generated/Plan.lua and Tauracle_Data zone table the game loaded: the
- * reference tests/questie-headless.test.mjs compares node tools/questie.mjs against.
- */
 export const REFERENCE_DIR = join(repoRoot, ".work", "questie-dump-reference");
 
-/**
- * Copies the aggregated quest data, the zone table and the adapter files the game loaded beside an in-game dump in
- * `dir`, and records the QuestieDB version it ran in `questiedb.txt`; returns the copies.
- */
 export function copyDumpInputs(dir, root = addonRoot, questieVersion = null) {
   const copied = [];
   const plan = join(root, "Tauracle", "Generated", "Plan.lua");
@@ -173,7 +148,6 @@ function copyInto(from, to) {
   return to;
 }
 
-/** Replaces the dump in the save file, and nothing else there, with an acknowledgement; the addon clears it at the next login. */
 export function acknowledgeDump(file) {
   const save = readFileSync(file, "utf8");
   const dump = /^TauracleDump = \{[\s\S]*?^\}(?=\r?$)/m;

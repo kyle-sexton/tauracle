@@ -1,18 +1,3 @@
-/**
- * Route accuracy audit: every step of each faction's compiled routes (addon/Tauracle_Route<Faction>/Route.lua, the
- * RestedXP guides of both variants, and Aggregate.lua) that some character can have as its current step, run through
- * the addon's own Route:Aim and Route:Guide over the quest data the game reads
- * (Tauracle_Data with Generated/Plan.lua), on the client's map frames (db2 UiMap and UiMapAssignment, as
- * HereBeDragons reads them). It flags an arrow that rests off the guide's point (a giver from the previous step, an
- * objective from the step's own point, each objective alone), a crossing or dock planned to a target in reach, a step
- * with no arrow, a collect whose objective index is not its item's, a shipped Next Step spot off its objective, an
- * accept of a quest the threat check holds even at the guide's top level, data the quest lacks, and an Aggregate.lua the compiler would no longer write. A disagreement with the guide is settled
- * by QuestieDB as a third source; one where QuestieDB sides with the data is the guide's and not counted.
- * Usage: node tools/route-audit.mjs [--faction Horde|Alliance] [--addons <addon dir>] [--out <dir>] [--json] [--known | --known-holds]
- * Exits 1 when any step misdirects. --known rewrites tests/fixtures/route-audit/<faction>.known.json, the misdirections
- * tests/route-audit.test.mjs lets stand, from this run; --known-holds rewrites only their held accepts, prints each one it
- * adds or drops (held-added / held-removed), and exits 0.
- */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -120,7 +105,6 @@ const framesLua = (frames) =>
     ),
   );
 
-/** QuestieDB's dump (tools/questie.mjs): { npcs: id -> points, quests: id -> quest }, map units 0..1. */
 export function questieIndex(dir) {
   const npcs = new Map();
   const quests = new Map();
@@ -140,11 +124,6 @@ export function questieIndex(dir) {
 
 const yards = (a, b) => (a && b && a.inst === b.inst ? Math.hypot(a.x - b.x, a.y - b.y) : null);
 
-/**
- * A disagreement settled by QuestieDB as the third source beside the guide and Tauracle_Data: "data" when QuestieDB
- * has the place near the guide's point and not near the arrow's (the arrow is wrong), "guide" when the reverse (the
- * guide's own point is off), else "split" (an in-game check settles it).
- */
 export function majority(finding, questie, frames, limit) {
   const pts = [];
   if (finding.kind.startsWith("giver-off")) {
@@ -205,10 +184,6 @@ export function settle(findings, questie, frames) {
   });
 }
 
-/**
- * buildAggregate's inputs for `faction` from the files under `addons` and the store, without the value model; `reputation`
- * false reads the store alone, not QuestieDB's reputation requirements.
- */
 export async function aggregateInputs(
   faction,
   { addons = addonRoot, store = defaultStoreDir, reputation = true } = {},
@@ -231,7 +206,6 @@ async function rebuiltAggregate(faction, { addons = addonRoot, store = defaultSt
   return factionAggregateLua(built, faction);
 }
 
-/** A finding per compiled route file under `addons` that differs from what its compiler writes now; Route.lua only with the install configured. */
 export async function staleness(
   faction,
   {
@@ -257,7 +231,6 @@ async function load(lua, file, chunk, args) {
   await lua.doString(`assert(load(__src, ${JSON.stringify(`@${chunk}`)}))(${args}); __src = nil`);
 }
 
-/** { findings, stats } for one faction's routes (`aggregate` false leaves Aggregate.lua out), from the files under `addons`. */
 export async function auditFaction(
   faction,
   {
@@ -339,11 +312,6 @@ end`
   }
 }
 
-/**
- * The accepts of `guides` whose quest the vetted store (readForeverFacts) puts outside the faction's leveling route:
- * "quest-event" (a world event), "quest-unwitnessed" (only QuestieDB or the client's db2 know it) and
- * "quest-faction-store" (the store's winning faction is the other one).
- */
 export function questChoice(guides, faction, facts) {
   const letter = faction === "Horde" ? "H" : "A";
   const out = [];
@@ -385,7 +353,6 @@ export const questOrder = (guides) =>
     after: f.after,
   }));
 
-/** The faction's aggregate guides from Tauracle_Route<Faction>/Aggregate.lua under `addons`. */
 export async function aggregateGuides(faction, addons = addonRoot) {
   const src = readFileSync(join(addons, `Tauracle_Route${faction}`, "Aggregate.lua"), "utf8");
   const { ns } = await readGlobals(
@@ -407,13 +374,11 @@ export const findingKey = (r) =>
     r.onlyObjective ?? r.objective ?? "",
   ].join("|");
 
-/** The findings that misdirect: all but those QuestieDB settles against the guide. */
 export const misdirecting = (settled) =>
   settled.filter((r) => r.wrong !== "guide" && r.wrong !== "nowhere");
 
 export const isHeldAccept = (key) => key.split("|")[1] === "accept-held";
 
-/** The known list with its held accepts set to those `found` holds; every other kind stays as listed. */
 export function mergeHolds(known, found) {
   const keep = known.filter((k) => !isHeldAccept(k) || found.has(k));
   const added = [...found].filter((k) => isHeldAccept(k) && !known.includes(k)).sort(byCodeUnit);

@@ -7,11 +7,9 @@ export const addonRoot = join(repoRoot, "addon");
 export const defaultStoreDir = join(repoRoot, "data", "forever", "store");
 const configPath = join(repoRoot, "tauracle.config.json");
 
-/** tauracle.config.json, or {} when it is absent. */
 export const localConfig = () =>
   existsSync(configPath) ? JSON.parse(readFileSync(configPath, "utf8")) : {};
 
-/** Reads tauracle.config.json; `wowRoot` is the game flavor folder (the one holding Interface/ and WTF/). */
 export function loadConfig() {
   if (!existsSync(configPath)) {
     throw new Error(`missing ${configPath}: copy tauracle.config.example.json and set wowRoot`);
@@ -26,19 +24,12 @@ export function loadConfig() {
   return config;
 }
 
-/** The client interface number of the addon's TOC, the newest when it lists several, which every generated addon and
- *  headless load takes. */
 export function tocInterface(path = join(addonRoot, "Tauracle", "Tauracle.toc")) {
   const m = /^## Interface: (\d+(?:, *\d+)*)\r?$/m.exec(readFileSync(path, "utf8"));
   if (!m) throw new Error(`no ## Interface line in ${path}`);
   return Math.max(...m[1].split(",").map(Number));
 }
 
-/**
- * Checks the tauracle.config.json section `name` against its tool's defaults: each key is a default's name, with the
- * default's type (a number finite and not negative), or one of `extra` (key -> typeof, null allowed). Throws naming the
- * bad key; returns the section, {} when absent.
- */
 export function checkKnobs(name, section, defaults, extra = {}) {
   if (section == null) return {};
   if (typeof section !== "object" || Array.isArray(section))
@@ -63,7 +54,6 @@ export function checkKnobs(name, section, defaults, extra = {}) {
   return section;
 }
 
-/** True while Wow.exe runs; game files written then are overwritten on logout. */
 export function isGameRunning() {
   if (process.platform !== "win32") return false;
   const out = execFileSync("tasklist", ["/FI", "IMAGENAME eq Wow.exe", "/NH"], {
@@ -72,7 +62,6 @@ export function isGameRunning() {
   return /^Wow\.exe\s/im.test(out);
 }
 
-/** Throws when the game is running, for tools that write game settings files. */
 export function refuseWhileGameRuns(action) {
   if (isGameRunning())
     throw new Error(`close the game before you ${action}: it rewrites these files on logout`);

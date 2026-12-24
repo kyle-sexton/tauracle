@@ -1,6 +1,3 @@
-// consensus.mjs failed page fetches by tools/web.mjs failureClass: a transient failure (5xx, 429, network, challenge
-// page) is tried again on the next run; a permanent one (404, ...) waits RETRY_DAYS unless the quest's inputs change.
-
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -14,7 +11,6 @@ const QUEST = `${WH}/quest=33`;
 const PAGES = { "https://nether.wowhead.com/forever/tooltip/quest/33": "wowhead-tooltip-33.txt" };
 const at = (day) => new Date(Date.UTC(2026, 11, 4) + day * 86400000).toISOString();
 
-/** runConsensus deps for quest 33 whose quest page fetch fails with `code`; `net` lists every network fetch. */
 function harness({ day, code, cache = new Set() }) {
   const net = [];
   return {

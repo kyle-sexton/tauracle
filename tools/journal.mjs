@@ -6,7 +6,6 @@ import { loadConfig } from "./config.mjs";
 import { readGlobals } from "./lua.mjs";
 import { printLine } from "./print.mjs";
 
-/** [{ character, file }]: every <wtf>/Account/<account>/<realm>/<Character-Realm>/SavedVariables/Tauracle.lua. */
 export function savePaths(wtfDir) {
   const accounts = join(wtfDir, "Account");
   if (!existsSync(accounts)) return [];
@@ -22,7 +21,6 @@ export function savePaths(wtfDir) {
   return out;
 }
 
-/** Path of the character's Tauracle.lua save, or null. */
 export function savePath(wtfDir, character) {
   return (
     savePaths(wtfDir).find((s) => s.character.toLowerCase() === character.toLowerCase())?.file ??
@@ -30,7 +28,6 @@ export function savePath(wtfDir, character) {
   );
 }
 
-/** The save file `find` (savePath or a like function) gives for the character; throws when there is none. */
 export function requireSavePath(wtfDir, character, find = savePath) {
   const file = find(wtfDir, character);
   if (!file)
@@ -40,14 +37,12 @@ export function requireSavePath(wtfDir, character, find = savePath) {
   return file;
 }
 
-/** RestedXP's tracking table from the RXPGuides.lua beside a character's save, or null without that file. */
 export async function readTracking(saveFile) {
   const file = join(dirname(saveFile), "RXPGuides.lua");
   if (!existsSync(file)) return null;
   return (await readGlobals(readFileSync(file, "utf8"), ["RXPCTrackingData"])).RXPCTrackingData;
 }
 
-/** The Journal entries in one save file, oldest first. */
 export async function readJournalFile(file) {
   const { TauracleJournal } = await readGlobals(readFileSync(file, "utf8"), ["TauracleJournal"]);
   return TauracleJournal?.entries ?? [];
@@ -63,14 +58,12 @@ function safeDirs(dir) {
   }
 }
 
-/** The character's Journal entries, oldest first, optionally only those of one kind. */
 export async function readJournal(wtfDir, character, { kind } = {}) {
   const file = requireSavePath(wtfDir, character);
   const entries = await readJournalFile(file);
   return kind ? entries.filter((e) => e.kind === kind) : entries;
 }
 
-/** The last boot trace saved for the character (TauracleCharacter.boot) and the boot count. */
 export async function readBoot(wtfDir, character) {
   const file = requireSavePath(wtfDir, character);
   const { TauracleCharacter } = await readGlobals(readFileSync(file, "utf8"), [
@@ -79,7 +72,6 @@ export async function readBoot(wtfDir, character) {
   return { boots: TauracleCharacter?.boots ?? 0, steps: TauracleCharacter?.boot ?? [] };
 }
 
-/** A header line, then one step per line. */
 export function formatBoot({ boots, steps }) {
   if (!steps.length) return ["no boot trace saved: Tauracle code never reached its first frame"];
   return [`boots=${boots} steps=${steps.length}`, ...steps];
@@ -94,7 +86,6 @@ function flatten(value, prefix, out) {
   return out;
 }
 
-/** One line: kind, subject, then data as sorted key=value pairs. */
 export function formatEntry(entry) {
   return [entry.kind, entry.subject, ...flatten(entry.data ?? {}, "", []).sort()].join(" ");
 }

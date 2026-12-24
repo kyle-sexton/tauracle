@@ -1,6 +1,3 @@
-/**
- * Usage: node tools/data/quests-parity.mjs [--faction Horde|Alliance] [--every <n>] [--addons <AddOns>] [--quests <Quests.lua>]
- */
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +8,7 @@ import { globalAsJson } from "../lua.mjs";
 import { printLine } from "../print.mjs";
 import { compileQuests, FLIGHT_MASTER_TITLE, gatherQuestie, renderQuestsLua } from "./quests.mjs";
 
-const DRIVER = String.raw`
+const DRIVER = `
 local ns = __tauracle
 local a = ns.SourceAdapters.QuestieDB.provides.QuestSource
 local b = ns.SourceAdapters.TauracleData.provides.QuestSource
@@ -85,11 +82,6 @@ function firstDifference(a, b, path = "") {
   return path || "(value)";
 }
 
-/**
- * Runs both ports for `faction` over every `every`-th QuestieDB quest (and the NPCs and items those name):
- * { compared, differences: [{ kind, id, method, path }], maps }. `zones` is a compiled Zones.lua; `quests` a compiled
- * Quests.lua to answer from instead of one compiled from this load without the store.
- */
 export async function questParity({
   addonsDir,
   faction = "Horde",

@@ -5,7 +5,6 @@ import { slug } from "./web.mjs";
 
 const slashes = (path) => path.replaceAll("\\", "/");
 
-/** --restricted keeps this account's settings, hooks and plugins, and with them their allow rules, out of a session. */
 const session = (promptPath, tools, allow, deny, extra) => [
   "-p",
   `Read ${slashes(promptPath)} and follow its instructions exactly.`,
@@ -31,9 +30,6 @@ const session = (promptPath, tools, allow, deny, extra) => [
   ...extra,
 ];
 
-/** The arguments of the research session, which reads saved web pages other people wrote. Nothing in a page may become
- *  code that runs or leave the machine: it edits JSON in data/live/research alone, and the hook refuses every Bash command
- *  but the guard's. */
 export function claudeArgs(promptPath, extra = []) {
   const hook = {
     type: "command",
@@ -55,10 +51,12 @@ export function claudeArgs(promptPath, extra = []) {
   );
 }
 
-/** The folders a repair may change: not the root, whose files configure npm, git, the hooks and the workflows. */
 const REPAIRABLE = ["addon/", "data/", "tests/", "tools/"];
 
 const PROTECTED = [
+  "tools/commit-tree.mjs",
+  "tools/config.mjs",
+  "tools/guide-text.mjs",
   "tools/refresh*",
   "tests/refresh*",
   "tools/schedule-refresh.ps1",
@@ -75,7 +73,6 @@ const PROTECTED = [
   "data/research/*",
 ];
 
-/** The `files` (repo-relative, forward slashes) a repair may not change. */
 export const protectedFiles = (files) =>
   files.filter(
     (f) =>
@@ -103,8 +100,6 @@ const GUIDE_FACTS = new Set([
 ]);
 const FACT_LENGTH = 60;
 
-/** A research file's JSON text with only the facts the build reads. Titles, notes and quotes, which strangers wrote, are
- *  empty, and so is a fact longer than any real one (a url and a macro body aside). */
 export function withoutPageText(json) {
   const bare = (value, key) => {
     if (Array.isArray(value)) return value.map((v) => bare(v, key));
@@ -131,10 +126,6 @@ const LOCAL_GIT = [
   "rm",
 ];
 
-/** The arguments of the repair session, which fixes the repository in a worktree of its own: the REPAIRABLE folders but
- *  PROTECTED, node, npm test and local git. Code it runs could get past these rules, so it is given no page text
- *  (withoutPageText), no login and no key (claudeEnv), and the runner refuses a branch that touches PROTECTED, commits
- *  the change itself with the hooks on, and has another session review it. */
 export const repairArgs = (promptPath, extra = []) =>
   session(
     promptPath,
@@ -157,17 +148,13 @@ export const repairArgs = (promptPath, extra = []) =>
     extra,
   );
 
-/** The arguments of the review session, which says from a repair's diff whether it loosened a check or does more than repair: it only reads. */
 export const reviewArgs = (promptPath, extra = []) =>
   session(promptPath, "Read,Glob,Grep", [], ["Bash", "Edit", "Write"], extra);
 
 const SECRET = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_?KEY|PRIVATE_KEY/i;
 const CLAUDE_LOGIN = /^(ANTHROPIC|CLAUDE)_/;
-/** npm test takes about 12 minutes on the built checkout; a command at its time limit is stopped, never left running behind. */
 const SHELL_LIMIT_MS = String(25 * 60000);
 
-/** The environment of a claude session: this process's without its secrets (claude keeps its own login, its commands do
- *  not get it), with git and gh unable to log in to GitHub: no credential helper, and a token that is none. */
 export function claudeEnv(env = process.env) {
   const kept = Object.entries(env).filter(
     ([k]) => k !== "TAURACLE_RUN_LOCK" && (!SECRET.test(k) || CLAUDE_LOGIN.test(k)),
@@ -187,8 +174,6 @@ export function claudeEnv(env = process.env) {
   };
 }
 
-/** What a session said, from --output-format stream-json: its text in order, and the error a failed one ended on. A line
- *  that is no JSON (a warning, a startup error) is kept, so a session killed at its time limit still shows what it did. */
 export function claudeText(stdout) {
   const out = [];
   for (const line of stdout.split(/\r?\n/).filter(Boolean)) {
@@ -211,14 +196,11 @@ export function claudeText(stdout) {
 
 const values = (text, pattern) => [...new Set([...text.matchAll(pattern)].map((m) => m[1]))];
 
-/** { files, unread } of the research session's report lines: the files it compared with their pages (changed= or
- *  unchanged=) and the pages it could not read (unread=). */
 export const researchReport = (text) => ({
   files: values(text, /(?:^|[\s`*-])(?:un)?changed=`?(?:[^\s`]*\/)?([\w.-]+\.json)/gm),
   unread: values(text, /(?:^|[\s`*-])unread=`?(https?:[^\s`]+)/gm),
 });
 
-/** The review's verdict: { sound, why }; anything but one clear `verdict=sound` is not sound. */
 export function reviewVerdict(text) {
   const lines = [...text.matchAll(/^\W*verdict=(\w+)[ \t]*(.*)$/gm)].map((m) => ({
     verdict: m[1],
@@ -231,11 +213,11 @@ export function reviewVerdict(text) {
     : { sound: true, why: lines.at(-1).why };
 }
 
-/** The prompt file's text with the given values filled in; an unknown {{placeholder}} stays. */
-export const fill = (template, given) =>
-  template.replace(/\{\{(\w+)\}\}/g, (m, k) => given[k] ?? m);
+const PROTECTED_LIST = PROTECTED.map((path) => `- \`${path}\``).join("\n");
 
-/** The research prompt with this run's values filled in; `failures` is what the runner found wrong in earlier edits. */
+export const fill = (template, given) =>
+  template.replace(/\{\{(\w+)\}\}/g, (m, k) => ({ protected: PROTECTED_LIST, ...given })[k] ?? m);
+
 export function fillPrompt(
   template,
   { repo, date, minutes, pages, cacheRoot, failures = "none: this is the first start." },

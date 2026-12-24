@@ -12,18 +12,15 @@ const PLAIN_FILE = "100644";
 const ABSENT = "000000";
 
 const lastLine = (r) => `${r.stderr || r.stdout}`.trim().split(/\r?\n/).at(-1) ?? "";
-/** What a command printed, one trimmed entry per line that is not blank. */
 export const outputLines = (r) =>
   r.stdout
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
 
-/** Creates the label, or sets the color and description of the one there. */
 export const ensureLabel = (gh, name, color, description) =>
   gh(["label", "create", name, "--color", color, "--description", description, "--force"]);
 
-/** Opens a labeled pull request: { created, url }, `url` undefined when none opened. */
 async function openPull(gh, { base, branch, label, title, body }) {
   const created = await gh([
     "pr",
@@ -51,9 +48,6 @@ function parseRaw(text) {
   return out;
 }
 
-/** The run's own open data pull requests into `base` ([{ number, branch }]): a refresh/ branch of this repository,
- *  labeled DATA_LABEL and neither REVIEW_LABEL nor REPAIR_LABEL; null when gh cannot list them. No other pull request
- *  is ever touched. */
 export async function openPulls({ gh, base }) {
   const r = await gh([
     "pr",
@@ -76,18 +70,11 @@ export async function openPulls({ gh, base }) {
   });
 }
 
-/** Closes `pulls` with `comment` and deletes their branches. */
 export async function closePulls({ gh, pulls, comment }) {
   for (const p of pulls)
     await gh(["pr", "close", p.number, "--delete-branch", "--comment", comment]);
 }
 
-/** Publishes `sha`, the commit npm test passed on in this checkout, to `base` on origin without pushing `base` itself:
- *  a new branch `branch` at it, a new pull request, the checks on that very commit, then a squash merge; the
- *  run's older open pull requests are closed. Only plain JSON data files under `dataPaths` (or their deletion) are ever
- *  sent; anything else holds it all. Returns { outcome: 'current' | 'merged' | 'held', why?, url? }: 'current' when
- *  origin's `base` holds all of it already; a held pull request stays open. Nothing merges unless the checks ran on the
- *  very commit and passed. */
 export async function publish({ git, gh, log, sleep, base, sha, branch, date, dataPaths }) {
   const held = (why, url) => {
     log("publish", `failed: ${why}${url ? `; ${url} stays open` : ""}`);
@@ -159,10 +146,6 @@ export async function publish({ git, gh, log, sleep, base, sha, branch, date, da
   return { outcome: "merged", url };
 }
 
-/** Opens a pull request of the repair already pushed to `branch` at `sha`, labeled REPAIR_LABEL, and squash-merges it
- *  once the checks pass on that very commit. { url, merged: true }; { url, merged: false, why, labeled, labelCode }
- *  when it stays open for a person, labeled REVIEW_LABEL too unless gh refused (labelCode its exit); { why } when no pull
- *  request opened. */
 export async function proposeRepair({ gh, log, sleep, base, branch, sha, title, body }) {
   await ensureLabel(
     gh,
@@ -187,8 +170,6 @@ export async function proposeRepair({ gh, log, sleep, base, branch, sha, title, 
   return { url, merged: false, why, labeled: !labeled.code, labelCode: labeled.code };
 }
 
-/** Waits for the checks of pull request `url` on `sha`, the head of `branch`, then squash-merges it at that very
- *  commit: null, or why it did not merge. */
 async function mergeOnPass({ gh, sleep, url, branch, sha }) {
   const id = await checksRun({ gh, sleep, branch, sha });
   if (!id) return "the checks did not start";

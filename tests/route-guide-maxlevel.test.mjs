@@ -1,6 +1,3 @@
-// A guide's own `#maxlevel` header (RXPGuides IsGuideActive LevelCheck) is compiled onto the guide; a guide without one
-// has none, so only the header ever drops a guide by level (D43).
-
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

@@ -13,7 +13,7 @@ const routeFile = (faction) => join(root, `addon/Tauracle_Route${faction}/Route.
 const skip = (faction) =>
   existsSync(routeFile(faction)) ? false : `missing ${routeFile(faction)}`;
 
-const WALK = String.raw`
+const WALK = `
 local Port, c = __addon_ns.RoutePort, __case
 local set = function(list) local t = {} for _, q in ipairs(list or {}) do t[q] = true end return t end
 local inLog, done, complete = set(c.inLog), set(c.done), set(c.complete)

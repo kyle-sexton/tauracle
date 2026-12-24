@@ -1,22 +1,3 @@
-// The daily Forever refresh as a cheap delta: `node tools/forever.mjs --daily [--full] [--no-consensus]`. STEP_TABLE
-// is the pipeline, run in order in one Node process (spell-supersede and consensus run as their own tools):
-//   gate daily   runs every day; each step skips unchanged work itself.
-//   gate build   runs when the build step saw a new client build, or when the step has not yet succeeded on it.
-//   gate weekly  runs when its last success is a week old (WEEK_MS); consensus-all covers that day's consensus.
-// What a normal day (same build, nothing new on Wowhead) costs:
-//   build      wago.tools build list, cached a day: 0-1 request.        db2, spell-supersede: skipped (build gate).
-//   lists      the list pages (LIST_MAX_AGE_DAYS), one Firecrawl credit each: the only credits of a quiet day.
-//   tooltips   0 requests: the build gate (tooltips.mjs) skips every tooltip whose list row is unchanged; new and
-//              changed rows are fetched; a new build or a 7-day-old full re-check re-checks every id conditionally.
-//   pages      credits only for entities new, changed (envChange or tooltip hash) or never fetched; the rest keep their
-//              records unopened.
-//   foreverdb  /meta and /changes-seen once a pull is complete; skipped without an API key.
-//   consensus  route and game-record quests, quest tooltips kept 7 days except the ones the tooltip step fetched.
-//   normalize  types whose input files keep their size and mtime are skipped unread; report: the store report plus
-//              the stale section (tools/forever/stale.mjs).
-// List rows and tooltip hashes are handed from step to step in memory, so no step reads another's output files.
-// One line per step: `step <name> gate=.. cost=.. exit=.. requests=<n> (<host>:<n>,..) credits=<n> skipped=<n> ms=..`
-// (or `skipped reason=".."`); the gates' memory is data/forever/state/daily.json.
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
@@ -94,7 +75,6 @@ export const STEP_TABLE = Object.freeze(
   ].map(Object.freeze),
 );
 
-/** The source tags a step that fails leaves unread. */
 const STEP_SOURCES = Object.freeze({
   db2: ["db2"],
   lists: ["wowhead-list"],
@@ -112,10 +92,6 @@ const CONSENSUS_TOOLTIP_DAYS = 7;
 
 const sum = (values) => values.reduce((a, b) => a + b, 0);
 
-/**
- * fetchPage options whose plain requests (per host) and Firecrawl scrapes are counted:
- * -> { web, counts: { requests: { <host>: n }, credits } }.
- */
 export function meter(web) {
   const counts = { requests: {}, credits: 0 };
   const plain = async (url, init) => {
@@ -140,12 +116,6 @@ function delta(before, after) {
   return { requests, credits: after.credits - before.credits };
 }
 
-/**
- * Runs STEP_TABLE (or `table`). steps: { <name>: async (ctx) -> { code, skipped?, credits?, requests?, note?, unread? } };
- * ctx: { build, buildChanged, full, noConsensus, shared, unread, now }, unread { <source>: reason } what the steps so far
- * could not read. counts: the meter's counts. Returns { code, steps: { <name>: { ran, reason?, code, requests, credits,
- * skipped, ms } } }; code is 1 when a step failed.
- */
 export async function runDaily(options) {
   const {
     steps,
@@ -271,11 +241,6 @@ const consensusSpend = (stdout) => {
   return m ? { pages: Number(m[1]), credits: Number(m[2]) } : { pages: 0, credits: 0 };
 };
 
-/**
- * The live step implementations. config: tauracle.config.json; web: (metered) fetchPage options; root: data/forever;
- * overridesDir, observedPath, questsDir: consensus and normalize inputs; types: { lists, tooltips, pages } to narrow;
- * spawn: spawnTool; log.
- */
 export function dailySteps({
   config = {},
   web,
@@ -333,7 +298,6 @@ export function dailySteps({
             : ` client interface=${client} differs from "## Interface: ${toc}" in addon/Tauracle/Tauracle.toc`;
         return { code: 0, note: `build=${ctx.build} changed=${changed}${differs}` };
       } catch (error) {
-        // An unreadable build keeps the last one seen, so the tooltip gate does not turn a failed check into a full re-check.
         const saved = readJson(statePath, null);
         ctx.build = saved ? `${saved.version}:${saved.buildKey}` : null;
         return {

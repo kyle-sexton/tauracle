@@ -8,6 +8,7 @@ import {
   claudeArgs,
   claudeEnv,
   claudeText,
+  fill,
   fillPrompt,
   protectedFiles,
   repairArgs,
@@ -20,7 +21,6 @@ import { RESEARCH_COMMANDS, researchCommand } from "../tools/refresh-guard.mjs";
 
 const root = join(import.meta.dirname, "..");
 const value = (args, flag) => args[args.indexOf(flag) + 1];
-/** The rules after `flag` up to the next flag. */
 const rules = (args, flag) => {
   const rest = args.slice(args.indexOf(flag) + 1);
   const end = rest.findIndex((a) => a.startsWith("--"));
@@ -140,6 +140,9 @@ test("the repair session may not push, use gh or edit the runner, and the runner
     ["Edit(/addon/**)", "Edit(/data/**)", "Edit(/tests/**)", "Edit(/tools/**)", "Edit(/.work/**)"],
   );
   const guarded = [
+    "tools/commit-tree.mjs",
+    "tools/config.mjs",
+    "tools/guide-text.mjs",
     "tools/process.mjs",
     "tools/web.mjs",
     "tools/print.mjs",
@@ -176,6 +179,15 @@ test("the repair session may not push, use gh or edit the runner, and the runner
     ]),
     guarded,
   );
+});
+
+test("the repair prompt names every file inside the repairable folders that a repair may not change", () => {
+  const prompt = fill(readFileSync(join(root, "tools", "refresh-repair-prompt.md"), "utf8"), {});
+  const refused = rules(repairArgs("p.md"), "--disallowedTools").filter((r) =>
+    r.startsWith("Edit"),
+  );
+  assert.ok(refused.includes("Edit(/tools/print.mjs)"));
+  for (const rule of refused) assert.ok(prompt.includes(`- \`${rule.slice(6, -1)}\``), rule);
 });
 
 test("withoutPageText keeps the facts the plan is built from and drops everything a page could write", () => {

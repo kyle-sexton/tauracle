@@ -1,7 +1,3 @@
-// The consensus and forever steps of tools/refresh-run.mjs: plain Node (tools/consensus.mjs, then tools/forever.mjs
-// --daily --no-consensus), no claude, their committed outputs (data/overrides, data/spell-supersede.json) committed on
-// the work branch by the runner. Processes are stubbed as in refresh-run.test.mjs.
-
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -9,7 +5,6 @@ import { test } from "node:test";
 import { runRefresh } from "../tools/refresh-run.mjs";
 import { baseDeps, pick, refreshCheckout, stepName, write } from "./refresh-sandbox.mjs";
 
-/** A checkout in a temp folder; `quests` writes data/quests (the QuestieDB dump consensus needs); `out` and `fail` map a step prefix to stdout and exit code. */
 function sandbox(t, { quests = true, out = {}, fail = {} } = {}) {
   const { dir, ctx } = refreshCheckout(t, "tauracle-runc-");
   if (quests) write(join(dir, "data", "quests", "1450.json"), { uiMapId: 1450, quests: [] });
@@ -40,7 +35,6 @@ function sandbox(t, { quests = true, out = {}, fail = {} } = {}) {
   return { dir, deps, calls };
 }
 
-/** From the build on; refresh-run.test.mjs covers what a run does before it. */
 const steps = (calls) =>
   calls
     .slice(calls.findIndex((c) => c.step === "vendor.mjs"))
@@ -53,7 +47,6 @@ const steps = (calls) =>
 const STATUS = "git status --porcelain -- data/overrides data/spell-supersede.json";
 const CONSENSUS = ["consensus.mjs", "forever.mjs", STATUS];
 const BUILD = ["vendor.mjs", "route.mjs", "plan.mjs", "route.mjs"];
-/** Publishing the tested commit through a pull request (refresh-run.test.mjs covers it), then main here becoming origin/main. */
 const PUBLISH = [
   "git rev-parse -q --verify main",
   "git rev-parse -q --verify main",

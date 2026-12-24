@@ -1,13 +1,3 @@
-// Compiles RestedXP's Forever guides (plain step text in RXPGuides/Guides) into Tauracle's route data, one
-// LoadOnDemand addon per faction: addon/Tauracle_RouteHorde/Route.lua and addon/Tauracle_RouteAlliance/Route.lua.
-// RXPGuides' own code never loads; only its guide text is read.
-// Usage: node tools/route.mjs        (reads the installed RXPGuides, writes each faction's Route.lua)
-//        node tools/route.mjs --aggregate [--data-addon addon/Tauracle_Data] [--out <addon folder root, default addon/>] [--store data/forever/store]
-//          (each faction's quests as the arrow reads them, Tauracle_Data with Generated/Plan.lua laid over it, per level
-//          band, into that faction's Aggregate.lua)
-// Compile settings are fixed per variant: standard = softcore, no season, auction house, normal XP rate;
-// survival (Guides/SurvivalGuide) = hardcore. Every directive is either used, counted as ignored, or
-// counted as unknown; the CLI fails on any unknown directive.
 import { createHash } from "node:crypto";
 import {
   createReadStream,
@@ -80,9 +70,7 @@ const FILTER_TYPOS = { Palsadin: "Paladin", Dawrf: "Dwarf", Rogues: "Rogue" };
 const fixFilter = (filter) =>
   filter?.replace(/\b(Palsadin|Dawrf|Rogues)\b/g, (word) => FILTER_TYPOS[word]);
 const UNCHECKED = new Set(["itemStat"]);
-/** The comma-separated fields of a directive argument, trimmed. */
 const args = (arg) => arg.split(",").map((s) => s.trim());
-/** The numbers of a directive argument list ("141556", "+98031,98032", "1,2 --comment"). */
 const numbers = (arg) =>
   args(arg)
     .map((s) => s.replace(/^\+/, ""))
@@ -90,10 +78,8 @@ const numbers = (arg) =>
     .map(Number)
     .filter(Number.isFinite);
 
-/** "the" once before a place whose name starts with it: "Get the The Sepulcher flight path" -> "Get the Sepulcher flight path". */
 const oneArticle = (s) => s.replace(/\b(the)\s+the\b/gi, "$1");
 
-/** Plain text from a guide line: color codes, textures, links and the NPC ids RestedXP writes after a name (`Kaya::3438`, which it shows as the name: functions.lua) removed. */
 const clean = (s) =>
   oneArticle(
     s
@@ -104,16 +90,11 @@ const clean = (s) =>
       .trim(),
   );
 
-/**
- * A guide line as [code, comment]: RXPGuides drops everything from `--` to the end of the line before it reads a guide
- * (GuideLoader.lua), filters and text included. The comment is kept apart: a `.goto`'s `--c:zone,x,y` lives there.
- */
 export function uncomment(line) {
   const i = line.indexOf("--");
   return i < 0 ? [line, ""] : [line.slice(0, i), line.slice(i)];
 }
 
-/** [body, filter] of a line's code (its `--` comment gone): the `<< filter` it ends with, if any. */
 function splitFilter(line) {
   const code = ` ${uncomment(line)[0]}`;
   const i = code.lastIndexOf(" << ");
@@ -123,7 +104,6 @@ function splitFilter(line) {
 }
 
 const pct = (s) => Math.round(Number(s) * 100) / 10000;
-/** The leading number of a directive argument, before any comma, label or `--` comment. */
 const leadingNumber = (arg) => Number(/^\s*(-?\d+(?:\.\d+)?)/.exec(arg)?.[1]);
 const NUM = "(-?\\d+(?:\\.\\d+)?)";
 const WORLD = new RegExp(`^(\\d+)\\/(\\d+),${NUM}[\\d.]*,${NUM}`);
@@ -136,7 +116,6 @@ const ZONE_ALIASES = {
 };
 const CONTINENTS = { Kalimdor: 1414, "Eastern Kingdoms": 1415 };
 
-/** Zone name -> uiMapId from QuestieDB's areaIdToUiMapId.lua, whose zone rows end in `-- <Name>` (subzones in `-- A -> B`). */
 export function zoneIds(source) {
   const ids = new Map(Object.entries(CONTINENTS));
   for (const m of source.matchAll(/^\s*\[\d+\]\s*=\s*(\d+),\s*--\s*([^\r\n]+?)\s*$/gm)) {
@@ -220,7 +199,6 @@ function rehomeGuide(steps) {
   return steps;
 }
 
-/** Throws when a box of REFRAMED.forever or OVERLAPPING is not the client's (`frames`): a patch moved that map. */
 export function checkTypedFrames(frames) {
   const boxes = [
     ...Object.entries(REFRAMED).map(([id, r]) => [id, r.forever]),
@@ -295,7 +273,6 @@ function spawnIndex(rows, frames) {
   };
 }
 
-/** A guide point in world yards on `frames`, or null for one with no place. */
 const guideWorld = (p, frames) =>
   p.space === "world"
     ? { x: p.x, y: p.y, inst: p.instance }
@@ -502,11 +479,6 @@ const ignore = (report, what) => {
   report.ignored[what] = (report.ignored[what] ?? 0) + 1;
 };
 
-/**
- * `.line Zone,x1,y1,x2,y2,...` (RXPGuides functions.lua line): a path drawn on the zone's map, as
- * { uiMapId, points: [[x, y], ...] } in 0..1, or, for `uiMapId/instance` world yards, { uiMapId, instance, space: 'world',
- * points } the addon converts. null without a known zone or two points.
- */
 function parseLine(arg, zones) {
   const [zone, ...rest] = args(arg);
   const numbers = rest.map(Number);
@@ -522,7 +494,6 @@ function parseLine(arg, zones) {
   return { uiMapId, points: pairs.map(([x, y]) => foreverFrame(uiMapId, name, pct(x), pct(y))) };
 }
 
-/** `.pin Zone,x,y[,label]`: one marked place on the zone's map, { uiMapId, x, y, label? } in 0..1; null when unknown. */
 function parsePin(arg, zones) {
   const [zone, x, y, ...label] = args(arg);
   const uiMapId = resolveZone(zone ?? "", zones);
@@ -582,7 +553,6 @@ function keepForVariant(tagLines, variant) {
   return { keep: true, ...(hides.length ? { hide: hides.map((h) => `(${h})`).join("/") } : {}) };
 }
 
-/** An `.xp` line's text when the guide gives none, as RXPGuides functions.lua writes it. */
 function xpText({ level, xp }) {
   if (!xp) return `Grind to level ${level}`;
   if (xp < 0) return `Grind until you are ${-xp} xp away from level ${level}`;
@@ -601,14 +571,6 @@ const STANDING = {
   exalted: 8,
 };
 
-/**
- * `.reputation faction,standing[,value[,skip]]` as RXPGuides functions.lua addon.functions.reputation parses it:
- * { factionId, standing (1 hated .. 8 exalted), value?, guard? }, or null without a faction or standing. The condition
- * is "standing reached" (`value` short of it when negative, into it when 1 or more, that fraction into it when 0..1).
- * Without `skip` the line is a goal to reach. With it the step is hidden: once the condition holds (guard
- * 'belowreputation'), or, with a `<` before the value (or before the standing when there is no value), until it holds
- * (guard 'minreputation').
- */
 function parseReputation(arg) {
   const [faction, str = "", value, skip] = args(arg);
   const factionId = Number(faction);
@@ -628,11 +590,6 @@ function parseReputation(arg) {
 
 const CAUTION = /^(be careful|careful|beware|watch out|avoid)\b/i;
 
-/**
- * A step text line split into what to do and its caution sentences (those starting "Be careful", "Careful",
- * "Beware", "Watch out" or "Avoid"): { text, cautions }. `text` keeps the other sentences, or the whole line when
- * every sentence is a caution.
- */
 export function splitCautions(line) {
   const sentences = line.split(/(?<=[.!?])\s+/).filter((s) => s !== "");
   const cautions = sentences.filter((s) => CAUTION.test(s));
@@ -713,8 +670,6 @@ function parseStep(lines, report, zones) {
     } else if (directive === "deathskip") {
       step.elements.push(withFilter({ kind: "deathskip" }));
     } else if (directive === "acceptmultiple") {
-      // RXPGuides functions.lua addon.functions.acceptmultiple = addon.functions.daily: one accept element, done once
-      // any one of the listed quests is taken or turned in (the variants a quest giver offers different characters).
       const questIds = numbers(arg);
       if (questIds.length)
         step.elements.push(
@@ -805,9 +760,6 @@ function parseStep(lines, report, zones) {
     } else if (directive === "disablecheckbox") {
       step.elements.push(withFilter({ kind: "nocount" }));
     } else if (directive === "xp") {
-      // RXPGuides functions.lua addon.functions.xp: "<N,skip" hides the step until level N is reached;
-      // "N,skip" or ">N,skip" hides it once reached; "N-M" means M xp short of level N, "N+M" M xp into it, "N.F" the
-      // fraction F of the way into it (0.75: 75%).
       const x = /^([<>]?)\s*(\d+)(?:([+-])(\d+)|(\.\d+))?\s*(,\s*-?\d+)?/.exec(arg.trim());
       if (x) {
         const [, op, level, sign, amount, fraction, skip] = x;
@@ -986,8 +938,6 @@ function parseGuide(text, variant, faction, report, zones) {
     const line = uncomment(raw)[0].trim();
     const tag = /^#(\w+)\s*(.*)$/.exec(line);
     if (tag && tag[1] === "next") {
-      // Each `#next A;B << filter` line holds for the characters its filter applies to (RXPGuides reads the line only for
-      // them): every guide it names keeps that filter, `A << filter;B << filter`, and the lines add up.
       const [names, filter] = tag[2].split(/\s*<<\s*/);
       for (const name of names
         .split(";")
@@ -996,8 +946,7 @@ function parseGuide(text, variant, faction, report, zones) {
         next.push(filter ? `${name} << ${filter.trim()}` : name);
     } else if (tag && ["name", "group", "defaultfor", "subgroup"].includes(tag[1]))
       guide[tag[1]] = tag[2].trim();
-    else if (tag && tag[1] === "maxlevel")
-      guide.maxlevel = leadingNumber(tag[2]); // RXPGuides IsGuideActive LevelCheck
+    else if (tag && tag[1] === "maxlevel") guide.maxlevel = leadingNumber(tag[2]);
     else if (tag && tag[1] === "hardcore") guide.variant = "survival";
     else if (line.startsWith("<<")) guide.filter = line.slice(2).trim();
   }
@@ -1041,16 +990,11 @@ function mergeCounts(report, own) {
     for (const [k, n] of Object.entries(own[key])) report[key][k] = (report[key][k] ?? 0) + n;
 }
 
-/** { guide, report } for one guide's text (the body of RXPGuides.RegisterGuide). */
 export function compileGuideText(text, { variant = "standard", faction, zones } = {}) {
   const report = emptyReport();
   return { guide: parseGuide(text, variant, faction, report, zones), report };
 }
 
-/**
- * A guide's `#guideKind` (gearset, attunement, key, profession): RestedXP tags its endgame and profession guides with
- * one and no leveling guide, so a guide that has one stays off the leveling route.
- */
 const guideKind = (text) => /^\s*#guideKind\s+(\S+)/m.exec(text.split(/^\s*step\b/m)[0])?.[1];
 
 export const EXTRA_GUIDES = [
@@ -1098,7 +1042,6 @@ function keepSteps(steps, keep) {
   return kept;
 }
 
-/** Drops the quest elements whose quest `questIds` lacks, and each step left with none; returns the steps dropped. */
 export function keepKnownQuests(guide, questIds) {
   const before = guide.steps.length;
   guide.steps = keepSteps(guide.steps, (step) => {
@@ -1126,13 +1069,6 @@ const nextNames = (next) =>
     })
     .filter(Boolean);
 
-/**
- * A guide whose `next` names no guide this route has (it points into RestedXP's paid guides) continues with the
- * extra guides of its faction and variant that start above it, lowest level first; Features/Route/Port.lua takes
- * the first that applies to the character. A Forever guide may jump ahead (the levels between fall to the
- * aggregate route); an extra guide only continues into one starting by its own top level + 1, and the extra guides
- * that end the faction's levels continue nowhere, so the alternative (JJ) chains are never spliced in.
- */
 function linkExtraGuides(guides) {
   const extra = guides.filter((g) => g.extra);
   for (const guide of guides) {
@@ -1161,7 +1097,6 @@ function linkExtraGuides(guides) {
 const firstLevel = (name) => Number(/^(\d+)/.exec(name ?? "")?.[1] ?? Number.NaN) || undefined;
 const topLevel = (name) => Number(/^\d+-(\d+)/.exec(name ?? "")?.[1] ?? Number.NaN) || undefined;
 
-/** The installed RXPGuides version and a hash of the guide files the route compiles: { version, hash }. */
 export function guideHash(rxpDir) {
   const hash = createHash("sha256");
   for (const f of routeFiles(rxpDir)) if (f.variant) hash.update(f.read());
@@ -1172,13 +1107,6 @@ const rxpVersion = (rxpDir) =>
   /^## Version:\s*(\S+)/m.exec(readFileSync(join(rxpDir, "RXPGuides.toc"), "utf8"))?.[1] ??
   "unknown";
 
-/**
- * { guides, report } for an RXPGuides folder: every guide GuideList-forever.xml lists, standard and survival.
- * `zones` (zoneIds) resolves `.goto Zone,x,y` names; a name it lacks counts as unresolved. The extra guides
- * (EXTRA_GUIDES) compile only with `questIds`, the quest ids of the Forever dump; without it they are skipped.
- * A step kept after one of those drops carries `n`, its number before them, which Port.Chain builds its id from: a saved
- * mark or skip names the same step whatever the quest data and zone table held at compile time.
- */
 export function compileRoutes(
   rxpDir,
   { zones, questIds, quests, sides, frames, spawnsNear, questieNear, npcs } = {},
@@ -1269,7 +1197,6 @@ export function arrivalQuests(guide, quests) {
   }
 }
 
-/** `rule` by id, each id worked out once; `seed` answers for an id its own rule comes back to (a quest cycle). */
 const memoRule = (seed, rule) => {
   const seen = new Map();
   return (id) => {
@@ -1286,12 +1213,6 @@ const toSide = (filter, side) =>
 const namesSide = (filter, side) =>
   Boolean(filter) && !filter.includes("/") && filter.split(/\s+/).includes(SIDE_FACTION[side]);
 
-/**
- * Keeps one side's quests of a guide for both off the other side: a quest whose races and store side (`sides`, id -> A, H
- * or AH) both name one side is filtered to it, and the other side gets its twin, the quest of the same name, givers and
- * enders, where there is one. A guard on a quest without a twin stays, since the other side never passes it. A quest only
- * one of the two names one-sided stays, for tools/route-audit.mjs to report.
- */
 export function sideQuests(guide, quests, sides) {
   const sideOf = (id) => {
     const side = raceSide(quests.get(id)?.races);
@@ -1369,7 +1290,6 @@ export function placeSticky(steps) {
   return out;
 }
 
-/** compileRoutes over the installed RXPGuides in `addons` (Interface/AddOns), as the CLI runs it; `maps` = readQuestData rows. */
 export function compileInstalled(
   addons,
   maps,
@@ -1433,11 +1353,6 @@ export function compileInstalled(
   });
 }
 
-/**
- * The quest ids the guides accept, complete or turn in, ascending (both factions, every variant). A negative id is
- * RXPGuides' skip-if-missing form of the same quest (functions.lua: `id = math.abs(id)`); an id that is no integer is
- * dropped. `tally` gains { negative, invalid } element counts for the ids it normalized or dropped.
- */
 export function routeQuestIds(guides, tally = {}) {
   const ids = new Set();
   for (const g of guides)
@@ -1454,7 +1369,6 @@ export function routeQuestIds(guides, tally = {}) {
   return [...ids].sort((a, b) => a - b);
 }
 
-/** Per faction: { guides, maxLevel, dropped } for the standard guides, maxLevel from the guide names' top levels. */
 export function factionSummary(guides) {
   const out = {};
   for (const g of guides) {
@@ -1480,7 +1394,6 @@ const lua = (v) => {
   return typeof v === "string" ? JSON.stringify(v) : String(v);
 };
 
-/** Lua source for Generated/Route.lua: ns.GeneratedRoute = { guides, rxp = { version, hash } }. */
 export function renderRouteLua({ guides, report }) {
   return [
     "-- Generated by tools/route.mjs from RXPGuides guide text. Do not edit; rerun the tool.",
@@ -1492,11 +1405,9 @@ export function renderRouteLua({ guides, report }) {
 
 export const FACTIONS = ["Horde", "Alliance"];
 
-/** The guides one faction's addon holds: the faction's own and those for either faction. */
 export const guidesFor = (guides, faction) =>
   guides.filter((g) => g.faction === undefined || g.faction === faction);
 
-/** The Route.lua text of one faction's addon, from compileRoutes' result. */
 export const factionRouteLua = ({ guides, report }, faction) =>
   renderRouteLua({ guides: guidesFor(guides, faction), report });
 
@@ -1524,10 +1435,6 @@ function factionToc(faction, files) {
   ].join("\n");
 }
 
-/**
- * Writes `file` (Route.lua or Aggregate.lua) of a faction's data addon under `root`, then its Export.lua and a TOC
- * listing the data files the folder holds, so either tool run alone leaves a loadable addon. Returns the TOC's files.
- */
 export function writeFactionData(root, faction, file, text) {
   if (!DATA_FILES.includes(file)) throw new Error(`not a route data file: ${file}`);
   const name = factionAddon(faction);
@@ -1582,8 +1489,7 @@ const emptyFacts = () => ({
   rewards: new Map(),
 });
 const QUEST_ITEM_CLASS = 12;
-/** The store's `sourcemore` type of a quest. */
-const SOURCE_QUEST = 5;
+const SOURCEMORE_QUEST = 5;
 const STANDING_FLOOR = [
   [8, 42000],
   [7, 21000],
@@ -1599,7 +1505,6 @@ const standingOf = ([factionId, value]) => {
   return { factionId, standing, ...(value > floor ? { value: value - floor } : {}) };
 };
 
-/** The `<<` filter for a quest's race and class masks in one faction, '' for no filter, or null when it is not for the faction. */
 function questFilter(quest, faction) {
   const parts = [];
   if (quest.races) {
@@ -1622,7 +1527,6 @@ const onRoute = (points, routable) => (points ?? []).some((p) => routable.has(p.
 const ELITE_QUEST = 1;
 const DUNGEON_QUEST = 81;
 
-/** 'raid' for a quest QuestieDB flags a raid quest, 'elite' for one with an elite objective or that the sources type as an elite quest and that has work to do, else null. */
 const groupKind = (quest) =>
   hasBit(quest.flags, QUEST_FLAG.raid)
     ? "raid"
@@ -1632,7 +1536,6 @@ const groupKind = (quest) =>
         ? "elite"
         : null;
 
-/** Whether a quest the store types as a dungeon quest names another creature as its target than the one the quest data places. */
 const targetInside = (quest, fact) =>
   fact?.dungeonTargets !== undefined &&
   (quest.objectives ?? []).some(
@@ -1642,14 +1545,6 @@ const targetInside = (quest, fact) =>
       !o.npcs.some((id) => fact.dungeonTargets.includes(id)),
   );
 
-/**
- * Why a quest cannot be on the leveling route, or null; `unroutable` also says which end is off the route
- * (start, end or start+end). `routable` holds the uiMapIds of every band zone and every zone map on a continent. A raid
- * or elite quest (groupKind), or one `near` such a quest (in its chain), is routed for a group, its ends wherever they
- * are (routableQuest), as long as the quest data places its end and places its start outside an instance. A quest
- * repeatable only so a lost item can be had again (the store's `handsStartItem`) is the one way into the chain that
- * item starts, and is routed.
- */
 function exclusion(quest, xp, routable, facts, near = false) {
   const fact = facts.quests.get(quest.id);
   if (quest.skill) return { why: "profession" };
@@ -1678,13 +1573,6 @@ function exclusion(quest, xp, routable, facts, near = false) {
 
 const instanceSpot = (p) => p.x < 0 || p.y < 0;
 
-/**
- * The quest with the objectives the route can do, or why it cannot be routed. A quest a group does keeps every
- * objective, one inside an instance as a step with no point, and a turn-in only inside an instance as a step with no
- * point, and says why (`group`): 'raid' or 'elite' (groupKind),
- * 'dungeon' (an objective only inside an instance, or work off the route's maps), or 'unplaced' (a quest `near` one a
- * group does, with an objective the quest data places nowhere).
- */
 function routableQuest(quest, routable, reputation, near = false) {
   const reachable = (points) =>
     onRoute(points, routable) || (points ?? []).some((p) => CONTINENT_MAPS.has(p.uiMapId));
@@ -1730,7 +1618,6 @@ function routableQuest(quest, routable, reputation, near = false) {
   return [{ ...quest, objectives, ends, ...(group ? { group } : {}) }, null, placed];
 }
 
-/** The levels from..to no guide covers, as "none" or ranges ("51,53-54"). */
 export function levelGaps(guides, from, to) {
   const missing = [];
   for (let level = from; level <= to; level += 1)
@@ -1747,10 +1634,6 @@ export function levelGaps(guides, from, to) {
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/**
- * The point of `points` nearest `from` on the same map, and its distance (10 when only other maps have one, on `home`
- * before its continent at 10.5 before the rest at 11).
- */
 function nearest(points, from, home, continentOf = () => undefined) {
   let best = null;
   let bestDistance = Number.POSITIVE_INFINITY;
@@ -1769,7 +1652,6 @@ function nearest(points, from, home, continentOf = () => undefined) {
   return [best, bestDistance];
 }
 
-/** Every quest's accept, objectives and turn-in, each after what it needs (an object after the items its quest lists before it, such as a cage's key), nearest open point next. */
 function orderTasks(quests, start, home, continentOf) {
   const tasks = [];
   const inZone = new Set(quests.map((q) => q.id));
@@ -1826,41 +1708,33 @@ function orderTasks(quests, start, home, continentOf) {
 
 const ITEM_FROM = { object: "in", quest: "reward of" };
 
-/** "Starts from <item>", and where the first of its sources has it: "(drops from <NPC>)", "(in <object>)" or "(reward of <quest>)". */
 function startItemText({ name, from }) {
   const s = from.find((f) => f.name);
   const where = s ? ` (${ITEM_FROM[s.kind] ?? "drops from"} ${s.name})` : "";
   return `Starts from ${name ?? "an item"}${where}`;
 }
 
-/** The first word of a kill credit the client names as an order ("Rescue Serlina Starbright"), not as a mob. */
 const CREDIT_ORDER =
   /^(?:Kill Credit:\s*)?(?=(?:Discover|Find|Light|Place|Relieve|Rescue|Speak)\s)/;
 
-/** Judgment: the letters of the quest's own words that fit on the step frame. */
-const ASK_LETTERS = 240;
+const STEP_FRAME_ASK_LETTERS = 240;
 const sameText = (a, b) =>
   typeof a === "string" &&
   typeof b === "string" &&
   a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** The whole sentences of a quest's objective text that fit in ASK_LETTERS, '' when the first does not. */
 function askText(ask = "") {
   let text = "";
   for (const sentence of ask
     .replace(/\s+/g, " ")
     .trim()
     .match(/[^.!?]+(?:[.!?]+|$)/g) ?? []) {
-    if (text.length + sentence.length > ASK_LETTERS) break;
+    if (text.length + sentence.length > STEP_FRAME_ASK_LETTERS) break;
     text += sentence;
   }
   return text.trim();
 }
 
-/**
- * What an objective's step asks. A kill the log names otherwise than its mob ("Rog'mar Trainee fed"), an event and an
- * item nothing placed drops, holds or sells are told in the quest's own words (`fact.ask`): no verb fits them.
- */
 function workText(o, q, label, fact = {}, rewards = new Map()) {
   const needs = fact.needs ?? [];
   const kill = o.kind === "creature" || o.kind === "killcredit";
@@ -1921,7 +1795,6 @@ function toStep({ task, point }, filter, xp, { facts, faction, group }) {
   } else if (task.kind === "complete") {
     const o = task.objective;
     element.objective = task.index;
-    // No amount: QuestieDB stores none (an objective's `count` in older quest data is its map icon).
     const named = o.kind === "reputation" ? facts.factions.get(o.id) : undefined;
     step.text = workText(
       o,
@@ -1940,13 +1813,6 @@ function toStep({ task, point }, filter, xp, { facts, faction, group }) {
 const consensusKey = (o) =>
   `${o.kind === "creature" || o.kind === "killcredit" ? "npc" : o.kind}:${o.id}`;
 
-/**
- * A data/quests row with the aggregated quest data of one quest (tools/plan.mjs compileQuestOverrides: objectives,
- * itemSource, location, start, end) laid over it, as the quest port does in the game: the objective list replaced (a
- * known one keeps its spots, a new one has none), an item's dropping NPCs and holding objects replaced, spots replaced,
- * start and end at the override's spots, else where its NPC stands; an item start or end with no spots keeps the row's,
- * and an item start is `startItem` { name, from }.
- */
 const everyPlaced = (list) => Boolean(list?.length) && list.every((o) => o.points?.length);
 
 export function withOverrides(quest, fields, npcs = new Map()) {
@@ -2024,11 +1890,9 @@ const walkPoints = (npc) =>
   (npc?.paths ?? []).flatMap((p) => p.points.map(([x, y]) => ({ uiMapId: p.uiMapId, x, y })));
 const placesOf = (npc) => (npc.paths?.length ? walkPoints(npc) : (npc.points ?? []));
 
-/** Route.CARAVAN: the share of its map a giver walks away from where its scripted quest is taken. */
 const CARAVAN = 0.1;
 const SCRIPTED = 2;
 
-/** Where a scripted quest of a giver that walks far is taken: the place it stops at; else null. */
 function caravanStop(quest, npcs) {
   const stop = quest.starts?.[0];
   if (!stop || !hasBit(quest.special, SCRIPTED)) return null;
@@ -2040,14 +1904,12 @@ function caravanStop(quest, npcs) {
     : null;
 }
 
-/** Port.REALIGN_RED: the levels above him at which a mob is no longer one to seek. */
-const LEVELS_ABOVE = 3;
+const REALIGN_RED_LEVELS_ABOVE = 3;
 const spot = (p) => `${p.uiMapId}:${p.x.toFixed(4)}:${p.y.toFixed(4)}`;
 
-/** An item's points without those where only a hostile mob too high for the quest stands; all of them when no other is left. */
 function withinReach(points, droppers, level) {
   if (!(level > 0)) return points;
-  const above = (n) => n.friendly === undefined && n.minLevel > level + LEVELS_ABOVE;
+  const above = (n) => n.friendly === undefined && n.minLevel > level + REALIGN_RED_LEVELS_ABOVE;
   const held = new Set(
     droppers
       .filter((n) => !above(n))
@@ -2065,12 +1927,6 @@ function withinReach(points, droppers, level) {
   return open.length ? open : points;
 }
 
-/**
- * The quest with its starts and ends on its givers' spawns (those in `home` when any is), and a collect objective's
- * points on its one dropper's spawns when they share a zone with its own and no other dropper of the item the store
- * names (`store.droppers`, item id -> npc ids; `store.spawnZones`, npc id -> uiMapIds) spawns in a zone of its own
- * points that his spawns leave out.
- */
 export function onGivers(
   quest,
   npcs,
@@ -2144,12 +2000,6 @@ function tally(report, { quest, out, placed, group }) {
   }
 }
 
-/**
- * One faction's data/quests rows as { usable quests, outcomes: [{ quest, out (exclusion), text }], cycles }. A
- * quest started by an item only quests hand out (startItem.rewardOf), with no prerequisite of its own, is opened by one
- * of those quests (preQuestSingle, for the route's order) and accepted while the item is held (heldItem); `cycles` lists
- * each reward quest left out of that because it waits on the item's quest itself.
- */
 function routableQuests(maps, { overrides, xp, routable, facts, areas, faction }) {
   const quests = new Map();
   const npcs = new Map();
@@ -2360,7 +2210,6 @@ function carryAcross(guides, continentOf, rank, grouped = () => false) {
 
 const ORDER = { accept: 0, complete: 1, turnin: 2 };
 
-/** The accepts of `guides` that wait on a turn-in no step of `guides` makes (isQuestTurnedIn, anyTurnedIn): { questId, needs }. */
 export function unopened(guides) {
   const steps = guides.flatMap((g) => g.steps);
   const turned = new Set(steps.filter((s) => s.elements[0]?.kind === "turnin").map(questOf));
@@ -2414,16 +2263,6 @@ export function questOrderFaults(guides) {
   return faults;
 }
 
-/**
- * What the vetted store (data/forever/store) adds to the aggregate's choice of quests: per quest its winning faction
- * letter, its base experience (Wowhead list), whether it is a world-event quest (Wowhead category2 9), a sideline (professions, miscellaneous) and whether only QuestieDB or the client's db2 know
- * it, or only ForeverDB's Classic data does while QuestieDB always hides it and no Wowhead list has it (Khan Jehn), whether it teaches a riding skill or mount (MOUNT_OBJECTIVE) and whether it teaches an ability (`ability`: a spell
- * whose store `questTaught` names the quest, or a reward item a trainer-taught class spell's tooltip names as its tool,
- * such as a totem; `teaches` lists them as "spell:<id>" and "item:<id>", so quests teaching one thing are told apart from
- * quests teaching another) and whether it hands an item that starts a quest (`handsStartItem`: a store item with a `startQuestId`
- * lists the quest among its sources, such as the paladin's Tome of Divinity); the battleground areas; each zone map's
- * continent; faction names.
- */
 export async function readForeverFacts(storeDir) {
   const facts = emptyFacts();
   const file = (name) => join(storeDir, `${name}.jsonl`);
@@ -2500,7 +2339,7 @@ export async function readForeverFacts(storeDir) {
       (r.fields.extra?.effects ?? []).some((e) => e.startsWith("Use:"))
     ) {
       for (const s of r.fields.extra.sourcemore ?? []) {
-        const fact = s.t === SOURCE_QUEST ? facts.quests.get(s.ti) : undefined;
+        const fact = s.t === SOURCEMORE_QUEST ? facts.quests.get(s.ti) : undefined;
         if (fact) fact.uses = [...(fact.uses ?? []), r.fields.name];
       }
     }
@@ -2574,11 +2413,6 @@ end`);
   }
 }
 
-/**
- * Per quest of one zone guide's `tasks` (orderTasks), the experience grinding pays at its level in the time it adds to
- * the guide: talking at its giver and finisher, and at each place the walk there and back from the nearest place of
- * another quest of the guide.
- */
 function grindCost(tasks, { frames, model, levelOf, band }) {
   const spots = tasks.map(({ task, point }) => ({
     id: task.quest.id,
@@ -2607,10 +2441,6 @@ function grindCost(tasks, { frames, model, levelOf, band }) {
   return out;
 }
 
-/**
- * The experience grinding pays at `level` in the time a trip to one zone guide's `tasks` takes: reaching the zone
- * (`model.entrySeconds`), walking from place to place in their order and talking at each giver and finisher.
- */
 function tripCost(tasks, { frames, model, level }) {
   let seconds = model.entrySeconds;
   let at = null;
@@ -2628,59 +2458,6 @@ function tripCost(tasks, { frames, model, level }) {
   return (model.grind.get(level) * seconds) / 3600;
 }
 
-/**
- * The aggregate route: per faction, one guide per level band and zone, the band's zones of `leveling`
- * (data/research/leveling-zones.json) first, then every other zone where a quest of the band's levels is done,
- * holding the band's quests for that faction (race and class quests filtered), ordered nearest-first. Where a quest's
- * starts, ends or an objective lie in several zones, those in the other side's zones are dropped when the rest hold at
- * least half the points and one of them is in a zone the route walks (an objective's in its quest's start or end zone
- * kept), such as the Lunaclaw Spirit of the Night Elf's Body and Heart (6001), which QuestieDB places in Darkshore and
- * The Barrens. The other side's zones are those only another faction's bands name, save where one of this faction's
- * own quests (store side, no class) starts and ends, such as Stonetalon Peak for the Alliance.
- * A quest's zone is where it starts on the continent of its work, else where its work is, else its chain's,
- * followed however far the chain runs (an objective found on more than one continent, a common drop such as Linen
- * Cloth, is no work zone);
- * a quest's objectives and turn-in on another continent move to the first guide on that continent in the same or a later band. `forever`
- * (readForeverFacts) leaves out world-event, unwitnessed, battleground and other-faction quests. With `model`
- * (aggregateModel) and `frames` (the client map frames), in the bands that start at or below VALUED_TO or at or above
- * VALUED_FROM, a quest is left out when it and the quests it opens pay less than grinding in the time they add to their
- * guides (grindCost), weighed again over the quests kept until none more is left out; then, in the bands that start at
- * or below TRIPS_TO, a zone outside the band's researched zones is left out when its quests, with what the quests kept
- * elsewhere that they open pay, pay less than grinding in the trip to it (tripCost), or when it is the other side's and
- * none of its quests is this faction's own, such as Ratchet's in The Barrens for the Alliance at 10-16; a class quest
- * the rules below keep regardless pays for no other quest's trip, since only its class walks there for it. The bands and zones beyond are
- * left unweighed: weighing them too leaves each continent's work of a band done before the band is outleveled, and the
- * walk crosses back and forth for what remains (tests/route-aggregate-walk.mjs). A weighed quest no routable chain
- * opens (a prerequisite the aggregate never has) is left out too, and so is every quest whose prerequisites these rules
- * left out, until none more is: no accept waits on a turn-in the route leaves out. A class quest that teaches an ability
- * (readForeverFacts `ability`) that a routable chain opens, or a mount quest (a store objective MOUNT_OBJECTIVE matches),
- * of any band, with what of the chain that opens it the aggregate has (where one of several quests opens it, one for each
- * of its races and classes, such as the Tauren's and the Skyborne's Great Cat Spirit), is never left out: the bench cannot see the spell
- * or riding speed it pays; each step of such an ability quest's chain carries `ability`, which the Aggregate source walks
- * before the zone work of every band reached (Sources/Aggregate/Adapter.lua), and `chain`, the class quests of every
- * ability chain its quest is in, which tell that source the player has begun it. The class quests of a chain only
- * one race can take, given and turned in within one zone, carry `sole` when no other routed quest teaches that race the
- * lesson (the Skyborne hunter's pet on Zephras Isle): that source walks them first from another continent too, as the
- * race's route may leave the zone before the chain opens. The accept of a class quest whose chain only leads to lessons
- * another quest of the character's teaches too carries a `lesson` guard: `taught` lists, per lesson, the quests that
- * teach it, and the step goes once each lesson has one turned in. Other class quests, such as a weapon
- * reward, are weighed like any quest. report[faction]
- * .unreachableAbility lists each of the faction's ability class quests left off the route, with the quests that block it
- * (excluded, of no routable chain, or absent from the quest data); report[faction].itemCycles the start-item loops
- * routableQuests left open.
- * A quest a group does (routableQuest's `group`) is routed with a `group` guard on each of its steps (Group quests on
- * the route, RoutePort's `group` guard, as RestedXP's .group steps carry it), and so is every quest only such a quest
- * opens, and every quest of an ability or mount chain that cannot be done without a raid or dungeon quest, or one whose
- * objective the quest data places nowhere (the warlock's Dreadsteed). An ability or mount chain that can be done without one keeps its elite steps unguarded, for the threat
- * check to hold or warn at the player's level (Features/Survival/Holds.lua): the rogue's Poisons behind the elite of
- * Mission: Possible But Not Probable. A guarded quest has no say in the default route: it neither pays for nor costs
- * the worth and trip rules, a raid, elite or dungeon quest sets no other quest's home, and it comes after the solo work
- * of its zone guide, its zone after the band's solo zones; it is left out only when no routable chain opens it. report[faction].group counts them.
- * `maps` = data/quests rows, one list for every faction or { <faction>: rows } (readQuestData for each), `zones` = zone
- * name -> uiMapId, `xp` = QuestXP id -> [level, xp], `overrides` = the aggregated quest data by quest id
- * (compileQuestOverrides' quests), laid over the rows (withOverrides). The report's excluded, unroutable and
- * placedObjectives count each quest id once, from the first faction whose rows hold it; report[faction] counts its own.
- */
 export function buildAggregate({
   maps,
   leveling,
@@ -3166,13 +2943,8 @@ export function buildAggregate({
   return { factions, asOf: leveling.asOf, sources: leveling.sources, report };
 }
 
-/** The folder of one faction's QuestieDB rows in a data/quests folder: data/quests/<faction>/<uiMapId>.json. */
 export const questDataDir = (dir, faction) => join(dir, faction);
 
-/**
- * data/quests rows (tools/questie.mjs) of `faction`, or of every faction in FACTIONS order when none is named; a folder
- * with no faction folders is one faction-less set and is read as it is. [] when the folder is missing or empty.
- */
 export function readQuestData(dir, faction) {
   if (!existsSync(dir)) return [];
   const read = (d) =>
@@ -3186,7 +2958,6 @@ export function readQuestData(dir, faction) {
   return folders.length ? folders.flatMap(read) : read(dir);
 }
 
-/** QuestXP.db as questId -> [level, xp]: QuestieDB's xpDB-classic.lua, then xpDB-traces.lua over it (its TOC order). */
 export async function readQuestXp(dir) {
   const files = ["xpDB-classic.lua", "xpDB-traces.lua"]
     .map((f) => join(dir, f))
@@ -3200,7 +2971,6 @@ export async function readQuestXp(dir) {
   return new Map(Object.entries(__qxp.db ?? {}).map(([id, v]) => [Number(id), v]));
 }
 
-/** Lua source for Generated/Aggregate.lua: ns.GeneratedAggregate = { asOf, sources, factions }. */
 export function renderAggregateLua({ factions, asOf, sources }) {
   return [
     "-- Generated by tools/route.mjs --aggregate from Tauracle_Data quest data and data/research/leveling-zones.json. Do not edit; rerun the tool.",
@@ -3210,7 +2980,6 @@ export function renderAggregateLua({ factions, asOf, sources }) {
   ].join("\n");
 }
 
-/** The Aggregate.lua text of one faction's addon, from buildAggregate's result. */
 export const factionAggregateLua = ({ factions, asOf, sources }, faction) =>
   renderAggregateLua({ factions: { [faction]: factions[faction] }, asOf, sources });
 
@@ -3223,12 +2992,6 @@ export async function readArrowQuestData(
   return tauracleDataRows({ dataAddon, faction, tauracleDir });
 }
 
-/**
- * What the aggregate weighs a quest's time with, read from the addon (`tauracleDir`) and the yardstick: `grind` =
- * level -> experience an hour grinding even normal mobs (Fill.MobXp over Fill.KillSeconds), `walkSpeed` (yards a
- * second, Route.WALK_SPEED), `entrySeconds` (reaching another zone, RoutePort.REALIGN_FAR), and the yardstick MODEL's
- * `talkSeconds` and `crossingSeconds`.
- */
 export async function aggregateModel(tauracleDir = join(addonRoot, "Tauracle")) {
   const lua = await createEngine();
   try {
@@ -3257,7 +3020,6 @@ for level = 1, 60 do __model.grind[level] = F.MobXp(level, level, "normal") * 36
   }
 }
 
-/** The configured install's Interface/AddOns folder, or null without a config. */
 export function installedAddons() {
   try {
     return join(loadConfig().wowRoot, "Interface", "AddOns");
@@ -3284,7 +3046,6 @@ export async function foreverWithReputation(store, factions = FACTIONS) {
   return forever;
 }
 
-/** The buildAggregate inputs every faction shares: the researched zones, and QuestieDB's zone tables and quest XP under `addons`. */
 export async function aggregateTables(addons = addonRoot) {
   const questie = join(addons, "Tauracle_QuestieDB", "support", "Forever");
   const leveling = JSON.parse(
@@ -3299,7 +3060,6 @@ export async function aggregateTables(addons = addonRoot) {
   };
 }
 
-/** buildAggregate's inputs as `node tools/route.mjs --aggregate` reads them, without the worth model and map frames. */
 export async function aggregateInputs({
   dataAddon = join(addonRoot, "Tauracle_Data"),
   store = defaultStoreDir,
@@ -3313,7 +3073,6 @@ export async function aggregateInputs({
   };
 }
 
-/** A count per key as `key:count,key:count`. */
 const counts = (o) =>
   Object.entries(o)
     .map(([k, n]) => `${k}:${n}`)

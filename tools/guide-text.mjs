@@ -1,7 +1,3 @@
-// A cached page's guide text: what refresh.mjs compares to tell a real guide change from a re-render. HTML (plain
-// fetches) and markdown (firecrawl) both reduce to the same plain lines: page chrome (scripts, styles, nav, header,
-// footer, aside, forms), tags, link targets and images go; whitespace collapses; volatile lines (dates and
-// times, "x ago", view, comment and like counters, copyright) are dropped.
 import { createHash } from "node:crypto";
 
 const CHROME = [
@@ -118,7 +114,6 @@ function markdownText(md) {
     .replace(/[*_`~|]+/g, " ");
 }
 
-/** The page's guide text, one normalized line per block. */
 export function guideText(body) {
   const looksHtml = /<(?:html|body|div|p|span|main|article)\b/i.test(body);
   const text = markdownText(looksHtml ? htmlText(body) : body);
@@ -131,6 +126,5 @@ export function guideText(body) {
     .join("\n");
 }
 
-/** sha256 (hex, first 16) of the page's guide text. */
 export const textHash = (body) =>
   createHash("sha256").update(guideText(body)).digest("hex").slice(0, 16);

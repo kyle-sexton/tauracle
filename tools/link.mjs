@@ -31,7 +31,6 @@ function addonNames(addonRoot) {
     .sort();
 }
 
-/** One row per addon folder: ok (links here), missing, or foreign (something else holds the name). */
 export function checkLinks(addonRoot, wowRoot) {
   return addonNames(addonRoot).map((name) => {
     const source = join(addonRoot, name);
@@ -50,7 +49,6 @@ function isLink(p) {
   }
 }
 
-/** Creates the missing junctions; refuses when a folder of that name is not one of ours. */
 export function createLinks(addonRoot, wowRoot) {
   const rows = checkLinks(addonRoot, wowRoot);
   const foreign = rows.filter((r) => r.status === "foreign");

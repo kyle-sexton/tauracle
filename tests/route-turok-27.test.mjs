@@ -1,12 +1,3 @@
-// Turok's case end to end on the real Horde route (owner decisions D47-D49, D51). Turok is a level-27 Tauren druid
-// whose quest log (tests/fixtures/route/turok-27-questlog.json, his saved questLog) stands at 17-22 #268, "Talk to
-// Muglash" (accept 6641 Vorsha the Lasher, an escort). In the done set, quests the chain names before the mark and not
-// in the log count as done (UNVERIFIED), and 6562, 6564, 6921, 6922 were turned in. Gray is Rules.IsGray's level rule
-// with the game's green range at 27 (7: QuestieLib 27 - floor(27 / 10) - 5 = 20, gray below it); experience is Rules.Xp
-// over QuestieDB's Forever QuestXP table. For Realign, 6562 Trouble in the Deeps is put back in the log ready to hand
-// in and the mark at 26-30 #123, from where Realign sends him back for its 440 xp. The compiled route, quest dump and
-// QuestieDB copy are machine-local (git-ignored): the test is skipped without them.
-
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,7 +16,7 @@ const missing = [routeFile, questDir, XP_FILE].filter((f) => !existsSync(f));
 const MARK = "17-22 Stonetalon/Barrens/Ashenvale#268";
 const BEFORE = "26-30 Ashenvale / Thousand Needles#123";
 
-const WALK = String.raw`
+const WALK = `
 local P, R = __addon_ns.RoutePort, __addon_ns.QuestRules
 local levels, xp, inLog, complete = __levels, __xp, {}, {}
 for _, q in ipairs(__log) do inLog[q.id], complete[q.id] = true, q.complete == true end
@@ -110,6 +101,9 @@ test(
     const steps = out.upcoming;
     const show = (s) =>
       `${s.id} ${s.open.map((e) => `${e.kind}:${e.questId}[${e.level}]`).join(",")}`;
+    t.diagnostic(
+      "done set: quests the chain names before the mark and not in the log count as done (UNVERIFIED: check them against his completed quests in the game)",
+    );
     t.diagnostic(`walk: ${steps.map(show).join(" | ")}`);
     t.diagnostic(
       `realign: mark at ${out.realign.from}; before D48 ${out.realign.oldId}; now ${out.realign.newId} (${out.realign.why})`,

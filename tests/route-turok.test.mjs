@@ -1,12 +1,3 @@
-// Realign and the walk after it for one live character, end to end on the real Horde route: Turok, a level-26 Tauren
-// druid whose quest log (tests/fixtures/route/turok-questlog.json, tools/questlog.mjs --json after a /reload) holds
-// Barrens and Thousand Needles quests. The owner's brief (2026-12-03) states what must hold: Realign lands on a step
-// for a quest in his log; the steps after it take no gray quest and none he abandoned (Chol'aruk the Ravener, Altered
-// Beings, Blood Feeders, Super Reaper 6000); the Brackenwall Village flight master (Dustwallow Marsh) is no stop on the
-// way. The compiled route and the quest dump are machine-local (git-ignored): the test is skipped without them.
-// Quest levels, prerequisites and maps come from data/quests; the game's gray line at 26 is 19 (green range 7,
-// QuestieLib GetQuestGreyLevel: 26 - floor(26 / 10) - 5); a quest's prerequisites are done when it is in the log.
-
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -44,7 +35,7 @@ const quests = () =>
     ]),
   );
 
-const WALK = String.raw`
+const WALK = `
 local ns, Port = __addon_ns, __addon_ns.RoutePort
 local Q, log, abandoned = __quests, __log, {}
 for _, id in ipairs(__abandoned) do abandoned[id] = true end

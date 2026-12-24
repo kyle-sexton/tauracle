@@ -23,7 +23,7 @@ const TEST_OF_ENDURANCE = 1150;
 const HYPERCAPACITOR_GIZMO = 5151;
 const HELD_BY_THREAT_IN_JOURNAL = [STEELSNAP, TEST_OF_ENDURANCE, HYPERCAPACITOR_GIZMO];
 
-const REPLAY = String.raw`
+const REPLAY = `
 local ns = __addon_ns
 ns.ClientApi.HasBit = function(mask, bitValue) return math.floor(mask / bitValue) % 2 == 1 end
 local P, F, R = ns.RoutePort, ns.RouteFill, ns.QuestRules

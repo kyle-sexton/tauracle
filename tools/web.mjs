@@ -1,38 +1,3 @@
-// Reads web pages outside the game for research and refreshes. A plain fetch goes first; a site that refuses it
-// (403, 429, a challenge page) is read through the firecrawl CLI, which spends credits. Pages are cached under
-// data/web-cache/<host>/ with their url, fetch date, route and textHash (guide-text.mjs). Raw mode (`--raw`, opts.raw)
-// keeps the page's HTML (firecrawl `--format rawHtml`) under data/web-cache/.raw/<host>/<name>.html instead. Usage:
-//   node tools/web.mjs fetch <url> [--raw] [--max-age <days>] [--budget daily|research] [--plain-only] [--force]
-// Credit limits (data/refresh.json `web`, shared by every process through a lock file): no firecrawl call at or
-// below the floor of remaining credits; `daily` allows dailyCap credits a day, `research` a total researchBudget
-// (null: no cap for either). tauracle.config.json `webLimits` overrides each (webLimits()), plus:
-//   failureRetryDays  a url whose last fetch failed permanently is not fetched again for this many days unless
-//                     opts.force
-//   hosts             { <host>|'*': { concurrency, minIntervalMs } } for plain requests (createLimiter)
-//
-// Failure classes (failureClass): transient is HTTP 5xx, 429, a network error or timeout, a challenge page, a
-// firecrawl CLI error whose text shows one of those or that never reached firecrawl (error.reached === false), and a
-// failed credit-usage check; everything else (404, 410, ...) is permanent. A transient failure is retried within
-// the call opts.retries times (default 2) after RETRY.delaysMs (1 s, 4 s) or the reply's Retry-After when that is
-// at most RETRY.maxRetryAfterMs, and its record never blocks the next call. A plain failure in front of a firecrawl
-// fallback is retried only for 5xx and network errors; refusals go straight to firecrawl. A scrape retry reserves a
-// new credit only when the failed attempt reached firecrawl. A credit-usage check that still fails rejects with
-// CREDIT_CHECK and records nothing. opts.sleep (ms) and opts.log (line) are injectable.
-//
-// Cache index: one JSON record per cached url at <root>/.index/<host>/<name>.json, <root> being the markdown or the
-// raw cache root and <host>/<name> the body file's slug:
-//   { url, path: '<host>/<name>', via: 'plain'|'firecrawl', hash: sha256 hex of the body, etag, lastModified,
-//     fetchedAt: ISO time of the last 200 or 304, failure?: { at, code, reason, status? } }
-// failure.transient is true on a transient failure the code and reason alone do not show (a CLI that never ran).
-// A url that only ever failed has a record with url and failure alone. Body files and records are written to a
-// temporary file and renamed into place, each record under withLock on its own path, so concurrent processes see
-// either the old or the new copy. A refetch of a plain copy past maxAge sends its ETag and Last-Modified as
-// If-None-Match and If-Modified-Since; a 304 updates only the record's fetchedAt (and a new ETag or Last-Modified).
-//
-// fetchPage resolves { via: cache|not-modified|plain|firecrawl, path, text, hash, changed } and rejects with an
-// Error whose `code` callers branch on: FLOOR, DAILY_CAP, RESEARCH_BUDGET, CREDIT_CHECK (credit limits and a failed
-// credit check, never recorded as a page failure), CACHE_MISS (opts.cacheOnly), RECENTLY_FAILED (err.via 'recently-failed', err.failure the record),
-// FIRECRAWL, and for plain-only fetches WAF, HTTP_<status> or NETWORK.
 import { createHash, randomBytes } from "node:crypto";
 import {
   closeSync,
@@ -69,14 +34,12 @@ const DAY_MS = 86400000;
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** The limits every caller uses: tauracle.config.json `webLimits` over LIMITS, `hosts` merged per host. */
 export const webLimits = (config = {}) => ({
   ...LIMITS,
   ...config.webLimits,
   hosts: { ...LIMITS.hosts, ...config.webLimits?.hosts },
 });
 
-/** { concurrency, minIntervalMs } for a host: its own entry over the '*' entry. */
 export const hostLimits = (limits, host) => ({
   ...LIMITS.hosts["*"],
   ...limits?.hosts?.["*"],
@@ -92,7 +55,6 @@ const TRANSIENT_CODE = /^(HTTP_5\d\d|HTTP_429|NETWORK|WAF|CREDIT_CHECK)$/;
 const TRANSIENT_TEXT =
   /\b(?:HTTP|status(?: code)?)[\s:]*(?:5\d\d|429)\b|bad gateway|service unavailable|gateway time-?out|too many requests|rate[- ]limit|timed out|timeout|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ECONNABORTED|EAI_AGAIN|ENOTFOUND|ENETUNREACH|EHOSTUNREACH|EPIPE|socket hang up|fetch failed|network/i;
 
-/** 'transient' or 'permanent' for a failure { code, reason, transient? }; see the header. */
 export const failureClass = (failure) =>
   failure.transient ||
   TRANSIENT_CODE.test(failure.code ?? "") ||
@@ -107,7 +69,6 @@ const typed = (code, message, extra = {}) =>
     extra,
   );
 
-/** Milliseconds a Retry-After value (seconds or an HTTP date) asks for, or undefined. */
 export function retryAfterMs(value, now) {
   if (value == null) return undefined;
   const s = String(value).trim();
@@ -116,14 +77,12 @@ export function retryAfterMs(value, now) {
   return Number.isNaN(at) ? undefined : Math.max(0, at - now().getTime());
 }
 
-/** The wait before retry number attempt + 1, or null when the server asks for more than RETRY.maxRetryAfterMs. */
 function retryDelay(attempt, retryAfter, now) {
   const asked = retryAfterMs(retryAfter, now);
   if (asked === undefined) return RETRY.delaysMs[Math.min(attempt, RETRY.delaysMs.length - 1)];
   return asked <= RETRY.maxRetryAfterMs ? asked : null;
 }
 
-/** { host, name } of the cache file for a url, under the cache root. */
 export const slug = (url, ext = "md") => {
   const u = new URL(url);
   return {
@@ -132,7 +91,6 @@ export const slug = (url, ext = "md") => {
   };
 };
 
-/** The page body of a cache file: everything after the header's blank line. */
 export const rawBody = (text) => text.slice(text.indexOf("\n\n") + 2);
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
@@ -148,10 +106,10 @@ function locate(url, { cacheRoot, rawCacheRoot, raw = false }) {
   };
 }
 
-/** The codes of a file another program holds. cpSync gives Windows' sharing violation as EPIPE and its refused access as EIO. */
-const BUSY = new Set(["EPERM", "EACCES", "EBUSY", "EPIPE", "EIO"]);
+const HELD_FILE_CODES = ["EPERM", "EACCES", "EBUSY"];
+const WINDOWS_CP_SYNC_HELD_FILE_CODES = ["EPIPE", "EIO"];
+const BUSY = new Set([...HELD_FILE_CODES, ...WINDOWS_CP_SYNC_HELD_FILE_CODES]);
 
-/** What `action` returns, tried again for up to `ms` while another program (a peer, a virus scanner) holds its file (Windows). */
 export function retryBusy(action, ms = 200) {
   for (const end = Date.now() + ms; ; ) {
     try {
@@ -163,7 +121,6 @@ export function retryBusy(action, ms = 200) {
   }
 }
 
-/** Writes through a temporary file renamed into place. */
 export function writeAtomic(path, text) {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
@@ -179,10 +136,8 @@ export function writeAtomic(path, text) {
 const readRecord = (recordPath) =>
   existsSync(recordPath) ? JSON.parse(readFileSync(recordPath, "utf8")) : null;
 
-/** The cache-index record of a url (see the header), or null; opts carries cacheRoot, rawCacheRoot and raw. */
 export const cacheRecord = (url, opts) => readRecord(locate(url, opts).recordPath);
 
-/** Replaces the url's record with change(previous record) under the record's lock. */
 const updateRecord = (recordPath, change) =>
   withLock(recordPath, async () => {
     const next = change(readRecord(recordPath));
@@ -192,7 +147,6 @@ const updateRecord = (recordPath, change) =>
 
 const lockQueues = new Map();
 
-/** Runs body while holding the lock file beside the shared ledger (data/refresh.json); callers in one process queue. */
 export function withLock(ledgerPath, body) {
   const before = lockQueues.get(ledgerPath) ?? Promise.resolve();
   const run = before.then(() => withFileLock(ledgerPath, body));
@@ -228,7 +182,6 @@ async function withFileLock(ledgerPath, body) {
 const BALANCE_MAX_AGE_MS = 60000;
 const BALANCE_RECHECK_MARGIN = 1000;
 
-/** Reserves one firecrawl credit in the shared ledger or throws with the limit that stops it. */
 async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits }) {
   return withLock(ledgerPath, async () => {
     const ledger = existsSync(ledgerPath) ? JSON.parse(readFileSync(ledgerPath, "utf8")) : {};
@@ -280,10 +233,6 @@ async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits
   });
 }
 
-/**
- * A limiter: limit(fn) runs fn with at most `concurrency` in flight and starts spaced at least minIntervalMs apart.
- * clock and sleep are injectable for tests.
- */
 export function createLimiter(
   { concurrency = 1, minIntervalMs = 0 } = {},
   { clock = Date.now, sleep = pause } = {},
@@ -315,7 +264,6 @@ export function createLimiter(
   };
 }
 
-/** A host -> limiter function sharing one limiter per host for every caller in this process. */
 const processLimiters = new Map();
 const hostLimiter = (limits) => (host) => {
   if (!processLimiters.has(host))
@@ -323,10 +271,6 @@ const hostLimiter = (limits) => (host) => {
   return processLimiters.get(host);
 };
 
-/**
- * The plain request's outcome: { ok, status, text, etag, lastModified }, { notModified, ... } or
- * { failure: { code, reason, status? }, retryAfter? }.
- */
 async function plainRequest(url, opts, headers) {
   const { host } = new URL(url);
   const limit = opts.limiter ? opts.limiter(host) : (fn) => fn();
@@ -359,14 +303,12 @@ async function plainRequest(url, opts, headers) {
 }
 
 const PLAIN_BEFORE_FALLBACK = /^(HTTP_5\d\d|NETWORK)$/;
-/** Wowhead refuses a plain request with 403 or a challenge page, so these mean the url has no page: no firecrawl. */
 const NOT_FOUND = /^(HTTP_404|HTTP_410|NOT_FOUND)$/;
 const ENTITY_NOT_FOUND = /^\s*\{\s*"error"\s*:\s*"Entity not found"\s*\}\s*$/;
 
 const fresh = (at, maxAgeDays, now) =>
   maxAgeDays !== undefined && at && now() - new Date(at) <= maxAgeDays * DAY_MS;
 
-/** Fetches a url through the cache; see the header for the limits, raw mode, the index and the result. */
 export async function fetchPage(url, opts) {
   const { now, maxAgeDays, raw = false, force = false } = opts;
   const { rel, path, recordPath } = locate(url, opts);
@@ -403,7 +345,6 @@ export async function fetchPage(url, opts) {
   const retries = opts.retries ?? RETRY.delaysMs.length;
   const sleep = opts.sleep ?? pause;
   const log = opts.log ?? (() => {});
-  /** Waits before retry number attempt + 1 and resolves true, or resolves false when no retry is left or allowed. */
   const backoff = async (attempt, code, retryAfter) => {
     const ms = attempt < retries ? retryDelay(attempt, retryAfter, now) : null;
     if (ms === null) return false;
@@ -510,7 +451,6 @@ export async function fetchPage(url, opts) {
 
 const FIRECRAWL = join(homedir(), ".local", "bin", "firecrawl.ps1");
 
-/** What the firecrawl command printed; rejects when it fails or hangs, with `reached` false when it never ran. */
 async function firecrawlCli(config, ...args) {
   const r = await runProcess(
     "pwsh",

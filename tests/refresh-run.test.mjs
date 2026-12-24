@@ -48,7 +48,6 @@ const URL_A = "https://www.icy-veins.com/wow-forever/feral-druid-leveling";
 
 const BRANCH = "refresh/2026-12-04";
 const PULL = "https://github.example/pull/9";
-/** `git diff --raw -z` of plain data files, `mode` being the newer side's. */
 const RAW = (files, mode = "100644") =>
   files.map((f) => `:100644 ${mode} ${"0".repeat(40)} ${"1".repeat(40)} M\0${f}\0`).join("");
 const EDITED = { ...feral, asOf: "2026-12-04" };
@@ -62,15 +61,6 @@ const assertBuilt = (dir, text) => {
   for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), "utf8"), text, f);
 };
 
-/** A checkout in a temp folder with stubbed processes; `changed` lists the urls the stub research reports changed.
- *  Steps: a node script's file name, `npm test main|worktree|repair`, `git <args after -C repo>` (`git@worktree` and
- *  `git@repair` for the refresh and repair worktrees), or `claude`, `repair claude` and `review claude`. `fail` and
- *  `out` map a step prefix (the longest that matches) to its exit code and stdout, or to a function of the checkout's
- *  folder returning it. `git switch` moves the branch
- *  `git symbolic-ref` reports; each call records the branch it ran on. `store` adds data/forever/store and a build whose
- *  data.mjs, plan.mjs and route.mjs write "new" over the "old" files. `onClaude` is what claude does, by
- *  default a new asOf in the live research; `realPlan` runs the real writePlan for plan.mjs; `gameEnds` closes the game
- *  when the run waits for it. */
 function sandbox(t, options = {}) {
   const {
     game = false,
@@ -230,15 +220,12 @@ function sandbox(t, options = {}) {
   return { dir, ctx, deps, calls, state, worktree };
 }
 
-/** The alert's look for local branches an earlier run held. */
 const HELD_LIST = "git branch --list --format=%(refname:short) refresh/*-push* refresh/*-data*";
-/** The forever step and its commit check end every run; refresh-run-consensus.test.mjs covers them. */
 const FOREVER_TAIL = [
   "forever.mjs",
   "git status --porcelain -- data/overrides data/spell-supersede.json",
   HELD_LIST,
 ];
-/** What every run does first: put right what a cut-off run left, and look for new commits on origin. */
 const START = [
   "git symbolic-ref --short -q HEAD",
   "git worktree prune",
@@ -256,10 +243,7 @@ const steps = (calls) => {
     .filter((s) => !FOREVER_TAIL.includes(s) && !s.startsWith("gh "));
 };
 const MERGE_CHECKS = ["git symbolic-ref --short -q HEAD", "git status --porcelain"];
-/** A push asks whether npm test passed on the work branch's last commit. */
 const TIP = "git rev-parse -q --verify main";
-/** The tested tip goes to a branch of its own on origin and a pull request into main (whose gh calls steps() leaves
- *  out); once it is squash-merged, main here joins origin/main (abc1234 in the stub) by a soft reset, the files being the same. */
 const PUSHED = "git push origin abc1234:refs/heads/refresh/2026-12-04-0500";
 const ADOPTED = [
   "git fetch origin main",
@@ -289,7 +273,6 @@ const LANDED = (worktree) => [
   `git worktree remove ${worktree}`,
   `git branch -d ${BRANCH}`,
 ];
-/** The steps after claude up to the merge: test its edit in a worktree, commit it on that branch, check the checkout. */
 const TESTED = (worktree) => [
   "git branch --list --format=%(refname:short) refresh/2026-12-04*",
   `git worktree add -b ${BRANCH} ${worktree} main`,
@@ -1515,7 +1498,6 @@ const failedOutput = (...names) =>
   `✖ failing tests:\n\n${names.map((n) => `✖ ${n} (1ms)\n  AssertionError: expected 5, got 6\n`).join("")}`;
 const isEdited = (cwd, file) =>
   JSON.parse(readFileSync(join(cwd, "data", "research", file), "utf8")).asOf === EDITED.asOf;
-/** A sandbox with four specs whose pages are pending, and a claude that edits all four files. */
 function manyPages(t, opts) {
   const s = sandbox(t, {
     specs: SPECS,
@@ -1692,12 +1674,9 @@ test("the research claude runs without this process's secrets", async (t) => {
 
 const FIXED = "git push origin rrr0000:refs/heads/refresh/2026-12-04-repair";
 const repaired = (calls) => calls.some((c) => c.step === FIXED);
-/** The repair claude changed one tool. */
 const FIX = { "git@repair diff --name-only": "tools/route.mjs\n" };
-/** The repair carried onto origin/main as rrr0000. */
 const ONTO = { "git merge-tree": "ttt0000\n", "git commit-tree": "rrr0000\n" };
 const BROKEN_BUILD = `${failedOutput("the Horde route has no far step")}    at TestContext (file:///D:/r/tauracle/tests/route.test.mjs:12:5)\n  note: 'a guide said so'\n`;
-/** A sandbox whose new build fails npm test in the main checkout. */
 const brokenBuild = (t, { out = {}, fail = {}, ...opts } = {}) =>
   sandbox(t, {
     store: true,

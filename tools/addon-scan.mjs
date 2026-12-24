@@ -3,9 +3,7 @@ import { dirname, join, relative, resolve } from "node:path";
 
 const actingList = JSON.parse(readFileSync(join(import.meta.dirname, "acting-apis.json"), "utf8"));
 export const ACTING_APIS = actingList.apis;
-/** { call: file }: each acting call the player allowed (AC10) and the one ClientApi file allowed to make it. */
 export const AUTOMATION = actingList.automation;
-/** The folder whose files alone may call game APIs, as a path relative to the AddOns root. */
 export const CLIENT_API_DIR = "Tauracle/Core/ClientApi/";
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -24,10 +22,6 @@ const MEMBER = new RegExp(
   "g",
 );
 
-/**
- * Acting names read from any table but the ones ACTING covers, so a local alias of a game table cannot hide a call.
- * A name the file binds to ns.ClientApi is our own wrapper table.
- */
 function memberHits(code) {
   const wrappers = new Set([
     "ns.ClientApi",
@@ -100,7 +94,6 @@ function stripXmlComments(xml) {
   return out;
 }
 
-/** Every file a TOC in `addonDir` loads, following XML Script/Include tags; missing files are skipped. */
 export function loadedFiles(addonDir) {
   const seen = new Set();
   const out = [];
@@ -224,15 +217,11 @@ function scan(root, patterns, quoted) {
   );
 }
 
-/** Calls or references to any game function that acts for the player, bare, through _G or another table, or by quoted name. */
 export const scanActingCalls = (root) => scan(root, ACTING, QUOTED);
 
-/** The hits AC10 forbids: every acting hit except an allowed automation called bare from its own ClientApi file. */
 export const forbiddenActingCalls = (hits) =>
   hits.filter((h) => !(h.shape === "call" && AUTOMATION[h.name] === h.file));
 
-/** Syntax and libraries that exist only in Lua 5.2 or later; the game runs Lua 5.1. */
 export const scanLua52Features = (root) => scan(root, LUA52);
 
-/** Raw calls or references to the macro, bar, binding, CVar and combo-point game functions. */
 export const scanSetupCalls = (root) => scan(root, SETUP);

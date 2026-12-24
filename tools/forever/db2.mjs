@@ -1,12 +1,3 @@
-// Client-side game data for the installed Forever build: wago.tools serves each DB2 table as CSV per build
-// (https://wago.tools/db2/<Table>/csv?build=<version>, Last-Modified, 304 to If-Modified-Since). TABLE_MAP says which
-// table feeds which contract type and how its columns become record fields; tables of one type join on the record id
-// (`key`, default ID), on a column of the type's first table (`via`), or serve name lookups (`lookup`).
-//   node tools/forever/db2.mjs [--type <t>[,<t>]] [--ids a-b] [--max <n>] [--dry-run] [--force] [--config <path>] [--out <dir>]
-// Skips with no request when data/forever/out/db2/manifest.json already holds every requested type for the installed
-// build; --force revalidates each CSV with a conditional request. Writes <type>.jsonl (contract records, sorted by
-// id) and manifest.json: per table rows/via/hash/orphans, absent and failed tables, per type expected (ids in the
-// type's identity tables), collected, missing, failed and hiddenInClient (ids without a row in the type's name table).
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -30,7 +21,6 @@ const MISSING_CAP = 1000;
 const PROGRESS_EVERY = 500;
 
 const num = (s) => (s === undefined || s === "" ? undefined : Number(s));
-/** A reference id: 0 means none. */
 const ref = (s) => (num(s) ? num(s) : undefined);
 const text = (s) => (s === undefined || s === "" ? undefined : s);
 const nonzero = (values) => values.map(num).filter((v) => v);
@@ -42,12 +32,6 @@ const series = (row, prefix) => {
 const listOrUndefined = (list) => (list.length ? list : undefined);
 const RANK = /^Rank (\d+)$/;
 
-/**
- * wago table -> { type, fields(row|rows, lookup) } plus how it joins: `identity` (rows are records of the type, by
- * ID), `key` (column holding the record id; `many` collects every row), `via` (column of the type's first table whose
- * value is this table's ID), `lookup` (read only through lookup(table, id)), `where` (rows to keep), `named` (the
- * table whose absence makes a record hidden in the client), `needs` (lookup tables from other types).
- */
 export const TABLE_MAP = {
   Item: {
     type: "item",
@@ -309,7 +293,6 @@ export const TYPES = [...new Set(Object.values(TABLE_MAP).map((d) => d.type))];
 
 export const tableUrl = (table, version) => `https://wago.tools/db2/${table}/csv?build=${version}`;
 
-/** Removes undefined values (and an empty `extra`) so a field the source lacks is absent. */
 function clean(part) {
   const out = {};
   for (const [k, v] of Object.entries(part)) {
@@ -345,7 +328,6 @@ function tablesFor(types) {
   return Object.keys(TABLE_MAP).filter((t) => wanted.has(t));
 }
 
-/** Indexes each fetched table's rows by the column its role joins on. */
 function indexTable(def, parsed) {
   const rows = def.where ? parsed.rows.filter((r) => def.where(r.values)) : parsed.rows;
   const column = def.key ?? "ID";
@@ -360,7 +342,6 @@ function indexTable(def, parsed) {
   return index;
 }
 
-/** { ids, hidden, failed, orphans (rows of key-joined tables naming no record), build(id) } for one type; absent tables are skipped. */
 function buildType(type, tables) {
   const defs = Object.entries(TABLE_MAP).filter(([, d]) => d.type === type && !d.lookup);
   const present = defs.filter(([name]) => tables[name]?.index);
@@ -426,10 +407,6 @@ function countBy(values) {
   );
 }
 
-/**
- * Runs the DB2 collector. opts: wowRoot, web (tools/web.mjs fetchPage options), root (data/forever), out, product,
- * types, ids ([lo, hi]), max, force, dryRun, maxAgeDays (default 1), log. Resolves { ok, skipped, urls?, manifest? }.
- */
 export async function runDb2({
   wowRoot,
   web,

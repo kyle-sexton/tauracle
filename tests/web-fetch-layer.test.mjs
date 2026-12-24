@@ -17,7 +17,6 @@ const ETAG = 'W/"4536:71091"';
 const LAST_MODIFIED = "Wed, 03 Dec 2026 02:34:00 GMT";
 const DAY = 86400000;
 
-/** A clock the test moves; starts 2026-12-03T12:00Z. */
 function clock() {
   let t = Date.parse("2026-12-03T12:00:00Z");
   return {

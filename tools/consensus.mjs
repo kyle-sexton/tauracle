@@ -1,37 +1,5 @@
-/**
- * Quest-data consensus (D37, D38): for the route's quests (both factions) and the quests the game recorded
- * (data/observed/quests.json), reads each source per field, picks the winner by data/authority.json (tools/forever/vet.mjs,
- * the quest fields objectives, location, itemSource, start and end), logs every disagreement,
- * and writes data/overrides/quests.json with only the fields whose winner differs from QuestieDB, each citing its
- * source (a `page` such as 'quest=30', a `url` or a `file`), plus each field no rule settles as { unresolved: true, candidates } (tools/plan.mjs skips it). No LLM and no
- * guessing: every value comes from a parser below. Usage:
- *   node tools/consensus.mjs [--quest <id>] [--dry-run] [--max-pages <n>] [--budget daily|research]
- *                            [--config <tauracle.config.json>] [--data <data/quests>] [--observed <file>] [--questie <QuestieDB folder>]
- *                            [--cache-only] [--out <folder for quests.json and checked.json, default data/overrides>]
- *                            [--all] [--tooltip-max-age <days>] [--tooltip-fresh <file: JSON array of quest ids>]
- *                            [--foreverdb <the ForeverDB collector's out/foreverdb folder>] [--players <out/eglink folder>]
- *                            [--web-cache <page cache folder, default data/web-cache; raw pages under its .raw>]
- * Quest tooltips are read again after --tooltip-max-age days (default 1); the ids --tooltip-fresh names are read again
- * now. tools/forever.mjs --daily passes 7 and the quests its tooltip step fetched on a day the build gate held.
- * --all checks every QuestieDB quest in data/quests as well as the route and the game record, merges into the existing
- * overrides. Every run prints `progress done=<n>/<total> pages=<p> credits=<c>` every PROGRESS_EVERY quests and writes
- * quests.json and checked.json at each of those lines, so a killed run resumes from what it wrote and the page cache.
- * Wowhead pages (Firecrawl raw HTML through tools/web.mjs, one credit each) are read only when a quest is new to the
- * raw cache or its tooltip hash changed (data/overrides/checked.json); otherwise the cached page is used. A page whose fetch failed is recorded in checked.json (`failed`: page -> { at, reason, code,
- * tooltipHash, questieVersion }); tools/web.mjs failureClass sorts it: a transient failure (5xx, 429, network,
- * challenge page) is tried again on the next run, a permanent one only after RETRY_DAYS or when the quest's inputs
- * change. --all takes the shared run lock (tools/forever/lib/runlock.mjs); a blocked run logs that and exits 0. A quest with
- * a page it could not read keeps its existing override unchanged. ForeverDB quests come from the collector's output
- * (tools/forever/foreverdb.mjs questAnswers, --foreverdb <its out/foreverdb folder>, default data/forever/out/foreverdb):
- * consensus makes no ForeverDB request, so it never spends the account's daily calls; the list rows the collector reads
- * carry starts, ends and chain, so no quest detail call is needed. A start or end that is an item (the item starts or
- * ends the quest) is placed where the item comes from: the spots of its Wowhead item page's first MAX_SOURCE_PAGES
- * sources, keeping kind item, its id and name; an item page left unread leaves it without spots.
- * QuestieDB objective `count` in data/quests is not a count (the dump writes QuestieDB's icon type there), so it is
- * never read; counts come from the game or Wowhead only.
- */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -49,9 +17,8 @@ import { sameValue, textKey } from "./forever/values.mjs";
 import { loadAuthority, ruleFor, decide as vet } from "./forever/vet.mjs";
 import { printLine } from "./print.mjs";
 import { compileInstalled, readQuestData, routeQuestIds } from "./route.mjs";
-import { failureClass, fetchPage, liveOptions, rawBody, slug } from "./web.mjs";
+import { failureClass, fetchPage, liveOptions, rawBody, slug, writeAtomic } from "./web.mjs";
 
-/** Consensus source name -> its name in data/authority.json; a ForeverDB answer not seen in Forever is foreverdb-unseen. */
 export const SOURCES = Object.freeze({
   learned: "learned",
   game: "observed",
@@ -71,18 +38,11 @@ const AUTHORITY = loadAuthority();
 
 const RADIUS = 3;
 const MIN_SOURCE_SHARE = 0.01;
-/** Source pages read per objective item when the quest page maps no spot for it. */
 const MAX_SOURCE_PAGES = 3;
 const PROGRESS_EVERY = 50;
-/** Days before a page whose fetch failed permanently is tried again, unless the quest's inputs change first. */
 export const RETRY_DAYS = 7;
-/**
- * A read stopped by --cache-only, --dry-run, a credit limit, a failed credit check or another run holding the ledger
- * lock: no failure of the page, so it is not recorded.
- */
 const STOPPED =
   /--cache-only|--dry-run|at or below the floor|budget of \d+ credits is spent|daily cap of \d+ credits is spent|firecrawl credit check failed|could not take .*\.lock/;
-/** tools/web.mjs codes for a url Wowhead has no page at. */
 const NOT_FOUND_CODE = /^(HTTP_404|HTTP_410|NOT_FOUND)$/;
 const portableReason = (reason) =>
   reason
@@ -91,16 +51,13 @@ const portableReason = (reason) =>
     .replaceAll(`${WOWHEAD}/`, "");
 
 const WOWHEAD = "https://www.wowhead.com/forever";
-/** A page as committed data names it: 'quest=30', or null for a url of another site. */
 const pageId = (url) => (url.startsWith(`${WOWHEAD}/`) ? url.slice(WOWHEAD.length + 1) : null);
 const DAY = 86400000;
 const TOOLTIP = "https://nether.wowhead.com/forever/tooltip/quest";
 const FOREVERDB = "https://api.foreverdb.net/api/v1/quests";
 
-/** A fetched page or response that is not what its parser reads: the run fails, never silently. */
 export class ParseError extends Error {}
 
-/** Wowhead's own answer that it has no such entity: an absence of the source, not a failed read. */
 export class NotFoundError extends Error {}
 
 const round = (n) => Number(n.toFixed(4));
@@ -131,7 +88,6 @@ const plain = (html) =>
     .trim();
 const hash = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 
-/** The JSON value (object or array) that opens at text[start]; strings may hold brackets. */
 function jsonAt(text, start) {
   let depth = 0;
   let inString = false;
@@ -150,7 +106,6 @@ function jsonAt(text, start) {
   throw new ParseError(`unterminated JSON at ${start}`);
 }
 
-/** QuestieDB support/Forever/Zones/areaIdToUiMapId.lua as area id -> uiMapId (Wowhead zone ids are area ids). */
 export function areaMap(lua) {
   const map = new Map();
   for (const m of lua.matchAll(/^\s*\[(\d+)\]\s*=\s*(\d+)\s*,/gm))
@@ -158,10 +113,6 @@ export function areaMap(lua) {
   return map;
 }
 
-/**
- * nether.wowhead.com quest tooltip JSON -> { name, text, requirements: [{name, count}], hash }. A Firecrawl read is
- * markdown with the JSON in a json fence. Throws NotFoundError on `{"error":"Entity not found"}`.
- */
 export function parseTooltip(json) {
   let data;
   try {
@@ -254,14 +205,6 @@ const addedEnds = (info) =>
       .filter(Boolean),
   );
 
-/**
- * A Wowhead quest page's raw HTML -> { id, name, objectives: [{kind, id, name, count, group?}], start, end, sources }.
- * start/end: { kind, id, name, points } (points from the page's map, [] when it has none), the first on the map, except
- * an end its Forever change log adds ('Quest givers: adds Ends at <name>'); a start stays the first, since an added
- * giver serves other races; such an end sets endAdded. sources: the map's
- * per-objective spots, [{ kind, id, name, item, points }]. Points are { uiMapId, x, y } in 0-1 map units; a zone
- * `areas` (areaMap) lacks keeps no points.
- */
 export function parseQuestPage(html, areas) {
   const g = /\$\.extend\(g_quests\[(\d+)\],\s*/.exec(html);
   if (!g) throw new ParseError("not a Wowhead quest page: no g_quests entry");
@@ -325,10 +268,6 @@ export function parseQuestPage(html, areas) {
   };
 }
 
-/**
- * g_mapperData of an object or NPC page -> [{ uiMapId, x, y }] (0-1 map units). Wowhead leaves g_mapperData out of an
- * NPC or object page whose spawns it does not map (location unknown, or inside an instance): that page is no spots.
- */
 export function parseMapperData(html) {
   const m = /g_mapperData\s*=\s*/.exec(html);
   if (!m && /\$\.extend\(g_(?:npcs|objects)\[\d+\]/.test(html)) return [];
@@ -341,7 +280,6 @@ export function parseMapperData(html) {
     );
 }
 
-/** Every `new Listview({... id: '<id>' ... data: [...]})` of a page -> { <id>: rows }; calls whose data is a variable are skipped. */
 export function parseListviews(html) {
   const views = {};
   const starts = [...html.matchAll(/new Listview\(\{/g)].map((m) => m.index);
@@ -356,7 +294,6 @@ export function parseListviews(html) {
 
 const SOURCE_VIEWS = { "contained-in-object": "object", "dropped-by": "npc" };
 
-/** An item page's sources: contained-in-object and dropped-by rows with a real share of loots, sorted. */
 export function itemSources(html) {
   const views = parseListviews(html);
   return Object.entries(SOURCE_VIEWS)
@@ -395,10 +332,6 @@ const fdbEnd = (list) => {
   };
 };
 
-/**
- * A ForeverDB quest response -> { seen, start, end }. Its shape is UNVERIFIED (the docs list starts, ends and chain),
- * so anything unrecognized reads as no data: seen is true or false only when the record states it, else null.
- */
 export function parseForeverDb(json) {
   let data;
   try {
@@ -539,7 +472,6 @@ function fromGame(entry, named = []) {
   return { objectives, poi };
 }
 
-/** Objective lists differ: a (kind, id) one side lacks, or both give a count and the counts differ. Id-less entries count only against the game. */
 export function compareObjectives(a, b, { byName = false } = {}) {
   if (!a || !b) return undefined;
   const use = (list) => list.filter((o) => o.id != null || byName);
@@ -567,7 +499,6 @@ export function compareObjectives(a, b, { byName = false } = {}) {
   return diffs.length > 0;
 }
 
-/** Two spot lists agree when any pair on the same uiMapId lies within RADIUS map percent; empty lists do not compare. */
 export function comparePoints(a, b) {
   if (!a?.length || !b?.length) return undefined;
   return !a.some((p) =>
@@ -579,7 +510,6 @@ export function comparePoints(a, b) {
   );
 }
 
-/** Start or end: the NPC/object id differs, or the spots disagree (same id beyond the radius, or no id on one side). */
 export function compareEndpoint(a, b) {
   if (!a || !b) return undefined;
   const giver = (named, listed) =>
@@ -589,7 +519,6 @@ export function compareEndpoint(a, b) {
   return comparePoints(a.points, b.points);
 }
 
-/** Item source sets of (kind, id) differ. */
 export function compareSources(a, b) {
   if (!a?.length || !b?.length) return undefined;
   const key = (l) => l.map(objectiveKey).sort().join(",");
@@ -611,18 +540,6 @@ const citation = ({ url, file }) => {
   return url ? { url } : { file };
 };
 
-/**
- * Picks the winner of one field by its data/authority.json rule (type quest). `original`: { <source>: { value,
- * url|file, checkedAt, seen? } }. Returns { winner, value, disagree: [sources], override|null, tieBreak, unresolved,
- * lowConfidence } or null when no source has a value; an override is written when the winner changes the rule's
- * baseline (QuestieDB). An unresolved field has no winner (null) and its override is { unresolved: true, candidates:
- * { <source>: value } }, which carries no value a consumer could take. With `uiMaps` (tools/forever/maps.mjs
- * uiMapTypes), start, end and location fields set wide-map points aside first (zonePositions; start and end share points
- * by kind and id); a winner left with wide points only is lowConfidence (WIDE_ONLY), marked on its override, which
- * tools/plan.mjs leaves out. A baseline with wide points only that took the winner's zone points is overridden by the
- * winner, as it agrees with the winner only through them. An override's `others` keep each source's value as given.
- * `seenAt` gives the places (map units) the NPC or object of a start or end was seen at (betterPlaced).
- */
 export function decide(field, original, authority = AUTHORITY, uiMaps = null, seenAt = () => []) {
   const kind = fieldKind(field);
   const { candidates, wideOnly, borrowed } = zoned(kind, original, uiMaps);
@@ -690,12 +607,6 @@ export function decide(field, original, authority = AUTHORITY, uiMaps = null, se
 const sharePlace = (a, b) => !(comparePoints(a, b) ?? true);
 const ENDPOINTS = new Set(["start", "end"]);
 
-/**
- * The source whose spots an endpoint takes instead of its winner's: who gives a quest and where that NPC or object stands
- * are two facts, so the best source naming the same one places it when it was seen (`seenAt`) within RADIUS of that
- * source's spots and never by the winner's, the two stand apart, and those spots are on one map: spots on several do not
- * say which is this quest's. Null when the winner's own spots stand.
- */
 function betterPlaced(value, winner, present, candidates, seenAt) {
   if (!TARGET_KINDS.has(value?.kind) || value.id == null) return null;
   const seen = seenAt(value);
@@ -723,7 +634,6 @@ const POSITION_SHAPES = {
 };
 POSITION_SHAPES.end = POSITION_SHAPES.start;
 
-/** The candidates of a position field with wide-map points set aside (tools/forever/maps.mjs zonePositions); others unchanged. */
 function zoned(kind, candidates, uiMaps) {
   const shape = uiMaps && POSITION_SHAPES[kind];
   if (!shape) return { candidates, wideOnly: new Set(), borrowed: new Set() };
@@ -781,11 +691,6 @@ function show(kind, v) {
 
 const tooltipRows = (tooltip, name) => tooltip?.filter((r) => sameName(r.name, name)).length ?? 0;
 
-/**
- * An objectives override from a source that names objectives by id (a web page) keeps QuestieDB's id-less ones (an
- * event: explore, escort), which no such page lists, after its own, as QuestieDB lists them last. The game's list is
- * the whole quest log, so it stays as it is.
- */
 function withIdless(override, questie = [], tooltip = null) {
   if (override.source === "game") return override;
   const rows = (name) => Math.max(1, tooltipRows(tooltip, name));
@@ -807,11 +712,6 @@ const sharesWord = (a, b) => {
   return [...nameWords(a)].some((w) => words.has(w));
 };
 
-/**
- * The page's objectives, each with no id, or an id that cannot be its target, matched to the quest database's. A page
- * credits a kill the game scripts to the quest's own giver or taker (`givers`, { kind, id, name }): such a row, when it does
- * not name him, takes the one target left that shares a word with it.
- */
 export function pageObjectives(
   rows,
   questie = [],
@@ -896,11 +796,6 @@ export function pageObjectives(
   return out;
 }
 
-/**
- * An objective whose NPC or object Wowhead maps no spawn for (`spawnless`, a kill-credit dummy such as npc 10541) takes
- * the kind and id of the QuestieDB target with spots that stands for it, keeping its own name and count: the only
- * open target that shares a name word with it and with no other NPC or object objective of the list. Returns { override, lines }.
- */
 function retarget(override, questie, spawnless, questId) {
   if (!questie || !spawnless?.length) return { override, lines: [] };
   const own = new Set(questie.objectives.filter((o) => o.id != null).map(objectiveKey));
@@ -939,10 +834,6 @@ function retarget(override, questie, spawnless, questId) {
   return { override: { ...override, value }, lines };
 }
 
-/**
- * A start or end an item stands for (the item starts or ends the quest) and that maps no spot of its own is placed where
- * the item comes from: `itemSpots[itemId]` = { from: [{kind, id, name}], points }, the sources on its Wowhead item page.
- */
 function placedItem(e, itemSpots) {
   const spots = e?.kind === "item" && !e.points?.length ? itemSpots[e.id] : undefined;
   return spots?.points?.length ? { ...e, from: spots.from, points: spots.points } : e;
@@ -950,7 +841,6 @@ function placedItem(e, itemSpots) {
 
 const PLAYERS_FILE = "data/forever/out/eglink/quest.jsonl";
 
-/** An observed seenAt as an ISO date: the game writes time() (epoch seconds); 0 or none is no date. */
 const seenDate = (seenAt) =>
   typeof seenAt === "number"
     ? seenAt > 0
@@ -961,7 +851,6 @@ const seenDate = (seenAt) =>
 const percent = (p) => ({ uiMapId: p.uiMapId, x: p.x * 100, y: p.y * 100 });
 const unit = (p) => ({ uiMapId: p.uiMapId, x: share(p.x), y: share(p.y) });
 
-/** Nothing collected: every place stands and no witness speaks. */
 const NO_EVIDENCE = {
   redrawn: new Map(),
   placesOf: () => [],
@@ -970,15 +859,9 @@ const NO_EVIDENCE = {
   sourcesOf: () => [],
 };
 
-/** Percent of loots a part must turn up in for its source to be a place to go for it: one in twenty. */
-const PART_CHANCE = 5;
+const PART_CHANCE_PERCENT = 5;
 const PLACED_BY = { vendor: "npc", drop: "npc", object: "object" };
 
-/**
- * Where a quest's item that nobody drops or sells is had, in map units, or null: what the quest's own item `q.given`
- * holds, where the quest starts; what the player makes, where its parts come from (the quest's other source items), as
- * long as each part has a place to go for it.
- */
 export function madeAt(itemId, q, evidence) {
   const from = evidence.sourcesOf(itemId);
   if (q.given && from.some((s) => s.kind === "item" && s.id === q.given))
@@ -992,7 +875,7 @@ export function madeAt(itemId, q, evidence) {
         .filter(
           (s) =>
             PLACED_BY[s.kind] &&
-            (s.chance === undefined ? s.kind === "vendor" : s.chance >= PART_CHANCE),
+            (s.chance === undefined ? s.kind === "vendor" : s.chance >= PART_CHANCE_PERCENT),
         )
         .flatMap((s) => evidence.placesOf(PLACED_BY[s.kind], s.id)),
     );
@@ -1000,7 +883,6 @@ export function madeAt(itemId, q, evidence) {
   return spotsOnce(parts.flat().map(unit));
 }
 
-/** A page's `points` with those on a zone's Classic Era map put on the new one (tools/forever/frames.mjs), by the places (map percent) other sources give. */
 function onNewMaps(points, others, redrawn) {
   if (!points?.some((p) => redrawn.has(p.uiMapId))) return points;
   return withoutEraCopies(
@@ -1010,7 +892,6 @@ function onNewMaps(points, others, redrawn) {
   ).map((p) => points[p.i] ?? unit(p));
 }
 
-/** `value` with each list of map points naming a spot once: several sources of one item often stand at the same one. */
 export function spotsOnce(value) {
   if (Array.isArray(value)) {
     if (!value.length || !value.every((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y)))
@@ -1037,18 +918,6 @@ const byMapOver = (points, baseline = []) => [
   ...baseline.filter((p) => !points.some((w) => w.uiMapId === p.uiMapId)),
 ];
 
-/**
- * Decides every field of one quest. `wowhead` is the parsed quest page plus { url, checkedAt, items: {itemId:
- * {sources, url, checkedAt}}, spots: {key: {points, url, checkedAt}}, spawnless: [key of an
- * objective NPC or object whose read page maps no spawn] } or null; `game` an observed entry or null;
- * `questie` a data/quests row or null; `foreverdb` { seen, start, end, url, checkedAt } or null; `itemSpots` where each
- * item that starts or ends the quest comes from (placedItem); `players` (tools/forever/eglink.mjs objectivePlaces) where
- * an objective no other source places moved on, unused when the quest database places every target it lists (the route keeps
- * those: tools/route.mjs withOverrides); `uiMaps` the client's map types for decide. An end the page's
- * Forever change log adds (endAdded) ranks ForeverDB's end as unseen, since ForeverDB carries Classic givers (CMaNGOS).
- * `evidence` (tools/forever/evidence.mjs with `redrawn`, tools/forever/frames.mjs) moves the page's points off the zones'
- * Classic maps and says whether anyone stood where the page places a giver or taker.
- */
 export function decideQuest({
   questId,
   wowhead,
@@ -1219,7 +1088,6 @@ export function decideQuest({
   return { lines, overrides: spotsOnce(overrides) };
 }
 
-/** JSON with object keys sorted (numeric-looking keys ascend numerically), two-space indent, final newline. */
 export function stableJson(value) {
   const sort = (v) => {
     if (Array.isArray(v)) return v.map(sort);
@@ -1238,15 +1106,6 @@ const questUrl = (id) => `${WOWHEAD}/quest=${id}`;
 const pageUrl = (kind, id) => `${WOWHEAD}/${kind}=${id}`;
 const headerDate = (text) => /^fetchedAt: (.+)$/m.exec(text)?.[1] ?? null;
 
-/**
- * One consensus run. deps: { questIds, questie: Map id->row, observed: {id: entry}, questieVersion, state: {id:
- * {tooltipHash, questieVersion}}, existing: overrides object, read(url, { raw, maxAgeDays }) -> { via, text }
- * (tools/web.mjs fetchPage), cached(url, raw) -> boolean, foreverdb(id) -> json text | null (itself null: no ForeverDB data),
- * areas, maxPages, merge, every, progress(line), checkpoint({ overrides, state }), tooltipMaxAgeDays (default 1),
- * tooltipFresh (Set of quest ids whose tooltip is read again now), uiMaps (decide; null: continent points stand) }. Every `every` quests and after
- * the last, progress gets `progress done=<n>/<total> pages=<p> credits=<c> failed=<f>` and checkpoint the results so far.
- * Returns { lines, overrides, state, code }.
- */
 export async function runConsensus(deps) {
   const {
     questIds,
@@ -1293,11 +1152,6 @@ export async function runConsensus(deps) {
       'skipped rule=zone-positions reason="no UiMap table from tools/forever/db2.mjs; continent points stand"',
     );
 
-  /**
-   * A raw Wowhead page: cached unless `force`; null (logged, `quest.unread` set) when the page budget, a credit
-   * limit, a failed fetch or a recorded failure still waiting for its retry stops it. `quest`: { questId, prior,
-   * changed, inputs, failed, unread }.
-   */
   const page = async (quest, url, force) => {
     const { questId } = quest;
     const fresh = force && !readPages.has(url);
@@ -1352,7 +1206,6 @@ export async function runConsensus(deps) {
     }
   };
 
-  /** The spots of the first MAX_SOURCE_PAGES of `from` ([{kind, id}]), one { points, url, checkedAt } per page read. */
   const sourceSpots = async (quest, what, from, force) => {
     if (from.length > MAX_SOURCE_PAGES)
       lines.push(
@@ -1371,7 +1224,6 @@ export async function runConsensus(deps) {
     return spots;
   };
 
-  /** Where an item that starts or ends a quest comes from: { from, points } off its item page, or null unread. */
   const itemSpots = async (quest, itemId, what, force) => {
     const itemPage = await page(quest, pageUrl("item", itemId), force);
     if (!itemPage) return null;
@@ -1495,7 +1347,6 @@ export async function runConsensus(deps) {
           lines.push(`quest=${questId} skipped source=foreverdb reason="${error.message}"`);
         }
       }
-      /** Takes the item pages' `unread`: one left unread does not keep the quest's old override. */
       const aside = { ...quest };
       const forceItemPages = got ? force : false;
       const items = {};
@@ -1555,22 +1406,13 @@ export async function runConsensus(deps) {
 
 const questieVersionOf = (toc) => /^## Version:\s*(\S+)/m.exec(toc)?.[1] ?? "unknown";
 
-/** The quest ids of the installed guides. Compiled without the client's map frames: an id needs none, and with them a
- *  client patch that moved a map stops the compile. */
 export const routeIds = (addons, maps, tally, compile = compileInstalled) =>
   routeQuestIds(compile(addons, maps, { frames: null }).guides, tally);
 
-/** --all's quest ids: every QuestieDB quest, the route's and the game record's, once each, ascending. */
 export const allQuestIds = ({ questie, route, observed }) =>
   [...new Set([...questie.keys(), ...route, ...Object.keys(observed).map(Number)])].sort(
     (a, b) => a - b,
   );
-
-function writeAtomic(path, text) {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(`${path}.tmp`, text);
-  renameSync(`${path}.tmp`, path);
-}
 
 async function main() {
   const { values: cli } = parseArgs({

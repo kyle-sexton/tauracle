@@ -22,7 +22,6 @@ const subdirs = (dir) =>
 
 const FOREVER_GAME_TYPE = "camelot";
 
-/** False when a line's `[AllowLoadGameType ...]` / `[ExcludeLoadGameType ...]` conditions rule Forever out. */
 function loadsOnForever(conditions) {
   for (const [, kind, types] of conditions.matchAll(
     /\[(AllowLoadGameType|ExcludeLoadGameType)\s+([^\]]*)\]/gi,
@@ -38,7 +37,6 @@ function loadsOnForever(conditions) {
 
 const stripBom = (text) => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
 
-/** `## Key: value` header lines of a TOC, keys as written; a leading BOM is ignored. */
 function tocHeaders(path) {
   const headers = {};
   for (const line of stripBom(readFileSync(path, "utf8")).split(/\r?\n/)) {
@@ -86,7 +84,6 @@ const LICENSES = [
   { re: /All Rights Reserved/i, name: () => "All Rights Reserved" },
 ];
 
-/** The first license file in the addon root and the license name that appears earliest in it. */
 function detectLicense(dir) {
   const file = readdirSync(dir)
     .sort()
@@ -101,7 +98,6 @@ function detectLicense(dir) {
   return { file, name: best ? best.name : "unrecognized" };
 }
 
-/** `<realm>/<character>` to a map of lower-cased addon name to `enabled` or `disabled`, from WTF/Account/*\/*\/*\/AddOns.txt. */
 function readCharacters(wtfDir) {
   const accountRoot = join(wtfDir, "Account");
   const out = {};
@@ -132,7 +128,6 @@ const list = (s) =>
         .filter(Boolean)
     : [];
 
-/** Folder names under the addon's Libs, libs or libraries folder. */
 function embeddedLibraries(dir) {
   return readdirSync(dir)
     .filter((d) => /^(libs|libraries)$/i.test(d) && statSync(join(dir, d)).isDirectory())
@@ -140,7 +135,6 @@ function embeddedLibraries(dir) {
     .sort();
 }
 
-/** ISO date of the newest file modification anywhere under `dir`, following links once. */
 function newestFileDate(dir) {
   let newest = 0;
   const seen = new Set();
@@ -203,7 +197,6 @@ function describe(addonsDir, name, characters, actingHits) {
   };
 }
 
-/** One entry per folder in `addonsDir`; `wtfDir` is the game's WTF folder. */
 export function buildInventory(addonsDir, wtfDir) {
   const characters = readCharacters(wtfDir);
   const actingHits = new Map();

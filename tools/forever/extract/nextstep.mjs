@@ -8,18 +8,12 @@ import { extraRecords } from "./lib.mjs";
 
 export const SOURCE = "nextstep";
 
-/** The QuestRoute folder: installed under the AddOns folder, else the download under .work/tauracle/nextstep/. */
 export const nextStepDir = (addonsDir, repo = repoRoot) =>
   [
     join(addonsDir, "QuestRoute"),
     join(repo, ".work", "tauracle", "nextstep", "download", "extracted", "QuestRoute"),
   ].find((d) => existsSync(join(d, "Learned.lua"))) ?? null;
 
-/**
- * Next Step's learned objective spots ({ "<questId>:o<n>": { x, y, inst, zone?, sub? } } in world yards) and objective
- * notes ({ "<questId>:o<n>": text }) as quest records with extra.learnedSpots [{ objective, x, y, inst, zone?, sub? }]
- * and extra.notes [{ objective, text }], by objective.
- */
 export function questRecords(spots, notes = {}) {
   const { at: fieldsOf, records } = extraRecords();
   const extraOf = (key) => {
@@ -55,10 +49,6 @@ export function questRecords(spots, notes = {}) {
   return out;
 }
 
-/**
- * Area name -> area ids from QuestieDB's zone tables: areaIdToUiMapId.lua names each row's area in a comment
- * (`[111] = 1436, -- Jangolode Mine -> Westfall`), dungeons.lua first in its row (`[718] = {"Wailing Caverns",...`).
- */
 export function areaIdsByName(areaToUiMap, dungeons = "") {
   const byName = new Map();
   const add = (id, name) => {
@@ -73,13 +63,6 @@ export function areaIdsByName(areaToUiMap, dungeons = "") {
   return byName;
 }
 
-/**
- * Next Step's cave entrances ({ <area name>: [{ x, y, inst }] } in world yards), docks ([{ faction, kind, name, npc?, to,
- * x, y, zone }]) and zone crossings ([{ a, b, x, y, zone }]), x and y of the last two in zone map percent on QuestieDB area
- * ids, as zone records by area id: extra.entrances [{ x, y, inst }], extra.docks [{ name, kind, faction, to, npcs?, x, y }],
- * extra.crossings [{ from, to, x, y }]. `areaIds` maps an entrance's name to its areas. Returns { records, unresolved }
- * (the entrance names no area has).
- */
 export function zoneRecords({ entrances = {}, ports = [], crossings = [] }, areaIds) {
   const { at, records } = extraRecords();
   const unresolved = [];
@@ -118,7 +101,6 @@ export function zoneRecords({ entrances = {}, ports = [], crossings = [] }, area
   return { records: records(), unresolved: unresolved.sort(byCodeUnit) };
 }
 
-/** { build, byType } for Next Step (QuestRoute); no folder adds nothing. Cave names resolve through the installed QuestieDB's zone table. */
 export async function extract(addonsDir, { repo = repoRoot } = {}) {
   const dir = nextStepDir(addonsDir, repo);
   if (!dir) return { build: null, byType: {} };

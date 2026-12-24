@@ -1,6 +1,3 @@
-// tools/forever/lib/runlock.mjs: one lock file shared by every long Forever runner; a live holder or a running scrape
-// process blocks a second run (logged, exit 0), a dead holder's lock is taken over, and child runners inherit it.
-
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";

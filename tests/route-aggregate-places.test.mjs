@@ -170,7 +170,7 @@ test(
   },
 );
 
-const ASK = String.raw`
+const ASK = `
 local s = __tauracle.SourceAdapters.TauracleData.provides.QuestSource
 local function objective(questId, itemId)
   for _, o in ipairs(s:Quest(questId).objectives) do if o.id == itemId then return o end end
@@ -252,7 +252,7 @@ const itemVendors = async (itemId) =>
 const stepOf = (guides, questId, text) =>
   completes(guides, questId).find((s) => s.text.startsWith(text));
 
-const PORT_POINTS = String.raw`
+const PORT_POINTS = `
 local s = __tauracle.SourceAdapters.TauracleData.provides.QuestSource
 __out = {}
 for i, o in ipairs(s:Quest(__quest).objectives) do __out[i] = o.points end

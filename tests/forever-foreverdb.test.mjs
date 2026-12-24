@@ -26,16 +26,32 @@ const FIXTURE = JSON.parse(
 const KEY = "fdb_SECRET_test";
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
-/**
- * Requests one full pull makes at page size 2 against the fixture: meta 1, items 3 (5 rows), quests 2 (3 rows), spells,
- * zones, vendors and itemsets 1 each, dungeons list + Shadowfang Keep, professions list + alchemy, classes list + warrior,
- * gathering 4 + one skinning zone, poisons, disenchant, merchants-favor, battlegrounds and endgame 1 each, builds 2
- * (3 rows), buffs-nerfs 1, bis list 1 + 24 for its one spec (11 levels and level 60 easy, each side), changes-seen 1.
- */
-const FULL_PULL = 55;
+const BIS_QUERIES_OF_ONE_SPEC = 24;
+const REQUESTS_AT_PAGE_SIZE_2 = {
+  meta: 1,
+  items: 3,
+  quests: 2,
+  spells: 1,
+  zones: 1,
+  vendors: 1,
+  itemsets: 1,
+  dungeons: 2,
+  professions: 2,
+  classes: 2,
+  gathering: 5,
+  poisons: 1,
+  disenchant: 1,
+  merchantsFavor: 1,
+  battlegrounds: 1,
+  endgame: 1,
+  builds: 2,
+  buffsNerfs: 1,
+  bis: 1 + BIS_QUERIES_OF_ONE_SPEC,
+  changesSeen: 1,
+};
+const FULL_PULL = Object.values(REQUESTS_AT_PAGE_SIZE_2).reduce((sum, n) => sum + n);
 const LEVELS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
 
-/** A fake ForeverDB serving the fixture in the documented {data, meta} envelope, paging lists by limit and offset. */
 function fakeApi(fixture = FIXTURE) {
   const calls = [];
   const state = {
@@ -100,7 +116,6 @@ function fakeApi(fixture = FIXTURE) {
   return { calls, state, transport };
 }
 
-/** A fake clock and a sleep that advances it, so rate-limit waits take no real time. */
 function fakeTime(start = "2026-12-03T12:00:00Z") {
   let t = Date.parse(start);
   const sleeps = [];
@@ -149,7 +164,6 @@ function sandbox(t, { apiKey = KEY, foreverdb = {}, ...rest } = {}) {
   return { dir, api, time, lines, run, out, records, record, manifest, state };
 }
 
-/** Every file under dir, recursively. */
 function filesUnder(dir) {
   return readdirSync(dir, { recursive: true })
     .map((f) => join(dir, f))
@@ -212,7 +226,7 @@ test("list endpoints are paged by limit and offset until the total, 100 rows a p
   assert.equal(first.search, "?limit=100&offset=0");
 });
 
-test("records map to the contract: vendors sell, dungeon loot, recipes, quest starts and ends, seenInForever", async (t) => {
+test("records map to the contract, row field names UNVERIFIED until compared with live answers: vendors sell, dungeon loot, recipes, quest starts and ends, seenInForever", async (t) => {
   const s = sandbox(t);
   await s.run();
   const item = s.record("item", 19019);

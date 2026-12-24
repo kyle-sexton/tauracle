@@ -4,14 +4,12 @@ import { inflateRawSync } from "node:zlib";
 
 import { decodeCbor, luaList, spotOf } from "./lib.mjs";
 
-/** What the player's own game showed, read from the saved variables of two recorder addons: quest givers, enders, XP, places and levels. */
 export const SOURCE = "saves";
 
 const ALPHABET = new Map(
   [..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789()"].map((c, i) => [c, i]),
 );
 
-/** LibDeflate's EncodeForPrint text as bytes: six bits a character, lowest first. */
 export function decodePrint(text) {
   const out = [];
   let acc = 0;
@@ -28,13 +26,11 @@ export function decodePrint(text) {
   return Buffer.from(out);
 }
 
-/** The recording sessions of a quest trace's saved variables file. */
 export const sessionsOf = (lua) =>
   [...lua.matchAll(/\["encoded"\] = "([^"]+)"/g)].map((m) =>
     decodeCbor(inflateRawSync(decodePrint(m[1]))),
   );
 
-/** The last value a recorded stream ([{ t, v }], by time) holds at time `t`. */
 function valueAt(stream, t) {
   let found;
   for (const e of luaList(stream)) {
@@ -60,7 +56,6 @@ const WINDOWS = new Set([
 ]);
 const ENDS = { QUEST_DETAIL: "starts", QUEST_PROGRESS: "ends", QUEST_COMPLETE: "ends" };
 
-/** The sightings of one session: [{ quest?, field?: starts|ends, who: { kind, id }, at?: spot }] and [{ who, level }], [{ quest, xp }]. */
 export function sightings(session) {
   const f = session.functions ?? {};
   const who = f.UnitGUID ?? {};
@@ -94,10 +89,6 @@ export function sightings(session) {
 
 const CONTRIBUTED_KINDS = { creature: "npc", gameobject: "object", item: "item" };
 
-/**
- * The quest ends SpokenContributions' envelopes name: lines "quest=<id>", "event=accept|progress|complete",
- * "npc=<id> <name>" and "kind=creature|gameobject|item", whose ids overlap; one without a kind says nothing.
- */
 export const contributed = (lua) =>
   [...lua.matchAll(/\["envelope"\] = "((?:[^"\\]|\\.)*)"/g)].flatMap(([, text]) => {
     const line = (name) => new RegExp(`(?:^|\\\\n)${name}=([^\\\\]*)`).exec(text)?.[1];
@@ -110,10 +101,6 @@ export const contributed = (lua) =>
     return [{ quest, field: event === "accept" ? "starts" : "ends", who: { kind, id } }];
   });
 
-/**
- * Sightings as records. One player saw one of a quest's givers, not every one, so nothing here is a field a store winner
- * is picked from: quest extra.seen { starts, ends, xp }, npc and object extra.seen { levels, at }.
- */
 export function seenRecords(list) {
   const out = { quest: new Map(), npc: new Map(), object: new Map() };
   const seen = (type, id) => out[type].get(id) ?? out[type].set(id, {}).get(id);
@@ -138,7 +125,6 @@ export function seenRecords(list) {
   );
 }
 
-/** { build, byType } from every account's and character's saved variables beside the AddOns folder; none adds nothing. */
 export async function extract(addonsDir) {
   const root = join(addonsDir, "..", "..", "WTF", "Account");
   if (!existsSync(root)) return { build: null, byType: {} };

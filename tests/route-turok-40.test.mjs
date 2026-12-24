@@ -28,7 +28,6 @@ const MOVING_GIVER = {
 };
 const MEASURED_CROSSINGS = 13;
 
-/** The class quests of each chain whose last quest teaches a spell: { spell -> Set<questId> }, prerequisites followed. */
 function abilityChains(quests, facts) {
   const out = new Map();
   for (const [id, fact] of facts.quests) {
@@ -53,7 +52,6 @@ function abilityChains(quests, facts) {
   return out;
 }
 
-/** Each store NPC's spawns, map percent: npcId -> [{ uiMapId, x, y }]. */
 function storeSpawns() {
   const out = new Map();
   for (const line of readFileSync(join(root, "data/forever/store/npc.jsonl"), "utf8").split("\n")) {

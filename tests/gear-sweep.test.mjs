@@ -18,7 +18,6 @@ const name = (id) => items.get(id).fields.name;
 const isUpgrade = ({ verdict }) => verdict.isUpgrade || verdict.fromLevel !== undefined;
 const hasEffect = (id) =>
   clientItem(items.get(id)).lines.some((l) => /^(Use|Chance on hit): /.test(l.left));
-/** Whether the verdict sets the item's own score beside the score of what is worn in its place. */
 const isWeighed = ({ verdict: v }) =>
   v.usable && v.score !== undefined && !(v.trinket || v.wrongArmor || v.needs || v.equipped);
 const namesEffect = ({ line }) => /its effect is not counted/.test(line);

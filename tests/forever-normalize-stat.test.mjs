@@ -1,7 +1,3 @@
-// tools/forever/normalize.mjs fast skip: a type whose input files (each source's JSONL and manifest, and for quests
-// the game record and QuestieDB dumps) keep the size and modification time recorded at its last merge is skipped
-// without reading them; a touched file is hashed again, and a merge follows only when its content changed.
-
 import assert from "node:assert/strict";
 import {
   mkdirSync,

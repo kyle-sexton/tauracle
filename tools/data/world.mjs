@@ -29,7 +29,6 @@ async function readGather(addonsDir) {
   return { objects: await readGatherObjects(src), nodes, licenses: [join(src, "LICENSE")] };
 }
 
-/** The store's spawns of the `type` records `wanted` takes, by `keyOf` (id or name); empty without the store's file. */
 async function storeSpawns(storeDir, type, keyOf, wanted) {
   const out = new Map();
   const path = storeDir && join(storeDir, `${type}.jsonl`);
@@ -45,7 +44,6 @@ async function storeSpawns(storeDir, type, keyOf, wanted) {
 const pairs = (flat) =>
   Array.from({ length: flat.length / 2 }, (_, i) => [flat[2 * i], flat[2 * i + 1]]);
 
-/** Gather nodes without those on a zone's Classic Era map that the store's `spawns` (object id -> points) give on the new one. */
 export function nodesInForever(nodes, spawns, redrawn) {
   const onMap = (id, uiMapId, flat) => {
     if (!redrawn.has(uiMapId)) return flat;
@@ -107,10 +105,6 @@ async function readTravel(addonsDir) {
   return { flights, zones, healers, masters, licenses: [rxpLicense(addonsDir)] };
 }
 
-/**
- * `flights` with the store's time for each flight between two masters the guide knows and does not time, from the taxi
- * records' singleSource (tools/forever/flights.mjs): { flights, filled }.
- */
 export function withStoreFlights(flights, masters, taxi) {
   const out = structuredClone(flights);
   let filled = 0;
@@ -152,8 +146,7 @@ function taxiPlaces(masters, taxi) {
   );
 }
 
-/** Judgment, in yards: the two zones' marks of one road lie this near; marks at one spot are one mark copied to both. */
-const ROAD_YARDS = 600;
+const SAME_ROAD_YARDS = 600;
 const COPIED_YARDS = 1;
 
 function roads(records, frames) {
@@ -167,18 +160,17 @@ function roads(records, frames) {
     const to = back && frames?.toWorld(b, back.x / 100, back.y / 100);
     if (!from || !to || from.inst !== to.inst) return [];
     const apart = Math.hypot(from.x - to.x, from.y - to.y);
-    return apart <= ROAD_YARDS && apart > COPIED_YARDS
+    return apart <= SAME_ROAD_YARDS && apart > COPIED_YARDS
       ? [{ a, b, uiMapId: a, x: e.x, y: e.y }]
       : [];
   });
 }
 
-/** Boats a second source bears out, by their two maps: Shipping and Handling (95296), given on Powderfuse Port's docks, sends the player on "the next ship" to Steamwheedle Port. */
-const BOATS = [[1446, 2548]];
+const BOATS_BY_QUEST_THAT_TAKES_THEM = { 95296: [1446, 2548] };
 
 function boats(records, areaNames) {
   const byMap = new Map(records.map((r) => [r.id, r.fields.extra.transports ?? []]));
-  return BOATS.flatMap((pair) => {
+  return Object.values(BOATS_BY_QUEST_THAT_TAKES_THEM).flatMap((pair) => {
     const [out, back] = [pair, pair.toReversed()].map(([from, to]) =>
       byMap.get(from)?.find((t) => t.to === to),
     );
@@ -329,7 +321,6 @@ async function buildGather({ addonsDir, storeDir, redrawn = new Map() }) {
   return compileGather({ ...input, nodes: nodesInForever(input.nodes, spawns, redrawn) });
 }
 
-/** The mobs data/overrides/mobs.json lists as walking about a ground (`wanders`), as danger rows on every faction's list. */
 function withWanderers(dangers) {
   const { wanders } = JSON.parse(
     readFileSync(join(repoRoot, "data", "overrides", "mobs.json"), "utf8"),

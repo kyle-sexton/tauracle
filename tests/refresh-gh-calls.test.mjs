@@ -14,7 +14,6 @@ const LIST = (label) =>
 const LABEL = (name, color, description) =>
   ["label", "create", name].concat(["--color", color, "--description", description, "--force"]);
 
-/** A stub `run` answering `gh issue list` with `list`, and what it recorded. */
 function issues(list, code = 0) {
   const [calls, logged] = [[], []];
   const run = async (_file, args) => {

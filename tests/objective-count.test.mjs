@@ -1,7 +1,3 @@
-// QuestieDB stores no required amount for an objective: the number older quest data carried as `count` was its map
-// icon (0, 3 EVENT, 5 TALK, 17 INTERACT) or, for a spell, the item it needs. No step text may show it, and no quest
-// data may hold it.
-
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

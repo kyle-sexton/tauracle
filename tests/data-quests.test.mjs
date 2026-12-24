@@ -1,9 +1,3 @@
-/**
- * The quests domain of Tauracle_Data (tools/data/quests.mjs) end to end: QuestieDB rows for two factions and store
- * records, compiled and rendered, then loaded with Sources/Quests/Port.lua and Sources/TauracleData/Quests.lua and
- * asked through the QuestSource port. Expected values are worked by hand from the fixture below.
- */
-
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -131,7 +125,7 @@ const compiled = () =>
     areaToMap: new Map([[12, 1411]]),
   });
 
-const ASK = String.raw`
+const ASK = `
 local s = __tauracle.SourceAdapters.TauracleData.provides.QuestSource
 local q = s:Quest(10)
 local kinds = {}
@@ -341,7 +335,7 @@ const TOME_STORE = {
     ],
   ]),
 };
-const ASK_TOMES = String.raw`
+const ASK_TOMES = `
 local s = __tauracle.SourceAdapters.TauracleData.provides.QuestSource
 local mapped = {}
 for _, q in ipairs(s:QuestsOn(1411) or {}) do mapped[#mapped + 1] = q.id end
@@ -469,7 +463,7 @@ const CAULDRON_STORE = {
     ],
   ]),
 };
-const ASK_CAULDRON = String.raw`
+const ASK_CAULDRON = `
 local q = __tauracle.SourceAdapters.TauracleData.provides.QuestSource:Quest(585)
 __out = { starts = q.starts, ends = q.ends }
 `;

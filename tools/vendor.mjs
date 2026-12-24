@@ -17,9 +17,6 @@ import { printLine } from "./print.mjs";
 import { phaseLua } from "./questie-phases.mjs";
 import { zoneIds } from "./route.mjs";
 
-// Paths under RXPGuides' libs/, in the load order of its embeds_Mainline.xml (the file this client loads);
-// a `mainline/` copy lands without that prefix. Only the AceGUI widgets the options dialog builds are copied:
-// the edit boxes call ClearCursor, which only ClientApi may call.
 const LIBS = [
   "LibStub/LibStub.lua",
   "CallbackHandler-1.0/CallbackHandler-1.0.lua",
@@ -38,12 +35,9 @@ const LIBS = [
   "HereBeDragons/HereBeDragons-2.0.lua",
   "HereBeDragons/HereBeDragons-Pins-2.0.lua",
 ];
-// RXPGuides ships its Ace3 copies without Ace3's BSD notice; GatherLite (a source already) ships it.
 const ACE_LICENSE = join("GatherLite", "scripts", "libraries", "Ace3-LICENSE.txt");
 
-/** A source addon's Lua text without its byte order mark. */
 const readLua = (...parts) => readFileSync(join(...parts), "utf8").replace(/^\uFEFF/, "");
-/** The text of RXPGuides' DB/forever/`name` with its `addon` bound to the chunk's global __rxp. */
 function bindRxp(name, body) {
   const bound = body.replace(/^local _, addon = \.\.\.$/m, "local _, addon = nil, __rxp");
   if (bound === body)
@@ -111,7 +105,7 @@ export function vendorLibs(addonsDir, outRoot) {
 }
 
 const PAWN_IGNORE = -1000000;
-const PAWN_STUBS = String.raw`
+const PAWN_STUBS = `
 VgerCore = { IsClassic = false, IsBurningCrusade = false, IsForever = true, Fail = function(m) error(m) end }
 PawnCore = VgerCore
 PawnLocal = { UI = {} }
@@ -174,7 +168,6 @@ function pawnWeights({ base, weights, neverUsable }) {
   return out;
 }
 
-/** Pawn's Forever scales from the AddOns folder: [{ class, spec, weights }], weights as pawnWeights applies them. */
 export async function readPawnScales(addonsDir) {
   const read = (file) => readLua(addonsDir, "Pawn", file);
   const { __scales } = await readGlobals(
@@ -184,7 +177,6 @@ export async function readPawnScales(addonsDir) {
   return __scales.map((s) => ({ class: s.class, spec: s.spec, weights: pawnWeights(s) }));
 }
 
-/** RXPGuides' Forever stat weights (DB/forever/StatWeights.lua) as [{ class, kind, min, max, title, weights, spec? }], by key. */
 export async function readRXPStatWeights(src) {
   const body = bindRxp("StatWeights.lua", readLua(src, "DB", "forever", "StatWeights.lua"));
   const { __weights } = await readGlobals(
@@ -213,7 +205,6 @@ export async function readRXPStatWeights(src) {
     });
 }
 
-/** RXPGuides' Forever trainer list (DB/forever/spells.lua) as { <CLASS>: { <level>: [spellId] } }, or null when absent. */
 export async function readRXPTrainerList(src) {
   const file = join(src, "DB", "forever", "spells.lua");
   if (!existsSync(file)) return null;
@@ -230,7 +221,6 @@ export async function readRXPTrainerList(src) {
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** The text of the table literal assigned to `name` in Lua source (`name = { ... }`), braces balanced, or null. */
 export function tableLiteral(src, name) {
   const start = new RegExp(`${escapeRegex(name)}\\s*=\\s*\\{`).exec(src);
   if (!start) return null;
@@ -250,7 +240,6 @@ export function tableLiteral(src, name) {
 
 const RACE_TOKENS = { "Night Elf": "NightElf" };
 
-/** One place per row from a dangerous-mob Location: each `.pin` point, and a `.line` patrol at its first point with its whole `path` ([x, y] in 0-1). */
 export function dangerPlaces(location, zones) {
   const places = [];
   const seen = new Set();
@@ -285,11 +274,6 @@ export function dangerPlaces(location, zones) {
   return { places, unresolved };
 }
 
-/**
- * RXPGuides' Forever dangerous mobs (DB/forever/dangerousMobs.lua) placed on uiMap ids through QuestieDB's zone table:
- * { dangers: { <faction>: { <uiMapId>: [{ name, min, max, class, move?, notes?, x, y, patrol?, path? }] } }, count, unresolved },
- * x and y in 0-1, one row per place.
- */
 export async function readRXPDangers(addonsDir) {
   const body = readLua(addonsDir, "RXPGuides", "DB", "forever", "dangerousMobs.lua");
   const last = /^addon\.dangerousMobs = dangerousMobs\[_G\.UnitFactionGroup\("player"\)\]\s*$/m;
@@ -354,18 +338,11 @@ export async function readRXPEmergency(addonsDir) {
 
 const RXP_HEADER = /^local\s+\w+\s*,\s*addon\s*=\s*\.\.\.\s*$/m;
 
-/** Each name-keyed table of a numeric-or-string-keyed Lua table read through wasmoon (an array or an object). */
 const entries = (t) =>
   Array.isArray(t) ? t.map((v, i) => [String(i + 1), v]) : Object.entries(t ?? {});
 
-/**
- * RestedXP's Forever travel data as ns.RXPTravel: `flights[faction][from][to]` = seconds between two flight masters by
- * their taxi names (DB/forever/flightData.lua FPDB, keyed there by node id; every named node has a row, timed or not),
- * `zones[faction][uiMapId]` = the name of the
- * zone's flight master (db.lua FPbyZone), and `healers[instance]` = { { x, y, name } } spirit healers in world yards as
- * HereBeDragons reads them (SpiritHealerDB.lua keeps x and y the other way round; RXPGuides map.lua:1079-1082 swaps
- * them), and `masters[faction][nodeId]` = each flight master's name. Run in wasmoon as the Forever client; CC BY-NC-SA, git-ignored, its LICENSE beside it.
- */
+const withStoredAxesSwapped = ({ wx, wy, name }) => ({ x: wy, y: wx, name });
+
 export async function rxpTravel(dir) {
   const chunk = (file) => {
     const body = readLua(dir, file);
@@ -416,12 +393,11 @@ export async function rxpTravel(dir) {
     }
   }
   for (const [instance, list] of Object.entries(__healers ?? {})) {
-    healers[instance] = entries(list).map(([, h]) => ({ x: h.wy, y: h.wx, name: h.name }));
+    healers[instance] = entries(list).map(([, h]) => withStoredAxesSwapped(h));
   }
   return { flights, zones, healers, masters };
 }
 
-// MIT asks that its notice travel with every copy: the source's LICENSE goes beside the vendored files.
 function copyLicense(src, dest, source) {
   const file = join(src, "LICENSE");
   if (!existsSync(file)) throw new Error(`${source} has no LICENSE file; update tools/vendor.mjs`);
@@ -491,7 +467,6 @@ function foldSupersede(path, byClass, data) {
   }
 }
 
-/** WhatsTraining's Forever data: { byClass: { <CLASS>: spellsByLevel }, data: the ns.TrainerData tables }. */
 export async function readWhatsTraining(addonsDir, supersedePath) {
   const root = join(addonsDir, "WhatsTraining");
   const dir = join(root, "Classes", "Camelot");
@@ -564,12 +539,7 @@ export async function readWhatsTraining(addonsDir, supersedePath) {
   return { byClass, data };
 }
 
-// Questie's own policy tables (GPL-3.0; the copy stays git-ignored, its LICENSE.md beside it): the quest blacklist
-// (Database/Corrections/QuestieQuestBlacklist.lua), the quest tag corrections (questTagInfoCorrections.lua) and the
-// auto-questing deny lists (Modules/Auto/DisallowedIDs.lua). Each file is run in wasmoon as the Forever client
-// (Questie.IsForever, Expansions.Current = Era, every season off), as QuestieCorrections.Initialize does at login;
-// a `false` entry is dropped as BlacklistFilter.filterExpansion drops it, and HIDE_ON_MAP stays "map".
-const QUESTIE_STUB = String.raw`
+const QUESTIE_STUB = `
 __modules = {}
 QuestieLoader = {}
 function QuestieLoader:CreateModule(name)
@@ -586,7 +556,6 @@ expansions.Current = expansions.Era
 setmetatable(QuestieLoader:CreateModule("l10n"), { __call = function(_, text) return text end })
 `;
 
-/** { blacklist, tags, autoDeny } from an installed Questie folder, evaluated as the Forever client. */
 export async function questiePolicy(questieDir) {
   const read = (...parts) => readLua(questieDir, ...parts);
   const chunk = [
@@ -629,7 +598,6 @@ function townsfolkSupplies(questieDir) {
   return { food: list("food"), drink: list("drink") };
 }
 
-// Nothing under plugins/routes/navigation/ (GPL-3.0, which would make Tauracle GPL) is ever read.
 const GATHER_KINDS = new Set(["ore", "herb", "container", "fishing"]);
 export const GATHER_ICONS = "Interface\\AddOns\\Tauracle\\Vendor\\GatherLite\\icons\\";
 
@@ -643,7 +611,6 @@ async function gatherLabels(src) {
   return __L ?? {};
 }
 
-/** GatherLite's gatherable objects (scripts/nodes.lua) as { <objectId>: { kind, name, label, aliases?, minSkill?, levels?, icon } }. */
 export async function readGatherObjects(src) {
   const nodesLua = readFileSync(join(src, "scripts", "nodes.lua"), "utf8").replace(
     /^local name, _GatherLite = \.\.\.;?$/m,
@@ -671,7 +638,6 @@ export async function readGatherObjects(src) {
   return objects;
 }
 
-/** GatherLite's Forever node positions (plugins/database/data/forever.lua) as { <objectId>: { <uiMapId>: [x1, y1, x2, y2, ...] } } in 0-1 map units. */
 export async function readGatherNodes(src) {
   const chunk = readFileSync(
     join(src, "plugins", "database", "data", "forever.lua"),
@@ -685,7 +651,7 @@ export async function readGatherNodes(src) {
   return __nodes ?? {};
 }
 
-async function vendorGatherLite(addonsDir, outRoot) {
+export async function vendorGatherLite(addonsDir, outRoot) {
   const src = join(addonsDir, "GatherLite");
   const dest = join(outRoot, "Tauracle", "Vendor", "GatherLite");
   rmSync(dest, { recursive: true, force: true });
@@ -717,7 +683,6 @@ const SOURCE_TOCS = [
   ["GatherLite", "GatherLite.toc"],
 ];
 
-/** [{ id, version }]: each source addon's installed TOC version ('missing' when it is not installed). */
 export function installedVersions(addonsDir) {
   return SOURCE_TOCS.map(([id, toc]) => {
     const path = join(addonsDir, id, toc);
@@ -728,7 +693,6 @@ export function installedVersions(addonsDir) {
   });
 }
 
-/** Vendors the file-copy sources; returns one { source, version } row per source. */
 export function vendorFiles(addonsDir, outRoot) {
   return [vendorQuestieDB(addonsDir, outRoot), vendorLibs(addonsDir, outRoot)];
 }
