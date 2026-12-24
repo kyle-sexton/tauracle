@@ -1,14 +1,3 @@
--- The step frame: the route's current step on one compact line ("107 · Accept Betrayal from Within · 1500 xp", with the
--- live count of each open kill or collect objective), the travel leg, a stop's reason or the route's note and the first
--- warning as short lines under it only when they apply, as RestedXP's step frame. Hovering opens a panel under it with
--- the guide's full text, why each of the step's accepts is closed, the next steps, Skip step (the Now tab's skip,
--- Features/Route/Choices.lua) and a gear for the Settings tab.
--- New steps wait for combat to end and only the latest is drawn then; objective counts repaint at once. The frame is
--- dragged (unless locked) and its place kept in the settings store, as the window's; the route arrow sits under it.
--- View = { text, where? (the guide's point), careful? = string[], travel? = the leg before the step, aim? = where the arrow
--- aims when not at the guide's point (Route:Aim), aimBrief? = its short form for the compact line }; nil hides the frame.
--- The dangerous mob near the player or the step (Features/Survival/Dangers.lua, RouteLine:SetDanger) takes the warning's
--- line, dimmed.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -86,16 +75,6 @@ local function modelOf(view)
   }
 end
 
---- What the frame shows for a step: { number (none for an inserted stop), label? (an inserted stop's), action, xp?, more (other open actions), progress = string[], brief =
---- string[] (the same counts with each name's last word when there are several), why = string[], reason? (the one the
---- compact frame shows: a stop's own or the route's note; a closed accept's only on a step with nothing open), careful = string[],
---- travel?, aim?, aimBrief?, full, where?, sources = string[] (where each open objective's item comes from), sourceBrief?
---- (its short form, when one objective is open) }. A step whose action is the guide's text and which has open objectives is
---- named by their quest instead (the guide's full text stays in the hover). `view` is the step's Route:View; `look` answers
---- status(element) (RoutePort.Element), xp(questId), name(questId), waits(questId), inLog(questId), objectives(questId) (how
---- many), progress(questId, i) (text, done, need) and, optionally, source(questId, i) ({ text, brief }, or nil);
---- `waiting` are the accepts passed on the way and `note` the route's note on the
---- step (Route:Current), shown with the reasons, after a training stop's or class quest's own `reason`.
 function RouteLine.Describe(step, view, look, waiting, note)
   local model = modelOf(view)
   model.number, model.label = step.variant ~= "inserted" and step.index or nil, step.label
@@ -193,8 +172,6 @@ end
 
 local GUIDE_NAME = 20
 
---- The label of an upcoming step from another guide than `from`: "<short guide name> #<index>" (the Realign line's
---- naming), nil for a step of the same guide, an inserted stop or one with no guide name.
 function RouteLine.GuideTag(step, from)
   if step.variant == "inserted" or not step.index or not step.guide or step.guide == from then return nil end
   return RouteLine.Short(step.guide, GUIDE_NAME) .. " #" .. step.index
@@ -225,8 +202,6 @@ function RouteLine.Headline(model, plain)
   return line
 end
 
---- The arrow's label for the step: "Step 107", an inserted stop's label ("Train"), or nil. A travel leg's target
---- names itself (Display/Arrow.lua Label).
 function RouteLine.ArrowLabel(model)
   if model.number then return "Step " .. model.number end
   return model.label
@@ -243,10 +218,6 @@ end
 
 local function dangerLine(text) return WARN .. "Careful:|r " .. DIM .. text .. "|r" end
 
---- The compact frame's text: the headline, then the travel leg, the arrow's aim (its short form), the model's `reason`
---- (dimmed), the flight master near whose path the character lacks (`nearby`: Flights.NearLine), the class quest left for
---- later (`later`, dimmed: RoutePort.Later) and the first warning, each one short line, only when there is one. A dangerous mob near
---- (model.danger = { name, text }) is the warning then, dimmed, with the step's other warnings counted after it.
 function RouteLine.Compact(model)
   local lines = { RouteLine.Headline(model) }
   if model.travel then lines[#lines + 1] = GOLD .. "First:|r " .. RouteLine.Short(model.travel, 60) end
@@ -267,8 +238,6 @@ function RouteLine.Compact(model)
   return table.concat(lines, "\n")
 end
 
---- The hover panel's text: the guide's full text and place, every warning, the travel leg, the arrow's aim, where each
---- open objective's item comes from, every reason the full text does not already say, the class quest left for later, and the headlines of the next steps.
 function RouteLine.Detail(model, upcoming)
   local where = model.where and ((model.aim and "guide point " or "") .. model.where)
   local lines = { model.full .. (where and (" (" .. where .. ")") or "") }
@@ -588,8 +557,6 @@ function RouteLine:SetDanger(danger)
   self:Paint()
 end
 
---- Names the flight master near whose path the character lacks (Route:NearbyFlight's line, nil for none) and repaints
---- on a change.
 function RouteLine:SetNearby(text)
   if text == self.nearby then return end
   self.nearby = text

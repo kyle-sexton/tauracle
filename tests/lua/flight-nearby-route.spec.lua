@@ -32,10 +32,6 @@
 -- loads: addon/Tauracle/Features/Route/View.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
 
--- The reported case end to end: Turok, a Horde druid, stands 35 yards from Nyse <Wind Rider Master> at Freewind Post
--- on RestedXP's 26-30 Thousand Needles step 96 (Accept Alien Egg), the guide's own `.fp Freewind Post` two steps on (and,
--- off the route, with no such step): the step frame names the flight master, the arrow points at her when the player
--- asks (the hover panel's button) until the path is learned, and learning it there leaves the route on step 96.
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi

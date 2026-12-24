@@ -1,16 +1,3 @@
--- Where the route arrow points and the travel leg the route line names, as Next Step guides (Core.lua's step
--- target, Learn.Apply's cave entrance, Travel.Ferry and its zone crossings; reused under the author's grant,
--- THIRD-PARTY.txt). Pure: the Route slice gathers the world points. Order: a step on another continent goes through a
--- dock first; one in another zone through the first zone crossing on the shortest walk; a step whose spot is in a cave
--- the player is not in yet goes through the cave's entrance; else the step itself.
---   input = { step = MapPoint?, target = world?, player = world?, zone?, targetZone?, spot? = { sub }, entrance =
---     world?, sub = the player's sub-zone, ports = { { name, kind, to, world } }, crossings = { { a, b, world } },
---     zoneName(uiMapId) }
---   world = { x, y, inst } in yards. Returns { kind = "dock" | "crossing" | "cave" | "step", arrow, text?, key, into? (a
---   crossing's zone, named; a cave's name) } or nil; a crossing the player stands at (within CROSSED yards, before the
---   game says the zone changed) counts as crossed, so the arrow moves on to the next leg or the step;
---   arrow is a MapPoint, or a world point as { instance, x, y } (Display/Arrow.lua takes both). Guide.Death plans the
---   same way for a dead player ("corpse" | "healer", with death = true).
 local _, ns = ...
 
 local Guide = {}
@@ -69,8 +56,6 @@ function Guide.Path(crossings, from, to, shut)
   return nil
 end
 
---- Yards walked from world point `from` in zone `fromZone` to `to` in `toZone`: through each crossing of Guide.Path in
---- turn, the straight line when no crossing joins the zones.
 function Guide.WalkYards(crossings, from, fromZone, to, toZone, path)
   local total, at = 0, from
   for _, leg in ipairs(path or Guide.Path(crossings, fromZone, toZone) or {}) do
@@ -134,8 +119,6 @@ function Guide.Voyage(input)
   return out
 end
 
---- The yards the walk from `player` to `step` grows by going through `via` (world points); with no step (or one on
---- another continent), the walk to `via`. math.huge when `via` is unknown or on another continent than the player.
 function Guide.Detour(player, via, step)
   if not (player and via) or player.inst ~= via.inst then return math.huge end
   if not step or step.inst ~= player.inst then return distance(player, via) end

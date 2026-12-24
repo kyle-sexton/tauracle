@@ -37,9 +37,6 @@
 -- loads: addon/Tauracle/Features/Automation/Helpers.lua
 -- loads: tests/lua/support/RouteWorld.lua
 
--- The flight automation flies only where the guide's own `.fly` names (RestedXP's), never for a stop Tauracle put
--- ahead of the guide nor for a planned travel leg (owner, 2026-12-03: "this auto flight path shit is annoying").
--- Each case: a step kind, with or without a `.fly` on the guide's current part, and the node reachable or not.
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi

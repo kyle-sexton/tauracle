@@ -37,9 +37,6 @@
 -- loads: addon/Tauracle/Features/Route/Pins.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 
--- QuestieDB places some city trainers on the zone around the city (a Thunder Bluff druid trainer at Mulgore 33.4,
--- 22.1). A training stop names the city the trainer stands in, the hearth bound there reaches it, and the step's place
--- says the map once.
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi

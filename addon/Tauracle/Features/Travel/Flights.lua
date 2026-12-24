@@ -85,8 +85,6 @@ end
 
 local masters, mastersFaction
 
---- Notes the paths a flight master's map shows as reachable (and the one the player stands at), and where the player
---- stands (`at`, a world point) as the spot of the flight master they talk to. Returns how many are new.
 function Flights:Read(nodes, at)
   local r, added = record(), 0
   r.seen = true
@@ -107,10 +105,6 @@ Flights.SERVE_REACH, Flights.LEARNED_REACH = 500, 60
 
 local function yards(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
 
---- The taxi names each flight master NPC may be. Pure. npcs = { { id, name, zone (its map's name), point, world } },
---- names = { taxi name }, learned = { [taxi name] = world } (Flights:Read's spots). A name matching the NPC's zone
---- (Flights.Matches) is a candidate; a learned spot of a candidate beside the NPC settles it. Returns the npcs, each with
---- `names` (one when settled, several when the data cannot tell them apart, as The Barrens' three); none dropped.
 function Flights.Pair(npcs, names, learned, nodes)
   local out = {}
   local function beside(place, npc)
@@ -141,14 +135,11 @@ end
 
 local LETTER = { Horde = "H", Alliance = "A" }
 
--- QuestieDB flags them as flight masters friendly to both factions, so without this they pass for the zone's taxi node.
 Flights.FIXED = {
   [11798] = { faction = "Horde", class = "DRUID", to = "Thunder Bluff, Mulgore" },
   [11800] = { faction = "Alliance", class = "DRUID", to = "Rut'theran Village, Teldrassil", seconds = 153 },
 }
 
---- Whether flight master `id` flies a character of `faction` and `class` (a FIXED one only its own; any other, all):
---- true, or false and "faction" or "class".
 function Flights.Serves(id, faction, class)
   local fixed = Flights.FIXED[id]
   if not fixed then return true end
@@ -159,9 +150,6 @@ end
 
 local fixed, view, viewClass, barred = {}, nil, nil, {}
 
---- The faction's flight masters (QuestieDB NPCs with the flight master flag, one per spawn on a known world point),
---- paired with taxi names (Flights.Pair); read once, again after a new spot is learned. A FIXED one serving this
---- character comes with `to` (and `seconds`) and no taxi names of its own.
 function Flights:Masters()
   local faction = api.PlayerFaction()
   if not (masters and mastersFaction == faction) then
@@ -219,10 +207,6 @@ function Flights:Masters()
   return view
 end
 
---- The faction's flight masters (Flights:Masters) none of whose paths the character knows, except one an `ahead`
---- location (a guide step's `.fp`) names: { id, name, town, location (the taxi name, or the zone while the data cannot
---- tell several apart), names (the taxi names it may be), point, world }. None until a flight master's map has been
---- read, as Flights:Knows.
 function Flights:Unlearned(ahead)
   local r, out = record(), {}
   if not r.seen then return out end
@@ -269,10 +253,6 @@ local function fpLocations(elements)
   return out
 end
 
---- The nearest flight master of `unlearned` (Flights:Unlearned's) on the continent of `player` (a world point) within
---- NEAR_REACH, passing over one whose path the step shown (`elements`) gets: that entry with `yards`, or nil. Pure.
---- Also returns why: "near" (one returned), "step" (the step shown gets the one in reach), "far" (none in reach), or
---- "none" (none on the continent, or no position); then the nearest weighed and its yards.
 function Flights.Nearest(unlearned, player, elements)
   if not player then return nil, "none" end
   local here = fpLocations(elements)
@@ -303,13 +283,11 @@ function Flights.Nearest(unlearned, player, elements)
   return nil, nearest and "far" or "none", nearest, nearestYards
 end
 
---- Flights.Nearest over the paths this character lacks; nil and "unread" until a flight master's map has been read.
 function Flights:Nearby(player, elements)
   if not record().seen then return nil, "unread" end
   return Flights.Nearest(self:Unlearned(), player, elements)
 end
 
---- The step frame's line for a flight master near: "Get the flight path: Nyse, Freewind Post (35 yd)".
 function Flights.NearLine(near)
   return string.format(
     "Get the flight path: %s, %s (%d yd)",
@@ -334,8 +312,6 @@ local function holds(m, name)
   return false
 end
 
---- The taxi name of the known flight master serving a place: the nearest settled one within SERVE_REACH of `world`,
---- else the one known path whose name matches `town` (Flights.Matches); nil when none or several.
 function Flights:Serving(world, town)
   local best, bestYards
   for _, m in ipairs(world and self:Masters() or {}) do
@@ -355,8 +331,6 @@ function Flights:Serving(world, town)
   return found
 end
 
---- The settled flight masters on continent `inst` that are known or a FIXED flight master's `to` there: where a flight
---- there may land.
 function Flights:Landings(inst)
   local out, list, fixedTo = {}, self:Masters(), {}
   for _, m in ipairs(list) do
@@ -368,7 +342,6 @@ function Flights:Landings(inst)
   return out
 end
 
---- The settled flight master named `to`, or nil.
 function Flights:Master(to)
   for _, m in ipairs(self:Masters()) do
     if #m.names == 1 and m.names[1] == to then return m end
@@ -378,19 +351,11 @@ end
 
 Flights.FLY_SPEED = 19.5
 
---- Seconds of a flight from flight master `from` (Flights:Masters' entry) to `to` (one, with a world point): a FIXED
---- flight's own time, else the data's time when `from` is settled and the time is known, else the straight line at
---- FLY_SPEED.
 function Flights.Seconds(from, to)
   local seconds = from.seconds or (#from.names == 1 and Flights.Time(times(), from.names[1], { to.names[1] })) or nil
   return seconds or yards(from.world, to.world) / Flights.FLY_SPEED
 end
 
---- The flight master nearest the player (world) with a path to taxi name `to`: a FIXED one serving the character whose
---- `to` it is, or one whose paths the character all knows; on the player's continent and the destination's (a
---- continent's flight paths join), not the destination itself; nil when none. Also returns its yards and every flight
---- master weighed: { { m, why } }, why nil for one that could fly there, else "continent", "destination", "route" (a
---- FIXED one flying elsewhere), "unlearned", or a barred FIXED one's "faction" or "class".
 function Flights.Linked(nodes, learned, from, to)
   if not (nodes and nodes[from] and nodes[to]) then return true end
   local queue, seen, head = { from }, { [from] = true }, 1
@@ -452,9 +417,6 @@ function Flights:At(player)
   return nil
 end
 
---- Notes a path just learned: the flight master of the zone the player stands in (TravelSource FlightMasterIn), else,
---- for a zone with no known flight master, the location each `.fp` of the route's current steps names (as RXPGuides
---- functions.lua fp completes the step when FPbyZone does not know the zone). Returns the name kept, or nil.
 function Flights:Learned(name, locations)
   local r = record()
   local kept = name and { name } or locations or {}
@@ -535,8 +497,6 @@ end)
 
 local HOVER_TO_FLIGHT = 30
 
---- Starts the flight { to, from, seconds } now: its timer shows, and it is kept for the character so a /reload on the
---- taxi picks it up again (ClientApi.Uptime runs on through a /reload).
 function Flights:Start(flight)
   Flights.flying = { to = flight.to, from = flight.from, seconds = flight.seconds, started = api.Uptime() }
   record().flying = Flights.flying

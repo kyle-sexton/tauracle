@@ -171,7 +171,6 @@ function ClientApi.WorldVector(uiMapId, x, y)
   return ClientApi.WorldVectorAt(instance, wx, wy)
 end
 
---- Opens the world map on a map (uiMapId); it never moves the player. Call it out of combat (CombatQueue).
 function ClientApi.OpenWorldMap(uiMapId)
   if OpenWorldMap then return OpenWorldMap(uiMapId) end
   if WorldMapFrame and ShowUIPanel then

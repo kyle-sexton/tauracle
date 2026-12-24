@@ -26,10 +26,6 @@
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 -- loads: tests/lua/support/QuestieDBEntity.lua
 
--- QuestieDB stores no required amount for any objective: the number after an objective's text is a map-icon enum
--- (src/corrections/enum/icons.lua: 3 EVENT, 5 TALK, 17 INTERACT; normalize.lua pads a missing one with 0), or for a
--- spell objective the item it needs. Every kind with every such value must give no count and no " xN" text.
-
 local ns = __addon_ns
 
 local KINDS = {

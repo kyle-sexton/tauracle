@@ -148,9 +148,6 @@ local function eachBagItem(fn)
   end)
 end
 
---- The bags' consumables (item class 0, any subclass: a client may file food under a subclass other than 5, Food &
---- Drink), once per id: { id, name, minLevel, subclass, spell, text }, spell the name of the item's use spell ("Food",
---- "Drink", "Refreshment"), text its tooltip's left lines joined by newlines; spell and text nil while not loaded.
 function ClientApi.BagConsumables()
   local list = {}
   eachBagItem(function(id)
@@ -173,10 +170,6 @@ function ClientApi.BagConsumables()
   return list
 end
 
---- Every distinct item in the bags: { { id, spell, questId, active } }, spell the name of the item's use spell (nil when
---- it has none or is not loaded yet), questId the quest the client ties the item to and active whether that quest is in
---- the log (C_Container.GetContainerItemQuestInfo: an item with a questId and active false starts that quest). Both
---- calls as EnhanceQoLQuickActions/QuestItems.lua reads them on Forever.
 function ClientApi.BagItems()
   local list = {}
   local questInfo = C_Container.GetContainerItemQuestInfo
@@ -204,9 +197,6 @@ function ClientApi.BagUsables()
   return list
 end
 
---- The usable item the quest log names for each quest in it: { [questId] = itemId } (GetQuestLogSpecialItemInfo, as
---- Questie's tracker reads it), leaving out a finished quest's item unless the log says to show it when complete; {}
---- on a client without the call.
 function ClientApi.QuestLogSpecialItems()
   local out = {}
   if type(GetQuestLogSpecialItemInfo) ~= "function" then return out end
@@ -236,7 +226,6 @@ function ClientApi.TrackerQuests(questIds)
   return out
 end
 
---- Shows the game's tooltip for an item beside `owner`, then each of `lines` (gray) under it. Read only.
 function ClientApi.ShowItemTooltip(owner, itemId, lines)
   ClientApi.ShowTooltip(owner, function(tip) tip:SetItemByID(itemId) end, lines)
 end

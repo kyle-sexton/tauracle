@@ -1,9 +1,3 @@
--- Whether a route line's `<<` filter fits the character.
--- "/" separates alternatives, any one of which may hold; every term inside one alternative must hold. A term is a
--- word or a "(...)" group, and a "!" written straight before it inverts it. Other punctuation only separates words.
--- A word holds when it names the character's class, game or gender (any case), race (Undead for the game's
--- Scourge), faction or locale (as written), or is a level the character has reached.
--- ctx = { class, race, faction, level, game, gender, locale }.
 local _, ns = ...
 
 local function names(word, ctx)

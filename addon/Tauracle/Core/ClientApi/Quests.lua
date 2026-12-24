@@ -46,9 +46,6 @@ function ClientApi.QuestObjectiveProgress(questId, index)
   return plain(o.text), plain(o.numFulfilled), plain(o.numRequired)
 end
 
---- The objectives of a quest in the log, in the game's order: { { fulfilled, required, finished, type, text } }
---- (type "item", "monster", "object", "event", ...; text with the progress in it, as the quest log shows it); {} when
---- unknown.
 function ClientApi.QuestObjectives(questId)
   local out = {}
   for i, o in ipairs(objectivesOf(questId)) do
@@ -63,9 +60,6 @@ function ClientApi.QuestObjectives(questId)
   return out
 end
 
---- The game's map point for a quest in the log on map `uiMapId` ({ uiMapId, x, y }, x and y 0..1), from
---- C_QuestLog.GetQuestsOnMap as installed QuestieTrace records it on Forever; nil when the quest has no point there or
---- this client lacks the call.
 function ClientApi.QuestPoi(questId, uiMapId)
   if not uiMapId or type(C_QuestLog.GetQuestsOnMap) ~= "function" then return nil end
   for _, row in ipairs(C_QuestLog.GetQuestsOnMap(uiMapId) or {}) do
@@ -77,8 +71,6 @@ function ClientApi.QuestPoi(questId, uiMapId)
   return nil
 end
 
---- `type()` of each quest map and objective function a Forever client may or may not have, in a fixed order:
---- { { name, type } }. Reads each name only, calls none.
 function ClientApi.QuestApiTypes()
   local log = C_QuestLog or {}
   return {
@@ -92,7 +84,6 @@ function ClientApi.QuestApiTypes()
   }
 end
 
---- The ids of the quests in the player's log, headers left out.
 function ClientApi.QuestLogIds()
   local ids = {}
   for i = 1, ClientApi.QuestLogSize() do
@@ -110,8 +101,6 @@ function ClientApi.QuestLogIds()
   return ids
 end
 
---- The quests in the player's log, headers left out: { { id, title, level, complete, failed } } in log order.
---- GetQuestLogTitle's sixth value is 1 for complete and -1 for failed where C_QuestLog.GetInfo is missing.
 function ClientApi.QuestLogEntries()
   local out = {}
   for i = 1, ClientApi.QuestLogSize() do
@@ -218,17 +207,11 @@ function ClientApi.QuestGreenRange()
   return nil
 end
 
---- Whether the game has loaded a quest's data; true on a client without HaveQuestData.
 function ClientApi.QuestDataLoaded(questId)
   if type(HaveQuestData) ~= "function" then return true end
   return plain(HaveQuestData(questId)) == true
 end
 
---- The game's own difficulty of a quest for the player, the Enum.RelativeContentDifficulty name in lower case
---- ("trivial" is gray, then "easy", "fair", "difficult", "impossible"), from
---- C_PlayerInfo.GetContentDifficultyQuestForPlayer, read only once the quest's data is cached, as installed Questie's
---- QuestieCompat.GetQuestDifficulty reads it (uncached quests report Fair whatever they are); nil when this client
---- lacks the call or the enum, or has no data for the quest yet.
 function ClientApi.QuestDifficulty(questId)
   local info, names = C_PlayerInfo, Enum and Enum.RelativeContentDifficulty
   if

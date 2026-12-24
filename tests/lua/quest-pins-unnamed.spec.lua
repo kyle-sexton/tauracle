@@ -20,8 +20,6 @@
 -- loads: addon/Tauracle/Features/Quests/Pins.lua
 -- loads: tests/lua/support/QuestPins.lua
 
--- A quest only the aggregated quest data has carries a start, an end and objectives but no name or level (QuestieDB
--- holds those), so its pins say "quest <id>", as a "Leads to" line does for a quest no source names.
 local ns = __addon_ns
 ns.TestQuestPins.Use(
   78,

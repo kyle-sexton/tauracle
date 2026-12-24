@@ -45,10 +45,6 @@
 -- loads: tests/lua/support/RouteClient.lua
 -- loads: tests/lua/support/JournalRows.lua
 
--- The route service's speed rules on tests/fixtures/route/Route.lua's "1-6 Mulgore" guide (read by hand: #2 accepts 747,
--- #3 accepts 752, #4 and #5 are for warriors, #6 completes with the next, #7 turns in 752 and accepts 753): a quest
--- that leaves the log without a turn-in is abandoned and its accept left; a gray quest is left by the game's rule
--- (level 7, green range 5: gray below 2); each move of the mark journals the steps left and why.
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi

@@ -612,8 +612,6 @@ local function ask(method, ...)
   return answer and answer.value, answer and answer.provenance
 end
 
---- The Now tab's Potions section while TAUR_Panic finds no potion in the bags: which healing potion to buy and the
---- nearest vendor on this map that sells it (Service.lua BuyLine); none while the bags hold a healing or mana potion.
 function CS:PotionSections()
   if not ns.Features:IsOn("combatSetup") then return {} end
   local body = planBody("TAUR_Panic")
@@ -639,16 +637,11 @@ ns.Events:On("PLAYER_LOGIN", function()
   if window then window:Extend("now", function() return CS:PotionSections() end) end
 end)
 
---- The Options and Tools "Set up combat again": closes the game's settings window (a failure there cannot stop
---- the offer), then offers the whole setup.
 function CS:Again()
   api.Protect("CombatSetupClose", function() api.CloseOptions() end)()
   CS:Offer("again")
 end
 
---- The Tools "Undo last setup": out of combat, puts back each slot, key binding and loot setting the last setup
---- changed that nobody changed since (Service.lua Restore, RestoreBindings, RestoreLoot), says in the Tools tab what it
---- did and could not, and forgets that setup.
 function CS:Undo()
   ns.CombatQueue:Run(function()
     local s = state()

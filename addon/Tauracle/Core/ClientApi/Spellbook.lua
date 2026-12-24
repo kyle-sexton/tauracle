@@ -1,12 +1,7 @@
--- The player's spellbook: the spells learned, and the game's spellbook window (Blizzard_PlayerSpells' paged one on
--- Forever, as installed WhatsTraining Forever/SpellBook.lua and EllesmereUIBlizzardSkin_WindowPacks.lua read it).
 local _, ns = ...
 local ClientApi = ns.ClientApi
 local plain = ClientApi.plain
 
---- The spells learned, in book order: { { id, name, passive, general? } }, `general` on those of the first line
---- (General: professions, racials, Attack). Hidden or off-spec lines are left out, as are spells only shown as to
---- come. Read with the calls installed Details core/gears.lua uses on this client (C_SpellBook.GetSpellBookItemType...).
 function ClientApi.BookSpells()
   local out = {}
   local book = C_SpellBook
@@ -80,7 +75,6 @@ function ClientApi.KnowsSpell(spellId)
   return false
 end
 
---- The spells of the stance bar's forms and stances (Cat Form, Battle Stance), in bar order: { { id, name } }.
 function ClientApi.StanceSpells()
   local out = {}
   if not (GetNumShapeshiftForms and GetShapeshiftFormInfo) then return out end
@@ -92,7 +86,6 @@ function ClientApi.StanceSpells()
   return out
 end
 
---- The spellbook window and whether it is the paged one with category tabs (Forever's); nil before it exists.
 function ClientApi.SpellBook()
   local frame = PlayerSpellsFrame and PlayerSpellsFrame.SpellBookFrame
   if frame then return frame, frame.CategoryTabSystem ~= nil and frame.PagedSpellsFrame ~= nil end
@@ -100,8 +93,6 @@ function ClientApi.SpellBook()
   return nil
 end
 
---- Calls fn() once the spellbook window exists, or once Blizzard_PlayerSpells loaded without one (the game loads it
---- the first time the spellbook opens).
 function ClientApi.OnSpellBookLoaded(fn)
   if ClientApi.SpellBook() or ClientApi.AddOnLoaded("Blizzard_PlayerSpells") then return fn() end
   local watcher = CreateFrame("Frame")
@@ -116,9 +107,6 @@ end
 
 local SPELLBOOK_EVENTS = { "Show", "Hide", "DisplayedSpellsChanged" }
 
---- Calls fn() whenever the paged spellbook shows, hides, resizes, changes the spells it shows or turns a page:
---- its EventRegistry events (WhatsTraining listens to these rather than hooking functions), and the page buttons
---- and mouse wheel (as EllesmereUI re-skins after them).
 function ClientApi.OnSpellBookChange(book, fn, owner)
   if EventRegistry then
     for _, event in ipairs(SPELLBOOK_EVENTS) do
@@ -135,8 +123,6 @@ function ClientApi.OnSpellBookChange(book, fn, owner)
   if paged then paged:HookScript("OnMouseWheel", fn) end
 end
 
---- The spell entries the paged spellbook shows now: { { button, name, unlearned } }, `button` the icon. Headers
---- and spacers (no HasValidData) are left out; an entry showing its RequiredLevel line is a spell to come.
 function ClientApi.SpellBookItems(book)
   local out = {}
   local paged = book and book.PagedSpellsFrame
@@ -155,8 +141,6 @@ function ClientApi.SpellBookItems(book)
   return out
 end
 
---- The paged spellbook's state: the category tab selected, whether its search box has the keyboard, and the frame
---- a tab of Tauracle's goes beside (installed WhatsTraining's own launcher when shown, else the category tabs).
 function ClientApi.SpellBookState(book)
   local tabs = book.CategoryTabSystem
   local search = book.SearchBox

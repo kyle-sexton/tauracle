@@ -9,13 +9,8 @@ local APP = "Tauracle"
 
 local WindowView = {}
 
---- A button's width for a label `textWidth` wide: the usual width, or wider to fit the label.
 function WindowView.ButtonWidth(textWidth) return math.max(BUTTON_W - 6, math.ceil(textWidth or 0) + 24) end
 
---- The rows a list of sections draws, top to bottom: { kind = "heading" | "search" | "spell" | "line" | "actions" |
---- "input" | "choice", ... }. A section's spells come before its lines; plain buttons share rows of three; a button
---- with an input takes its own row. With widthOf(label) (its text's width) and the `room` across, each actions row
---- holds its buttons' `widths`, fitted to their labels, and starts a new row when the next button would not fit.
 function WindowView.Rows(sections, widthOf, room)
   local rows = {}
   for i, s in ipairs(sections) do
@@ -474,9 +469,6 @@ local function drawRows(canvas, rows)
   return y
 end
 
---- Draws `sections` (headings, lines, spell rows and the search box) down any frame: `canvas` is { content, width,
---- onFilter? = fn(text) }, given a pool of its own here. The spellbook's page draws the window's spell list so.
---- Keeps the search box's focus through the redraw. Returns the height drawn.
 function WindowView.Draw(canvas, sections)
   canvas.pools = canvas.pools or {}
   local search = canvas.pools.search and canvas.pools.search[1]

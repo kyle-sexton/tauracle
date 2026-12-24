@@ -1,9 +1,3 @@
--- The game's spellbook, Tauracle's side of it: a "What can I train?" tab beside the category tabs that covers the
--- pages with the window's Training list (Models.SpellbookPage through WindowView.Draw: the same rows, hover, Shift-
--- click and right-click), and a glow on each learned spell no action bar holds. A spellbook without category tabs
--- gets a button that opens the window's Training tab instead. The path taken is journaled (spellbook-training).
--- Every frame is Tauracle's own: nothing is added to the spellbook's tab system and no spell button's script is
--- touched, so the game's own clicks stay as they were.
 local _, ns = ...
 
 local api = ns.ClientApi

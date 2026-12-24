@@ -7,8 +7,6 @@
 -- loads: addon/Tauracle/Kernel/Plan.lua
 -- loads: addon/Tauracle/Features/Travel/Flights.lua
 
--- The flight paths the character lacks, for the route's "Get the flight path" step: the faction's flight masters
--- (QuestieDB's flight master flag, friendlyToFaction) whose paths the character does not know.
 local ns = __addon_ns
 local api = ns.ClientApi
 local F = ns.Flights

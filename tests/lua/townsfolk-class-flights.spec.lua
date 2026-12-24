@@ -14,8 +14,6 @@
 -- loads: addon/Tauracle/Features/Quests/Townsfolk.lua
 -- loads: addon/Tauracle/Features/Travel/Flights.lua
 
--- Moonglade's flight master pins: QuestieDB marks Bunthen Plainswind and Silva Fil'naveth friendly to both factions,
--- but each flies only druids of one faction, so the pin shows to that faction's druids only.
 local ns = __addon_ns
 local api = ns.ClientApi
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)

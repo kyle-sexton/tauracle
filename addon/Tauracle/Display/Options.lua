@@ -7,13 +7,6 @@ local FOREVERDB_CREDIT = "Data from ForeverDB.net (https://foreverdb.net)"
 local TARGETS =
   { { value = "account", label = "All characters" }, { value = "character", label = "This character only" } }
 
---- { target, groups = { { name, options = { { key, kind?, label, description, value, choices?, status, note, useAccount } }, reset } },
---- actions }: the "Change settings for" choice (`target`, "account" unless given), groups in menu order, each with
---- its "Reset this group" action, and the menu-wide actions in button order. Each value is the target's: at All
---- characters the account's (or the default), at This character only what this character sees; there an option
---- this character overrides carries the note "(this character)" and its "Use account setting" action. A switch has
---- no kind; a "set" option's value is { [key] = true } over its choices { [key] = label }; a "choice" option's is
---- one value of its choices { { value, label } }. An option with a shown() test is listed only while it holds.
 function OptionsView.Model(settings, target)
   target = target or "account"
   local groups = {}

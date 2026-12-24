@@ -17,8 +17,6 @@
 -- loads: addon/Tauracle/Display/RouteLine.lua
 -- loads: addon/Tauracle/Display/Arrow.lua
 
--- Audit finding 9: "440 xp +2" read as bonus experience. The line shows the step's open quests' experience summed, and
--- the count after it says it counts the step's other actions.
 local ns = __addon_ns
 local api = ns.ClientApi
 api.Now = function() return 1 end

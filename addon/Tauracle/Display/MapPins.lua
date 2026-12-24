@@ -1,18 +1,3 @@
--- The only code that draws on the world map and minimap. Slices hand it pins by layer; one pin per key, so a spot
--- two sources both know shows once (Brief AC2), and pins of any layers that stand within MERGE_RADIUS of each other
--- on one map draw as one pin whose tooltip lists them all (T17), the layer earliest in LAYER_ORDER in front.
--- Pin = { key, point = MapPoint, label, title?, lines? = { { text, r?, g?, b?, once? } } (or a function that returns them, run
--- on the first hover), icon?, dot? = { r, g, b } (a small round dot of that color instead of the icon), collapse?
--- (a merged tooltip lists its repeats once, MapPins.TooltipLines), noSource? (ignored: no pin shows a source line),
--- minimap?, world?
--- (false: minimap only), spread? (shows on every zone map that holds its spot and on the continent, as a route step), dim? (drawn half transparent), menu? (a function returning the right-click choices,
--- { { text, run } }, MapPins.Menu), provenance }.
--- World-map pins show on their own zone map only, never on the continent or world maps (T16), except a pin that
--- spreads; a minimap pin shows
--- only between MINIMAP_NEAR and MINIMAP_FAR yards from the player, where the game's own tracking dot has not taken
--- over (as GatherLite's minimap module does). Pins from an untrusted source carry the unverified mark.
--- Highlight(key) marks the drawn pins whose key, or a merged pin's key, is `key` or starts with it, across redraws.
--- SetLines(layer, lines) draws paths on the world map while it shows the path's own map; the minimap gets no lines.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -213,8 +198,6 @@ function hbdRenderer:Draw(layer, pin)
   end
 end
 
---- How many of `layer`'s world-map pin frames show now: HereBeDragons parents each to a pin on the open world map's
---- canvas, so a frame is visible only while the map shows it.
 function hbdRenderer:Shown(layer)
   local n = 0
   for _, frame in ipairs(self.used[layer] or {}) do
@@ -223,7 +206,6 @@ function hbdRenderer:Shown(layer)
   return n
 end
 
---- Shows or hides a drawn pin's minimap icon (MapPins:UpdateMinimap decides by distance).
 function hbdRenderer:SetMinimap(layer, pin, shown)
   local pins = api.Library(PINS_LIB)
   if not pins then return end
@@ -460,10 +442,8 @@ function MapPins:UpdateMinimap(yardsTo)
   end
 end
 
---- The world-map pins of `layer` showing on the open world map now; 0 while it is closed.
 function MapPins:Shown(layer) return self.renderer.Shown and self.renderer:Shown(layer) or 0 end
 
---- The minimap pins of `layer` shown now.
 function MapPins:MinimapCount(layer) return (self.minimapCounts or {})[layer] or 0 end
 
 function MapPins:OnMinimapCount(layer, fn)

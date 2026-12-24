@@ -68,8 +68,6 @@ function Pins.For(step, ctx, convert, provenance)
   return pins, lines
 end
 
---- The pin of the class quest the route leaves for later (Route:Current's `later`, RoutePort.Priority) at its quest
---- giver (or finisher), dimmed, on the world map only; {} with none or no point known.
 function Pins.Later(later, provenance)
   if not (later and later.point) then return {} end
   return {
@@ -86,8 +84,6 @@ function Pins.Later(later, provenance)
   }
 end
 
---- Marks the current route step, and the class quest left for later, on the maps, or clears the marks (no step, or the
---- switch off).
 function Pins:Refresh()
   local route = ns.Facade.Route
   local current = ns.Features:IsOn("routePins") and route and route:Current() or nil

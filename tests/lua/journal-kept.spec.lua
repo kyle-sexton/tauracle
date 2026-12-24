@@ -3,8 +3,6 @@
 -- loads: addon/Tauracle/Kernel/Journal.lua
 -- loads: tests/lua/support/Journal.lua
 
--- D43: route steps, route mark moves and level-ups outlive the shared cap, each up to its own count, so the route audit
--- can be repeated from the Journal.
 local ns = __addon_ns
 ns.ClientApi.Now = function() return 1 end
 

@@ -129,8 +129,6 @@ local function spellSections(sections, list)
   end
 end
 
---- The spell list both the window's Training tab and the spellbook's page draw: spellSections, then the learned
---- spells no action bar holds (`unplaced`, TrainingSpellbook.Read: { { id, name } }), when there are any.
 function Models.SpellList(list, unplaced)
   local sections = {}
   spellSections(sections, list)
@@ -144,7 +142,6 @@ function Models.SpellList(list, unplaced)
   return sections
 end
 
---- The spellbook's "What can I train?" page: SpellList, then a line naming what its clicks do.
 function Models.SpellbookPage(list, unplaced)
   local sections = Models.SpellList(list, unplaced)
   sections[#sections + 1] = {
@@ -155,13 +152,6 @@ function Models.SpellbookPage(list, unplaced)
   return sections
 end
 
---- Training: the spell list (Training:List, as WhatsTraining's "What can I train?": Section.search = { value } is a
---- search box; Section.spells = { { spellId, icon?, text, right, note?, tooltip = { string }, uiMapId?, trainer? (a
---- trainer teaches it) } } with
---- `tone` "now" | "soon" | "later"), then `training`'s sections (Training:Extras), then the talent plan ("> " marks
---- the first plan step the talents lack) under how many points are unspent: with none, that step is one the
---- player's spent points passed over. `spend` (Talents:SpendAction) is the plan's one-click Spend button. `unplaced`
---- (Models.SpellList) adds the spells not on the bars under the list.
 function Models.Training(training, talentLines, unspent, spend, list, unplaced)
   local sections = list and Models.SpellList(list, unplaced) or {}
   for _, s in ipairs(training) do
@@ -458,7 +448,6 @@ function Models.Log(entries, kind, clock)
   }
 end
 
--- What Tauracle is and whose work it builds on, as the licenses ask (GPL notices, ForeverDB's visible link). Text only.
 Models.ABOUT = {
   "Tauracle advises your leveling (the route, quests, gear, training and talents) and acts for you only through the automations in its settings, each with its own switch. "
     .. "This page is the last section of the Tools tab in the Tauracle window, opened from its minimap button or /taur.",
@@ -472,8 +461,6 @@ Models.ABOUT = {
   "Gathering nodes: GatherLite by Wuild (MIT).",
 }
 
---- Tools: the report, a button for every command, each source's state ({ { id, status } }), the game API probe, the
---- learned spots (spots = { own, caves, shared, agreed }, when known), and last, About Tauracle and its credits.
 function Models.Tools(report, sources, spots)
   local sections = withReport(report)
   add(sections, "Commands", {}, {

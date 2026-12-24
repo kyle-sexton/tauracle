@@ -7,11 +7,6 @@
 -- loads: addon/Tauracle/Kernel/Plan.lua
 -- loads: addon/Tauracle/Features/Travel/Flights.lua
 
--- Which flight master a character flies from, by faction, class and the paths it knows, on QuestieDB's own rows for
--- Moonglade (every one flagged a flight master) and the taxi nodes around it. Bunthen Plainswind and Silva Fil'naveth
--- are not taxi nodes: each flies only druids of one faction, by gossip, to one city, with no path to learn (RXPGuides'
--- Forever guides: Horde-12-22_Barrens.lua `step << Druid` .target Bunthen Plainswind .fly Thunder Bluff;
--- Alliance-11-20.lua `step << Druid` .target Silva Fil'naveth .fly Teldrassil).
 local ns = __addon_ns
 local api = ns.ClientApi
 local F = ns.Flights

@@ -229,9 +229,6 @@ function Training:Price(spells)
   return best and best.price or base, best, base
 end
 
---- The one cost every training surface states for `spells`: "6 skills, 2g 43s at Thunder Bluff", the price where the
---- best trainer reputation discount applies (Price), named by the discounting city or faction. `full` adds the price
---- without the discount when it differs: "(2g 70s without the reputation discount)". Returns the text and the price.
 function Training:CostLabel(spells, full)
   local price, at, base = self:Price(spells)
   local text = string.format("%d %s, %s", #spells, #spells == 1 and "skill" or "skills", money(price))
@@ -242,10 +239,6 @@ function Training:CostLabel(spells, full)
   return text, price
 end
 
---- The class spells a quest teaches the player's race, reachable at `level`, not known and not ignored, whose
---- quest is not done: { spellId, level, quests, uiMapIds, gates } sorted by level; `gates` lists the trainer spells
---- of this and the next two levels that wait on it. A spell the player knows a better one for is left out, and the
---- Journal entry `trainer-skip` (why "superseded", spells "<id>><better id>; ...") says so each time that set changes.
 function Training:QuestTaught(level)
   level = level or api.PlayerLevel() or 0
   if api.SpellBookUnread() then return {} end
@@ -688,8 +681,6 @@ local function sectionsOf(self, d, extrasOnly)
   return sections
 end
 
---- /taur train's sections: everything the trainers, quests and vendors can teach at `level` (the player's when nil),
---- the next two levels and the costs, as { { title, lines } }. The Training tab shows List and Extras instead.
 function Training:Sections(level) return sectionsOf(self, collect(self, level or api.PlayerLevel() or 0)) end
 
 function Training:Report()
@@ -761,13 +752,6 @@ local function questEntries(self, taught, index, key)
   return out
 end
 
---- The Training tab's spell list at `level` (the player's when nil): { level, filter, total = the price of the trainer
---- spells available now (labeledCost), groups = { { id = "now" | "soon" | "later", title, rows } } }, empty groups left
---- out. A row is { spellId, name, subtext? ("Rank 2", "Shapeshift"), icon?, level, cost?, price? (cost as text), notes,
---- quest?, where? and uiMapId? (where its quest starts) }, sorted by level then name. Available Now holds the due
---- spells and quest-taught ones of this level or below; Coming Soon the next two levels; Not Yet Available the rest,
---- and the spells that wait on a spell or talent the character lacks. Known, ignored and pet spells are left out.
---- `filter` keeps the rows whose name holds it, any case, as plain text.
 function Training:List(level, filter)
   level = level or api.PlayerLevel() or 0
   local class = api.PlayerClass()
@@ -804,11 +788,8 @@ function Training:List(level, filter)
   return out
 end
 
---- The Training tab's sections below the spell list: profession ranks, weapon skills and pet tomes.
 function Training:Extras(level) return sectionsOf(self, collect(self, level or api.PlayerLevel() or 0, true), true) end
 
---- { [name] = name } for the ignore list in the menu: the spells due or coming in two levels, by name so every
---- rank, and every name already on the list. Names only, as AceConfig sorts the keys.
 function Training:IgnoreChoices()
   local out = {}
   for _, s in ipairs((self:Rows(nil, 2))) do

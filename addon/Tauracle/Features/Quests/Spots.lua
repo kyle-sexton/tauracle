@@ -60,7 +60,6 @@ end
 
 local session = {}
 
---- An account table in the settings store, made on first use; a session table before the store is bound.
 function Spots.Stored(name)
   local settings = ns.Settings
   if not settings.adapter then
@@ -78,7 +77,6 @@ end
 function Spots:Own() return Spots.Stored("learnedSpots") end
 function Spots:OwnEntrances() return Spots.Stored("caveEntrances") end
 
---- Drops the entries of `own` with the oldest `field` (default "t", a time) until at most `cap` are left.
 local function dropOldest(own, cap, field)
   field = field or "t"
   local count, oldestKey, oldest = 0, nil, nil

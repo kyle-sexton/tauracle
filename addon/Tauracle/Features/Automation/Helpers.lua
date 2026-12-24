@@ -15,8 +15,6 @@ local function hearthTakesPlayerThere(text)
   return not (automation.SamePlace(bound, api.ZoneText()) or automation.SamePlace(bound, api.SubZoneText()))
 end
 
---- The current route step's item: the `.use` item in the bags, else the hearthstone on a hearth step; then the line's
---- text and the step's quest, for the bar's tooltip.
 function Helpers.ButtonItem(window, ctx, count)
   local hearth
   for _, item in ipairs(window or {}) do
@@ -39,8 +37,6 @@ function Helpers.ButtonItem(window, ctx, count)
   return nil
 end
 
---- How far each quest's nearest open objective is from the player: { [questId] = squared map distance }, counting only
---- objective points on the player's map (`open` as QuestObjectives:Open returns it).
 function Helpers.Distances(open, uiMapId, x, y)
   local out = {}
   if not (uiMapId and x and y) then return out end
@@ -56,14 +52,6 @@ function Helpers.Distances(open, uiMapId, x, y)
   return out
 end
 
---- The bags' usable quest items in bar order, cut to `input.limit`, then how many there were before the cut. Each
---- { itemId, questId, title, role, text }: role "route" for the route step's item (always first), "source",
---- "objective" or "spell" for an item QuestieDB ties to a quest in the log and the client gives a use spell, "log" for
---- the quest log's own usable item, "start" for an item that starts a quest not yet done or taken (no use spell
---- needed: using it opens the quest). Quest items come by their quest's nearest open objective, then log order, then
---- quest starters. A `special` item of a quest in `tracker` (api.TrackerQuests: it has a tracker button) stays off unless
---- `showTracked`, the route's never. `input`: { bag, log, special = api.QuestLogSpecialItems(), tracker, route?, questItems,
---- startQuest(itemId), questName(questId), completed(questId), distance(questId), hidden, showTracked, limit }.
 function Helpers.QuestItems(input)
   local bag, inLog, logOrder, tracked = {}, {}, {}, {}
   for _, b in ipairs(input.bag or {}) do
@@ -143,8 +131,6 @@ local DO = {
   log = "The quest log names it as this quest's item: click it where the objective is.",
 }
 
---- The lines under a bar button's item tooltip: the quest it is for and what to do, the quest log's open objectives
---- (`todo`), and how to hide it.
 function Helpers.TipLines(entry, todo)
   local lines = {}
   if entry.role == "start" then
@@ -254,7 +240,6 @@ local function objectivesLeft(questId)
   return out
 end
 
--- Button 1 keeps the old single button's name, so a /click TauracleQuestItemButton macro or binding still works.
 local function button(i)
   local f = bar()
   if Helpers.buttons[i] then return Helpers.buttons[i] end
@@ -298,8 +283,6 @@ function Helpers.Key(list)
   return table.concat(parts, ",")
 end
 
---- Puts `list` (QuestItems' entries) on the bar's secure buttons, left to right, and hides the bar when it is empty.
---- Only the left button uses the item ("type1"): a right-click resolves to no action and hides the item instead.
 function Helpers:ShowItems(list)
   if api.InCombat() then return false end
   local f = bar()
@@ -377,7 +360,6 @@ end
 
 local WHERE = "right of the step frame unless you dragged it"
 
---- The Now tab's line about the bar: what it shows and where it is, or that it is off and where to turn it on.
 function Helpers.NowLines(on, list, total, nameOf)
   if not on then return { "Quest item bar: off. Turn it on below or in Settings, Automation, Quest item bar." } end
   if #list == 0 then

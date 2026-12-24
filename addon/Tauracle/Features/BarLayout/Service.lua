@@ -1,17 +1,3 @@
--- Bar layout slice, the pure part: from the bars, the spellbook and the plan's macros, where each role spell belongs
--- (data/research/bar-roles.json, through Generated/Plan.lua barRoles). It only proposes: Features/BarLayout/Preview.lua
--- shows the proposal and writes nothing to the bars.
---
--- It places and moves role spells only. On the main bar and each form or stance page, keys 1 to 5 hold their role
--- (KEYS; a plan macro on its key holds it, a shared spell such as Attack only on a page with no spell of its own of that
--- role), and on a form or stance page whose TAUR macros cast spells, keys 6 to 10 hold the spells those macros cast.
--- Every other action stays where it is. One leaves its slot only when a role spell needs that exact slot: it moves to
--- the nearest empty slot of the same bar, and the preview says so; with none, the role spell is not placed. No action
--- leaves its bar: a role spell wanted on another page is placed there by id, its button here kept. An entry's
--- specPages (spec tab -> page keys) replace its pages for that spec only (Protection's Charge on the Defensive Stance
--- page). A known
--- role spell of a key a plan macro holds, which no macro of the page casts and no button the page shows has, is not
--- placed either, and the preview names it. Pages not laid out (13-24, a form the character lacks) are untouched.
 local _, ns = ...
 
 local Layout = {}
@@ -110,11 +96,6 @@ local function lookup(index, name)
   end
 end
 
---- What the plan's macros cast, by macro name (name -> true): {id} and {form:id}; of a choice {a|b} the first known;
---- an optional {?id} when known; Attack for /startattack. Items, food and {buff} cast no spell by name.
---- Also, by macro name, the same spells in the order the body casts them (Attack aside), each once; and every known
---- spell the body names, of a choice each one (Rip beside Ferocious Bite), in body order, each once.
---- env: known(id), spellName(id).
 function Layout.Casts(macros, env)
   local out, order, named = {}, {}, {}
   for _, m in ipairs(macros or {}) do
@@ -209,8 +190,6 @@ local function macroPages(pages, m, knownId, dropped)
   return targets
 end
 
---- The slots each plan macro with a key takes in the layout (name -> { slot }), the ones combat setup keeps it on.
---- knownId(id) tells the forms and stances the character has.
 function Layout.MacroSlots(roles, class, plan, knownId, dropped)
   local cls, out = classOf(roles, class), {}
   local pages = laidOut(cls, knownId)
@@ -225,8 +204,6 @@ function Layout.MacroSlots(roles, class, plan, knownId, dropped)
   return out
 end
 
---- The label of a slot: a laid-out page's own ("Cat Form bar 3", "Battle Stance bar 1"), else CombatSetup's with the
---- class's pages.
 function Layout.Label(s, slot)
   local p = s and s.laid and type(s.laid[slot]) == "table" and s.laid[slot]
   if p then return p.label .. " " .. ((slot - 1) % BUTTONS_PER_BAR + 1) end
@@ -867,13 +844,6 @@ local function report(s)
   }
 end
 
---- The proposal: { slots (laid out), proposed (slot -> action), current, changes ({ slot, from, to }), keeps,
---- notPlaced ({ name, why }), left ({ slot, name, untouched }: on a page not laid out), placedAt (name -> its first
---- slot), moved (slot -> the slot what held it moves to), onKey ({ name, by, key }: a spell a key-bound macro casts),
---- casts ({ macro, key, spells = { { name, slots } } }), new ({ name, rank }: known since input.seen), pages }.
---- input: roles, class, spec (talent tab name), mode (play profile, Index), actions (slot -> { kind, id, name }),
---- known ({ name | { name, id } }), knownId(id), macros (name -> true), plan (the plan's macros), casts, castOrder and
---- castNames (Casts), bound (macro name -> key label), seen (name -> id | true, the spellbook at the last preview).
 function Layout.Propose(input)
   local s = newState(input)
   coverage(s)
@@ -890,12 +860,6 @@ local function exact(a, b)
 end
 Layout.Same = exact
 
---- The writes that turn each listed slot's `from` into its `to` (changes: { slot, from, to }, a proposal's changes),
---- touching no other slot, in order: { op = "move", from, to }, { op = "clear", slot }, { op = "place", slot, action }.
---- What one listed slot leaves and another wants moves there; a spell is cleared and placed again by id only to break
---- a swap or change its rank; a macro or item is cleared only when nothing else frees a slot, a mount only from a slot
---- that is to end empty; nothing else is ever cleared. Also the listed slots it cannot reach (`stuck`): those stay as
---- they are. idOf(name): a spell's id when the wanted action has none.
 function Layout.Steps(changes, idOf)
   local bars, wanted, order, ops = {}, {}, {}, {}
   for i, c in ipairs(changes) do
@@ -957,9 +921,6 @@ function Layout.Steps(changes, idOf)
   return ops, stuck
 end
 
---- Undoing an apply from its record ({ slots, before, after }: slot -> action) and actionAt(slot) now: the changes
---- that put back each slot nobody changed since; the slots changed since (`changed`, left as they are); and the slots
---- left holding what the apply moved there from a slot changed since (`kept`), so Undo never takes it off the bars.
 function Layout.UndoChanges(record, actionAt)
   local changes, changed, kept, since = {}, {}, {}, {}
   for _, slot in ipairs(record.slots) do

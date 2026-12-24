@@ -1,8 +1,3 @@
--- What the game itself says each quest needs, the top source for a quest's objectives: when a quest is in the log
--- and its objective list (type, text, count needed) differs from the stored one, or none is stored, the record is
--- written again. Kept per account in the settings store beside the learned spots (Features/Quests/Spots.lua),
--- 2,000 quests at most, the one seen longest ago dropped. tools/observed.mjs reads it into data/observed/quests.json.
--- Record = { questId, objectives = { { type, text, numRequired } }, poi = { uiMapId, x, y } | nil, seenAt }
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -18,7 +13,6 @@ local function bare(text)
   return (string.gsub(text, "[%s:]+$", ""))
 end
 
---- The objectives of a quest in the log as the record keeps them, in the game's order.
 function Observed.Objectives(questId)
   local out = {}
   for i, o in ipairs(api.QuestObjectives(questId)) do
@@ -38,7 +32,6 @@ local function same(a, b)
   return true
 end
 
---- At login the game gives each objective before its name or type is loaded; recording incomplete rows rewrites records twice.
 local function settled(questId, objectives)
   if not api.QuestDataLoaded(questId) then return false end
   for _, o in ipairs(objectives) do
@@ -47,7 +40,6 @@ local function settled(questId, objectives)
   return true
 end
 
---- Records each quest in the log whose objective list is new or changed, once the game has loaded it.
 function Observed:Scan()
   local store, uiMapId, wrote = self:Store(), nil, false
   for _, questId in ipairs(api.QuestLogIds()) do
@@ -113,7 +105,6 @@ function QuestLog:Write()
   end
 end
 
---- Writes now, or once WAIT seconds after the last write when one was that recent.
 function QuestLog:Request()
   if self.pending then return end
   if self.lastAt and api.Now() < self.lastAt + self.WAIT then

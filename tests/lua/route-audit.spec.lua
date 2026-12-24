@@ -6,11 +6,6 @@
 -- loads: addon/Tauracle/Features/Route/Guide.lua
 -- loads: tests/lua/support/RouteSteps.lua
 
--- The overnight route audit's rules (owner decisions D46-D49, status.md; audit findings 2, 3, 5, 6, 7): the absent
--- giver, Realign by experience over travel, open objectives on the way, the quests the route will act on, and the walk
--- passing a mostly gray guide. Expected values are the decisions' own numbers (40 yd, 15 s, more than half) and small
--- routes worked by hand; quest flags come from QuestieDB's rows for the Turok quests (data/quests: 6641 Vorsha the
--- Lasher flags 2, special 2; 6562 Trouble in the Deeps flags 8, special 0).
 local ns = __addon_ns
 local Port = ns.RoutePort
 

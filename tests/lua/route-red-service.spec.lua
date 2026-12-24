@@ -43,10 +43,6 @@
 -- loads: addon/Tauracle/Features/Route/Service.lua
 -- loads: addon/Tauracle/Features/Route/Choices.lua
 
--- D51 through the route service on tests/fixtures/route/Route.lua's "1-6 Mulgore" guide (read by hand: #2 accepts 747,
--- #3 accepts 752, #4 and #5 are for warriors, #6 completes with the next, #7 turns in 752 and accepts 753), with 752 put
--- at level 5: at level 1 it is 4 above the player (red), at level 2 it is 3 above (kept); the giver of 747 (level 1) asks for level 2. The player stands nowhere the
--- map can place (no world position), so no stop is a short detour and a red accept back comes on the Later: line.
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi

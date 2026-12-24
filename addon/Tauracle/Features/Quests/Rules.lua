@@ -221,13 +221,8 @@ function Rules.TagSuffix(tag) return SUFFIX[tag or 0] or "" end
 
 function Rules.LevelTag(level, tag) return "[" .. tostring(level or "?") .. Rules.TagSuffix(tag) .. "] " end
 
--- Forever's lowest quest XP share, in tenths: a quest far below the player still pays half (installed Questie
--- QuestieXP.lua:67-77, "On Forever the fractions are 100% 80% 60% 50%"; 13 measured turn-ins, tests/lua/quest-rules.spec.lua).
 Rules.XP_FLOOR = 5
 
---- The experience a quest gives at `playerLevel`: the base XP times the level penalty (2 * (questLevel - playerLevel)
---- + 20, kept within `floor` (default XP_FLOOR) ..10, over 10), rounded as the server rounds it; 0 at maxLevel.
---- Dungeon quests paid more than this in the two turn-ins measured; that is not modeled until more confirm it.
 function Rules.Xp(base, questLevel, playerLevel, maxLevel, floor)
   if not base or base <= 0 or not questLevel or questLevel <= 0 then return 0 end
   if playerLevel >= (maxLevel or 60) then return 0 end
@@ -277,9 +272,6 @@ local function money(copper)
   return table.concat(parts, " ")
 end
 
---- Whether a quest is gray for the player: the game's own difficulty for it when the client gives one
---- (ClientApi.QuestDifficulty, as installed Questie prefers it: "level-based estimates can disagree"), else its level
---- below playerLevel minus `greenRange` (default the game's, else 5). A quest of unknown level is never gray by level.
 function Rules.IsGray(questId, questLevel, playerLevel, greenRange)
   local difficulty = questId and api.QuestDifficulty and api.QuestDifficulty(questId)
   if difficulty then return difficulty == "trivial" end

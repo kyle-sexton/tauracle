@@ -14,8 +14,6 @@
 -- loads: tests/lua/support/JournalRows.lua
 -- loads: tests/lua/support/Globals.lua
 
--- D44: each turn-in journals what the quest paid beside what Tauracle predicted, so the dungeon multiplier and any
--- other gap can be confirmed from the Journal (node tools/journal.mjs --kind quest-xp).
 local ns = __addon_ns
 local api = ns.ClientApi
 local account = {}
