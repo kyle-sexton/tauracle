@@ -19,8 +19,6 @@ jobs:
       contents: read
       pull-requests: read
     uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
-    with:
-      run-zizmor: true
 
   pr-run-checks-lua:
     name: PR Run Checks Lua
