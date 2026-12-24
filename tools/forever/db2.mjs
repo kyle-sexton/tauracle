@@ -609,10 +609,15 @@ function readOptions() {
   const ids = values.ids ? values.ids.split("-").map(Number) : undefined;
   if (ids && (ids.length !== 2 || ids.some((n) => !Number.isInteger(n))))
     throw typed("USAGE", "--ids takes a-b");
+  if (values.max !== undefined && !/^[1-9]\d*$/.test(values.max))
+    throw typed(
+      "USAGE",
+      `--max '${values.max}' is not a whole number of 1 or more; correct it, or leave --max out to write every record`,
+    );
   return {
     types,
     ids,
-    max: values.max ? Number(values.max) : undefined,
+    max: values.max === undefined ? undefined : Number(values.max),
     config: values.config,
     out: values.out,
     product: values.product,

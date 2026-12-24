@@ -550,14 +550,29 @@ test("records are deterministic: a second build of the same CSVs writes identica
   );
 });
 
+const db2 = (...args) =>
+  spawnSync(
+    process.execPath,
+    [join(repoRoot, "tools", "forever", "db2.mjs"), "--dry-run", ...args],
+    { encoding: "utf8" },
+  );
+
 test("refuses --config without a path instead of reading the default one, and an option it does not have", () => {
-  const script = join(repoRoot, "tools", "forever", "db2.mjs");
-  const db2 = (...args) =>
-    spawnSync(process.execPath, [script, "--dry-run", ...args], { encoding: "utf8" });
   const noPath = db2("--config");
   assert.equal(noPath.status, 1);
   assert.match(noPath.stderr, /^db2 failed code=ERR_PARSE_ARGS_INVALID_OPTION_VALUE /);
   const unknown = db2("--types", "item");
   assert.equal(unknown.status, 1);
   assert.match(unknown.stderr, /^db2 failed code=ERR_PARSE_ARGS_UNKNOWN_OPTION /);
+});
+
+test("refuses a --max that is not a whole number of 1 or more, instead of writing every record", () => {
+  for (const max of ["ten", "0", "1.5", ""]) {
+    const refused = db2("--max", max);
+    assert.equal(refused.status, 1, max);
+    assert.ok(
+      refused.stderr.startsWith(`db2 failed code=USAGE reason="--max '${max}' is not`),
+      max,
+    );
+  }
 });
