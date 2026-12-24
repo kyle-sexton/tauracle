@@ -595,7 +595,7 @@ export function pickResearch(
   return { research: tracked, path: trackedPath, from: "tracked" };
 }
 
-const PLAN_ROWS = String.raw`
+const PLAN_ROWS = `
 __plan = { refreshedAt = ns.GeneratedPlan and ns.GeneratedPlan.refreshedAt, rows = {} }
 for c, byClass in pairs(ns.GeneratedPlan and ns.GeneratedPlan.plans or {}) do
   for s, p in pairs(byClass) do __plan.rows[#__plan.rows + 1] = { key = c .. ":" .. s, asOf = p.researchAsOf } end

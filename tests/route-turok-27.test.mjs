@@ -25,7 +25,7 @@ const missing = [routeFile, questDir, XP_FILE].filter((f) => !existsSync(f));
 const MARK = "17-22 Stonetalon/Barrens/Ashenvale#268";
 const BEFORE = "26-30 Ashenvale / Thousand Needles#123";
 
-const WALK = String.raw`
+const WALK = `
 local P, R = __addon_ns.RoutePort, __addon_ns.QuestRules
 local levels, xp, inLog, complete = __levels, __xp, {}, {}
 for _, q in ipairs(__log) do inLog[q.id], complete[q.id] = true, q.complete == true end

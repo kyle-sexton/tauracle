@@ -33,7 +33,7 @@ const TOC = "QuestieDB_Forever.toc";
  * CBOR (RFC 8949) and deflate. `bit`, `unpack` and `loadstring` are the Lua 5.1 names the game has and Lua 5.4 lacks.
  * Every other undefined global read lands in __missing.
  */
-const STUBS = String.raw`
+const STUBS = `
 unpack = table.unpack
 loadstring = load
 local function int(n) return math.tointeger(n) or error("bit: " .. tostring(n) .. " is not an integer", 2) end
@@ -233,7 +233,7 @@ export const SOURCE_FILES = [
   "Features/Quests/Dump.lua",
 ];
 
-const HOST = String.raw`
+const HOST = `
 __tauracle_said, __tauracle_errors, __tauracle_frames = {}, {}, {}
 local ns = __tauracle
 local api = ns.ClientApi
@@ -245,7 +245,7 @@ ns.Notices = { Say = function(_, text) __tauracle_said[#__tauracle_said + 1] = t
 ns.Events = { On = function() end }
 `;
 
-const questSources = (adapter, setup = "") => String.raw`
+const questSources = (adapter, setup = "") => `
 local ns = __tauracle
 ${setup}
 local port = ns.SourceAdapters.${adapter}.provides.QuestSource
@@ -293,7 +293,7 @@ export async function loadAdapter(
   await lua.doString(questSources("QuestieDB"));
 }
 
-const DRIVER = String.raw`
+const DRIVER = `
 local frames = __tauracle_frames
 __tauracle.QuestDump:Start()
 local i = 1
@@ -331,7 +331,7 @@ export async function headlessDump({
   }
 }
 
-const GIVERS = String.raw`
+const GIVERS = `
 local dump, port = TauracleDump, __tauracle_quests
 local function add(id)
   if dump.npcs[id] then return end

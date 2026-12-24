@@ -23,7 +23,7 @@ const toLua = (v) =>
         .join(", ")} }`
     : JSON.stringify(v ?? null).replace("null", "nil");
 
-const gameStubs = (name) => String.raw`
+const gameStubs = (name) => `
 GetRealmName = function() return "Homerealm" end
 UnitFactionGroup = function() return "Horde" end
 GetLocale = function() return "enUS" end

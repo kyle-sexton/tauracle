@@ -9,7 +9,7 @@ import { loadAddon, loadRoute, PORT_FILES } from "./route-lua.mjs";
 const rxp = join(import.meta.dirname, "fixtures", "addons", "RXPGuides");
 const GUIDE = "20-23 Stonetalon";
 
-const CHAIN = String.raw`
+const CHAIN = `
 local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 20, game = "FOREVER", variant = "standard" }
 __out = {}
 for _, step in ipairs(__addon_ns.RoutePort.Chain(__route.guides, ctx)) do __out[#__out + 1] = { id = step.id, index = step.index } end

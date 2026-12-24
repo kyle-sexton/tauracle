@@ -131,7 +131,7 @@ const compiled = () =>
     areaToMap: new Map([[12, 1411]]),
   });
 
-const ASK = String.raw`
+const ASK = `
 local s = __tauracle.SourceAdapters.TauracleData.provides.QuestSource
 local q = s:Quest(10)
 local kinds = {}
@@ -341,7 +341,7 @@ const TOME_STORE = {
     ],
   ]),
 };
-const ASK_TOMES = String.raw`
+const ASK_TOMES = `
 local s = __tauracle.SourceAdapters.TauracleData.provides.QuestSource
 local mapped = {}
 for _, q in ipairs(s:QuestsOn(1411) or {}) do mapped[#mapped + 1] = q.id end
@@ -469,7 +469,7 @@ const CAULDRON_STORE = {
     ],
   ]),
 };
-const ASK_CAULDRON = String.raw`
+const ASK_CAULDRON = `
 local q = __tauracle.SourceAdapters.TauracleData.provides.QuestSource:Quest(585)
 __out = { starts = q.starts, ends = q.ends }
 `;

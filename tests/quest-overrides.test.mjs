@@ -178,7 +178,7 @@ const luaString = (s) => `[==[${s}]==]`;
 const load = (name, chunk) =>
   `assert(load(${luaString(chunk)}, ${luaString(`@${name}`)}))("Tauracle", __addon_ns)`;
 
-const QUEST_30 = String.raw`
+const QUEST_30 = `
 local ns = __addon_ns
 local function entity(rows)
   return { Get = function(id, key) return rows[id] and rows[id][key] end,
@@ -206,7 +206,7 @@ ns.Sources = registry
 ns.Facade.Quests = { InLog = function() return { registry:Ask("QuestSource", "Quest", 30) } end }
 `;
 
-const CHECKS_30 = String.raw`
+const CHECKS_30 = `
 local O = __addon_ns.QuestObjectives
 -- A tooltip line without the kind icon before it.
 local function said(pin) return (string.gsub(pin.lines[2][1], "^|T.-|t ", "")) end

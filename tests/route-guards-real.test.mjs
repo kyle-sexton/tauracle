@@ -24,7 +24,7 @@ const prerequisites = (faction) =>
     ]),
   );
 
-const WALK = String.raw`
+const WALK = `
 local Port, c = __addon_ns.RoutePort, __case
 local set = function(list) local s = {} for _, q in ipairs(list or {}) do s[q] = true end return s end
 local done, inLog, complete = set(c.done), set(c.inLog), set(c.complete)

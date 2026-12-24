@@ -92,7 +92,7 @@ export const FLIGHT_MASTER_TITLE =
 const LIBRARY = { quest: "Quest", npc: "Npc", object: "Object", item: "Item" };
 const OBJECT_NAMES = ["Mailbox"];
 
-const GATHER_LUA = (fields) => String.raw`
+const GATHER_LUA = (fields) => `
 local lib = LibQuestieDB
 local fields = ${luaValue(fields)}
 local library = ${luaValue(LIBRARY)}

@@ -11,7 +11,7 @@ import { globalAsJson } from "../lua.mjs";
 import { printLine } from "../print.mjs";
 import { compileQuests, FLIGHT_MASTER_TITLE, gatherQuestie, renderQuestsLua } from "./quests.mjs";
 
-const DRIVER = String.raw`
+const DRIVER = `
 local ns = __tauracle
 local a = ns.SourceAdapters.QuestieDB.provides.QuestSource
 local b = ns.SourceAdapters.TauracleData.provides.QuestSource

@@ -16,7 +16,7 @@ const skip = missing.length
   ? `missing ${missing.join(", ")} (node tools/data.mjs, tools/plan.mjs)`
   : false;
 
-const READ = String.raw`
+const READ = `
 local s = __tauracle.SourceAdapters.TauracleData.provides.QuestSource
 local function brief(list)
   local out = {}

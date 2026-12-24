@@ -44,7 +44,7 @@ const quests = () =>
     ]),
   );
 
-const WALK = String.raw`
+const WALK = `
 local ns, Port = __addon_ns, __addon_ns.RoutePort
 local Q, log, abandoned = __quests, __log, {}
 for _, id in ipairs(__abandoned) do abandoned[id] = true end

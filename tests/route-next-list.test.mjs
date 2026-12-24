@@ -34,7 +34,7 @@ const CASES = [
 
 const WANT = [`${HILLSBRAD}#12`, `${HILLSBRAD}#14`, `${HILLSBRAD}#15`];
 
-const WALK = String.raw`
+const WALK = `
 local P = __addon_ns.RoutePort
 __out = {}
 for _, c in ipairs(__cases) do

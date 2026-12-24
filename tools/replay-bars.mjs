@@ -214,7 +214,7 @@ function planLua(repo = repoRoot) {
   return renderPlanLua(plans, { barRoles });
 }
 
-const DRIVER = String.raw`
+const DRIVER = `
 local ns = __addon_ns
 local api = ns.ClientApi
 local r = __real

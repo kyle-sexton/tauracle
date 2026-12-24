@@ -9,7 +9,7 @@ import { skipIf } from "./skip-if.mjs";
 /** Taxi names the data times that no flight path is learned at. */
 const NO_MASTER = {};
 
-const READ = String.raw`
+const READ = `
 local ns = __addon_ns
 local F = ns.Flights
 TauracleCharacter = { mode = "fast", schema = 1, flights = { seen = true, known = { ["Grom'gol, Stranglethorn"] = true } }, route = {} }

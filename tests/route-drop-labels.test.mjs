@@ -145,7 +145,7 @@ test("dropped steps keep their labels: a step the compiler leaves out for its va
   assert.deepEqual(view(guide), [{ q: 1 }, { q: 3, labels: [[{ value: "gone" }]] }]);
 });
 
-const ALSO = String.raw`
+const ALSO = `
 local P = __addon_ns.RoutePort
 local guide = { name = "26-30 Test", variant = "standard", defaultfor = "Tauren", steps = {
   { elements = { { kind = "accept", questId = 7 } }, guards = {}, warnings = {}, point = { uiMapId = 1441 } },

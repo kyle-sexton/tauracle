@@ -87,7 +87,7 @@ __judged = { verdicts = out, warn = __addon_ns.Threat.SOLO_MAX * __addon_ns.Thre
   },
 );
 
-const SHOW = String.raw`
+const SHOW = `
 local Port = __addon_ns.RoutePort
 local c = __case
 local ctx = { class = c.class, race = c.race, faction = "Horde", level = 60, game = "FOREVER", gender = 2, variant = "standard", mode = "fast", skipped = {} }

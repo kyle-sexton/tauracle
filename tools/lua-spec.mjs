@@ -1,6 +1,6 @@
 import { createEngine, globalAsJson } from "./lua.mjs";
 
-const HARNESS = String.raw`
+const HARNESS = `
 __spec_results = {}
 local prefix = {}
 

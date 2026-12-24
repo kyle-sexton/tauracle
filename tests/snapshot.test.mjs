@@ -14,7 +14,7 @@ import {
 } from "../tools/snapshot.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
-const DUMP = String.raw`
+const DUMP = `
 TauracleDump = {
   ["schema"] = 1, ["state"] = "done", ["rows"] = 3,
   ["quests"] = {

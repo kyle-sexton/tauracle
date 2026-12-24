@@ -197,7 +197,7 @@ const toLua = (v) => {
       : String(v);
 };
 
-const CLIENT = String.raw`
+const CLIENT = `
 DAMAGE_TEMPLATE, SINGLE_DAMAGE_TEMPLATE, DAMAGE_TEMPLATE_WITH_SCHOOL = "%s - %s Damage", "%s Damage", "%s - %s %s Damage"
 SPEED, WEAPON_SPEED = "Speed", "Attack Speed"
 ITEM_RANDOM_ENCHANT, ITEM_UNIQUE, ITEM_UNIQUE_EQUIPPABLE = "<Random additional stats>", "Unique", "Unique-Equipped"

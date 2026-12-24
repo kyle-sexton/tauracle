@@ -111,7 +111,7 @@ export function vendorLibs(addonsDir, outRoot) {
 }
 
 const PAWN_IGNORE = -1000000;
-const PAWN_STUBS = String.raw`
+const PAWN_STUBS = `
 VgerCore = { IsClassic = false, IsBurningCrusade = false, IsForever = true, Fail = function(m) error(m) end }
 PawnCore = VgerCore
 PawnLocal = { UI = {} }
@@ -569,7 +569,7 @@ export async function readWhatsTraining(addonsDir, supersedePath) {
 // auto-questing deny lists (Modules/Auto/DisallowedIDs.lua). Each file is run in wasmoon as the Forever client
 // (Questie.IsForever, Expansions.Current = Era, every season off), as QuestieCorrections.Initialize does at login;
 // a `false` entry is dropped as BlacklistFilter.filterExpansion drops it, and HIDE_ON_MAP stays "map".
-const QUESTIE_STUB = String.raw`
+const QUESTIE_STUB = `
 __modules = {}
 QuestieLoader = {}
 function QuestieLoader:CreateModule(name)

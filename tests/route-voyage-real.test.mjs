@@ -5,7 +5,7 @@ import { globalAsJson } from "../tools/lua.mjs";
 import { harness, missing, toLua } from "./route-stops/harness.mjs";
 import { skipIf } from "./skip-if.mjs";
 
-const GUIDE = String.raw`
+const GUIDE = `
 local ns, H = __addon_ns, __harness
 local route = ns.Facade.Route
 local NOW = 5000

@@ -7,7 +7,7 @@ import { printLine } from "./print.mjs";
 
 const LIMITS = { upvalues: 60, locals: 200, registers: 250, constants: 262143 };
 
-const READER = String.raw`
+const READER = `
 function __lua51_stats(src, name)
   local chunk, err = load(src, "@" .. name)
   if not chunk then return { error = err } end

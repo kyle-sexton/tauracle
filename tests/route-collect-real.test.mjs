@@ -59,7 +59,7 @@ const skip = (faction) => {
     : false;
 };
 
-const SETUP = String.raw`
+const SETUP = `
 local ns = __addon_ns
 local api = ns.ClientApi
 local c = __case

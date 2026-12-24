@@ -20,7 +20,7 @@ const missing = [routeFile, questDir, join(dataDir, "Mobs.lua")]
 const STEELSNAP = 1131;
 const NEEDLES = 1441;
 
-const REPLAY = String.raw`
+const REPLAY = `
 local ns = __addon_ns
 local P, T = ns.RoutePort, ns.Threat
 local inLog, complete, need = {}, {}, {}
