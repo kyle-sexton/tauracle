@@ -21,7 +21,7 @@ import { createEngine, globalAsJson } from './lua.mjs';
 import { FACTIONS, questDataDir } from './route.mjs';
 import { questRows, writeQuestData } from './snapshot.mjs';
 
-export const TOC = 'QuestieDB_Forever.toc';
+const TOC = 'QuestieDB_Forever.toc';
 
 /**
  * The WoW API QuestieDB reads while it loads, as headless stand-ins. GetBuildInfo answers as the client of the

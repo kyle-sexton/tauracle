@@ -25,8 +25,7 @@ export function wdbRecords(bytes, signature) {
   return { build: bytes.readUInt32LE(4), records };
 }
 
-/** The first text of two or more characters in `data` from `at` that ends in a zero byte. */
-export function textAt(data, at) {
+function textAt(data, at) {
   for (let start = at; start < data.length; start += 1) {
     if (data[start] < 0x20) continue;
     let end = start;
@@ -40,8 +39,7 @@ export function textAt(data, at) {
   return undefined;
 }
 
-/** What the server told this client of a quest: its level and the level it needs. */
-export const questFields = (data) => ({
+const questFields = (data) => ({
   level: data.readInt32LE(8),
   minLevel: data.readInt32LE(16),
 });

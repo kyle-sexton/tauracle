@@ -185,8 +185,7 @@ export const at = (...p) => join(root, ...p);
 const routeFile = (faction) => at(`addon/Tauracle_Route${faction}/Route.lua`);
 const ZONES = 'addon/Tauracle_Data/Zones.lua';
 
-/** uiMapId -> name of each top-level area in Tauracle_Data's zone table (tools/data.mjs), the first by area id. */
-export function zoneNames(source) {
+function zoneNames(source) {
   const names = {};
   for (const m of source.matchAll(/^\[\d+\]=\{(\d+),0,\d+,\d+,"((?:[^"\\]|\\.)*)"\},$/gm)) {
     if (m[1] !== '0' && !(m[1] in names)) names[m[1]] = m[2].replace(/\\(.)/g, '$1');

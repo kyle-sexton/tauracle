@@ -286,7 +286,7 @@ export function compileBestArmor(data) {
   );
 }
 
-export const OVERRIDE_KINDS = ['objectives', 'location', 'itemSource', 'start', 'end'];
+const OVERRIDE_KINDS = ['objectives', 'location', 'itemSource', 'start', 'end'];
 
 /** Only the listed fields that hold a value, so no citation field and no null reaches the Lua. */
 const pick = (o, keys) =>
@@ -613,8 +613,7 @@ export async function readPlanFile(path) {
   };
 }
 
-/** One line per spec whose new research is older than the plan on disk has. */
-export function olderThanDisk(disk, plans) {
+function olderThanDisk(disk, plans) {
   const out = [];
   for (const p of plans) {
     const was = disk?.researchAsOf[`${p.scale.class}:${p.scale.spec}`];

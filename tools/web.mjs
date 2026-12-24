@@ -84,7 +84,7 @@ export const hostLimits = (limits, host) => ({
 const REFUSED =
   /<title>\s*(Just a moment|Attention Required)|cf-chl|challenge-platform|awsWafCookieDomainList|gokuProps/i;
 
-export const RETRY = { delaysMs: [1000, 4000], maxRetryAfterMs: 60000 };
+const RETRY = { delaysMs: [1000, 4000], maxRetryAfterMs: 60000 };
 const TRANSIENT_CODE = /^(HTTP_5\d\d|HTTP_429|NETWORK|WAF|CREDIT_CHECK)$/;
 const TRANSIENT_TEXT =
   /\b(?:HTTP|status(?: code)?)[\s:]*(?:5\d\d|429)\b|bad gateway|service unavailable|gateway time-?out|too many requests|rate[- ]limit|timed out|timeout|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ECONNABORTED|EAI_AGAIN|ENOTFOUND|ENETUNREACH|EHOSTUNREACH|EPIPE|socket hang up|fetch failed|network/i;
@@ -314,7 +314,7 @@ export function createLimiter(
 
 /** A host -> limiter function sharing one limiter per host for every caller in this process. */
 const processLimiters = new Map();
-export const hostLimiter = (limits) => (host) => {
+const hostLimiter = (limits) => (host) => {
   if (!processLimiters.has(host))
     processLimiters.set(host, createLimiter(hostLimits(limits, host)));
   return processLimiters.get(host);

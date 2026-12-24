@@ -332,8 +332,7 @@ const isAbsent = (error) =>
   /^HTTP_40[04]$/.test(error.code) ||
   (error.code === 'RECENTLY_FAILED' && /^HTTP_40[04]$/.test(error.failure?.code ?? ''));
 
-/** The tables a set of types reads, in TABLE_MAP order. */
-export function tablesFor(types) {
+function tablesFor(types) {
   const wanted = new Set();
   for (const [table, def] of Object.entries(TABLE_MAP)) {
     if (!types.includes(def.type)) continue;

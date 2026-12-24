@@ -19,8 +19,7 @@ function linksTo(dest, source) {
     : actual === expected;
 }
 
-/** Folders the tools read at build time that the game must not load (#31 D74). */
-export const BUILD_INPUTS = new Set(['Tauracle_QuestieDB']);
+const BUILD_INPUTS = new Set(['Tauracle_QuestieDB']);
 
 function addonNames(addonRoot) {
   return readdirSync(addonRoot)

@@ -3,7 +3,7 @@ import { relative } from 'node:path';
 import { createEngine, globalAsJson } from './lua.mjs';
 import { loadedFiles } from './addon-scan.mjs';
 
-export const LIMITS = { upvalues: 60, locals: 200, registers: 250, constants: 262143 };
+const LIMITS = { upvalues: 60, locals: 200, registers: 250, constants: 262143 };
 
 const READER = String.raw`
 function __lua51_stats(src, name)

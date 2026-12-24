@@ -25,7 +25,7 @@ const SLOT = {
   19: 'Tabard',
 };
 
-export const describeLink = (link) => {
+const describeLink = (link) => {
   const m = /\|Hitem:(\d+)[^|]*\|h\[([^\]]*)\]/.exec(link);
   return m ? `${m[2]} (${m[1]})` : link;
 };

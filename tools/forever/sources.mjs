@@ -138,13 +138,7 @@ function diffHashes(old, hashes) {
   };
 }
 
-/**
- * What changed in <root>/out since the last call, per source: { <source>: { version, readAt, changedAt, records, change:
- * null | { <type>: { added, removed, changed, ids } } } }, `change` null when nothing did and { first: true } when the
- * source is new. A file whose size and time stand is not read. `unread` on an entry says why a source's news is missing:
- * its reading failed (`failed`: { <source>: reason }) or a file is damaged, which then waits for the next call.
- */
-export function sourceChanges({ root, failed = {}, now = () => new Date() }) {
+function sourceChanges({ root, failed = {}, now = () => new Date() }) {
   const statePath = join(root, 'state', 'sources.json');
   const state = readJson(statePath, {});
   const out = {};
@@ -288,8 +282,7 @@ const changeText = (e) => {
   return `${e.was ? `${e.was} -> ${e.version}: ` : ''}${types.join('; ')}`;
 };
 
-/** One line per source: what changed since the last run; then the addons that came, went, changed version or have a newer release. */
-export function formatChanges({ sources, gone = [], addons, releases = {} }) {
+function formatChanges({ sources, gone = [], addons, releases = {} }) {
   const lines = ['what changed since the last run'];
   for (const [source, e] of Object.entries(sources))
     lines.push(`  ${source} ${e.version ?? e.readAt?.slice(0, 10) ?? '-'}: ${changeText(e)}`);

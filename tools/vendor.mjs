@@ -156,8 +156,7 @@ const PAWN_FOLDS = [
   ['HasteRating', 'SpellHasteRating'],
 ];
 
-/** One scale's weights as Pawn applies them on Forever, from the starter values, the provider and the never-usable list. */
-export function pawnWeights({ base, weights, neverUsable }) {
+function pawnWeights({ base, weights, neverUsable }) {
   const out = { ...base };
   for (const stat of neverUsable) out[stat] = PAWN_IGNORE;
   Object.assign(out, weights);
@@ -731,10 +730,7 @@ export function vendorFiles(addonsDir, outRoot) {
   return [vendorQuestieDB(addonsDir, outRoot), vendorLibs(addonsDir, outRoot)];
 }
 
-/**
- * Vendors every source, including the ones extracted by running their code.
- */
-export async function vendorAll(addonsDir, outRoot) {
+async function vendorAll(addonsDir, outRoot) {
   removeMovedToData(outRoot);
   return [...vendorFiles(addonsDir, outRoot), await vendorGatherLite(addonsDir, outRoot)];
 }

@@ -71,8 +71,7 @@ function compact(obj) {
 
 const round2 = (n) => Number(n.toFixed(2));
 
-/** { zoneIds, spawns } or { zoneIds, coords } from a tooltip's `map: { zone, coords: { <floor>: [[x, y], ...] } }`. */
-export function mapFields(map, areas) {
+function mapFields(map, areas) {
   if (!map || !Number.isFinite(map.zone)) return {};
   const points = Object.values(map.coords ?? {})
     .flat()

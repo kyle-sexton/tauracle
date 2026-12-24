@@ -66,14 +66,11 @@ const authorityName = (source, candidate) =>
   source === 'foreverdb' && candidate.seen !== true ? UNSEEN : SOURCES[source];
 const AUTHORITY = loadAuthority();
 
-/** Map percent within which two spots agree (research section 5). */
-export const RADIUS = 3;
-/** A dropped-by or contained-in row below this share of loots is not an item source. */
-export const MIN_SOURCE_SHARE = 0.01;
+const RADIUS = 3;
+const MIN_SOURCE_SHARE = 0.01;
 /** Source pages read per objective item when the quest page maps no spot for it. */
 const MAX_SOURCE_PAGES = 3;
-/** Quests between progress lines and checkpoint writes. */
-export const PROGRESS_EVERY = 50;
+const PROGRESS_EVERY = 50;
 /** Days before a page whose fetch failed permanently is tried again, unless the quest's inputs change first. */
 export const RETRY_DAYS = 7;
 /**
@@ -84,8 +81,7 @@ const STOPPED =
   /--cache-only|--dry-run|at or below the floor|budget of \d+ credits is spent|daily cap of \d+ credits is spent|firecrawl credit check failed|could not take .*\.lock/;
 /** tools/web.mjs codes for a url Wowhead has no page at. */
 const NOT_FOUND_CODE = /^(HTTP_404|HTTP_410|NOT_FOUND)$/;
-/** A failure reason as committed to checked.json: each absolute file path cut to its file name. */
-export const portableReason = (reason) =>
+const portableReason = (reason) =>
   reason
     .replace(/(?<![A-Za-z])[A-Za-z]:[\\/][^\s'"]*/g, (p) => p.split(/[\\/]/).at(-1))
     .replace(/(^|[\s'"(])\/(?:[^\s'"/]+\/)+([^\s'"/]+)/g, '$1$2')
@@ -427,14 +423,13 @@ const byKindId = (a, b) =>
     : a.kind > b.kind
       ? 1
       : (a.id ?? 0) - (b.id ?? 0) || norm(a.name).localeCompare(norm(b.name));
-export const objectiveKey = (o) => `${o.kind}:${o.id}`;
+const objectiveKey = (o) => `${o.kind}:${o.id}`;
 const points = (list) =>
   (list ?? [])
     .filter((p) => Number.isFinite(p.uiMapId))
     .map((p) => ({ uiMapId: p.uiMapId, x: round(p.x), y: round(p.y) }));
 
-/** A data/quests row -> the common shape. Its objective `count` is deliberately not read (see the header). */
-export function fromQuestie(row) {
+function fromQuestie(row) {
   const objectives = (row.objectives ?? []).map((o) => ({
     kind: QUESTIE_KINDS[o.kind] ?? o.kind,
     id: o.id ?? null,
@@ -466,7 +461,7 @@ export function fromQuestie(row) {
   };
 }
 
-export async function questieSourceItems(addonsDir) {
+async function questieSourceItems(addonsDir) {
   const { loadQuestieDB } = await import('./questie.mjs');
   const { globalAsJson } = await import('./lua.mjs');
   const { lua } = await loadQuestieDB(addonsDir, { faction: 'Horde' });
@@ -500,7 +495,7 @@ const unionPoints = (a = [], b = []) => [
 ];
 const unionIds = (a = [], b = []) => [...new Set([...a, ...b])];
 
-export function questieRows(maps) {
+function questieRows(maps) {
   const rows = new Map();
   for (const m of maps) {
     for (const q of m.quests ?? []) {
@@ -522,11 +517,7 @@ export function questieRows(maps) {
   return rows;
 }
 
-/**
- * A data/observed/quests.json entry -> the common shape. The game gives no ids; each objective takes the id of the
- * same-kind objective another source names the same, else stays id-less and is compared by name.
- */
-export function fromGame(entry, named = []) {
+function fromGame(entry, named = []) {
   const objectives = (entry.objectives ?? []).map((o) => {
     const kind = GAME_KINDS[o.type] ?? o.type;
     const name = String(o.text ?? '')
@@ -603,7 +594,7 @@ export function compareSources(a, b) {
   return key(a) !== key(b);
 }
 
-export const COMPARE = {
+const COMPARE = {
   objectives: compareObjectives,
   location: comparePoints,
   itemSource: compareSources,
@@ -745,12 +736,7 @@ function zoned(kind, candidates, uiMaps) {
   };
 }
 
-/**
- * A winning start or end with what losing sources naming the same entity (kind and id) add: the first name when the
- * winner has none and, with `fillPoints`, their spots beyond RADIUS of every spot already kept. The winner's own
- * kind, id and spots are never replaced.
- */
-export function filledEndpoint(winner, losers, fillPoints = false) {
+function filledEndpoint(winner, losers, fillPoints = false) {
   if (winner?.id == null) return winner;
   const twins = losers.filter((v) => v && v.id === winner.id && v.kind === winner.kind);
   if (!twins.length) return winner;
@@ -1033,11 +1019,7 @@ export function spotsOnce(value) {
   return value;
 }
 
-/**
- * The quest database's objectives in the order the players' clients recorded (`order`, an area trigger as 'event'), the
- * quest log's own: the database lists its events last (96476, 96301). Null when they hold different objectives or agree.
- */
-export function inClientOrder(objectives = [], order = []) {
+function inClientOrder(objectives = [], order = []) {
   const key = (o) => (o.id == null ? 'event' : objectiveKey(o));
   const left = [...objectives];
   const out = order.map((k) => {
@@ -1568,8 +1550,7 @@ export async function runConsensus(deps) {
   return { lines, overrides, state: nextState, code };
 }
 
-/** QuestieDB's version from a TOC's `## Version:` line, or 'unknown'. */
-export const questieVersionOf = (toc) => /^## Version:\s*(\S+)/m.exec(toc)?.[1] ?? 'unknown';
+const questieVersionOf = (toc) => /^## Version:\s*(\S+)/m.exec(toc)?.[1] ?? 'unknown';
 
 /** The quest ids of the installed guides. Compiled without the client's map frames: an id needs none, and with them a
  *  client patch that moved a map stops the compile. */

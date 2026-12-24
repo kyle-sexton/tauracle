@@ -33,10 +33,9 @@ import { typed } from './lib/jsonl.mjs';
 import { jsonlText, listRecord, parseListPage, readJson, writeAtomic } from './lib/wowhead.mjs';
 import { withRunLock } from './lib/runlock.mjs';
 
-export const SOURCE = 'wowhead-list';
+const SOURCE = 'wowhead-list';
 export const CAP = 1000;
-/** Rows aimed for per slice when splitting: under the cap with room for a sample that misjudges a range. */
-export const TARGET = 750;
+const TARGET = 750;
 const BASE = 'https://www.wowhead.com/forever';
 export const TYPES = {
   item: { path: 'items', idCriterion: 151 },
@@ -64,27 +63,21 @@ const endsRun = (error) => STOPS.has(error.code) || error.code === 'FILTER_MISMA
 /** The id range of the unfiltered list. */
 const ROOT = Object.freeze({ lo: 0, hi: null });
 
-/** The active filters a slice's page must show: [] for the root, else id >= lo (unless lo is 0) and id < hi (unless open). */
-export function sliceFilters(criterion, r) {
+function sliceFilters(criterion, r) {
   return [
     ...(r.lo > 0 ? [{ id: criterion, select: 2, value: r.lo }] : []),
     ...(r.hi === null ? [] : [{ id: criterion, select: 5, value: r.hi }]),
   ];
 }
 
-/** The list page url of a slice. */
-export function sliceUrl(type, r) {
+function sliceUrl(type, r) {
   const { path, idCriterion } = TYPES[type];
   const f = sliceFilters(idCriterion, r);
   if (!f.length) return `${BASE}/${path}`;
   return `${BASE}/${path}?filter=${f.map((x) => x.id).join(':')};${f.map((x) => x.select).join(':')};${f.map((x) => x.value).join(':')}`;
 }
 
-/**
- * Child ranges of a capped slice: cut at quantiles of the ids it listed (its sample), about TARGET rows each by the
- * slice's total. The children tile [lo, hi) exactly; the last stays open when the slice is.
- */
-export function splitRange(r, rows, total) {
+function splitRange(r, rows, total) {
   const ids = rows
     .map((row) => row.id)
     .filter((id) => id >= r.lo && (r.hi === null || id < r.hi))

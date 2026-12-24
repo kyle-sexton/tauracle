@@ -54,12 +54,7 @@ const isPoint = (v) =>
 const isPath = (v) => v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.points);
 const sorted = (list) => [...list].sort((p, q) => (JSON.stringify(p) < JSON.stringify(q) ? -1 : 1));
 
-/**
- * An answer as the parity compares it: map coordinates (a point's x and y, a path's [x, y]) snapped to the tenth of a
- * percent the packing keeps, rounding halves up as the compiler does; point and path lists in sorted order, as the
- * ports build them by walking spawn tables in hash order.
- */
-export function canonical(v, inPoints = false) {
+function canonical(v, inPoints = false) {
   if (typeof v === 'number') return inPoints ? snap(v) : v;
   if (Array.isArray(v)) {
     if (v.length && v.every(isPoint))
@@ -74,8 +69,7 @@ export function canonical(v, inPoints = false) {
   return v;
 }
 
-/** null when `a` and `b` answer alike once canonical, else the first path that differs. */
-export function firstDifference(a, b, path = '') {
+function firstDifference(a, b, path = '') {
   if (path === '') [a, b] = [canonical(a), canonical(b)];
   if (isDeepStrictEqual(a, b)) return null;
   if ((a === undefined || a === null) && (b === undefined || b === null)) return null;

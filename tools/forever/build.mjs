@@ -11,7 +11,7 @@ import { fetchPage, liveOptions, rawBody, writeAtomic } from '../web.mjs';
 import { readJson, typed } from './lib/jsonl.mjs';
 
 export const PRODUCT = 'wowf';
-export const BUILDS_URL = 'https://wago.tools/api/builds';
+const BUILDS_URL = 'https://wago.tools/api/builds';
 export const foreverRoot = join(repoRoot, 'data', 'forever');
 
 /** The rows of a `.build.info` file, each keyed by column name with the `!TYPE:size` suffix removed. */

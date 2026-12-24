@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { readPawnScales, readRXPStatWeights } from '../vendor.mjs';
 import { HEADER, luaLiteral } from './literal.mjs';
 
-export async function readGear(addonsDir) {
+async function readGear(addonsDir) {
   const rxp = join(addonsDir, 'RXPGuides');
   const pawn = existsSync(join(addonsDir, 'Pawn', 'ClassicHawsJon.lua'))
     ? await readPawnScales(addonsDir)
@@ -15,7 +15,7 @@ export async function readGear(addonsDir) {
   return { pawn, leveling, licenses: leveling.length ? [join(rxp, 'LICENSE')] : [] };
 }
 
-export function compileGear({ pawn = [], leveling = [], licenses = [] }) {
+function compileGear({ pawn = [], leveling = [], licenses = [] }) {
   const byClass = {};
   for (const s of pawn) {
     byClass[s.class] ??= {};
@@ -24,7 +24,7 @@ export function compileGear({ pawn = [], leveling = [], licenses = [] }) {
   return { rows: [...pawn, ...leveling], skipped: 0, pawn: byClass, leveling, licenses };
 }
 
-export function renderGearLua(_rows, { pawn, leveling }) {
+function renderGearLua(_rows, { pawn, leveling }) {
   return [
     HEADER,
     '-- pawn[classId][spec] = the stat weights Pawn applies on Forever (ClassicHawsJon.lua over its templates);',

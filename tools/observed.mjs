@@ -33,8 +33,7 @@ function normalize(record) {
   };
 }
 
-/** The records in one account save, normalized. */
-export async function readObserved(file) {
+async function readObserved(file) {
   const { TauracleAccountSettings } = await readGlobals(readFileSync(file, 'utf8'), [
     'TauracleAccountSettings',
   ]);
@@ -43,8 +42,7 @@ export async function readObserved(file) {
     .map(normalize);
 }
 
-/** `existing` (keyed by quest id) with `records` merged in, the later seenAt winning; keys in id order. */
-export function mergeObserved(existing, records) {
+function mergeObserved(existing, records) {
   const byId = new Map(Object.values(existing ?? {}).map((r) => [r.questId, normalize(r)]));
   for (const r of records) {
     const old = byId.get(r.questId);

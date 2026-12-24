@@ -34,14 +34,13 @@ import {
 } from './lib/wowhead.mjs';
 import { withRunLock } from './lib/runlock.mjs';
 
-export const SOURCE = 'wowhead-page';
-/** The page parser's identity: a hash of lib/wowhead.mjs. */
-export const PARSER = createHash('sha256')
+const SOURCE = 'wowhead-page';
+const PARSER = createHash('sha256')
   .update(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'lib', 'wowhead.mjs')))
   .digest('hex')
   .slice(0, 16);
 export const PAGE_TYPES = ['npc', 'object', 'item'];
-export const PAGE_CONCURRENCY = 8;
+const PAGE_CONCURRENCY = 8;
 /** Ids between state checkpoints and between progress lines. */
 const CHECKPOINT_EVERY = 50;
 const PROGRESS_EVERY = 500;
@@ -63,8 +62,7 @@ export function isPageOf(type, id, html) {
 
 export const pageUrl = (type, id) => `https://www.wowhead.com/forever/${type}=${id}`;
 
-/** The envChange a list record carries, as the key a page read is tied to. */
-export const envKey = (record) =>
+const envKey = (record) =>
   JSON.stringify([record.fields.envChange ?? null, record.fields.extra?.envChangeLabels ?? []]);
 
 /**

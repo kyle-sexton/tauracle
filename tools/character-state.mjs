@@ -8,8 +8,7 @@ import { luaValues, readGlobals } from './lua.mjs';
 const ids = (set) => [...set].sort((a, b) => a - b);
 const keyIds = (table) => ids(Object.keys(table ?? {}).map(Number));
 
-/** Quest ids RestedXP's tracking records as turned in, by the level the character was at: { [level]: [ids] }. */
-export function rxpTurnIns(tracking) {
+function rxpTurnIns(tracking) {
   const out = {};
   for (const profile of Object.values(tracking?.profiles ?? {})) {
     for (const [level, row] of Object.entries(profile.levels ?? {})) {
@@ -27,8 +26,7 @@ export function rxpTurnIns(tracking) {
 
 const TURNED_IN = new Set(['turnin', 'complete', 'reward']);
 
-/** Quest ids the Journal shows handed in: an automation turn-in, completion or reward click, or a quest-xp reading. */
-export function journalTurnIns(entries) {
+function journalTurnIns(entries) {
   const out = new Set();
   for (const e of entries) {
     if (e.kind === 'quest-xp' || (e.kind === 'auto' && TURNED_IN.has(e.data?.action))) {
@@ -39,11 +37,7 @@ export function journalTurnIns(entries) {
   return ids(out);
 }
 
-/**
- * Spell ids the saves show known: the spells on the action bars (combatSetup.barsAfter), the stances the macro branch
- * read (`<id>=<name>`), and each spell the trainer skip names as replacing one (`<old>><new>`).
- */
-export function knownSpells(character, entries) {
+function knownSpells(character, entries) {
   const out = new Set();
   for (const slot of luaValues(character?.combatSetup?.barsAfter))
     if (slot?.kind === 'spell' && slot.id) out.add(Number(slot.id));
@@ -56,8 +50,7 @@ export function knownSpells(character, entries) {
   return ids(out);
 }
 
-/** Spell pairs the trainer skip journalled: [[replaced, by]]. */
-export function supersededSpells(entries) {
+function supersededSpells(entries) {
   const out = new Map();
   for (const e of entries.filter((x) => x.kind === 'trainer-skip')) {
     for (const m of String(e.data?.spells ?? '').matchAll(/(\d+)>(\d+)/g))
@@ -66,8 +59,7 @@ export function supersededSpells(entries) {
   return [...out].sort((a, b) => a[0] - b[0]);
 }
 
-/** The last map point the Journal saw the character at: a route-step `at` ("<uiMapId>:<x>,<y>"). */
-export function lastPosition(entries) {
+function lastPosition(entries) {
   for (let i = entries.length - 1; i >= 0; i--) {
     const m = /^(\d+):([\d.]+),([\d.]+)$/.exec(
       entries[i].kind === 'route-step' ? (entries[i].data?.at ?? '') : '',

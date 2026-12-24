@@ -26,7 +26,7 @@ const WALK_MODEL = [
 const modelLua = (over) =>
   toLua(Object.fromEntries(WALK_MODEL.map((k) => [k, over[k] ?? MODEL[k].value])));
 
-export const STARTS = {
+const STARTS = {
   Horde: [
     ['Orc', 'WARRIOR'],
     ['Troll', 'WARRIOR'],
@@ -172,7 +172,7 @@ for _, list in pairs(T.TANKS) do for _, id in ipairs(list) do __spells[#__spells
   });
 }
 
-export const BANDS = [
+const BANDS = [
   [1, 9],
   [10, 19],
   [20, 29],

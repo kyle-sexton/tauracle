@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
-import * as clientCache from '../tools/forever/extract/client-cache.mjs';
+import {
+  extract as extractClientCache,
+  wdbRecords,
+} from '../tools/forever/extract/client-cache.mjs';
 import * as journal from '../tools/forever/extract/dungeon-journal.mjs';
 import { guideQuestRecords } from '../tools/forever/extract/rxp.mjs';
 import * as saves from '../tools/forever/extract/saves.mjs';
@@ -55,7 +58,7 @@ test("the client's cache files give quest levels and NPC and object names, up to
     'Cache/WDB/enUS/creaturecache.wdb': wdb('BOMW', 71346, [[46, named(14, 'Murloc Forager')]]),
     'Cache/WDB/enUS/gameobjectcache.wdb': wdb('BOGW', 71309, [[55, named(8, 'Kiosque à bière')]]),
   });
-  assert.deepEqual(plain(await clientCache.extract(addonsDir)), {
+  assert.deepEqual(plain(await extractClientCache(addonsDir)), {
     build: '71346',
     byType: {
       quest: [
@@ -69,8 +72,8 @@ test("the client's cache files give quest levels and NPC and object names, up to
 });
 
 test('a cache file of another kind is refused, and no cache folder gives nothing', async (t) => {
-  assert.throws(() => clientCache.wdbRecords(wdb('BOMW', 1, []), 'TSQW'), { code: 'BAD_WDB' });
-  assert.deepEqual(await clientCache.extract(game(t, {})), { build: null, byType: {} });
+  assert.throws(() => wdbRecords(wdb('BOMW', 1, []), 'TSQW'), { code: 'BAD_WDB' });
+  assert.deepEqual(await extractClientCache(game(t, {})), { build: null, byType: {} });
 });
 
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789()';

@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot } from '../config.mjs';
 
-export const AUTHORITY_PATH = join(repoRoot, 'data', 'authority.json');
-export const RULE_KEYS = Object.freeze([
+const AUTHORITY_PATH = join(repoRoot, 'data', 'authority.json');
+const RULE_KEYS = Object.freeze([
   'order',
   'agreement',
   'uncounted',

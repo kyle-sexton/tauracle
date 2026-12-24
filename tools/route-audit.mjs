@@ -36,9 +36,9 @@ import {
 } from './route.mjs';
 import { RACES, factionRaces } from './races.mjs';
 
-export const NPC_YARDS = 40;
-export const OBJECTIVE_YARDS = 250;
-export const CROSSING_YARDS = 150;
+const NPC_YARDS = 40;
+const OBJECTIVE_YARDS = 250;
+const CROSSING_YARDS = 150;
 
 const ADDON_FILES = [
   'Core/Boot.lua',
@@ -166,8 +166,7 @@ export function majority(finding, questie, frames, limit) {
 
 const LIMIT = { 'giver-off': NPC_YARDS, 'objective-off': OBJECTIVE_YARDS };
 
-/** Each finding with `wrong` (majority) where QuestieDB can settle it: route giver and objective spots. */
-export function questiePlaces(finding, questie) {
+function questiePlaces(finding, questie) {
   const q = questie.quests.get(finding.questId);
   if (!q) return [];
   if (finding.element === 'accept' || finding.element === 'turnin') {
@@ -213,11 +212,7 @@ export async function aggregateInputs(
   };
 }
 
-/** The Aggregate.lua tools/route.mjs --aggregate would write for `faction` now, from the same inputs. */
-export async function rebuiltAggregate(
-  faction,
-  { addons = addonRoot, store = defaultStoreDir } = {},
-) {
+async function rebuiltAggregate(faction, { addons = addonRoot, store = defaultStoreDir } = {}) {
   const built = buildAggregate({
     ...(await aggregateInputs(faction, { addons, store })),
     model: await aggregateModel(join(addons, 'Tauracle')),

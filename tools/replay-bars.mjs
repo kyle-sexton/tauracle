@@ -48,8 +48,7 @@ const FILES = [
   'Features/Context/Live.lua',
 ];
 
-/** [{ name, body }] of a macros-cache.txt: `VER 3 <id> "<name>" "<icon>"`, the body, then `END`. */
-export function parseMacrosCache(text) {
+function parseMacrosCache(text) {
   const out = [];
   let cur = null;
   for (const line of text.split(/\r?\n/)) {
@@ -63,8 +62,7 @@ export function parseMacrosCache(text) {
   return out;
 }
 
-/** slot -> { kind, name, id? } of a journal slot line ("1=macro:TAUR_Attack,3=spell:Moonfire:8926"). */
-export function parseSlots(line) {
+function parseSlots(line) {
   const out = {};
   for (const part of String(line ?? '').split(/,(?=\d+=)/)) {
     const m = part.match(/^(\d+)=(\w+):(.*)$/);
@@ -76,8 +74,7 @@ export function parseSlots(line) {
   return out;
 }
 
-/** id -> { name, level, rank, classMask } of Forever's spell list (wowhead-list/spell.jsonl). */
-export function readForeverSpells(dir) {
+function readForeverSpells(dir) {
   const out = new Map();
   for (const line of readFileSync(join(dir, 'out', 'wowhead-list', 'spell.jsonl'), 'utf8').split(
     '\n',
@@ -94,8 +91,7 @@ export function readForeverSpells(dir) {
   return out;
 }
 
-/** The class whose Forever class mask the most of these spell ids carry. */
-export function classOf(ids, spells) {
+function classOf(ids, spells) {
   const count = new Map();
   for (const id of ids) {
     const mask = spells.get(Number(id))?.classMask ?? 0;
@@ -107,12 +103,7 @@ export function classOf(ids, spells) {
 
 const lastOf = (entries, kind) => entries.findLast((e) => e.kind === kind);
 
-/**
- * The character's spellbook, one entry per spell at its highest rank: the book the last preview saw
- * (barLayout.seen), and each spell the notice named since (barLayout.noticed) at the class's highest Forever rank at
- * or below the character's level that the last trainer visit did not still offer.
- */
-export function bookOf({ seen = {}, noticed = '', level, classId, unbought = [], spells }) {
+function bookOf({ seen = {}, noticed = '', level, classId, unbought = [], spells }) {
   const book = new Map(Object.entries(seen).map(([name, id]) => [name, Number(id)]));
   const classBit = 2 ** (classId - 1);
   const skip = new Set(unbought.map(Number));
@@ -364,8 +355,7 @@ function holds(group, state) {
   return true;
 }
 
-/** What a macro body casts on a key pressed with no modifier: the first /cast or /use clause whose conditions hold. */
-export function castOf(body, state) {
+function castOf(body, state) {
   for (const line of String(body ?? '').split('\n')) {
     const m = line.match(/^\/(?:cast|use)\s+(.*)$/);
     if (!m) continue;

@@ -7,8 +7,8 @@ import { createEngine, readGlobals } from './lua.mjs';
 import { defaultFrames } from './route-audit.mjs';
 import { XP_TO_LEVEL } from './route-model.mjs';
 
-export const MIN_YARDS = 150;
-export const MAX_PAIR_SECONDS = 600;
+const MIN_YARDS = 150;
+const MAX_PAIR_SECONDS = 600;
 
 const median = (list) => {
   const s = [...list].sort((a, b) => a - b);
@@ -34,7 +34,7 @@ export function flights(entries) {
   };
 }
 
-export function questXp(entries) {
+function questXp(entries) {
   const rows = entries.filter((e) => e.kind === 'quest-xp' && Number.isFinite(e.data?.actual));
   return { n: rows.length, exact: rows.filter((e) => e.data.actual === e.data.predicted).length };
 }
@@ -153,7 +153,7 @@ export function againstRun(played, run) {
   };
 }
 
-export function mobLevelsByName(store = defaultStoreDir) {
+function mobLevelsByName(store = defaultStoreDir) {
   const file = join(store, 'npc.jsonl');
   const byName = new Map();
   if (!existsSync(file)) return () => null;
