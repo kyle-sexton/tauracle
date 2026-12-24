@@ -63,6 +63,8 @@ const PROTECTED = [
   'tools/schedule-refresh.ps1',
   'tools/process.mjs',
   'tools/web.mjs',
+  'tools/print.mjs',
+  'tools/order.mjs',
   'tools/forever/lib/runlock.mjs',
   'tools/acting-apis.json',
   'tools/addon-scan.mjs',

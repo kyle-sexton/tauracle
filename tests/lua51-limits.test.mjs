@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkAddon, checkSource, createChecker, literalCount } from '../tools/lua51-limits.mjs';
@@ -49,4 +51,12 @@ test('every file each addon folder loads is within the Lua 5.1 compile limits', 
   for (const dir of dirs)
     for (const r of await checkAddon(dir)) for (const o of r.over) over.push(`${r.name}: ${o}`);
   assert.deepEqual(over, []);
+});
+
+test('the command keeps its verdict when the reader closes the output early', async () => {
+  const command = join(import.meta.dirname, '..', 'tools', 'lua51-limits.mjs');
+  const child = spawn(process.execPath, [command, join(addonRoot, 'Tauracle')]);
+  child.stdout.destroy();
+  const [code] = await once(child, 'exit');
+  assert.equal(code, 0);
 });

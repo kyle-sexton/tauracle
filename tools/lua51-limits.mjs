@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { createEngine, globalAsJson } from './lua.mjs';
 import { loadedFiles } from './addon-scan.mjs';
+import { printLine } from './print.mjs';
 
 const LIMITS = { upvalues: 60, locals: 200, registers: 250, constants: 262143 };
 
@@ -125,11 +126,11 @@ if (import.meta.main) {
   if (!dir) throw new Error('usage: node tools/lua51-limits.mjs <addon folder>');
   let bad = 0;
   for (const r of await checkAddon(dir)) {
-    process.stdout.write(
-      `${r.name} fns=${r.functions} upvalues=${r.upvalues} locals=${r.locals} registers=${r.registers} constants=${r.constants} literals=${r.literals}\n`,
+    printLine(
+      `${r.name} fns=${r.functions} upvalues=${r.upvalues} locals=${r.locals} registers=${r.registers} constants=${r.constants} literals=${r.literals}`,
     );
     for (const o of r.over) {
-      process.stdout.write(`  OVER ${o}\n`);
+      printLine(`  OVER ${o}`);
       bad += 1;
     }
   }
