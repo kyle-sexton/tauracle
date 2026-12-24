@@ -30,10 +30,10 @@ test('specs.json lists every Pawn Forever class and spec once (28 over 9 classes
 test('each class has exactly one leveling spec, and each talent tab exactly one primary spec', () => {
   for (const [classId, c] of Object.entries(classes)) {
     const mine = specs.filter((s) => String(s.classId) === classId);
-    assert.equal(mine.filter((s) => s.leveling === true).length, 1, `${c.file} leveling spec`);
+    assert.equal(mine.filter((s) => s.leveling).length, 1, `${c.file} leveling spec`);
     for (let tab = 1; tab <= c.tabs.length; tab += 1) {
       assert.equal(
-        mine.filter((s) => s.tab === tab && s.primaryForTab === true).length,
+        mine.filter((s) => s.tab === tab && s.primaryForTab).length,
         1,
         `${c.file} tab ${tab} primary`,
       );
@@ -59,7 +59,9 @@ for (const [s, file] of files) {
     assert.equal(r.spec, s.scaleName);
     const ids = new Set(r.sources.map((x) => x.id));
     assert.ok(
-      r.sources.filter((x) => x.forever === true && /^https:\/\//.test(x.url)).length >= 2,
+      r.sources.filter(
+        (x) => typeof x.forever === 'boolean' && x.forever && /^https:\/\//.test(x.url),
+      ).length >= 2,
       'two or more Forever sources with URLs',
     );
     const cited = (list, what) => {

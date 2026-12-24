@@ -310,7 +310,7 @@ if (import.meta.main) {
     const targets = researchTargets(ctx);
     const results = await refreshResearch(ctx, {
       fetchOptions: liveOptions(localConfig()),
-      dryRun: v['dry-run'] === true,
+      dryRun: v['dry-run'] ?? false,
       targets,
     });
     for (const r of results) {

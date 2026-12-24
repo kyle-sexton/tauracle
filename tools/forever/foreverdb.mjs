@@ -776,7 +776,7 @@ export async function collect(opts) {
       total = spec.paging === 'list' ? pageTotal : page.length;
       done += page.length;
       if (spec.doc) keep(spec.doc, path, baseQuery, spec, answer.body);
-      if ((await onRows(page)) === false) return { total, ok: true };
+      if (!((await onRows(page)) ?? true)) return { total, ok: true };
       if (done - reported >= 500) {
         reported = done;
         progress();

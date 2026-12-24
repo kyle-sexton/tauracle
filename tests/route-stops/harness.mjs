@@ -124,7 +124,7 @@ export function turokLog(name) {
     fixture: f,
     log: f.quests.map((q) => ({
       id: q.id,
-      complete: q.complete === true,
+      complete: q.complete ?? false,
       objectives: q.objectives,
     })),
   };

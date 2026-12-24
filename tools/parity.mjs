@@ -105,7 +105,7 @@ function compareSummary(saves, kind) {
   const rows = [...latest.values()];
   const compared = rows.filter((r) => r.entry.data?.status === 'compared');
   const disagreements = compared
-    .filter((r) => r.entry.data.agree !== true)
+    .filter((r) => !r.entry.data.agree)
     .map(({ character, entry, key }) => ({ character, entry, stats: stats.get(key) }));
   return {
     items: compared.length,

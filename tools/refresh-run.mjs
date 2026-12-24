@@ -1965,7 +1965,7 @@ export async function runRefresh(deps = {}) {
     let baseline = null;
     const passes = (r) =>
       r.ok ||
-      (baseline?.ok === false &&
+      (!(baseline?.ok ?? true) &&
         r.names.length > 0 &&
         r.names.every((n) => baseline.names.includes(n)));
     let names = [];
@@ -2124,7 +2124,7 @@ export async function runRefresh(deps = {}) {
   for (const l of check.lines) say(`  ${l}`);
 
   const installDue = check.due.includes('sources') || check.due.includes('route');
-  let installed = installDue ? (await part('build', install)) === true : true;
+  let installed = !installDue || ((await part('build', install)) ?? false);
 
   if (check.due.includes('research')) {
     await part('research', async () => {
@@ -2212,7 +2212,7 @@ export async function runRefresh(deps = {}) {
     notes.splice(0, notes.length, ...openingNotes);
     offBranch = false;
     await part('sync', sync);
-    if (!installed) installed = (await part('build', install)) === true;
+    if (!installed) installed = (await part('build', install)) ?? false;
     await part('merge', landWaiting);
     await part('settle', () => settle([]));
     if (readLedger(ctx.ledgerPath).pendingPush) await part('push', push);

@@ -559,8 +559,8 @@ const GATES = {
   xprate: (value) => xpRateKeeps(value),
 };
 
-const anyOf = (a, rest) => (rest === true ? true : rest === false ? a : `${a}/(${rest})`);
-const allOf = (a, rest) => (rest === false ? false : rest === true ? a : `${a} (${rest})`);
+const anyOf = (a, rest) => (typeof rest === 'string' ? `${a}/(${rest})` : rest || a);
+const allOf = (a, rest) => (typeof rest === 'string' ? `${a} (${rest})` : rest && a);
 
 function keepForVariant(tagLines, variant) {
   const hides = [];
@@ -573,8 +573,8 @@ function keepForVariant(tagLines, variant) {
       if (!filter) hide = drop;
       else hide = drop ? anyOf(`(${filter})`, hide) : allOf(`!(${filter})`, hide);
     }
-    if (hide === true) return { keep: false };
-    if (hide) hides.push(hide);
+    if (typeof hide === 'string') hides.push(hide);
+    else if (hide) return { keep: false };
   }
   return { keep: true, ...(hides.length ? { hide: hides.map((h) => `(${h})`).join('/') } : {}) };
 }

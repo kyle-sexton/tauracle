@@ -91,7 +91,7 @@ const TRANSIENT_TEXT =
 
 /** 'transient' or 'permanent' for a failure { code, reason, transient? }; see the header. */
 export const failureClass = (failure) =>
-  failure.transient === true ||
+  failure.transient ||
   TRANSIENT_CODE.test(failure.code ?? '') ||
   (failure.code === 'FIRECRAWL' && TRANSIENT_TEXT.test(failure.reason ?? ''))
     ? 'transient'
@@ -466,7 +466,7 @@ export async function fetchPage(url, opts) {
         body = await opts.firecrawl(url, raw ? 'rawHtml' : 'markdown');
         break;
       } catch (error) {
-        const reached = error.reached !== false;
+        const reached = error.reached ?? true;
         const scrapeFailure = {
           code: 'FIRECRAWL',
           reason: error.message,

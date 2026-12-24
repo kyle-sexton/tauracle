@@ -147,7 +147,7 @@ test("the plan carries the shared macros and its class's, and finisher point cou
     items,
   );
   assert.deepEqual(
-    priest.buffs.map((b) => b.self === true),
+    priest.buffs.map((b) => b.self ?? false),
     [false, true],
     'a self-only buff says so',
   );

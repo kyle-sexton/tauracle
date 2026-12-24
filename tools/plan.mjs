@@ -177,9 +177,9 @@ export function buildPlan(character, research, shared, items) {
   ];
   if (RELIC[research.class] !== undefined) armor.push(RELIC[research.class]);
   const plan = {
-    leveling: character.leveling === true,
+    leveling: character.leveling ?? false,
     tab: character.tab,
-    primaryForTab: character.primaryForTab === true,
+    primaryForTab: character.primaryForTab ?? false,
     scale: { class: character.classId, spec: character.specId, name: character.scaleName },
     usable: { armor: armor.sort((a, b) => a - b), weapons },
     talentBuild: research.talents.map(({ level, talent, tree, rank }) => ({
@@ -330,11 +330,7 @@ export function compileQuestOverrides(
   const counts = Object.fromEntries(OVERRIDE_KINDS.map((k) => [k, 0]));
   for (const [questId, fields] of Object.entries(overrides ?? {})) {
     for (const [field, override] of Object.entries(fields)) {
-      if (
-        override?.unresolved === true ||
-        override?.lowConfidence ||
-        reject(questId, field, override)
-      )
+      if (override?.unresolved || override?.lowConfidence || reject(questId, field, override))
         continue;
       const row = FIELDS.map(([re, make]) => [re.exec(field), make]).find(([m]) => m);
       if (!row) throw new Error(`unknown override field: quest ${questId} ${field}`);
