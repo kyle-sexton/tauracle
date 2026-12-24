@@ -206,7 +206,7 @@ test("item sources drop rows under one drop in a hundred and rows with no sample
   );
 });
 
-test("ForeverDB: documented starts/ends read defensively, the seen-in-Forever flag only when the record states it", () => {
+test("ForeverDB: documented starts/ends (names UNVERIFIED until compared with a live answer) read defensively, the seen-in-Forever flag only when the record states it", () => {
   const seen = parseForeverDb(
     JSON.stringify({
       data: {

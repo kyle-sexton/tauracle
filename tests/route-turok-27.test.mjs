@@ -101,6 +101,9 @@ test(
     const steps = out.upcoming;
     const show = (s) =>
       `${s.id} ${s.open.map((e) => `${e.kind}:${e.questId}[${e.level}]`).join(",")}`;
+    t.diagnostic(
+      "done set: quests the chain names before the mark and not in the log count as done (UNVERIFIED: check them against his completed quests in the game)",
+    );
     t.diagnostic(`walk: ${steps.map(show).join(" | ")}`);
     t.diagnostic(
       `realign: mark at ${out.realign.from}; before D48 ${out.realign.oldId}; now ${out.realign.newId} (${out.realign.why})`,

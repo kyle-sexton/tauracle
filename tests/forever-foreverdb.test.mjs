@@ -226,7 +226,7 @@ test("list endpoints are paged by limit and offset until the total, 100 rows a p
   assert.equal(first.search, "?limit=100&offset=0");
 });
 
-test("records map to the contract: vendors sell, dungeon loot, recipes, quest starts and ends, seenInForever", async (t) => {
+test("records map to the contract, row field names UNVERIFIED until compared with live answers: vendors sell, dungeon loot, recipes, quest starts and ends, seenInForever", async (t) => {
   const s = sandbox(t);
   await s.run();
   const item = s.record("item", 19019);

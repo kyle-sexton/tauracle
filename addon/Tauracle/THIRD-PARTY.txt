@@ -103,3 +103,11 @@ International license (https://creativecommons.org/licenses/by/4.0/). tools/fore
 https://github.com/JIVESCORP/eg-link-output-wowf; quest names and levels, and where quest givers, creatures and
 objectives were seen, are taken from it, rounded and merged with other sources in Tauracle_Data and the quest
 overrides (data/overrides).
+
+---
+
+Data from ForeverDB.net (https://foreverdb.net), published under the GNU General Public License, version 3
+(https://www.gnu.org/licenses/gpl-3.0.txt). Its terms (https://foreverdb.net/developers) ask for a visible link to
+https://foreverdb.net wherever the data is shown, unless an active subscription makes the credit optional.
+tools/forever/foreverdb.mjs reads it from the site's API; it is merged with other sources in Tauracle_Data and the
+quest overrides (data/overrides).
