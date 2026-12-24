@@ -2,29 +2,29 @@
 // (.work/tauracle/forever-contract.md), one parser per type in PARSERS. npc and object tooltips carry one zone (an
 // AreaTable id) and its coordinates in 0-100 percent; they become spawns on the uiMap QuestieDB's areaIdToUiMapId.lua
 // names for that zone, else stay under extra.coords. A field the tooltip does not state is absent.
-import { ParseError, parseTooltip as parseQuestTooltip } from '../../consensus.mjs';
+import { ParseError, parseTooltip as parseQuestTooltip } from "../../consensus.mjs";
 
-export const SOURCE = 'wowhead-tooltip';
-export const TYPES = ['item', 'npc', 'object', 'quest', 'spell', 'zone'];
+export const SOURCE = "wowhead-tooltip";
+export const TYPES = ["item", "npc", "object", "quest", "spell", "zone"];
 export const tooltipUrl = (type, id) => `https://nether.wowhead.com/forever/tooltip/${type}/${id}`;
 
 const ENTITIES = {
-  '&nbsp;': ' ',
-  '&quot;': '"',
-  '&#39;': "'",
-  '&#039;': "'",
-  '&lt;': '<',
-  '&gt;': '>',
-  '&amp;': '&',
+  "&nbsp;": " ",
+  "&quot;": '"',
+  "&#39;": "'",
+  "&#039;": "'",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&amp;": "&",
 };
 const decode = (s) => s.replace(/&(?:nbsp|quot|#0?39|lt|gt|amp);/g, (m) => ENTITIES[m]);
 
 function stripComments(html) {
   let out = html;
-  let start = out.indexOf('<!--');
+  let start = out.indexOf("<!--");
   while (start !== -1) {
-    const close = out.indexOf('-->', start + 4);
-    const bangClose = out.indexOf('--!>', start + 4);
+    const close = out.indexOf("-->", start + 4);
+    const bangClose = out.indexOf("--!>", start + 4);
     const hasBang = bangClose !== -1 && (close === -1 || bangClose < close);
     const end = hasBang ? bangClose : close;
     if (end === -1) {
@@ -32,17 +32,17 @@ function stripComments(html) {
       break;
     }
     out = `${out.slice(0, start)}${out.slice(end + (hasBang ? 4 : 3))}`;
-    start = out.indexOf('<!--');
+    start = out.indexOf("<!--");
   }
   return out;
 }
 
 function stripTags(html) {
-  let text = stripComments(html).replace(/<br\s*\/?>|<\/?(?:td|th|tr|table|div)\b[^>]*>/gi, '\n');
+  let text = stripComments(html).replace(/<br\s*\/?>|<\/?(?:td|th|tr|table|div)\b[^>]*>/gi, "\n");
   let prev;
   do {
     prev = text;
-    text = text.replace(/<[^>]+>/g, '');
+    text = text.replace(/<[^>]+>/g, "");
   } while (text !== prev);
   return text;
 }
@@ -50,8 +50,8 @@ function stripTags(html) {
 /** The tooltip's visible text, one line per row, cell, block or <br>. */
 const lines = (html) =>
   decode(stripTags(html))
-    .split('\n')
-    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .split("\n")
+    .map((l) => l.replace(/\s+/g, " ").trim())
     .filter(Boolean);
 
 const num = (re, html) => {
@@ -63,7 +63,7 @@ const num = (re, html) => {
 function compact(obj) {
   const out = Object.fromEntries(
     Object.entries(obj).filter(
-      ([, v]) => v !== undefined && !(v && typeof v === 'object' && !Object.keys(v).length),
+      ([, v]) => v !== undefined && !(v && typeof v === "object" && !Object.keys(v).length),
     ),
   );
   return Object.keys(out).length ? out : undefined;
@@ -87,20 +87,20 @@ function mapFields(map, areas) {
 
 function item(data) {
   const html = data.tooltip;
-  const flags = lines((/<!--bo-->(.*?)<!--ue-->/s.exec(html) ?? [])[1] ?? '');
+  const flags = lines((/<!--bo-->(.*?)<!--ue-->/s.exec(html) ?? [])[1] ?? "");
   const sc = /<!--scstart(\d+):(-?\d+)-->/.exec(html);
   const stats = {};
   for (const m of html.matchAll(/<!--stat\d+-->([+-]?\d+) ([^<]+)/g))
     stats[m[2].trim()] = Number(m[1]);
   const armor = num(/<!--amr-->(\d+) Armor/, html);
   if (armor !== undefined) stats.Armor = armor;
-  const resists = (/<!--rs-->(.*?)<!--e-->/s.exec(html) ?? [])[1] ?? '';
+  const resists = (/<!--rs-->(.*?)<!--e-->/s.exec(html) ?? [])[1] ?? "";
   for (const m of resists.matchAll(/([+-]\d+) (\w+ Resistance)/g)) stats[m[2]] = Number(m[1]);
   const ratings = {};
   for (const m of html.matchAll(/<!--rtg(\d+)-->([+-]?\d+)/g)) ratings[m[1]] = Number(m[2]);
   const dmg = /<!--dmg-->(\d+) - (\d+)/.exec(html);
   const price = (/class="whtt-sellprice">(.*?)<\/div>/s.exec(html) ?? [])[1];
-  const coin = (unit) => num(new RegExp(`class="money${unit}">(\\d+)<`), price ?? '') ?? 0;
+  const coin = (unit) => num(new RegExp(`class="money${unit}">(\\d+)<`), price ?? "") ?? 0;
   const text = lines(html);
   return {
     name: data.name,
@@ -113,9 +113,9 @@ function item(data) {
     stats: compact(stats),
     extra: compact({
       icon: data.icon || undefined,
-      bind: flags.find((l) => l.startsWith('Binds')),
-      questItem: flags.includes('Quest Item') || undefined,
-      unique: flags.some((l) => l.startsWith('Unique')) || undefined,
+      bind: flags.find((l) => l.startsWith("Binds")),
+      questItem: flags.includes("Quest Item") || undefined,
+      unique: flags.some((l) => l.startsWith("Unique")) || undefined,
       damage: dmg ? { min: Number(dmg[1]), max: Number(dmg[2]) } : undefined,
       speed: num(/<!--spd-->([\d.]+)/, html),
       dps: num(/<!--dps-->\(([\d.]+) damage per second\)/, html),
@@ -126,7 +126,7 @@ function item(data) {
       ratings: compact(ratings),
       effects: text.filter((l) => /^(Use|Equip|Chance on hit): /.test(l)),
       spells: [...new Set([...html.matchAll(/\/spell=(\d+)/g)].map((m) => Number(m[1])))],
-      sellPrice: price ? coin('gold') * 10000 + coin('silver') * 100 + coin('copper') : undefined,
+      sellPrice: price ? coin("gold") * 10000 + coin("silver") * 100 + coin("copper") : undefined,
     }),
   };
 }
@@ -137,7 +137,7 @@ function npc(data, { areas }) {
   const at = text.findIndex((l) => /^Level /.test(l));
   const lvl =
     at >= 0 ? /^Level (\?\?|\d+)(?: - (\d+))?(?: (.+?))?(?: \(([^)]+)\))?$/.exec(text[at]) : null;
-  const known = lvl && lvl[1] !== '??';
+  const known = lvl && lvl[1] !== "??";
   const { coords, ...where } = mapFields(data.map, areas);
   return {
     name: data.name,
@@ -145,7 +145,7 @@ function npc(data, { areas }) {
     minLevel: known && lvl[2] ? Number(lvl[1]) : undefined,
     ...where,
     extra: compact({
-      title: at > 1 ? text.slice(1, at).join(' ') : undefined,
+      title: at > 1 ? text.slice(1, at).join(" ") : undefined,
       creatureType: lvl?.[3],
       rank: lvl?.[4],
       lines: at >= 0 ? text.slice(at + 1) : text.slice(1),
@@ -169,9 +169,9 @@ function quest(_data, _ctx, json) {
   return {
     name: q.name,
     objectives: [
-      ...(q.text ? [{ kind: 'text', text: q.text }] : []),
+      ...(q.text ? [{ kind: "text", text: q.text }] : []),
       ...q.requirements.map((r) =>
-        compact({ kind: 'requirement', text: r.name, count: r.count ?? undefined }),
+        compact({ kind: "requirement", text: r.name, count: r.count ?? undefined }),
       ),
     ],
   };
@@ -179,7 +179,7 @@ function quest(_data, _ctx, json) {
 
 function spell(data) {
   const desc = /<div class="q">(.*?)<\/div>/s.exec(data.tooltip);
-  const text = lines(desc ? data.tooltip.replace(desc[0], '') : data.tooltip);
+  const text = lines(desc ? data.tooltip.replace(desc[0], "") : data.tooltip);
   const rank = text.map((l) => /^Rank (\d+)$/.exec(l)).find(Boolean);
   return {
     name: data.name,
@@ -188,12 +188,12 @@ function spell(data) {
     extra: compact({
       icon: data.icon || undefined,
       lines: text,
-      description: desc ? lines(desc[1]).join(' ') : undefined,
+      description: desc ? lines(desc[1]).join(" ") : undefined,
     }),
   };
 }
 
-const FACTIONS = { Horde: 'H', Alliance: 'A' };
+const FACTIONS = { Horde: "H", Alliance: "A" };
 
 function zone(data) {
   const text = lines(data.tooltip);
@@ -223,9 +223,9 @@ export function parseTooltipJson(type, json, ctx = {}) {
   } catch {
     throw new ParseError(`${type} tooltip is not JSON`);
   }
-  if (typeof data?.name !== 'string' || typeof data.tooltip !== 'string')
+  if (typeof data?.name !== "string" || typeof data.tooltip !== "string")
     throw new ParseError(
-      `${type} tooltip has no name and tooltip${data?.error ? ` (${data.error})` : ''}`,
+      `${type} tooltip has no name and tooltip${data?.error ? ` (${data.error})` : ""}`,
     );
   return compact(parser(data, ctx, json));
 }

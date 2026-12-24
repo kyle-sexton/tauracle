@@ -2,13 +2,15 @@
 // (2026-12-04: `filter=37:37;2:5;1:1000` listed ids 3-999 and no note; `filter=37;2;260000` listed ids >= 260000 with
 // "1,649 NPCs found (1,000 displayed)"; a sent `id >= 0` was dropped from the page's activeFilters). The fake lists at most 1,000 rows in a popularity-like order and states the
 // total in the note, as the real page does. Expected totals and id sets come from the fake's own id universe.
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { CAP, collectType, listFetcher, runLists } from '../tools/forever/lists.mjs';
-import { readLines } from './jsonl-files.mjs';
-import { tempDir } from './temp-dir.mjs';
+
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { CAP, collectType, listFetcher, runLists } from "../tools/forever/lists.mjs";
+import { readLines } from "./jsonl-files.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 /** 2,600 ids: a dense classic block and a sparse block far above it, like Wowhead's 1-30000 and 2xxxxx NPC ids. */
@@ -17,10 +19,10 @@ const UNIVERSE = [...range(1, 1500), ...range(200000, 201099)];
 function fakeWowhead(ids, { statedTotal, ignoreFilter = false } = {}) {
   return (url) => {
     const u = new URL(url);
-    const filter = u.searchParams.get('filter');
+    const filter = u.searchParams.get("filter");
     const active = [];
     if (filter && !ignoreFilter) {
-      const [cr, crs, crv] = filter.split(';').map((p) => p.split(':').map(Number));
+      const [cr, crs, crv] = filter.split(";").map((p) => p.split(":").map(Number));
       cr.forEach((id, i) => {
         if (!(crs[i] === 2 && crv[i] === 0)) active.push({ id, select: crs[i], value: crv[i] });
       });
@@ -37,7 +39,7 @@ function fakeWowhead(ids, { statedTotal, ignoreFilter = false } = {}) {
         minlevel: 1,
         maxlevel: 2,
         location: [12],
-        envChange: { status: 'new', labels: [], lines: [] },
+        envChange: { status: "new", labels: [], lines: [] },
         popularity: id % 97,
       }));
     const total = active.length || statedTotal === undefined ? match.length : statedTotal;
@@ -45,20 +47,20 @@ function fakeWowhead(ids, { statedTotal, ignoreFilter = false } = {}) {
       total > 1000
         ? {
             _truncated: 1,
-            note: `${total.toLocaleString('en-US')} NPCs found (1,000 displayed) - Try filtering your results`,
+            note: `${total.toLocaleString("en-US")} NPCs found (1,000 displayed) - Try filtering your results`,
           }
         : {};
     return (
-      `<script>Filter.init(${JSON.stringify({ page: 'npcs', activeFilters: active })});</script>\n` +
-      `<script>new Listview(${JSON.stringify({ ...capped, id: 'npcs', template: 'npc', data: shown }).slice(0, -1)},"extraCols":[Listview.extraCols.popularity]});</script>`
+      `<script>Filter.init(${JSON.stringify({ page: "npcs", activeFilters: active })});</script>\n` +
+      `<script>new Listview(${JSON.stringify({ ...capped, id: "npcs", template: "npc", data: shown }).slice(0, -1)},"extraCols":[Listview.extraCols.popularity]});</script>`
     );
   };
 }
 
-const direct = (site) => async (url) => ({ html: site(url), via: 'firecrawl' });
+const direct = (site) => async (url) => ({ html: site(url), via: "firecrawl" });
 
-test('a capped list is split by id range until every slice is under the cap, and the slices add up to the shown total', async () => {
-  const result = await collectType('npc', {
+test("a capped list is split by id range until every slice is under the cap, and the slices add up to the shown total", async () => {
+  const result = await collectType("npc", {
     fetchList: direct(fakeWowhead(UNIVERSE)),
     log: () => {},
   });
@@ -78,15 +80,15 @@ test('a capped list is split by id range until every slice is under the cap, and
   assert.equal(
     result.leaves.at(-1).hi,
     null,
-    'the last slice is open-ended, so ids above every sample are still listed',
+    "the last slice is open-ended, so ids above every sample are still listed",
   );
   result.leaves.slice(1).forEach((l, i) => {
-    assert.equal(l.lo, result.leaves[i].hi, 'slices tile the id space without gaps or overlaps');
+    assert.equal(l.lo, result.leaves[i].hi, "slices tile the id space without gaps or overlaps");
   });
 });
 
-test('a shown total the slices do not reach is recorded as a gap, not hidden', async () => {
-  const result = await collectType('npc', {
+test("a shown total the slices do not reach is recorded as a gap, not hidden", async () => {
+  const result = await collectType("npc", {
     fetchList: direct(fakeWowhead(UNIVERSE, { statedTotal: 2601 })),
     log: () => {},
   });
@@ -95,23 +97,23 @@ test('a shown total the slices do not reach is recorded as a gap, not hidden', a
   assert.equal(result.gap, 1);
 });
 
-test('a capped list with no id filter keeps the rows it shows and records the failure', async () => {
+test("a capped list with no id filter keeps the rows it shows and records the failure", async () => {
   const site = (url) => fakeWowhead(UNIVERSE)(url).replace('"id":"npcs"', '"id":"zones"');
-  const result = await collectType('zone', { fetchList: direct(site), log: () => {} });
+  const result = await collectType("zone", { fetchList: direct(site), log: () => {} });
   assert.deepEqual(
     result.failed.map((f) => f.code),
-    ['NO_ID_FILTER'],
+    ["NO_ID_FILTER"],
   );
   assert.deepEqual([result.leaves.length, result.rows.size, result.gap], [1, 1000, 1600]);
 });
 
-test('a site that ignores the id filter stops the type instead of collecting the same rows again', async () => {
+test("a site that ignores the id filter stops the type instead of collecting the same rows again", async () => {
   await assert.rejects(
-    collectType('npc', {
+    collectType("npc", {
       fetchList: direct(fakeWowhead(UNIVERSE, { ignoreFilter: true })),
       log: () => {},
     }),
-    (e) => e.code === 'FILTER_MISMATCH',
+    (e) => e.code === "FILTER_MISMATCH",
   );
 });
 
@@ -121,12 +123,12 @@ function webOptions(root, site, clock) {
   return {
     calls,
     opts: {
-      cacheRoot: join(root, 'md'),
-      rawCacheRoot: join(root, 'raw'),
-      ledgerPath: join(root, 'refresh.json'),
+      cacheRoot: join(root, "md"),
+      rawCacheRoot: join(root, "raw"),
+      ledgerPath: join(root, "refresh.json"),
       now: () => new Date(clock.t),
       limits: { dailyCap: null, researchBudget: null, floor: 0, failureRetryDays: 7, hosts: {} },
-      plain: async () => ({ status: 403, text: 'Forbidden' }),
+      plain: async () => ({ status: 403, text: "Forbidden" }),
       firecrawl: async (url) => {
         calls.firecrawl += 1;
         return site(url);
@@ -136,7 +138,7 @@ function webOptions(root, site, clock) {
   };
 }
 
-const run = (web, outDir, max = 100, types = ['npc']) =>
+const run = (web, outDir, max = 100, types = ["npc"]) =>
   runLists({
     types,
     fetchList: listFetcher({ ...web.opts, maxAgeDays: 7 }, { max }),
@@ -145,89 +147,89 @@ const run = (web, outDir, max = 100, types = ['npc']) =>
     log: () => {},
   });
 
-test('a killed run resumes from the page cache without spending a credit twice, and a same-day rerun spends none', async (t) => {
-  const root = tempDir(t, 'forever-lists-');
-  const clock = { t: Date.parse('2026-12-04T03:00:00Z') };
+test("a killed run resumes from the page cache without spending a credit twice, and a same-day rerun spends none", async (t) => {
+  const root = tempDir(t, "forever-lists-");
+  const clock = { t: Date.parse("2026-12-04T03:00:00Z") };
   const site = fakeWowhead(UNIVERSE);
 
-  const single = webOptions(join(root, 'single'), site, clock);
-  await run(single, join(root, 'single-out'));
+  const single = webOptions(join(root, "single"), site, clock);
+  await run(single, join(root, "single-out"));
   const fullCost = single.calls.firecrawl;
 
-  const web = webOptions(join(root, 'web'), site, clock);
-  const out = join(root, 'out');
+  const web = webOptions(join(root, "web"), site, clock);
+  const out = join(root, "out");
   const first = await run(web, out, 2);
-  assert.equal(first.stopped, 'BUDGET');
+  assert.equal(first.stopped, "BUDGET");
   assert.equal(web.calls.firecrawl, 2);
   const second = await run(web, out);
   assert.equal(second.stopped, null);
   assert.equal(
     web.calls.firecrawl,
     fullCost,
-    'the two runs together cost what one uninterrupted run costs',
+    "the two runs together cost what one uninterrupted run costs",
   );
-  const path = join(out, 'out', 'wowhead-list', 'npc.jsonl');
-  const jsonl = readFileSync(path, 'utf8');
+  const path = join(out, "out", "wowhead-list", "npc.jsonl");
+  const jsonl = readFileSync(path, "utf8");
 
   await run(web, out);
-  assert.equal(web.calls.firecrawl, fullCost, 'the rerun reads every page from the cache');
-  assert.equal(readFileSync(path, 'utf8'), jsonl, 'same input bytes, same output bytes');
+  assert.equal(web.calls.firecrawl, fullCost, "the rerun reads every page from the cache");
+  assert.equal(readFileSync(path, "utf8"), jsonl, "same input bytes, same output bytes");
 
   const lines = readLines(path);
   assert.equal(lines.length, 2600);
   assert.deepEqual(
     lines.map((r) => r.id),
     UNIVERSE,
-    'sorted by id ascending',
+    "sorted by id ascending",
   );
   assert.deepEqual(lines[0], {
     id: 1,
-    type: 'npc',
-    source: 'wowhead-list',
-    fields: { name: 'NPC 1', level: 2, minLevel: 1, zoneIds: [12], envChange: 'new' },
+    type: "npc",
+    source: "wowhead-list",
+    fields: { name: "NPC 1", level: 2, minLevel: 1, zoneIds: [12], envChange: "new" },
     hash: lines[0].hash,
   });
   const manifest = JSON.parse(
-    readFileSync(join(out, 'out', 'wowhead-list', 'manifest.json'), 'utf8'),
+    readFileSync(join(out, "out", "wowhead-list", "manifest.json"), "utf8"),
   );
-  assert.equal(manifest.source, 'wowhead-list');
+  assert.equal(manifest.source, "wowhead-list");
   assert.deepEqual(
     [manifest.types.npc.expected, manifest.types.npc.collected, manifest.types.npc.missingCount],
     [2600, 2600, 0],
   );
 });
 
-test('a budget spent before the first page stops the run cleanly and writes nothing', async (t) => {
-  const root = tempDir(t, 'forever-lists-');
-  const web = webOptions(join(root, 'web'), fakeWowhead(UNIVERSE), {
-    t: Date.parse('2026-12-04T03:00:00Z'),
+test("a budget spent before the first page stops the run cleanly and writes nothing", async (t) => {
+  const root = tempDir(t, "forever-lists-");
+  const web = webOptions(join(root, "web"), fakeWowhead(UNIVERSE), {
+    t: Date.parse("2026-12-04T03:00:00Z"),
   });
-  const result = await run(web, join(root, 'out'), 0, ['npc', 'quest']);
+  const result = await run(web, join(root, "out"), 0, ["npc", "quest"]);
   assert.deepEqual(
     [
       result.stopped,
       web.calls.firecrawl,
-      existsSync(join(root, 'out', 'out', 'wowhead-list', 'npc.jsonl')),
+      existsSync(join(root, "out", "out", "wowhead-list", "npc.jsonl")),
     ],
-    ['BUDGET', 0, false],
+    ["BUDGET", 0, false],
   );
 });
 
-test('a refresh past the cache age refetches the root and the stored slices, not slices cut from the new sample', async (t) => {
-  const root = tempDir(t, 'forever-lists-');
-  const clock = { t: Date.parse('2026-12-04T03:00:00Z') };
+test("a refresh past the cache age refetches the root and the stored slices, not slices cut from the new sample", async (t) => {
+  const root = tempDir(t, "forever-lists-");
+  const clock = { t: Date.parse("2026-12-04T03:00:00Z") };
   const universe = { ids: UNIVERSE };
-  const web = webOptions(join(root, 'web'), (url) => fakeWowhead(universe.ids)(url), clock);
+  const web = webOptions(join(root, "web"), (url) => fakeWowhead(universe.ids)(url), clock);
   const urls = [];
   const firecrawl = web.opts.firecrawl;
   web.opts.firecrawl = async (url) => {
     urls.push(url);
     return firecrawl(url);
   };
-  const out = join(root, 'out');
+  const out = join(root, "out");
   await run(web, out);
   const leafUrls = JSON.parse(
-    readFileSync(join(out, 'state', 'wowhead-list.json'), 'utf8'),
+    readFileSync(join(out, "state", "wowhead-list.json"), "utf8"),
   ).types.npc.leaves.map(([lo, hi]) =>
     hi === null
       ? `https://www.wowhead.com/forever/npcs?filter=37;2;${lo}`
@@ -241,7 +243,7 @@ test('a refresh past the cache age refetches the root and the stored slices, not
   universe.ids = [...UNIVERSE, ...range(201100, 201199)];
   urls.length = 0;
   const second = await run(web, out);
-  assert.deepEqual(urls, ['https://www.wowhead.com/forever/npcs', ...leafUrls]);
+  assert.deepEqual(urls, ["https://www.wowhead.com/forever/npcs", ...leafUrls]);
   assert.deepEqual(
     [second.types.npc.expected, second.types.npc.rows.size, second.types.npc.gap],
     [2700, 2700, 0],

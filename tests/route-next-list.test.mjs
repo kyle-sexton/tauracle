@@ -7,27 +7,29 @@
 // guide, the steps the compile drops counted. The Sepulcher path of the Undead start ("12-14 Silverpine Forest") stays
 // off a chain that does not go through Silverpine (Tauren, Troll, an Orc shaman: RestedXP's `#next` of their 10-12 guides names 12-17 The Barrens).
 // The compiled route is machine-local (git-ignored): the test is skipped without it.
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { createEngine, globalAsJson } from '../tools/lua.mjs';
-import { toLua } from '../tools/route-audit.mjs';
-import { loadAddon, loadRoute, PORT_FILES } from './route-lua.mjs';
-import { skipIf } from './skip-if.mjs';
 
-const root = join(import.meta.dirname, '..');
-const routeFile = join(root, 'addon/Tauracle_RouteHorde/Route.lua');
-const HILLSBRAD = '22-25 Hillsbrad / South Barrens';
-const SILVERPINE = '12-14 Silverpine Forest';
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { createEngine, globalAsJson } from "../tools/lua.mjs";
+import { toLua } from "../tools/route-audit.mjs";
+import { loadAddon, loadRoute, PORT_FILES } from "./route-lua.mjs";
+import { skipIf } from "./skip-if.mjs";
+
+const root = join(import.meta.dirname, "..");
+const routeFile = join(root, "addon/Tauracle_RouteHorde/Route.lua");
+const HILLSBRAD = "22-25 Hillsbrad / South Barrens";
+const SILVERPINE = "12-14 Silverpine Forest";
 
 const CASES = [
-  { race: 'Tauren', cls: 'DRUID', silverpine: false },
-  { race: 'Troll', cls: 'HUNTER', silverpine: false },
-  { race: 'Orc', cls: 'SHAMAN', silverpine: false },
-  { race: 'Orc', cls: 'WARRIOR', silverpine: true },
-  { race: 'Scourge', cls: 'ROGUE', silverpine: true },
-  { race: 'Scourge', cls: 'PRIEST', silverpine: true },
+  { race: "Tauren", cls: "DRUID", silverpine: false },
+  { race: "Troll", cls: "HUNTER", silverpine: false },
+  { race: "Orc", cls: "SHAMAN", silverpine: false },
+  { race: "Orc", cls: "WARRIOR", silverpine: true },
+  { race: "Scourge", cls: "ROGUE", silverpine: true },
+  { race: "Scourge", cls: "PRIEST", silverpine: true },
 ];
 
 const WANT = [`${HILLSBRAD}#12`, `${HILLSBRAD}#14`, `${HILLSBRAD}#15`];
@@ -59,11 +61,11 @@ test(
     const lua = await createEngine();
     let out;
     try {
-      await loadAddon(lua, PORT_FILES, '{ ClientApi = {} }');
-      await loadRoute(lua, readFileSync(routeFile, 'utf8'));
+      await loadAddon(lua, PORT_FILES, "{ ClientApi = {} }");
+      await loadRoute(lua, readFileSync(routeFile, "utf8"));
       await lua.doString(`__cases = ${toLua(CASES)}; __hillsbrad = ${JSON.stringify(HILLSBRAD)}`);
       await lua.doString(WALK);
-      out = await globalAsJson(lua, '__out');
+      out = await globalAsJson(lua, "__out");
     } finally {
       lua.global.close();
     }
@@ -73,7 +75,7 @@ test(
         assert.deepEqual(
           r.walk,
           WANT,
-          'the Sepulcher path, then Time To Strike, then the Tarren Mill path',
+          "the Sepulcher path, then Time To Strike, then the Tarren Mill path",
         );
         for (let k = 1; k < r.positions.length; k++)
           assert.ok(r.positions[k] > r.positions[k - 1], `route order: ${r.positions}`);

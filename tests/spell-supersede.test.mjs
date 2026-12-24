@@ -1,7 +1,8 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { supersedeRows } from '../tools/spell-supersede.mjs';
-import { parseCsv } from '../tools/forever/lib/csv.mjs';
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { parseCsv } from "../tools/forever/lib/csv.mjs";
+import { supersedeRows } from "../tools/spell-supersede.mjs";
 
 const table = (text) => parseCsv(text).rows.map((r) => r.values);
 const real = {
@@ -64,7 +65,7 @@ const real = {
 `),
 };
 
-test('a class dispel is superseded by a later spell of its class skill line that dispels every type it does', () => {
+test("a class dispel is superseded by a later spell of its class skill line that dispels every type it does", () => {
   const pairs = supersedeRows(real).map((r) => [r.spellId, r.supersededBy]);
   assert.deepEqual(
     pairs,
@@ -73,36 +74,36 @@ test('a class dispel is superseded by a later spell of its class skill line that
       [1152, 4987],
       [8946, 2893],
     ],
-    'Cure Disease -> Abolish Disease, Purify -> Cleanse, Cure Poison -> Abolish Poison',
+    "Cure Disease -> Abolish Disease, Purify -> Cleanse, Cure Poison -> Abolish Poison",
   );
 });
 
-test('each row names its spells and the db2 facts behind it', () => {
+test("each row names its spells and the db2 facts behind it", () => {
   const row = supersedeRows(real).find((r) => r.spellId === 8946);
-  assert.equal(row.name, 'Cure Poison');
-  assert.equal(row.byName, 'Abolish Poison');
+  assert.equal(row.name, "Cure Poison");
+  assert.equal(row.byName, "Abolish Poison");
   assert.equal(
     row.source,
-    'db2 SkillLineAbility skill line 573 class mask 1024; SpellEffect dispel types 4 within 4; SpellLevels 14 < 26',
+    "db2 SkillLineAbility skill line 573 class mask 1024; SpellEffect dispel types 4 within 4; SpellLevels 14 < 26",
   );
 });
 
-test('another class, another skill line, an earlier level or a missing dispel type supersedes nothing', () => {
+test("another class, another skill line, an earlier level or a missing dispel type supersedes nothing", () => {
   const ids = new Set(supersedeRows(real).map((r) => r.spellId));
   for (const id of [475, 526, 2870, 2782, 552, 2893, 4987])
     assert.ok(!ids.has(id), `${id} is superseded by nothing`);
 });
 
-test('a chain of three gives each spell every later one that covers it', () => {
+test("a chain of three gives each spell every later one that covers it", () => {
   const chain = {
-    skillLineAbility: table('ID,SkillLine,Spell,ClassMask\n1,9,101,4\n2,9,102,4\n3,9,103,4\n'),
+    skillLineAbility: table("ID,SkillLine,Spell,ClassMask\n1,9,101,4\n2,9,102,4\n3,9,103,4\n"),
     spellEffect: table(
-      'ID,DifficultyID,EffectIndex,Effect,EffectTriggerSpell,EffectMiscValue_0,SpellID\n1,0,0,38,0,4,101\n2,0,0,38,0,4,102\n3,0,1,38,0,3,102\n4,0,0,38,0,4,103\n5,0,1,38,0,3,103\n6,0,2,38,0,1,103\n',
+      "ID,DifficultyID,EffectIndex,Effect,EffectTriggerSpell,EffectMiscValue_0,SpellID\n1,0,0,38,0,4,101\n2,0,0,38,0,4,102\n3,0,1,38,0,3,102\n4,0,0,38,0,4,103\n5,0,1,38,0,3,103\n6,0,2,38,0,1,103\n",
     ),
     spellLevels: table(
-      'DifficultyID,BaseLevel,SpellLevel,SpellID\n0,10,10,101\n0,20,20,102\n0,30,30,103\n',
+      "DifficultyID,BaseLevel,SpellLevel,SpellID\n0,10,10,101\n0,20,20,102\n0,30,30,103\n",
     ),
-    spellName: table('ID,Name_lang\n101,A\n102,B\n103,C\n'),
+    spellName: table("ID,Name_lang\n101,A\n102,B\n103,C\n"),
   };
   assert.deepEqual(
     supersedeRows(chain).map((r) => [r.spellId, r.supersededBy]),

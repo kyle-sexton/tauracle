@@ -16,51 +16,51 @@
 // Arrays not in SET_FIELDS keep their order. Values whose normal forms are of different kinds (Wowhead's slot label
 // "Main Hand" against db2's inventory type 21) are different encodings and are not compared at all.
 
-import { canonical } from './lib/jsonl.mjs';
+import { canonical } from "./lib/jsonl.mjs";
 
 const TEXT_FIELDS = new Set([
-  'name',
-  'title',
-  'text',
-  'description',
-  'lines',
-  'effects',
-  'uiMapName',
+  "name",
+  "title",
+  "text",
+  "description",
+  "lines",
+  "effects",
+  "uiMapName",
 ]);
-const NAME_FIELDS = new Set(['name', 'title', 'text', 'uiMapName']);
-const MONEY_FIELDS = new Set(['sellPrice', 'buyPrice', 'price', 'cost']);
+const NAME_FIELDS = new Set(["name", "title", "text", "uiMapName"]);
+const MONEY_FIELDS = new Set(["sellPrice", "buyPrice", "price", "cost"]);
 const SET_FIELDS = new Set([
-  'zoneIds',
-  'spawns',
-  'sells',
-  'loot',
-  'contains',
-  'sources',
-  'objectives',
-  'starts',
-  'ends',
-  'flags',
-  'spells',
-  'stock',
-  'otherSources',
-  'pickpocketing',
-  'skinning',
-  'mining',
-  'herbalism',
-  'engineering',
-  'fishing',
-  'cappedViews',
-  'envChangeLabels',
+  "zoneIds",
+  "spawns",
+  "sells",
+  "loot",
+  "contains",
+  "sources",
+  "objectives",
+  "starts",
+  "ends",
+  "flags",
+  "spells",
+  "stock",
+  "otherSources",
+  "pickpocketing",
+  "skinning",
+  "mining",
+  "herbalism",
+  "engineering",
+  "fishing",
+  "cappedViews",
+  "envChangeLabels",
 ]);
 
-const kindOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
-const leaf = (field) => field.slice(field.lastIndexOf('.') + 1);
+const kindOf = (v) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
+const leaf = (field) => field.slice(field.lastIndexOf(".") + 1);
 
 /** Lower case, every run of characters other than a-z and 0-9 one space, trimmed: the name key consensus matches on. */
 export const textKey = (s) =>
-  String(s ?? '')
+  String(s ?? "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^a-z0-9]+/g, " ")
     .trim();
 const ARTICLE = /^(?:the|a|an) (?=\S)/;
 
@@ -78,22 +78,22 @@ export function copper(s) {
 
 const isPoint = (v) =>
   v &&
-  typeof v === 'object' &&
+  typeof v === "object" &&
   !Array.isArray(v) &&
-  typeof v.x === 'number' &&
-  typeof v.y === 'number';
+  typeof v.x === "number" &&
+  typeof v.y === "number";
 const decimals = (n) => {
   const s = String(n);
   const e = /e-(\d+)$/.exec(s);
   if (e) return Number(e[1]);
-  const dot = s.indexOf('.');
+  const dot = s.indexOf(".");
   return dot < 0 ? 0 : s.length - dot - 1;
 };
 
 /** The most decimals any x or y in the value is written with, or undefined when the value holds no point. */
 function precisionOf(value) {
   if (isPoint(value)) return Math.max(decimals(value.x), decimals(value.y));
-  if (value && typeof value === 'object') {
+  if (value && typeof value === "object") {
     const all = Object.values(value)
       .map(precisionOf)
       .filter((p) => p !== undefined);
@@ -104,18 +104,18 @@ function precisionOf(value) {
 
 function normalForm(field, value, places) {
   const name = leaf(field);
-  if (typeof value === 'string') {
+  if (typeof value === "string") {
     const t = value.trim();
     if (MONEY_FIELDS.has(name)) {
       const c = copper(t);
       if (c !== undefined) return c;
     }
-    if (NUMBER.test(t)) return Number(t.replace(/,/g, ''));
+    if (NUMBER.test(t)) return Number(t.replace(/,/g, ""));
     if (TEXT_FIELDS.has(name)) {
       const k = textKey(t);
-      return NAME_FIELDS.has(name) ? k.replace(ARTICLE, '') : k;
+      return NAME_FIELDS.has(name) ? k.replace(ARTICLE, "") : k;
     }
-    return t.replace(/\s+/g, ' ');
+    return t.replace(/\s+/g, " ");
   }
   if (Array.isArray(value)) {
     const items = value.map((v) => normalForm(name, v, places));
@@ -126,12 +126,12 @@ function normalForm(field, value, places) {
           .map(([, v]) => v)
       : items;
   }
-  if (value && typeof value === 'object') {
+  if (value && typeof value === "object") {
     const point = isPoint(value) && places !== undefined;
     return Object.fromEntries(
       Object.entries(value).map(([k, v]) => [
         k,
-        point && (k === 'x' || k === 'y') ? Number(v.toFixed(places)) : normalForm(k, v, places),
+        point && (k === "x" || k === "y") ? Number(v.toFixed(places)) : normalForm(k, v, places),
       ]),
     );
   }

@@ -8,7 +8,7 @@
 // Compile settings are fixed per variant: standard = softcore, no season, auction house, normal XP rate;
 // survival (Guides/SurvivalGuide) = hardcore. Every directive is either used, counted as ignored, or
 // counted as unknown; the CLI fails on any unknown directive.
-import { createHash } from 'node:crypto';
+import { createHash } from "node:crypto";
 import {
   createReadStream,
   existsSync,
@@ -17,90 +17,90 @@ import {
   readFileSync,
   renameSync,
   writeFileSync,
-} from 'node:fs';
-import { join } from 'node:path';
-import { createInterface } from 'node:readline';
-import { parseArgs } from 'node:util';
+} from "node:fs";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { parseArgs } from "node:util";
 
-import { addonRoot, defaultStoreDir, loadConfig, repoRoot, tocInterface } from './config.mjs';
-import { handedStartItem, raceSide, SIDE_FACTION } from './data/quests.mjs';
-import { installedFrames } from './forever/frames.mjs';
-import { readJsonl } from './forever/lib/jsonl.mjs';
-import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
-import { byCodeUnit } from './order.mjs';
-import { printLine } from './print.mjs';
-import { laterPhaseQuests } from './questie-phases.mjs';
-import { hasBit, RACES } from './races.mjs';
-import { MODEL } from './route-model.mjs';
+import { addonRoot, defaultStoreDir, loadConfig, repoRoot, tocInterface } from "./config.mjs";
+import { handedStartItem, raceSide, SIDE_FACTION } from "./data/quests.mjs";
+import { installedFrames } from "./forever/frames.mjs";
+import { readJsonl } from "./forever/lib/jsonl.mjs";
+import { createEngine, globalAsJson, readGlobals } from "./lua.mjs";
+import { byCodeUnit } from "./order.mjs";
+import { printLine } from "./print.mjs";
+import { laterPhaseQuests } from "./questie-phases.mjs";
+import { hasBit, RACES } from "./races.mjs";
+import { MODEL } from "./route-model.mjs";
 
-const QUEST = new Set(['accept', 'turnin', 'complete']);
+const QUEST = new Set(["accept", "turnin", "complete"]);
 const GUARD = new Set([
-  'isOnQuest',
-  'isNotOnQuest',
-  'isQuestComplete',
-  'isQuestNotComplete',
-  'isQuestTurnedIn',
-  'isQuestAvailable',
+  "isOnQuest",
+  "isNotOnQuest",
+  "isQuestComplete",
+  "isQuestNotComplete",
+  "isQuestTurnedIn",
+  "isQuestAvailable",
 ]);
 const TEXT = new Set([
-  'train',
-  'trainer',
-  'vendor',
-  'abandon',
-  'usespell',
-  'cast',
-  'equip',
-  'destroy',
-  'emote',
-  'stable',
+  "train",
+  "trainer",
+  "vendor",
+  "abandon",
+  "usespell",
+  "cast",
+  "equip",
+  "destroy",
+  "emote",
+  "stable",
 ]);
-const ANY_ID_GUARDS = new Set(['isOnQuest', 'isNotOnQuest', 'isQuestTurnedIn', 'isQuestAvailable']);
+const ANY_ID_GUARDS = new Set(["isOnQuest", "isNotOnQuest", "isQuestTurnedIn", "isQuestAvailable"]);
 export const IGNORED = new Set([
-  'mob',
-  'itemStat',
-  'waypoint',
-  'zone',
-  'unitscan',
-  'subzone',
-  'link',
-  'cooldown',
-  'timer',
-  'aura',
-  'macro',
-  'bankdeposit',
-  'bronzetube',
-  'showwhiledead',
-  'addquestitem',
-  'bankwithdraw',
-  'clicknext',
-  'engrave',
-  'countdown',
+  "mob",
+  "itemStat",
+  "waypoint",
+  "zone",
+  "unitscan",
+  "subzone",
+  "link",
+  "cooldown",
+  "timer",
+  "aura",
+  "macro",
+  "bankdeposit",
+  "bronzetube",
+  "showwhiledead",
+  "addquestitem",
+  "bankwithdraw",
+  "clicknext",
+  "engrave",
+  "countdown",
 ]);
-const FILTER_TYPOS = { Palsadin: 'Paladin', Dawrf: 'Dwarf', Rogues: 'Rogue' };
+const FILTER_TYPOS = { Palsadin: "Paladin", Dawrf: "Dwarf", Rogues: "Rogue" };
 const fixFilter = (filter) =>
   filter?.replace(/\b(Palsadin|Dawrf|Rogues)\b/g, (word) => FILTER_TYPOS[word]);
-const UNCHECKED = new Set(['itemStat']);
+const UNCHECKED = new Set(["itemStat"]);
 /** The comma-separated fields of a directive argument, trimmed. */
-const args = (arg) => arg.split(',').map((s) => s.trim());
+const args = (arg) => arg.split(",").map((s) => s.trim());
 /** The numbers of a directive argument list ("141556", "+98031,98032", "1,2 --comment"). */
 const numbers = (arg) =>
   args(arg)
-    .map((s) => s.replace(/^\+/, ''))
+    .map((s) => s.replace(/^\+/, ""))
     .filter(Boolean)
     .map(Number)
     .filter(Number.isFinite);
 
 /** "the" once before a place whose name starts with it: "Get the The Sepulcher flight path" -> "Get the Sepulcher flight path". */
-const oneArticle = (s) => s.replace(/\b(the)\s+the\b/gi, '$1');
+const oneArticle = (s) => s.replace(/\b(the)\s+the\b/gi, "$1");
 
 /** Plain text from a guide line: color codes, textures, links and the NPC ids RestedXP writes after a name (`Kaya::3438`, which it shows as the name: functions.lua) removed. */
 const clean = (s) =>
   oneArticle(
     s
-      .replace(/\|T[^|]*\|t/g, '')
-      .replace(/\|cRXP_[A-Z]+_|\|c[0-9a-fA-F]{8}|\|r/g, '')
-      .replace(/::\d+/g, '')
-      .replace(/\s+/g, ' ')
+      .replace(/\|T[^|]*\|t/g, "")
+      .replace(/\|cRXP_[A-Z]+_|\|c[0-9a-fA-F]{8}|\|r/g, "")
+      .replace(/::\d+/g, "")
+      .replace(/\s+/g, " ")
       .trim(),
   );
 
@@ -109,14 +109,14 @@ const clean = (s) =>
  * (GuideLoader.lua), filters and text included. The comment is kept apart: a `.goto`'s `--c:zone,x,y` lives there.
  */
 export function uncomment(line) {
-  const i = line.indexOf('--');
-  return i < 0 ? [line, ''] : [line.slice(0, i), line.slice(i)];
+  const i = line.indexOf("--");
+  return i < 0 ? [line, ""] : [line.slice(0, i), line.slice(i)];
 }
 
 /** [body, filter] of a line's code (its `--` comment gone): the `<< filter` it ends with, if any. */
 function splitFilter(line) {
   const code = ` ${uncomment(line)[0]}`;
-  const i = code.lastIndexOf(' << ');
+  const i = code.lastIndexOf(" << ");
   return i < 0
     ? [code.slice(1).trimEnd(), undefined]
     : [code.slice(1, Math.max(i, 1)), fixFilter(code.slice(i + 4).trim()) || undefined];
@@ -125,22 +125,22 @@ function splitFilter(line) {
 const pct = (s) => Math.round(Number(s) * 100) / 10000;
 /** The leading number of a directive argument, before any comma, label or `--` comment. */
 const leadingNumber = (arg) => Number(/^\s*(-?\d+(?:\.\d+)?)/.exec(arg)?.[1]);
-const NUM = '(-?\\d+(?:\\.\\d+)?)';
+const NUM = "(-?\\d+(?:\\.\\d+)?)";
 const WORLD = new RegExp(`^(\\d+)\\/(\\d+),${NUM}[\\d.]*,${NUM}`);
 
 const ZONE_ALIASES = {
-  StormwindClassic: 'Stormwind City',
-  StormwindNew: 'Stormwind City',
-  EPLClassic: 'Eastern Plaguelands',
-  EPLNew: 'Eastern Plaguelands',
+  StormwindClassic: "Stormwind City",
+  StormwindNew: "Stormwind City",
+  EPLClassic: "Eastern Plaguelands",
+  EPLNew: "Eastern Plaguelands",
 };
-const CONTINENTS = { Kalimdor: 1414, 'Eastern Kingdoms': 1415 };
+const CONTINENTS = { Kalimdor: 1414, "Eastern Kingdoms": 1415 };
 
 /** Zone name -> uiMapId from QuestieDB's areaIdToUiMapId.lua, whose zone rows end in `-- <Name>` (subzones in `-- A -> B`). */
 export function zoneIds(source) {
   const ids = new Map(Object.entries(CONTINENTS));
   for (const m of source.matchAll(/^\s*\[\d+\]\s*=\s*(\d+),\s*--\s*([^\r\n]+?)\s*$/gm)) {
-    if (!m[2].includes('->') && Number(m[1]) !== 0 && !ids.has(m[2])) ids.set(m[2], Number(m[1]));
+    if (!m[2].includes("->") && Number(m[1]) !== 0 && !ids.has(m[2])) ids.set(m[2], Number(m[1]));
   }
   return ids;
 }
@@ -173,15 +173,15 @@ const round4 = (v) => Math.round(v * 10000) / 10000;
 
 function foreverFrame(uiMapId, name, x, y) {
   const r = REFRAMED[uiMapId];
-  if (!r || name === 'StormwindNew') return [x, y];
+  if (!r || name === "StormwindNew") return [x, y];
   const [cl, ct, cw, ch] = r.classic;
   const [fl, ft, fw, fh] = r.forever;
   return [round4((fl - (cl - x * cw)) / fw), round4((ft - (ct - y * ch)) / fh)];
 }
 
 const OVERLAPPING = {
-  1439: { name: 'Darkshore', left: 2941.6665, top: 8333.333, w: 6549.9998, h: 4366.6665 },
-  1448: { name: 'Felwood', left: 1641.6666, top: 7133.333, w: 5749.9996, h: 3833.3333 },
+  1439: { name: "Darkshore", left: 2941.6665, top: 8333.333, w: 6549.9998, h: 4366.6665 },
+  1448: { name: "Felwood", left: 1641.6666, top: 7133.333, w: 5749.9996, h: 3833.3333 },
 };
 
 const onMap = (r, wx, wy) => {
@@ -191,7 +191,7 @@ const onMap = (r, wx, wy) => {
 };
 
 function worldOf(point) {
-  if (point.space === 'world') return [point.x, point.y];
+  if (point.space === "world") return [point.x, point.y];
   const r = OVERLAPPING[point.uiMapId];
   return point.zx === undefined ? null : [r.left - point.zx * r.w, r.top - point.zy * r.h];
 }
@@ -211,7 +211,7 @@ function rehomeGuide(steps) {
       if ((count[id] ?? 0) > (count[best] ?? 0) && onMap(OVERLAPPING[id], ...w)) best = id;
     }
     if (best === p.uiMapId) continue;
-    if (p.space !== 'world') {
+    if (p.space !== "world") {
       const [x, y] = onMap(OVERLAPPING[best], ...w);
       Object.assign(p, { zone: OVERLAPPING[best].name, zx: round4(x), zy: round4(y) });
     }
@@ -241,24 +241,24 @@ const UNANIMOUS = 3;
 
 function pointsIn(value, out = []) {
   if (Array.isArray(value)) for (const v of value) pointsIn(v, out);
-  else if (value && typeof value === 'object') {
+  else if (value && typeof value === "object") {
     if (
-      typeof value.uiMapId === 'number' &&
-      typeof value.x === 'number' &&
-      typeof value.y === 'number'
+      typeof value.uiMapId === "number" &&
+      typeof value.x === "number" &&
+      typeof value.y === "number"
     )
       out.push(value);
     else
       for (const [k, v] of Object.entries(value))
-        if (k === 'points' || k === 'mobs' || k === 'objects' || k === 'npcs') pointsIn(v, out);
+        if (k === "points" || k === "mobs" || k === "objects" || k === "npcs") pointsIn(v, out);
   }
   return out;
 }
 
 function elementPlaces(e, q) {
-  if (e.kind === 'accept') return q.starts ?? [];
-  if (e.kind === 'turnin') return q.ends ?? [];
-  if (e.kind !== 'complete') return [];
+  if (e.kind === "accept") return q.starts ?? [];
+  if (e.kind === "turnin") return q.ends ?? [];
+  if (e.kind !== "complete") return [];
   return pointsIn(
     [...(q.objectives ?? []), ...(q.extraObjectives ?? [])].filter(
       (o, i) =>
@@ -297,7 +297,7 @@ function spawnIndex(rows, frames) {
 
 /** A guide point in world yards on `frames`, or null for one with no place. */
 const guideWorld = (p, frames) =>
-  p.space === 'world'
+  p.space === "world"
     ? { x: p.x, y: p.y, inst: p.instance }
     : p.zx === undefined
       ? null
@@ -311,7 +311,7 @@ function relabelSteps(steps, quests, frames, spawnsNear, questieNear) {
     const at = frames.toMap(to, w);
     if (!at || at.x < 0 || at.x > 1 || at.y < 0 || at.y > 1) return;
     moved.push({ from: p.uiMapId, to, w });
-    if (p.space !== 'world' || p.zx !== undefined)
+    if (p.space !== "world" || p.zx !== undefined)
       Object.assign(p, { zone: frames.map(to).name, zx: round4(at.x), zy: round4(at.y) });
     p.uiMapId = to;
   };
@@ -374,37 +374,37 @@ const targetsName = (targets, name) =>
 
 function dropLostTargets(step, quests, npcs) {
   const kept = step.elements
-    .filter((e) => e.kind === 'accept' || e.kind === 'turnin')
+    .filter((e) => e.kind === "accept" || e.kind === "turnin")
     .map((e) => ({ kind: e.kind, quest: quests.get(e.questId) }));
   const names = kept
-    .flatMap(({ kind, quest }) => (kind === 'accept' ? quest?.starters : quest?.finishers) ?? [])
+    .flatMap(({ kind, quest }) => (kind === "accept" ? quest?.starters : quest?.finishers) ?? [])
     .map((id) => npcs.get(id)?.name)
     .filter(Boolean);
   const gone = step.elements.filter(
     (e) =>
       e.lost &&
       kept.every((k) => k.quest) &&
-      !targetsName([e.name], names.find((n) => targetsName([e.name], n)) ?? ''),
+      !targetsName([e.name], names.find((n) => targetsName([e.name], n)) ?? ""),
   );
   for (const e of step.elements) delete e.lost;
   if (!gone.length) return;
   step.elements = step.elements.filter((e) => !gone.includes(e));
   const object =
-    !step.elements.some((e) => e.kind === 'target') &&
-    kept.find((k) => k.kind === 'accept' && k.quest.startObject)?.quest.startObject;
+    !step.elements.some((e) => e.kind === "target") &&
+    kept.find((k) => k.kind === "accept" && k.quest.startObject)?.quest.startObject;
   for (const e of gone)
-    step.text = step.text?.replace(`Talk to ${e.name}`, '').replace(/\s+/g, ' ').trim();
-  step.text = [step.text, object && `Accept at ${object}`].filter(Boolean).join('. ') || undefined;
+    step.text = step.text?.replace(`Talk to ${e.name}`, "").replace(/\s+/g, " ").trim();
+  step.text = [step.text, object && `Accept at ${object}`].filter(Boolean).join(". ") || undefined;
   if (step.text === undefined) delete step.text;
 }
 
-const singular = (word) => word.toLowerCase().replace(/s$/, '');
+const singular = (word) => word.toLowerCase().replace(/s$/, "");
 
 export function adviceForOtherQuests(steps, quests) {
   const inGuide = new Set(steps.flatMap((s) => s.elements.map((e) => e.questId)).filter(Boolean));
   const collects = (id, noun) =>
     (quests.get(id)?.objectives ?? []).some(
-      (o) => o.kind === 'item' && singular(o.name?.split(' ').at(-1) ?? '') === noun,
+      (o) => o.kind === "item" && singular(o.name?.split(" ").at(-1) ?? "") === noun,
     );
   for (const step of steps) {
     if (!step.text || step.textIf) continue;
@@ -418,7 +418,7 @@ export function adviceForOtherQuests(steps, quests) {
         step.advice.push({ text: sentence, questIds });
       } else kept.push(sentence);
     }
-    if (step.advice) step.text = kept.join(' ') || undefined;
+    if (step.advice) step.text = kept.join(" ") || undefined;
   }
   return steps;
 }
@@ -428,7 +428,7 @@ export function completeTargets(steps, quests, npcs, faction, frames) {
   const ours = (n) => n && (!side || !n.friendly || n.friendly.includes(side));
   for (const step of steps) {
     if (step.elements.some((e) => e.lost)) dropLostTargets(step, quests, npcs);
-    const targets = step.elements.filter((e) => e.kind === 'target' && e.name).map((e) => e.name);
+    const targets = step.elements.filter((e) => e.kind === "target" && e.name).map((e) => e.name);
     if (!targets.length) continue;
     const at = [step.point, ...(step.points ?? [])]
       .filter(Boolean)
@@ -443,15 +443,15 @@ export function completeTargets(steps, quests, npcs, faction, frames) {
         );
       });
     for (const e of step.elements) {
-      const q = (e.kind === 'accept' || e.kind === 'turnin') && quests.get(e.questId);
-      const givers = ((q ? (e.kind === 'accept' ? q.starters : q.finishers) : null) ?? [])
+      const q = (e.kind === "accept" || e.kind === "turnin") && quests.get(e.questId);
+      const givers = ((q ? (e.kind === "accept" ? q.starters : q.finishers) : null) ?? [])
         .map((id) => npcs.get(id))
         .filter(ours);
       if (!givers.length || givers.some((n) => targetsName(targets, n.name))) continue;
       const name = givers.find(standsNear)?.name;
       if (!name) continue;
       targets.push(name);
-      step.elements.push({ kind: 'target', name });
+      step.elements.push({ kind: "target", name });
     }
   }
   return steps;
@@ -473,14 +473,14 @@ function parsePoint(arg, zones) {
   }
   if (world)
     return {
-      kind: 'world',
+      kind: "world",
       point: {
         uiMapId: Number(world[1]),
         instance: Number(world[2]),
         x: Number(world[3]),
         y: Number(world[4]),
         ...zone,
-        space: 'world',
+        space: "world",
       },
     };
   const named = /^([^,]+),([\d.]+),([\d.]+)/.exec(arg);
@@ -489,13 +489,13 @@ function parsePoint(arg, zones) {
     const uiMapId = resolveZone(name, zones);
     const [zx, zy] = foreverFrame(uiMapId, name, pct(named[2]), pct(named[3]));
     return {
-      kind: 'zone',
+      kind: "zone",
       name,
       resolved: uiMapId !== undefined,
-      point: { zone: name, zx, zy, uiMapId, space: 'map' },
+      point: { zone: name, zx, zy, uiMapId, space: "map" },
     };
   }
-  return { kind: 'unresolved' };
+  return { kind: "unresolved" };
 }
 
 const ignore = (report, what) => {
@@ -515,8 +515,8 @@ function parseLine(arg, zones) {
   for (let i = 0; i < numbers.length; i += 2) pairs.push([numbers[i], numbers[i + 1]]);
   const world = /^\+?(\d+)\/(\d+)$/.exec(zone);
   if (world)
-    return { uiMapId: Number(world[1]), instance: Number(world[2]), space: 'world', points: pairs };
-  const name = zone.replace(/^\+/, '');
+    return { uiMapId: Number(world[1]), instance: Number(world[2]), space: "world", points: pairs };
+  const name = zone.replace(/^\+/, "");
   const uiMapId = resolveZone(name, zones);
   if (uiMapId === undefined) return null;
   return { uiMapId, points: pairs.map(([x, y]) => foreverFrame(uiMapId, name, pct(x), pct(y))) };
@@ -525,16 +525,16 @@ function parseLine(arg, zones) {
 /** `.pin Zone,x,y[,label]`: one marked place on the zone's map, { uiMapId, x, y, label? } in 0..1; null when unknown. */
 function parsePin(arg, zones) {
   const [zone, x, y, ...label] = args(arg);
-  const uiMapId = resolveZone(zone ?? '', zones);
+  const uiMapId = resolveZone(zone ?? "", zones);
   if (
     uiMapId === undefined ||
     !Number.isFinite(Number(x)) ||
     !Number.isFinite(Number(y)) ||
-    x === '' ||
-    y === ''
+    x === "" ||
+    y === ""
   )
     return null;
-  const text = clean(label.join(','));
+  const text = clean(label.join(","));
   const [fx, fy] = foreverFrame(uiMapId, zone, pct(x), pct(y));
   return { uiMapId, x: fx, y: fy, ...(text ? { label: text } : {}) };
 }
@@ -544,8 +544,8 @@ function xpRateKeeps(value) {
   if (!m) return true;
   let min = Number(m[2]);
   let max = m[3] ? Number(m[3]) : 0xfff;
-  if (m[1] === '<') [min, max] = [0, Number(m[2]) - 1e-4];
-  else if (m[1] === '>') [min, max] = [Number(m[2]) + 1e-4, 0xfff];
+  if (m[1] === "<") [min, max] = [0, Number(m[2]) - 1e-4];
+  else if (m[1] === ">") [min, max] = [Number(m[2]) + 1e-4, 0xfff];
   return 1 >= min && 1 <= max;
 }
 
@@ -557,13 +557,13 @@ const GATES = {
       .some((s) => Number(s) === 0),
   som: () => false,
   ssf: () => false,
-  hardcore: (_value, variant) => variant === 'survival',
-  softcore: (_value, variant) => variant !== 'survival',
+  hardcore: (_value, variant) => variant === "survival",
+  softcore: (_value, variant) => variant !== "survival",
   xprate: (value) => xpRateKeeps(value),
 };
 
-const anyOf = (a, rest) => (typeof rest === 'string' ? `${a}/(${rest})` : rest || a);
-const allOf = (a, rest) => (typeof rest === 'string' ? `${a} (${rest})` : rest && a);
+const anyOf = (a, rest) => (typeof rest === "string" ? `${a}/(${rest})` : rest || a);
+const allOf = (a, rest) => (typeof rest === "string" ? `${a} (${rest})` : rest && a);
 
 function keepForVariant(tagLines, variant) {
   const hides = [];
@@ -576,10 +576,10 @@ function keepForVariant(tagLines, variant) {
       if (filter) hide = drop ? anyOf(`(${filter})`, hide) : allOf(`!(${filter})`, hide);
       else hide = drop;
     }
-    if (typeof hide === 'string') hides.push(hide);
+    if (typeof hide === "string") hides.push(hide);
     else if (hide) return { keep: false };
   }
-  return { keep: true, ...(hides.length ? { hide: hides.map((h) => `(${h})`).join('/') } : {}) };
+  return { keep: true, ...(hides.length ? { hide: hides.map((h) => `(${h})`).join("/") } : {}) };
 }
 
 /** An `.xp` line's text when the guide gives none, as RXPGuides functions.lua writes it. */
@@ -610,19 +610,19 @@ const STANDING = {
  * (guard 'minreputation').
  */
 function parseReputation(arg) {
-  const [faction, str = '', value, skip] = args(arg);
+  const [faction, str = "", value, skip] = args(arg);
   const factionId = Number(faction);
-  const m = /(<?)\s*([\da-z]+)([+.-]?\d*)/i.exec(str.replace(/ /g, ''));
+  const m = /(<?)\s*([\da-z]+)([+.-]?\d*)/i.exec(str.replace(/ /g, ""));
   const standing = m ? (STANDING[m[2].toLowerCase()] ?? Number(m[2])) : Number.NaN;
   if (!factionId || !Number.isInteger(standing) || standing < 1) return null;
   const v = value === undefined ? undefined : /(<?)\s*(-?\d+\.?\d*)/.exec(value);
-  const below = value === undefined ? m[1] === '<' : v?.[1] === '<';
+  const below = value === undefined ? m[1] === "<" : v?.[1] === "<";
   const amount = Number(value) || Number(value === undefined ? m[3] : v?.[2]) || 0;
   return {
     factionId,
     standing,
     ...(amount ? { value: amount } : {}),
-    ...(skip ? { guard: below ? 'minreputation' : 'belowreputation' } : {}),
+    ...(skip ? { guard: below ? "minreputation" : "belowreputation" } : {}),
   };
 }
 
@@ -634,10 +634,10 @@ const CAUTION = /^(be careful|careful|beware|watch out|avoid)\b/i;
  * every sentence is a caution.
  */
 export function splitCautions(line) {
-  const sentences = line.split(/(?<=[.!?])\s+/).filter((s) => s !== '');
+  const sentences = line.split(/(?<=[.!?])\s+/).filter((s) => s !== "");
   const cautions = sentences.filter((s) => CAUTION.test(s));
   const rest = sentences.filter((s) => !CAUTION.test(s));
-  return { text: rest.length > 0 ? rest.join(' ') : line, cautions };
+  return { text: rest.length > 0 ? rest.join(" ") : line, cautions };
 }
 
 function parseStep(lines, report, zones) {
@@ -648,21 +648,21 @@ function parseStep(lines, report, zones) {
   const gotos = [];
   for (const raw of lines) {
     const line = raw.trim();
-    if (!line || line.startsWith('--')) continue;
-    if (line.startsWith('#')) {
-      const [, tag, value = ''] = /^#(\w+)\s*(.*)$/.exec(uncomment(line)[0]) ?? [];
+    if (!line || line.startsWith("--")) continue;
+    if (line.startsWith("#")) {
+      const [, tag, value = ""] = /^#(\w+)\s*(.*)$/.exec(uncomment(line)[0]) ?? [];
       if (!tag) continue;
       const [, word, rawFilter] = /^(.*?)\s*<<\s*(.*)$/.exec(value.trim()) ?? [null, value.trim()];
       const filter = fixFilter(rawFilter?.trim()) || undefined;
       const entry = filter ? { value: word, filter } : { value: word };
       tagLines.push({ tag, ...entry });
       if (filtered[tag]) filtered[tag].push(entry);
-      if (tag === 'level' && Number(word) > 0)
-        step.guards.push({ kind: 'minlevel', level: Number(word), ...(filter ? { filter } : {}) });
+      if (tag === "level" && Number(word) > 0)
+        step.guards.push({ kind: "minlevel", level: Number(word), ...(filter ? { filter } : {}) });
       continue;
     }
-    if (line.startsWith('>>') || line.startsWith('+') || line.startsWith('*')) {
-      const [body, filter] = splitFilter(line.replace(/^(>>|\+|\*)/, ''));
+    if (line.startsWith(">>") || line.startsWith("+") || line.startsWith("*")) {
+      const [body, filter] = splitFilter(line.replace(/^(>>|\+|\*)/, ""));
       const text = clean(body);
       if (/cRXP_WARN_/.test(body)) {
         step.warnings.push(filter ? { text, filter } : text);
@@ -681,10 +681,10 @@ function parseStep(lines, report, zones) {
     const [arg, say] = body.split(/\s*>>\s*/);
     const words = say ? clean(say) : undefined;
     const withFilter = (e) => (filter ? { ...e, filter } : e);
-    if (directive === 'goto') {
+    if (directive === "goto") {
       const p = parsePoint(`${arg.trim()} ${uncomment(rest)[1]}`, zones);
       report[p.kind] += 1;
-      if (p.kind === 'zone' && !p.resolved) {
+      if (p.kind === "zone" && !p.resolved) {
         step.unresolvedZone = p.name;
         report.unresolved += 1;
         report.unresolvedZones[p.name] = (report.unresolvedZones[p.name] ?? 0) + 1;
@@ -692,36 +692,36 @@ function parseStep(lines, report, zones) {
       if (p.point) gotos.push(withFilter({ point: p.point }));
       const [, , , radius, optional] = args(arg);
       if (Number(radius) > 0 && !optional) step.arrive = true;
-    } else if (directive === 'line') {
+    } else if (directive === "line") {
       const line = parseLine(arg, zones);
       if (line) {
         step.lines ??= [];
         step.lines.push(withFilter(line));
-      } else ignore(report, 'line');
-    } else if (directive === 'pin') {
+      } else ignore(report, "line");
+    } else if (directive === "pin") {
       const pin = parsePin(arg, zones);
       if (pin) {
         step.pins ??= [];
         step.pins.push(withFilter(pin));
-      } else ignore(report, 'pin');
-    } else if (directive === 'fp') {
+      } else ignore(report, "pin");
+    } else if (directive === "fp") {
       const [location, flags] = args(arg);
       const text = words ?? oneArticle(`Get the ${location} flight path`);
       if (location && !(Number(flags) % 2 === 1))
-        step.elements.push(withFilter({ kind: 'fp', location, text }));
-      else step.elements.push(withFilter({ kind: 'text', text }));
-    } else if (directive === 'deathskip') {
-      step.elements.push(withFilter({ kind: 'deathskip' }));
-    } else if (directive === 'acceptmultiple') {
+        step.elements.push(withFilter({ kind: "fp", location, text }));
+      else step.elements.push(withFilter({ kind: "text", text }));
+    } else if (directive === "deathskip") {
+      step.elements.push(withFilter({ kind: "deathskip" }));
+    } else if (directive === "acceptmultiple") {
       // RXPGuides functions.lua addon.functions.acceptmultiple = addon.functions.daily: one accept element, done once
       // any one of the listed quests is taken or turned in (the variants a quest giver offers different characters).
       const questIds = numbers(arg);
       if (questIds.length)
         step.elements.push(
-          withFilter({ kind: 'acceptany', questIds, ...(words ? { text: words } : {}) }),
+          withFilter({ kind: "acceptany", questIds, ...(words ? { text: words } : {}) }),
         );
       else ignore(report, directive);
-    } else if (directive === 'reputation') {
+    } else if (directive === "reputation") {
       const rep = parseReputation(arg);
       if (!rep) ignore(report, directive);
       else if (rep.guard)
@@ -733,78 +733,78 @@ function parseStep(lines, report, zones) {
             ...(rep.value ? { value: rep.value } : {}),
           }),
         );
-      else step.elements.push(withFilter({ kind: 'text', text: words ?? directive }));
+      else step.elements.push(withFilter({ kind: "text", text: words ?? directive }));
     } else if (QUEST.has(directive)) {
       const [questId, second, objMax] = args(arg).map(Number);
       let id = questId;
       let extra =
-        directive === 'complete' && second
+        directive === "complete" && second
           ? { objective: second, ...(objMax > 0 ? { objMax } : {}) }
-          : directive === 'turnin' && second > 0
+          : directive === "turnin" && second > 0
             ? { reward: second }
             : {};
-      if (directive === 'turnin' && questId < 0) {
+      if (directive === "turnin" && questId < 0) {
         id = -questId;
         extra = { skipIfMissing: true, ...(second > 0 ? { skipIfIncomplete: true } : {}) };
-      } else if (directive === 'complete' && questId < 0) {
+      } else if (directive === "complete" && questId < 0) {
         id = -questId;
         extra = { ...extra, skipIfMissing: true };
       }
       step.elements.push(
         withFilter({ kind: directive, questId: id, ...extra, ...(words ? { text: words } : {}) }),
       );
-    } else if (directive === 'fly') {
+    } else if (directive === "fly") {
       const location = arg.trim();
       step.elements.push(
-        withFilter({ kind: 'fly', location, text: words ?? `Fly to ${location}` }),
+        withFilter({ kind: "fly", location, text: words ?? `Fly to ${location}` }),
       );
-    } else if (directive === 'hs' || directive === 'home') {
+    } else if (directive === "hs" || directive === "home") {
       const [areaId] = numbers(arg);
       step.elements.push(
         withFilter({
           kind: directive,
-          ...(directive === 'home' && areaId ? { areaId } : {}),
+          ...(directive === "home" && areaId ? { areaId } : {}),
           text: words ?? directive,
         }),
       );
-    } else if (directive === 'bindlocation') {
+    } else if (directive === "bindlocation") {
       const [areaId, flags = 0] = numbers(arg);
       step.guards.push(
-        withFilter({ kind: 'bindlocation', areaId, ...(flags % 2 === 1 ? { reverse: true } : {}) }),
+        withFilter({ kind: "bindlocation", areaId, ...(flags % 2 === 1 ? { reverse: true } : {}) }),
       );
-    } else if (directive === 'gossipoption' || directive === 'skipgossipid') {
+    } else if (directive === "gossipoption" || directive === "skipgossipid") {
       step.elements.push(
-        withFilter({ kind: 'gossip', options: numbers(arg), ...(words ? { text: words } : {}) }),
+        withFilter({ kind: "gossip", options: numbers(arg), ...(words ? { text: words } : {}) }),
       );
-    } else if (directive === 'skipgossip') {
+    } else if (directive === "skipgossip") {
       const choices = numbers(arg);
       step.elements.push(
-        withFilter({ kind: 'skipgossip', ...(choices.length ? { choices } : {}) }),
+        withFilter({ kind: "skipgossip", ...(choices.length ? { choices } : {}) }),
       );
-    } else if (directive === 'use') {
+    } else if (directive === "use") {
       const [itemId] = numbers(arg);
       if (itemId)
-        step.elements.push(withFilter({ kind: 'use', itemId, ...(words ? { text: words } : {}) }));
+        step.elements.push(withFilter({ kind: "use", itemId, ...(words ? { text: words } : {}) }));
       else ignore(report, directive);
-    } else if (directive === 'target') {
+    } else if (directive === "target") {
       for (const name of args(arg)
-        .map((s) => s.replace(/^\+/, '').replace(/::\d+$/, ''))
+        .map((s) => s.replace(/^\+/, "").replace(/::\d+$/, ""))
         .filter(Boolean)) {
-        step.elements.push(withFilter({ kind: 'target', name }));
+        step.elements.push(withFilter({ kind: "target", name }));
       }
-    } else if (directive === 'collect') {
+    } else if (directive === "collect") {
       const [item, count, questId, objFlags = 0, flags = 0] = args(arg).map(Number);
       const held = item > 0 ? { item, count: count > 0 ? count : 1 } : {};
       if (!(questId > 0)) ignore(report, directive);
       else if (flags < 0 || (flags & 1) === 1)
-        step.elements.push(withFilter({ kind: 'collect', questId, ...held }));
+        step.elements.push(withFilter({ kind: "collect", questId, ...held }));
       else
         step.elements.push(
-          withFilter({ kind: 'complete', questId, ...held, objFlags: Math.max(objFlags, 0) }),
+          withFilter({ kind: "complete", questId, ...held, objFlags: Math.max(objFlags, 0) }),
         );
-    } else if (directive === 'disablecheckbox') {
-      step.elements.push(withFilter({ kind: 'nocount' }));
-    } else if (directive === 'xp') {
+    } else if (directive === "disablecheckbox") {
+      step.elements.push(withFilter({ kind: "nocount" }));
+    } else if (directive === "xp") {
       // RXPGuides functions.lua addon.functions.xp: "<N,skip" hides the step until level N is reached;
       // "N,skip" or ">N,skip" hides it once reached; "N-M" means M xp short of level N, "N+M" M xp into it, "N.F" the
       // fraction F of the way into it (0.75: 75%).
@@ -812,7 +812,7 @@ function parseStep(lines, report, zones) {
       if (x) {
         const [, op, level, sign, amount, fraction, skip] = x;
         const xp = amount
-          ? sign === '-'
+          ? sign === "-"
             ? -Number(amount)
             : Number(amount)
           : fraction
@@ -821,11 +821,11 @@ function parseStep(lines, report, zones) {
         const reached = { level: Number(level), ...(xp ? { xp } : {}) };
         if (skip)
           step.guards.push(
-            withFilter({ kind: op === '<' ? 'minlevel' : 'belowlevel', ...reached }),
+            withFilter({ kind: op === "<" ? "minlevel" : "belowlevel", ...reached }),
           );
         else
           step.elements.push(
-            withFilter({ kind: 'xp', ...reached, text: words ?? xpText(reached) }),
+            withFilter({ kind: "xp", ...reached, text: words ?? xpText(reached) }),
           );
       } else ignore(report, directive);
     } else if (GUARD.has(directive)) {
@@ -837,24 +837,24 @@ function parseStep(lines, report, zones) {
           ...(ids.length > 1 ? { questIds: ids } : {}),
         }),
       );
-    } else if (directive === 'maxlevel') {
-      step.guards.push(withFilter({ kind: 'maxlevel', level: leadingNumber(arg) }));
-    } else if (directive === 'money') {
-      const [amount] = arg.split(',');
+    } else if (directive === "maxlevel") {
+      step.guards.push(withFilter({ kind: "maxlevel", level: leadingNumber(arg) }));
+    } else if (directive === "money") {
+      const [amount] = arg.split(",");
       const m = /^\s*([<>])\s*(\d+\.?\d*)/.exec(amount);
       if (m)
         step.guards.push(
-          withFilter({ kind: 'money', op: m[1], copper: Math.round(Number(m[2]) * 1e4) }),
+          withFilter({ kind: "money", op: m[1], copper: Math.round(Number(m[2]) * 1e4) }),
         );
       else ignore(report, directive);
-    } else if (directive === 'itemcount') {
-      const [ids = '', count = ''] = arg.split(',');
+    } else if (directive === "itemcount") {
+      const [ids = "", count = ""] = arg.split(",");
       const items = (ids.match(/\d+/g) ?? []).map(Number);
-      const m = /([<>]?)(=?)\s*(\d+)/.exec(count.replace(/ /g, ''));
+      const m = /([<>]?)(=?)\s*(\d+)/.exec(count.replace(/ /g, ""));
       if (items.length && m) {
         step.guards.push(
           withFilter({
-            kind: 'itemcount',
+            kind: "itemcount",
             items,
             count: Number(m[3]),
             ...(m[1] ? { op: m[1] } : {}),
@@ -862,53 +862,53 @@ function parseStep(lines, report, zones) {
           }),
         );
       } else ignore(report, directive);
-    } else if (directive === 'skill') {
-      const [name, level = '', skipstep] = args(arg);
-      const m = /(<?)\s*(\d+)/.exec(level.replace(/ /g, ''));
+    } else if (directive === "skill") {
+      const [name, level = "", skipstep] = args(arg);
+      const m = /(<?)\s*(\d+)/.exec(level.replace(/ /g, ""));
       if (
         name &&
         m &&
         skipstep !== undefined &&
-        skipstep !== '' &&
+        skipstep !== "" &&
         Number.isFinite(Number(skipstep))
       ) {
         step.guards.push(
           withFilter({
-            kind: 'skill',
+            kind: "skill",
             skill: name.toLowerCase(),
             level: Number(m[2]),
             ...(m[1] ? { below: true } : {}),
           }),
         );
       } else ignore(report, directive);
-    } else if (directive === 'dungeon') {
+    } else if (directive === "dungeon") {
       const name = arg.trim();
       step.guards.push(
         withFilter({
-          kind: 'dungeon',
-          name: name.replace(/^!/, ''),
-          ...(name.startsWith('!') ? { without: true } : {}),
+          kind: "dungeon",
+          name: name.replace(/^!/, ""),
+          ...(name.startsWith("!") ? { without: true } : {}),
         }),
       );
-    } else if (directive === 'group') {
+    } else if (directive === "group") {
       const [size] = numbers(arg);
-      step.guards.push(withFilter({ kind: 'group', ...(size ? { size } : {}) }));
-    } else if (directive === 'solo') {
-      step.guards.push(withFilter({ kind: 'solo' }));
-    } else if (directive === 'zoneskip') {
-      const [names = '', flags = ''] = args(arg);
+      step.guards.push(withFilter({ kind: "group", ...(size ? { size } : {}) }));
+    } else if (directive === "solo") {
+      step.guards.push(withFilter({ kind: "solo" }));
+    } else if (directive === "zoneskip") {
+      const [names = "", flags = ""] = args(arg);
       const maps = names.split(/[+/]/).map((n) => resolveZone(n.trim(), zones));
       if (maps.length && maps.every((m) => m !== undefined)) {
         step.guards.push(
-          withFilter({ kind: 'zoneskip', maps, ...(Number(flags) & 1 ? { reverse: true } : {}) }),
+          withFilter({ kind: "zoneskip", maps, ...(Number(flags) & 1 ? { reverse: true } : {}) }),
         );
       } else ignore(report, directive);
-    } else if (directive === 'subzoneskip') {
+    } else if (directive === "subzoneskip") {
       const [areaId, flags = 0] = numbers(arg);
       if (areaId) {
         step.guards.push(
           withFilter({
-            kind: 'subzoneskip',
+            kind: "subzoneskip",
             areaId,
             ...(flags & 1 ? { reverse: true } : {}),
             ...(flags & 2 ? { mapless: true } : {}),
@@ -916,14 +916,14 @@ function parseStep(lines, report, zones) {
         );
       } else ignore(report, directive);
     } else if (TEXT.has(directive)) {
-      if (directive === 'train') {
+      if (directive === "train") {
         const [spellId, flags = 0] = numbers(arg);
         if (spellId && flags % 2 === 1)
           step.guards.push(
-            withFilter({ kind: 'train', spellId, ...(flags & 2 ? { reverse: true } : {}) }),
+            withFilter({ kind: "train", spellId, ...(flags & 2 ? { reverse: true } : {}) }),
           );
       }
-      step.elements.push(withFilter({ kind: 'text', text: words ?? directive }));
+      step.elements.push(withFilter({ kind: "text", text: words ?? directive }));
     } else if (IGNORED.has(directive)) {
       ignore(report, directive);
       if (UNCHECKED.has(directive)) step.unchecked = true;
@@ -939,10 +939,10 @@ function parseStep(lines, report, zones) {
   const plain = texts
     .filter((t) => !t.filter)
     .map((t) => t.value)
-    .join(' ');
+    .join(" ");
   if (plain) step.text = plain;
   if (texts.some((t) => t.filter)) step.textIf = texts;
-  const optional = tagLines.filter((l) => l.tag === 'optional');
+  const optional = tagLines.filter((l) => l.tag === "optional");
   if (optional.some((l) => !l.filter)) step.optional = true;
   else if (optional.length) step.optionalIf = optional.map(({ filter }) => ({ filter }));
   for (const [tag, lines] of Object.entries(filtered)) {
@@ -950,8 +950,8 @@ function parseStep(lines, report, zones) {
     if (lines[0].filter) step[`${tag}If`] = lines;
     else step[tag] = lines[0].value;
   }
-  if (tagLines.some((l) => l.tag === 'sticky')) step.sticky = true;
-  const requires = tagLines.find((l) => l.tag === 'requires' && !l.filter)?.value;
+  if (tagLines.some((l) => l.tag === "sticky")) step.sticky = true;
+  const requires = tagLines.find((l) => l.tag === "requires" && !l.filter)?.value;
   if (requires) step.requires = requires;
   coverRewardSplits(step);
   return { step, tagLines };
@@ -960,7 +960,7 @@ function parseStep(lines, report, zones) {
 function coverRewardSplits(step) {
   const splits = new Map();
   for (const e of step.elements) {
-    if (e.kind === 'turnin') {
+    if (e.kind === "turnin") {
       if (!splits.has(e.questId)) splits.set(e.questId, []);
       splits.get(e.questId).push(e);
     }
@@ -970,9 +970,9 @@ function coverRewardSplits(step) {
     const last = list[list.length - 1];
     const text = list.find((e) => e.text)?.text;
     step.elements.splice(step.elements.indexOf(last) + 1, 0, {
-      kind: 'turnin',
+      kind: "turnin",
       questId,
-      filter: `!(${list.map((e) => `(${e.filter})`).join('/')})`,
+      filter: `!(${list.map((e) => `(${e.filter})`).join("/")})`,
       ...(text ? { text } : {}),
     });
   }
@@ -985,23 +985,23 @@ function parseGuide(text, variant, faction, report, zones) {
   for (const raw of header.split(/\r?\n/)) {
     const line = uncomment(raw)[0].trim();
     const tag = /^#(\w+)\s*(.*)$/.exec(line);
-    if (tag && tag[1] === 'next') {
+    if (tag && tag[1] === "next") {
       // Each `#next A;B << filter` line holds for the characters its filter applies to (RXPGuides reads the line only for
       // them): every guide it names keeps that filter, `A << filter;B << filter`, and the lines add up.
       const [names, filter] = tag[2].split(/\s*<<\s*/);
       for (const name of names
-        .split(';')
+        .split(";")
         .map((s) => s.trim())
         .filter(Boolean))
         next.push(filter ? `${name} << ${filter.trim()}` : name);
-    } else if (tag && ['name', 'group', 'defaultfor', 'subgroup'].includes(tag[1]))
+    } else if (tag && ["name", "group", "defaultfor", "subgroup"].includes(tag[1]))
       guide[tag[1]] = tag[2].trim();
-    else if (tag && tag[1] === 'maxlevel')
+    else if (tag && tag[1] === "maxlevel")
       guide.maxlevel = leadingNumber(tag[2]); // RXPGuides IsGuideActive LevelCheck
-    else if (tag && tag[1] === 'hardcore') guide.variant = 'survival';
-    else if (line.startsWith('<<')) guide.filter = line.slice(2).trim();
+    else if (tag && tag[1] === "hardcore") guide.variant = "survival";
+    else if (line.startsWith("<<")) guide.filter = line.slice(2).trim();
   }
-  if (next.length) guide.next = next.join(';');
+  if (next.length) guide.next = next.join(";");
   const parsed = [];
   for (const chunk of chunks) {
     const [first, ...lines] = chunk.split(/\r?\n/);
@@ -1037,12 +1037,12 @@ const emptyReport = () => ({
 function mergeCounts(report, own) {
   report.world += own.world;
   report.zone += own.zone;
-  for (const key of ['ignored', 'unknown'])
+  for (const key of ["ignored", "unknown"])
     for (const [k, n] of Object.entries(own[key])) report[key][k] = (report[key][k] ?? 0) + n;
 }
 
 /** { guide, report } for one guide's text (the body of RXPGuides.RegisterGuide). */
-export function compileGuideText(text, { variant = 'standard', faction, zones } = {}) {
+export function compileGuideText(text, { variant = "standard", faction, zones } = {}) {
   const report = emptyReport();
   return { guide: parseGuide(text, variant, faction, report, zones), report };
 }
@@ -1054,25 +1054,25 @@ export function compileGuideText(text, { variant = 'standard', faction, zones } 
 const guideKind = (text) => /^\s*#guideKind\s+(\S+)/m.exec(text.split(/^\s*step\b/m)[0])?.[1];
 
 export const EXTRA_GUIDES = [
-  'Guides/RestedXP Horde 20-30.lua',
-  'Guides/RestedXP Alliance 23-30.lua',
+  "Guides/RestedXP Horde 20-30.lua",
+  "Guides/RestedXP Alliance 23-30.lua",
 ];
 
 function routeFiles(rxpDir) {
-  const read = (file) => () => readFileSync(join(rxpDir, ...file.split('/')), 'utf8');
-  const list = readFileSync(join(rxpDir, 'Guides', 'GuideList-forever.xml'), 'utf8');
+  const read = (file) => () => readFileSync(join(rxpDir, ...file.split("/")), "utf8");
+  const list = readFileSync(join(rxpDir, "Guides", "GuideList-forever.xml"), "utf8");
   const listed = [...list.matchAll(/<Script file="([^"]+)"/g)].map((m) => {
     const file = m[1];
     const variant =
-      file.startsWith('Guides/forever/') && !file.includes('/dungeon/')
-        ? 'standard'
-        : file.startsWith('Guides/SurvivalGuide/')
-          ? 'survival'
+      file.startsWith("Guides/forever/") && !file.includes("/dungeon/")
+        ? "standard"
+        : file.startsWith("Guides/SurvivalGuide/")
+          ? "survival"
           : null;
     return { file, variant, read: read(file) };
   });
-  const extra = EXTRA_GUIDES.filter((file) => existsSync(join(rxpDir, ...file.split('/')))).map(
-    (file) => ({ file, variant: 'standard', extra: true, read: read(file) }),
+  const extra = EXTRA_GUIDES.filter((file) => existsSync(join(rxpDir, ...file.split("/")))).map(
+    (file) => ({ file, variant: "standard", extra: true, read: read(file) }),
   );
   return [...listed, ...extra];
 }
@@ -1106,9 +1106,9 @@ export function keepKnownQuests(guide, questIds) {
     if (!quests.length) return true;
     step.elements.forEach((e, i) => {
       const next =
-        e.kind === 'target' &&
-        step.elements.slice(i + 1).find((x) => x.kind === 'target' || QUEST.has(x.kind));
-      if (next && (next.kind === 'accept' || next.kind === 'turnin') && !questIds.has(next.questId))
+        e.kind === "target" &&
+        step.elements.slice(i + 1).find((x) => x.kind === "target" || QUEST.has(x.kind));
+      if (next && (next.kind === "accept" || next.kind === "turnin") && !questIds.has(next.questId))
         e.lost = true;
     });
     step.elements = step.elements.filter((e) => !QUEST.has(e.kind) || questIds.has(e.questId));
@@ -1118,11 +1118,11 @@ export function keepKnownQuests(guide, questIds) {
 }
 
 const nextNames = (next) =>
-  (next ?? '')
-    .split(';')
+  (next ?? "")
+    .split(";")
     .map((entry) => {
-      const name = entry.split('<<')[0].trim();
-      return name.slice(name.lastIndexOf('\\') + 1);
+      const name = entry.split("<<")[0].trim();
+      return name.slice(name.lastIndexOf("\\") + 1);
     })
     .filter(Boolean);
 
@@ -1154,23 +1154,23 @@ function linkExtraGuides(guides) {
           (!guide.extra || (firstLevel(g.name) ?? 0) <= top + 1),
       )
       .sort((a, b) => (firstLevel(a.name) ?? 99) - (firstLevel(b.name) ?? 99));
-    if (onward.length) guide.next = [guide.next, ...onward.map((g) => g.name)].join(';');
+    if (onward.length) guide.next = [guide.next, ...onward.map((g) => g.name)].join(";");
   }
 }
 
-const firstLevel = (name) => Number(/^(\d+)/.exec(name ?? '')?.[1] ?? Number.NaN) || undefined;
-const topLevel = (name) => Number(/^\d+-(\d+)/.exec(name ?? '')?.[1] ?? Number.NaN) || undefined;
+const firstLevel = (name) => Number(/^(\d+)/.exec(name ?? "")?.[1] ?? Number.NaN) || undefined;
+const topLevel = (name) => Number(/^\d+-(\d+)/.exec(name ?? "")?.[1] ?? Number.NaN) || undefined;
 
 /** The installed RXPGuides version and a hash of the guide files the route compiles: { version, hash }. */
 export function guideHash(rxpDir) {
-  const hash = createHash('sha256');
+  const hash = createHash("sha256");
   for (const f of routeFiles(rxpDir)) if (f.variant) hash.update(f.read());
-  return { version: rxpVersion(rxpDir), hash: hash.digest('hex').slice(0, 16) };
+  return { version: rxpVersion(rxpDir), hash: hash.digest("hex").slice(0, 16) };
 }
 
 const rxpVersion = (rxpDir) =>
-  /^## Version:\s*(\S+)/m.exec(readFileSync(join(rxpDir, 'RXPGuides.toc'), 'utf8'))?.[1] ??
-  'unknown';
+  /^## Version:\s*(\S+)/m.exec(readFileSync(join(rxpDir, "RXPGuides.toc"), "utf8"))?.[1] ??
+  "unknown";
 
 /**
  * { guides, report } for an RXPGuides folder: every guide GuideList-forever.xml lists, standard and survival.
@@ -1206,9 +1206,9 @@ export function compileRoutes(
     if (extra) report.extra += 1;
     else report.parsed += 1;
     const faction = /if faction == "Alliance" then return end/.test(source)
-      ? 'Horde'
+      ? "Horde"
       : /if faction == "Horde" then return end/.test(source)
-        ? 'Alliance'
+        ? "Alliance"
         : undefined;
     for (const m of source.matchAll(/RXPGuides\.RegisterGuide\(\s*\[\[([\s\S]*?)\]\]\s*\)/g)) {
       const kind = guideKind(m[1]);
@@ -1251,21 +1251,21 @@ export function compileRoutes(
   return { guides, report };
 }
 
-const COUNTED = new Set(['accept', 'acceptany', 'turnin', 'complete', 'collect', 'xp', 'fp']);
+const COUNTED = new Set(["accept", "acceptany", "turnin", "complete", "collect", "xp", "fp"]);
 
 export function arrivalQuests(guide, quests) {
   const completes = new Set(
     guide.steps.flatMap((s) =>
-      s.elements.filter((e) => e.kind === 'complete').map((e) => e.questId),
+      s.elements.filter((e) => e.kind === "complete").map((e) => e.questId),
     ),
   );
   for (const s of guide.steps) {
-    const onQuest = s.guards.filter((g) => g.kind === 'isOnQuest');
+    const onQuest = s.guards.filter((g) => g.kind === "isOnQuest");
     if (!s.arrive || onQuest.length !== 1 || s.elements.some((e) => COUNTED.has(e.kind))) continue;
     const q = onQuest[0].questId;
     const info = quests.get(q);
     if (info && !completes.has(q) && (info.special & 2) === 2 && !info.objectives?.length)
-      s.elements.push({ kind: 'complete', questId: q, objective: 1 });
+      s.elements.push({ kind: "complete", questId: q, objective: 1 });
   }
 }
 
@@ -1284,7 +1284,7 @@ const memoRule = (seed, rule) => {
 const toSide = (filter, side) =>
   filter ? `${SIDE_FACTION[side]} (${filter})` : SIDE_FACTION[side];
 const namesSide = (filter, side) =>
-  Boolean(filter) && !filter.includes('/') && filter.split(/\s+/).includes(SIDE_FACTION[side]);
+  Boolean(filter) && !filter.includes("/") && filter.split(/\s+/).includes(SIDE_FACTION[side]);
 
 /**
  * Keeps one side's quests of a guide for both off the other side: a quest whose races and store side (`sides`, id -> A, H
@@ -1340,9 +1340,9 @@ export function sideQuests(guide, quests, sides) {
 }
 
 const requiredLabels = (step) =>
-  (step.requires ?? '')
-    .split('<<')[0]
-    .split(';')
+  (step.requires ?? "")
+    .split("<<")[0]
+    .split(";")
     .map((s) => s.trim())
     .filter(Boolean);
 
@@ -1377,20 +1377,20 @@ export function compileInstalled(
 ) {
   const zones = zoneIds(
     readFileSync(
-      join(addons, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'),
-      'utf8',
+      join(addons, "QuestieDB", "support", "Forever", "Zones", "areaIdToUiMapId.lua"),
+      "utf8",
     ),
   );
   const quests = new Map(maps.flatMap((m) => (m.quests ?? []).map((q) => [q.id, q])));
   const questIds = maps.length ? new Set(quests.keys()) : undefined;
   if (!questIds)
     console.error(
-      'no quest data in data/quests: the 20-30 guides are skipped (node tools/questie.mjs)',
+      "no quest data in data/quests: the 20-30 guides are skipped (node tools/questie.mjs)",
     );
-  const files = ['npc.jsonl', 'object.jsonl'].map((f) => join(store, f));
+  const files = ["npc.jsonl", "object.jsonl"].map((f) => join(store, f));
   const records = (f) =>
-    readFileSync(f, 'utf8')
-      .split('\n')
+    readFileSync(f, "utf8")
+      .split("\n")
       .filter(Boolean)
       .map((line) => JSON.parse(line));
   const spawnsNear =
@@ -1398,13 +1398,13 @@ export function compileInstalled(
       ? spawnIndex(files.flatMap(records), frames)
       : undefined;
   if (frames) checkTypedFrames(frames);
-  const questStore = join(store, 'quest.jsonl');
+  const questStore = join(store, "quest.jsonl");
   const sides = existsSync(questStore)
     ? new Map(records(questStore).map((r) => [r.id, r.fields?.faction]))
     : undefined;
   if (!spawnsNear)
     console.error(
-      'no client map frames or Forever store: guide points keep the maps RestedXP wrote',
+      "no client map frames or Forever store: guide points keep the maps RestedXP wrote",
     );
   const npcs = new Map(maps.flatMap((m) => (m.npcs ?? []).map((n) => [n.id, n])));
   const questieNear = frames
@@ -1421,7 +1421,7 @@ export function compileInstalled(
         frames,
       )
     : undefined;
-  return compileRoutes(join(addons, 'RXPGuides'), {
+  return compileRoutes(join(addons, "RXPGuides"), {
     zones,
     questIds,
     quests: quests.size ? quests : undefined,
@@ -1458,8 +1458,8 @@ export function routeQuestIds(guides, tally = {}) {
 export function factionSummary(guides) {
   const out = {};
   for (const g of guides) {
-    if (g.variant !== 'standard') continue;
-    const factionKey = g.faction ?? 'any';
+    if (g.variant !== "standard") continue;
+    const factionKey = g.faction ?? "any";
     out[factionKey] ??= { guides: 0, maxLevel: 0, dropped: 0 };
     const f = out[factionKey];
     f.guides += 1;
@@ -1470,27 +1470,27 @@ export function factionSummary(guides) {
 }
 
 const lua = (v) => {
-  if (Array.isArray(v)) return `{${v.map(lua).join(',')}}`;
-  if (v && typeof v === 'object')
+  if (Array.isArray(v)) return `{${v.map(lua).join(",")}}`;
+  if (v && typeof v === "object")
     return `{${Object.entries(v)
       .filter(([, x]) => x !== undefined)
       .map(([k, x]) => `${/^[A-Za-z_]\w*$/.test(k) ? k : `[${JSON.stringify(k)}]`}=${lua(x)}`)
-      .join(',')}}`;
-  if (typeof v === 'number' && !Number.isFinite(v)) throw new Error(`not a finite number: ${v}`);
-  return typeof v === 'string' ? JSON.stringify(v) : String(v);
+      .join(",")}}`;
+  if (typeof v === "number" && !Number.isFinite(v)) throw new Error(`not a finite number: ${v}`);
+  return typeof v === "string" ? JSON.stringify(v) : String(v);
 };
 
 /** Lua source for Generated/Route.lua: ns.GeneratedRoute = { guides, rxp = { version, hash } }. */
 export function renderRouteLua({ guides, report }) {
   return [
-    '-- Generated by tools/route.mjs from RXPGuides guide text. Do not edit; rerun the tool.',
-    'local _, ns = ...',
+    "-- Generated by tools/route.mjs from RXPGuides guide text. Do not edit; rerun the tool.",
+    "local _, ns = ...",
     `ns.GeneratedRoute = ${lua({ guides, rxp: { version: report.version, hash: report.hash } })}`,
-    '',
-  ].join('\n');
+    "",
+  ].join("\n");
 }
 
-export const FACTIONS = ['Horde', 'Alliance'];
+export const FACTIONS = ["Horde", "Alliance"];
 
 /** The guides one faction's addon holds: the faction's own and those for either faction. */
 export const guidesFor = (guides, faction) =>
@@ -1502,26 +1502,26 @@ export const factionRouteLua = ({ guides, report }, faction) =>
 
 const factionAddon = (faction) => `Tauracle_Route${faction}`;
 
-const DATA_FILES = ['Route.lua', 'Aggregate.lua'];
+const DATA_FILES = ["Route.lua", "Aggregate.lua"];
 
 const EXPORT_LUA = [
   "-- Generated by tools/route.mjs. Hands this addon's route data to Tauracle (Features/Route/Data.lua).",
-  'local _, ns = ...',
-  'Tauracle.RouteData:Receive({ route = ns.GeneratedRoute, aggregate = ns.GeneratedAggregate })',
-  '',
-].join('\n');
+  "local _, ns = ...",
+  "Tauracle.RouteData:Receive({ route = ns.GeneratedRoute, aggregate = ns.GeneratedAggregate })",
+  "",
+].join("\n");
 
 function factionToc(faction, files) {
   return [
     `## Interface: ${tocInterface()}`,
     `## Title: Tauracle route data (${faction})`,
     `## Notes: The ${faction} leveling route, loaded by Tauracle after login. Generated by tools/route.mjs.`,
-    '## LoadOnDemand: 1',
-    '## Dependencies: Tauracle',
-    '',
+    "## LoadOnDemand: 1",
+    "## Dependencies: Tauracle",
+    "",
     ...files,
-    '',
-  ].join('\n');
+    "",
+  ].join("\n");
 }
 
 /**
@@ -1538,37 +1538,37 @@ export function writeFactionData(root, faction, file, text) {
     renameSync(join(dir, `${f}.tmp`), join(dir, f));
   };
   write(file, text);
-  write('Export.lua', EXPORT_LUA);
-  const files = [...DATA_FILES.filter((f) => existsSync(join(dir, f))), 'Export.lua'];
+  write("Export.lua", EXPORT_LUA);
+  const files = [...DATA_FILES.filter((f) => existsSync(join(dir, f))), "Export.lua"];
   write(`${name}.toc`, factionToc(faction, files));
   return files;
 }
 
 const CLASSES = [
-  [1, 'Warrior'],
-  [2, 'Paladin'],
-  [4, 'Hunter'],
-  [8, 'Rogue'],
-  [16, 'Priest'],
-  [64, 'Shaman'],
-  [128, 'Mage'],
-  [256, 'Warlock'],
-  [1024, 'Druid'],
+  [1, "Warrior"],
+  [2, "Paladin"],
+  [4, "Hunter"],
+  [8, "Rogue"],
+  [16, "Priest"],
+  [64, "Shaman"],
+  [128, "Mage"],
+  [256, "Warlock"],
+  [1024, "Druid"],
 ];
-const FACTION_LETTER = { Horde: 'H', Alliance: 'A' };
+const FACTION_LETTER = { Horde: "H", Alliance: "A" };
 const QUEST_FLAG = { raid: 64, periodic: [4096, 32768, 65536] };
 const VERB = {
-  creature: 'Kill',
-  killcredit: 'Kill',
-  object: 'Use',
-  item: 'Collect',
-  spell: 'Cast',
-  reputation: 'Gain reputation with',
+  creature: "Kill",
+  killcredit: "Kill",
+  object: "Use",
+  item: "Collect",
+  spell: "Cast",
+  reputation: "Gain reputation with",
 };
-const CAPITAL_SIDE = { 1453: 'A', 1455: 'A', 1457: 'A', 1454: 'H', 1456: 'H', 1458: 'H' };
+const CAPITAL_SIDE = { 1453: "A", 1455: "A", 1457: "A", 1454: "H", 1456: "H", 1458: "H" };
 const CAPITALS = new Set(Object.keys(CAPITAL_SIDE).map(Number));
 const CONTINENT_MAPS = new Set([1414, 1415]);
-const OWN_CLIENT = new Set(['client-cache', 'saves']);
+const OWN_CLIENT = new Set(["client-cache", "saves"]);
 const SIDELINE_GROUPS = new Set([5, 7]);
 const SIDELINE_SORTS = new Set([-22, -284, -641, -666]);
 const emptyFacts = () => ({
@@ -1607,14 +1607,14 @@ function questFilter(quest, faction) {
       ([, name]) => name,
     );
     if (!races.length) return null;
-    const classic = races.filter((name) => name !== 'Skyborne').length;
-    if (classic < 4) parts.push(races.join('/'));
+    const classic = races.filter((name) => name !== "Skyborne").length;
+    if (classic < 4) parts.push(races.join("/"));
   }
   if (quest.classes) {
     const classes = CLASSES.filter(([bit]) => hasBit(quest.classes, bit)).map(([, name]) => name);
-    if (classes.length && classes.length < CLASSES.length) parts.push(classes.join('/'));
+    if (classes.length && classes.length < CLASSES.length) parts.push(classes.join("/"));
   }
-  return parts.map((p) => (p.includes('/') ? `(${p})` : p)).join(' ');
+  return parts.map((p) => (p.includes("/") ? `(${p})` : p)).join(" ");
 }
 
 const onRoute = (points, routable) => (points ?? []).some((p) => routable.has(p.uiMapId));
@@ -1625,11 +1625,11 @@ const DUNGEON_QUEST = 81;
 /** 'raid' for a quest QuestieDB flags a raid quest, 'elite' for one with an elite objective or that the sources type as an elite quest and that has work to do, else null. */
 const groupKind = (quest) =>
   hasBit(quest.flags, QUEST_FLAG.raid)
-    ? 'raid'
+    ? "raid"
     : quest.dungeon
-      ? 'dungeon'
+      ? "dungeon"
       : quest.elite || (quest.objectives ?? []).some((o) => o.elite)
-        ? 'elite'
+        ? "elite"
         : null;
 
 /** Whether a quest the store types as a dungeon quest names another creature as its target than the one the quest data places. */
@@ -1637,7 +1637,7 @@ const targetInside = (quest, fact) =>
   fact?.dungeonTargets !== undefined &&
   (quest.objectives ?? []).some(
     (o) =>
-      o.kind === 'creature' &&
+      o.kind === "creature" &&
       o.npcs?.length &&
       !o.npcs.some((id) => fact.dungeonTargets.includes(id)),
   );
@@ -1652,27 +1652,27 @@ const targetInside = (quest, fact) =>
  */
 function exclusion(quest, xp, routable, facts, near = false) {
   const fact = facts.quests.get(quest.id);
-  if (quest.skill) return { why: 'profession' };
+  if (quest.skill) return { why: "profession" };
   if (
     (hasBit(quest.special, 1) && !fact?.handsStartItem) ||
     QUEST_FLAG.periodic.some((bit) => hasBit(quest.flags, bit))
   )
-    return { why: 'repeatable' };
+    return { why: "repeatable" };
   const known = xp.get(quest.id);
-  if (known && known[1] <= 0) return { why: 'noxp' };
-  if (fact?.seasonal) return { why: 'event' };
-  if (fact?.sideline || SIDELINE_SORTS.has(quest.sort)) return { why: 'sideline' };
-  if (fact?.absent) return { why: 'absent' };
-  if (fact?.later) return { why: 'later' };
-  if (facts.battlegrounds.has(quest.sort)) return { why: 'pvp' };
+  if (known && known[1] <= 0) return { why: "noxp" };
+  if (fact?.seasonal) return { why: "event" };
+  if (fact?.sideline || SIDELINE_SORTS.has(quest.sort)) return { why: "sideline" };
+  if (fact?.absent) return { why: "absent" };
+  if (fact?.later) return { why: "later" };
+  if (facts.battlegrounds.has(quest.sort)) return { why: "pvp" };
   const ends = [
-    onRoute(quest.starts, routable) ? null : 'start',
-    onRoute(quest.ends, routable) ? null : 'end',
+    onRoute(quest.starts, routable) ? null : "start",
+    onRoute(quest.ends, routable) ? null : "end",
   ].filter(Boolean);
   const placedAt = (points) => (points ?? []).some((p) => !instanceSpot(p));
   const nowhere = !placedAt(quest.starts) || !quest.ends?.length;
   if (ends.length && (nowhere || (!groupKind(quest) && !near)))
-    return { why: 'unroutable', reason: ends.join('+') };
+    return { why: "unroutable", reason: ends.join("+") };
   return null;
 }
 
@@ -1693,7 +1693,7 @@ function routableQuest(quest, routable, reputation, near = false) {
   let group = groupKind(quest);
   const open = Boolean(group) || near;
   const inside = () => {
-    if (group !== 'raid') group = 'dungeon';
+    if (group !== "raid") group = "dungeon";
   };
   if (open && !(reachable(quest.starts) && reachable(quest.ends))) inside();
   for (const o of quest.objectives ?? []) {
@@ -1706,7 +1706,7 @@ function routableQuest(quest, routable, reputation, near = false) {
       objectives.push({ ...o, points: [] });
       continue;
     }
-    const rep = o.kind === 'reputation' ? reputation?.get(quest.id) : undefined;
+    const rep = o.kind === "reputation" ? reputation?.get(quest.id) : undefined;
     if (
       rep?.min &&
       rep.goal &&
@@ -1719,11 +1719,11 @@ function routableQuest(quest, routable, reputation, near = false) {
     }
     if (open) {
       if (o.points?.length) inside();
-      else group ??= 'unplaced';
+      else group ??= "unplaced";
       objectives.push(o);
       continue;
     }
-    return [null, { why: 'unroutable', reason: `objective:${o.kind || 'text'}` }, placed];
+    return [null, { why: "unroutable", reason: `objective:${o.kind || "text"}` }, placed];
   }
   for (const o of objectives) if (o.via) placed[o.via] = (placed[o.via] ?? 0) + 1;
   const ends = open && quest.ends?.length && quest.ends.every(instanceSpot) ? [] : quest.ends;
@@ -1735,14 +1735,14 @@ export function levelGaps(guides, from, to) {
   const missing = [];
   for (let level = from; level <= to; level += 1)
     if (!guides.some((g) => g.from <= level && level <= g.to)) missing.push(level);
-  if (!missing.length) return 'none';
+  if (!missing.length) return "none";
   const ranges = [];
   for (const level of missing) {
     const last = ranges.at(-1);
     if (last && last[1] === level - 1) last[1] = level;
     else ranges.push([level, level]);
   }
-  return ranges.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(',');
+  return ranges.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(",");
 }
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -1777,18 +1777,18 @@ function orderTasks(quests, start, home, continentOf) {
     const pre = [...(q.preQuestGroup ?? []), ...(q.preQuestSingle ?? []).slice(0, 1)]
       .filter((p) => inZone.has(p))
       .map((p) => `turnin:${p}`);
-    tasks.push({ key: `accept:${q.id}`, kind: 'accept', quest: q, points: q.starts, after: pre });
+    tasks.push({ key: `accept:${q.id}`, kind: "accept", quest: q, points: q.starts, after: pre });
     const work = (q.objectives ?? []).map((o, i) => [o, i + 1]).filter(([o]) => !o.onAccept);
     const items = (o, index) =>
-      o.kind === 'object'
+      o.kind === "object"
         ? work
-            .filter(([w, i]) => w.kind === 'item' && i < index)
+            .filter(([w, i]) => w.kind === "item" && i < index)
             .map(([, i]) => `complete:${q.id}:${i}`)
         : [];
     for (const [o, index] of work)
       tasks.push({
         key: `complete:${q.id}:${index}`,
-        kind: 'complete',
+        kind: "complete",
         quest: q,
         objective: o,
         index,
@@ -1797,7 +1797,7 @@ function orderTasks(quests, start, home, continentOf) {
       });
     tasks.push({
       key: `turnin:${q.id}`,
-      kind: 'turnin',
+      kind: "turnin",
       quest: q,
       points: q.ends,
       after: [`accept:${q.id}`, ...work.map(([, index]) => `complete:${q.id}:${index}`)],
@@ -1824,13 +1824,13 @@ function orderTasks(quests, start, home, continentOf) {
   return out;
 }
 
-const ITEM_FROM = { object: 'in', quest: 'reward of' };
+const ITEM_FROM = { object: "in", quest: "reward of" };
 
 /** "Starts from <item>", and where the first of its sources has it: "(drops from <NPC>)", "(in <object>)" or "(reward of <quest>)". */
 function startItemText({ name, from }) {
   const s = from.find((f) => f.name);
-  const where = s ? ` (${ITEM_FROM[s.kind] ?? 'drops from'} ${s.name})` : '';
-  return `Starts from ${name ?? 'an item'}${where}`;
+  const where = s ? ` (${ITEM_FROM[s.kind] ?? "drops from"} ${s.name})` : "";
+  return `Starts from ${name ?? "an item"}${where}`;
 }
 
 /** The first word of a kill credit the client names as an order ("Rescue Serlina Starbright"), not as a mob. */
@@ -1840,15 +1840,15 @@ const CREDIT_ORDER =
 /** Judgment: the letters of the quest's own words that fit on the step frame. */
 const ASK_LETTERS = 240;
 const sameText = (a, b) =>
-  typeof a === 'string' &&
-  typeof b === 'string' &&
+  typeof a === "string" &&
+  typeof b === "string" &&
   a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** The whole sentences of a quest's objective text that fit in ASK_LETTERS, '' when the first does not. */
-function askText(ask = '') {
-  let text = '';
+function askText(ask = "") {
+  let text = "";
   for (const sentence of ask
-    .replace(/\s+/g, ' ')
+    .replace(/\s+/g, " ")
     .trim()
     .match(/[^.!?]+(?:[.!?]+|$)/g) ?? []) {
     if (text.length + sentence.length > ASK_LETTERS) break;
@@ -1863,66 +1863,66 @@ function askText(ask = '') {
  */
 function workText(o, q, label, fact = {}, rewards = new Map()) {
   const needs = fact.needs ?? [];
-  const kill = o.kind === 'creature' || o.kind === 'killcredit';
-  const from = o.kind === 'item' ? rewards.get(o.id) : undefined;
+  const kill = o.kind === "creature" || o.kind === "killcredit";
+  const from = o.kind === "item" ? rewards.get(o.id) : undefined;
   if (from && from.questId !== q.id) {
     const times = fact.asks?.find((a) => sameText(a.text, o.name))?.count ?? 1;
-    const brings = (from.asks ?? []).map((a) => `${a.count * times} ${a.text}`).join(', ');
-    return `Collect ${label}: the reward of ${from.name}${brings ? ` (bring ${brings}${from.holder ? `, in ${from.holder}` : ''})` : ''}`;
+    const brings = (from.asks ?? []).map((a) => `${a.count * times} ${a.text}`).join(", ");
+    return `Collect ${label}: the reward of ${from.name}${brings ? ` (bring ${brings}${from.holder ? `, in ${from.holder}` : ""})` : ""}`;
   }
   const told =
-    o.kind === 'event' ||
+    o.kind === "event" ||
     (kill && needs.length > 0 && !needs.some((n) => sameText(n, o.name))) ||
-    (o.kind === 'item' && !o.via && !o.npcs?.length && !o.objects?.length);
-  const ask = told ? askText(fact.ask) : '';
+    (o.kind === "item" && !o.via && !o.npcs?.length && !o.objects?.length);
+  const ask = told ? askText(fact.ask) : "";
   const plain =
-    o.kind === 'event'
+    o.kind === "event"
       ? label
       : kill && CREDIT_ORDER.test(label)
-        ? label.replace(CREDIT_ORDER, '')
-        : `${o.via === 'vendor' ? 'Buy' : (VERB[o.kind] ?? 'Complete')} ${label}`;
+        ? label.replace(CREDIT_ORDER, "")
+        : `${o.via === "vendor" ? "Buy" : (VERB[o.kind] ?? "Complete")} ${label}`;
   const text = ask
     ? q.objectives.length > 1
-      ? `${label.replace(CREDIT_ORDER, '').replace(/[.!]+$/, '')}. ${ask}`
+      ? `${label.replace(CREDIT_ORDER, "").replace(/[.!]+$/, "")}. ${ask}`
       : ask
     : plain;
   const holder =
-    o.kind === 'item' && !ask
+    o.kind === "item" && !ask
       ? o.objects?.find((x) => x.name && !sameText(x.name, o.name))?.name
       : undefined;
   const uses = (fact.uses ?? []).filter((name) => !text.includes(name) && !sameText(name, o.name));
-  const story = holder && uses.length ? askText(fact.ask) : '';
-  return `${text}${holder ? ` (in ${holder})` : ''}${uses.length ? ` (use ${uses.join(', ')})` : ''}${story ? `. ${story}` : ''}`;
+  const story = holder && uses.length ? askText(fact.ask) : "";
+  return `${text}${holder ? ` (in ${holder})` : ""}${uses.length ? ` (use ${uses.join(", ")})` : ""}${story ? `. ${story}` : ""}`;
 }
 
 function toStep({ task, point }, filter, xp, { facts, faction, group }) {
   const q = task.quest;
   const element = { kind: task.kind, questId: q.id, text: q.name };
-  const step = { elements: [element], guards: group ? [{ kind: 'group' }] : [], warnings: [] };
-  if (point) step.point = { uiMapId: point.uiMapId, zx: point.x, zy: point.y, space: 'map' };
-  if (task.kind === 'accept') {
+  const step = { elements: [element], guards: group ? [{ kind: "group" }] : [], warnings: [] };
+  if (point) step.point = { uiMapId: point.uiMapId, zx: point.x, zy: point.y, space: "map" };
+  if (task.kind === "accept") {
     step.text = q.startItem
       ? startItemText(q.startItem)
       : q.startObject
         ? `Accept at ${q.startObject}`
-        : 'Accept';
+        : "Accept";
     const reward = xp.get(q.id)?.[1];
     if (reward) element.text = `${q.name} (${reward} xp)`;
-    if (q.requiredLevel) step.guards.push({ kind: 'minlevel', level: q.requiredLevel });
+    if (q.requiredLevel) step.guards.push({ kind: "minlevel", level: q.requiredLevel });
     for (const p of q.preQuestGroup ?? [])
-      step.guards.push({ kind: 'isQuestTurnedIn', questId: p });
-    if (q.heldItem) step.guards.push({ kind: 'itemcount', items: [q.heldItem], count: 1 });
+      step.guards.push({ kind: "isQuestTurnedIn", questId: p });
+    if (q.heldItem) step.guards.push({ kind: "itemcount", items: [q.heldItem], count: 1 });
     else if (q.preQuestSingle?.length)
-      step.guards.push({ kind: 'anyTurnedIn', questIds: q.preQuestSingle });
-    if (q.exclusiveTo?.length) step.guards.push({ kind: 'noneTaken', questIds: q.exclusiveTo });
+      step.guards.push({ kind: "anyTurnedIn", questIds: q.preQuestSingle });
+    if (q.exclusiveTo?.length) step.guards.push({ kind: "noneTaken", questIds: q.exclusiveTo });
     const rep = facts.reputation[faction]?.get(q.id);
-    if (rep?.min) step.guards.push({ kind: 'minreputation', ...standingOf(rep.min) });
-    if (rep?.max) step.guards.push({ kind: 'belowreputation', ...standingOf(rep.max) });
-  } else if (task.kind === 'complete') {
+    if (rep?.min) step.guards.push({ kind: "minreputation", ...standingOf(rep.min) });
+    if (rep?.max) step.guards.push({ kind: "belowreputation", ...standingOf(rep.max) });
+  } else if (task.kind === "complete") {
     const o = task.objective;
     element.objective = task.index;
     // No amount: QuestieDB stores none (an objective's `count` in older quest data is its map icon).
-    const named = o.kind === 'reputation' ? facts.factions.get(o.id) : undefined;
+    const named = o.kind === "reputation" ? facts.factions.get(o.id) : undefined;
     step.text = workText(
       o,
       q,
@@ -1931,14 +1931,14 @@ function toStep({ task, point }, filter, xp, { facts, faction, group }) {
       facts.rewards,
     );
   } else {
-    step.text = 'Turn in';
+    step.text = "Turn in";
   }
   if (filter) step.filter = filter;
   return step;
 }
 
 const consensusKey = (o) =>
-  `${o.kind === 'creature' || o.kind === 'killcredit' ? 'npc' : o.kind}:${o.id}`;
+  `${o.kind === "creature" || o.kind === "killcredit" ? "npc" : o.kind}:${o.id}`;
 
 /**
  * A data/quests row with the aggregated quest data of one quest (tools/plan.mjs compileQuestOverrides: objectives,
@@ -1973,7 +1973,7 @@ export function withOverrides(quest, fields, npcs = new Map()) {
       return o
         ? { ...o, name: w.name ?? o.name }
         : {
-            kind: w.kind === 'npc' ? 'creature' : w.kind,
+            kind: w.kind === "npc" ? "creature" : w.kind,
             id: w.id,
             name: w.name,
             elite: false,
@@ -1983,14 +1983,14 @@ export function withOverrides(quest, fields, npcs = new Map()) {
   }
   if (fields.itemSource) {
     q.objectives = (q.objectives ?? []).map((o) => {
-      const sources = o.kind === 'item' && fields.itemSource[o.id];
+      const sources = o.kind === "item" && fields.itemSource[o.id];
       if (!sources) return o;
       const objects = sources
-        .filter((s) => s.kind === 'object')
+        .filter((s) => s.kind === "object")
         .map((s) => ({ id: s.id, name: s.name }));
       return {
         ...o,
-        npcs: sources.filter((s) => s.kind !== 'object').map((s) => s.id),
+        npcs: sources.filter((s) => s.kind !== "object").map((s) => s.id),
         objects: objects.length ? objects : undefined,
       };
     });
@@ -2005,17 +2005,17 @@ export function withOverrides(quest, fields, npcs = new Map()) {
   if (q.objectives) q.objectives = located(q.objectives);
   if (own && !everyPlaced(q.objectives)) q.objectives = located(own);
   for (const [kind, key, givers] of [
-    ['start', 'starts', 'starters'],
-    ['end', 'ends', 'finishers'],
+    ["start", "starts", "starters"],
+    ["end", "ends", "finishers"],
   ]) {
     const e = fields[kind];
     if (!e) continue;
-    q[givers] = e.kind === 'npc' && e.id ? [e.id] : [];
+    q[givers] = e.kind === "npc" && e.id ? [e.id] : [];
     if (e.points?.length) q[key] = e.points;
-    else if (e.kind === 'item') q[key] = q[key] ?? [];
-    else q[key] = (e.kind === 'npc' && npcs.get(e.id)?.points) || [];
+    else if (e.kind === "item") q[key] = q[key] ?? [];
+    else q[key] = (e.kind === "npc" && npcs.get(e.id)?.points) || [];
   }
-  if (fields.start?.kind === 'item')
+  if (fields.start?.kind === "item")
     q.startItem = { name: fields.start.name, from: fields.start.from ?? [] };
   return q;
 }
@@ -2087,7 +2087,7 @@ export function onGivers(
       : places;
   };
   const objectives = (quest.objectives ?? []).map((o) => {
-    if (o.kind !== 'item' || !o.points?.length) return o;
+    if (o.kind !== "item" || !o.points?.length) return o;
     const droppers = (o.npcs ?? []).map((id) => npcs.get(id)).filter(Boolean);
     const holders = (o.objects ?? [])
       .map((x) => (x.points ? x : objects.get(x.id)))
@@ -2117,7 +2117,7 @@ const bought = (quest) =>
     ? {
         ...quest,
         objectives: quest.objectives.map(({ vendors, ...o }) =>
-          vendors ? { ...o, via: 'vendor' } : o,
+          vendors ? { ...o, via: "vendor" } : o,
         ),
       }
     : quest;
@@ -2176,7 +2176,7 @@ function routableQuests(maps, { overrides, xp, routable, facts, areas, faction }
       quests.set(id, {
         ...q,
         dungeon: true,
-        objectives: q.objectives.map((o) => (o.kind === 'creature' ? { ...o, points: [] } : o)),
+        objectives: q.objectives.map((o) => (o.kind === "creature" ? { ...o, points: [] } : o)),
       });
   }
   for (const r of facts.rewards.values())
@@ -2363,14 +2363,14 @@ const ORDER = { accept: 0, complete: 1, turnin: 2 };
 /** The accepts of `guides` that wait on a turn-in no step of `guides` makes (isQuestTurnedIn, anyTurnedIn): { questId, needs }. */
 export function unopened(guides) {
   const steps = guides.flatMap((g) => g.steps);
-  const turned = new Set(steps.filter((s) => s.elements[0]?.kind === 'turnin').map(questOf));
+  const turned = new Set(steps.filter((s) => s.elements[0]?.kind === "turnin").map(questOf));
   const out = [];
   for (const s of steps) {
-    if (s.elements[0]?.kind !== 'accept') continue;
+    if (s.elements[0]?.kind !== "accept") continue;
     const needs = (s.guards ?? []).flatMap((g) =>
-      g.kind === 'isQuestTurnedIn' && !turned.has(g.questId)
+      g.kind === "isQuestTurnedIn" && !turned.has(g.questId)
         ? [g.questId]
-        : g.kind === 'anyTurnedIn' && !g.questIds.some((q) => turned.has(q))
+        : g.kind === "anyTurnedIn" && !g.questIds.some((q) => turned.has(q))
           ? g.questIds
           : [],
     );
@@ -2430,74 +2430,74 @@ export async function readForeverFacts(storeDir) {
   const records = (name) => (existsSync(file(name)) ? readJsonl(file(name)) : []);
   const rewardsOf = new Map();
   const taught = new Map();
-  for await (const r of records('quest')) {
+  for await (const r of records("quest")) {
     const fact = {};
-    if (typeof r.fields?.faction === 'string') fact.faction = r.fields.faction;
+    if (typeof r.fields?.faction === "string") fact.faction = r.fields.faction;
     if (r.fields?.extra?.category2 === 9) fact.seasonal = true;
-    if (typeof r.fields?.extra?.xp === 'number') fact.xp = r.fields.extra.xp;
+    if (typeof r.fields?.extra?.xp === "number") fact.xp = r.fields.extra.xp;
     if (
       SIDELINE_GROUPS.has(r.fields?.extra?.category2) ||
       SIDELINE_SORTS.has(r.fields?.extra?.category)
     )
       fact.sideline = true;
-    const listed = Object.values(r.sources ?? {}).some((s) => s.startsWith('wowhead'));
+    const listed = Object.values(r.sources ?? {}).some((s) => s.startsWith("wowhead"));
     const classicOnly =
-      r.fields?.extra?.source === 'classic' && r.fields?.extra?.hidden === 'always' && !listed;
-    if (classicOnly || !Object.values(r.sources ?? {}).some((s) => s !== 'questie' && s !== 'db2'))
+      r.fields?.extra?.source === "classic" && r.fields?.extra?.hidden === "always" && !listed;
+    if (classicOnly || !Object.values(r.sources ?? {}).some((s) => s !== "questie" && s !== "db2"))
       fact.absent = true;
     if (
       Object.entries(r.sources ?? {}).some(
         ([field, s]) =>
-          OWN_CLIENT.has(s) || (s === 'eglink' && (field === 'starts' || field === 'ends')),
+          OWN_CLIENT.has(s) || (s === "eglink" && (field === "starts" || field === "ends")),
       )
     )
       fact.seen = true;
-    if ((r.fields?.objectives ?? []).some((o) => MOUNT_OBJECTIVE.test(o.text ?? '')))
+    if ((r.fields?.objectives ?? []).some((o) => MOUNT_OBJECTIVE.test(o.text ?? "")))
       fact.mount = true;
-    const targets = (r.fields?.extra?.wants ?? []).filter((w) => w.kind === 'npc').map((w) => w.id);
+    const targets = (r.fields?.extra?.wants ?? []).filter((w) => w.kind === "npc").map((w) => w.id);
     if (r.fields?.extra?.type === DUNGEON_QUEST && targets.length) fact.dungeonTargets = targets;
     if (r.fields?.extra?.type === ELITE_QUEST && r.fields.extra.questTag === ELITE_QUEST)
       fact.elite = true;
     const asked = r.fields?.objectives ?? [];
     fact.name = r.fields?.name;
-    fact.ask = asked.find((o) => o.kind === 'text')?.text;
-    fact.needs = asked.filter((o) => o.kind === 'requirement').map((o) => o.text);
+    fact.ask = asked.find((o) => o.kind === "text")?.text;
+    fact.needs = asked.filter((o) => o.kind === "requirement").map((o) => o.text);
     fact.asks = asked
-      .filter((o) => o.kind === 'requirement')
+      .filter((o) => o.kind === "requirement")
       .map((o) => ({ text: o.text, count: o.count ?? 1 }));
     const rewards = (r.fields?.extra?.itemrewards ?? []).map(([id]) => id);
     if (rewards.length) rewardsOf.set(r.id, rewards);
     facts.quests.set(r.id, fact);
   }
   const toolNames = new Set();
-  for await (const r of records('spell')) {
+  for await (const r of records("spell")) {
     const extra = r.fields?.extra ?? {};
     for (const list of Object.values(extra.questTaught ?? {}))
       for (const e of list)
         for (const id of e.quests ?? [])
           taught.set(id, [...(taught.get(id) ?? []), `spell:${r.id}`]);
     const lines = extra.lines ?? [];
-    const at = lines.indexOf('Tools:');
-    if (extra.trainerClasses?.length && at >= 0 && typeof lines[at + 1] === 'string') {
-      for (const name of lines[at + 1].split(', ')) toolNames.add(name);
+    const at = lines.indexOf("Tools:");
+    if (extra.trainerClasses?.length && at >= 0 && typeof lines[at + 1] === "string") {
+      for (const name of lines[at + 1].split(", ")) toolNames.add(name);
     }
   }
   const tools = new Set();
   const handing = new Set();
-  for await (const r of records('item')) {
+  for await (const r of records("item")) {
     if (toolNames.has(r.fields?.name)) tools.add(r.id);
     for (const id of handedStartItem(r)?.rewards ?? []) handing.add(id);
     const sources = r.fields?.sources ?? [];
     const drops = [
       ...(r.fields?.extra?.npcDrops ?? []),
-      ...sources.filter((s) => s.kind === 'drop').map((s) => s.id),
+      ...sources.filter((s) => s.kind === "drop").map((s) => s.id),
     ];
     if (drops.length) facts.droppers.set(r.id, new Set(drops));
-    if (sources.length && sources.every((s) => s.kind === 'quest'))
+    if (sources.length && sources.every((s) => s.kind === "quest"))
       facts.rewards.set(r.id, { questId: sources[0].id });
     if (
       r.fields?.class === QUEST_ITEM_CLASS &&
-      (r.fields.extra?.effects ?? []).some((e) => e.startsWith('Use:'))
+      (r.fields.extra?.effects ?? []).some((e) => e.startsWith("Use:"))
     ) {
       for (const s of r.fields.extra.sourcemore ?? []) {
         const fact = s.t === SOURCE_QUEST ? facts.quests.get(s.ti) : undefined;
@@ -2523,9 +2523,9 @@ export async function readForeverFacts(storeDir) {
     else facts.rewards.delete(item);
   }
   const dropping = new Set([...facts.droppers.values()].flatMap((ids) => [...ids]));
-  if (dropping.size && existsSync(file('npc'))) {
+  if (dropping.size && existsSync(file("npc"))) {
     for await (const line of createInterface({
-      input: createReadStream(file('npc')),
+      input: createReadStream(file("npc")),
       crlfDelay: Number.POSITIVE_INFINITY,
     })) {
       const id = Number(/^\{"id":(\d+)/.exec(line)?.[1]);
@@ -2537,10 +2537,10 @@ export async function readForeverFacts(storeDir) {
     }
   }
   const maps = new Map();
-  for await (const r of records('zone')) {
+  for await (const r of records("zone")) {
     const extra = r.fields?.extra ?? {};
-    if (extra.zoneType === 'Battleground') facts.battlegrounds.add(r.id);
-    if (/\/maps\/\d+/.test(extra.url ?? '')) maps.set(r.id, extra);
+    if (extra.zoneType === "Battleground") facts.battlegrounds.add(r.id);
+    if (/\/maps\/\d+/.test(extra.url ?? "")) maps.set(r.id, extra);
   }
   for (const [id, extra] of maps) {
     if (extra.type !== 3) continue;
@@ -2553,13 +2553,13 @@ export async function readForeverFacts(storeDir) {
       parent = maps.get(parent)?.parentId;
     if (CONTINENT_MAPS.has(parent)) facts.continents.set(id, parent);
   }
-  for await (const r of records('faction'))
-    if (typeof r.fields?.name === 'string') facts.factions.set(r.id, r.fields.name);
+  for await (const r of records("faction"))
+    if (typeof r.fields?.name === "string") facts.factions.set(r.id, r.fields.name);
   return facts;
 }
 
 async function readQuestieReputation(addonsDir, faction) {
-  const { loadQuestieDB } = await import('./questie.mjs');
+  const { loadQuestieDB } = await import("./questie.mjs");
   const { lua } = await loadQuestieDB(addonsDir, { faction });
   try {
     await lua.doString(`__rep = {} local Q = LibQuestieDB.Quest
@@ -2567,7 +2567,7 @@ for _, id in ipairs(Q.GetAllIds()) do
   local min, max, goal = Q.Get(id, "requiredMinRep"), Q.Get(id, "requiredMaxRep"), (Q.Get(id, "objectives") or {})[4]
   if min or max or goal then __rep[tostring(id)] = { min = min, max = max, goal = goal } end
 end`);
-    const rows = await globalAsJson(lua, '__rep');
+    const rows = await globalAsJson(lua, "__rep");
     return new Map(Object.entries(rows ?? {}).map(([id, r]) => [Number(id), r]));
   } finally {
     lua.global.close();
@@ -2582,7 +2582,7 @@ end`);
 function grindCost(tasks, { frames, model, levelOf, band }) {
   const spots = tasks.map(({ task, point }) => ({
     id: task.quest.id,
-    talk: task.kind !== 'complete',
+    talk: task.kind !== "complete",
     at: point && frames.toWorld(point.uiMapId, point.x, point.y),
   }));
   const added = new Map();
@@ -2615,7 +2615,7 @@ function tripCost(tasks, { frames, model, level }) {
   let seconds = model.entrySeconds;
   let at = null;
   for (const { task, point } of tasks) {
-    if (task.kind !== 'complete') seconds += model.talkSeconds;
+    if (task.kind !== "complete") seconds += model.talkSeconds;
     const w = point && frames.toWorld(point.uiMapId, point.x, point.y);
     if (!w) continue;
     if (at)
@@ -2726,7 +2726,7 @@ export function buildAggregate({
     }
     const letter = FACTION_LETTER[faction];
     const sideOf = (q) => facts.quests.get(q.id)?.faction;
-    const otherSide = (q) => ['A', 'H'].includes(sideOf(q)) && sideOf(q) !== letter;
+    const otherSide = (q) => ["A", "H"].includes(sideOf(q)) && sideOf(q) !== letter;
     const enemy = (p) => CAPITALS.has(p.uiMapId) && CAPITAL_SIDE[p.uiMapId] !== letter;
     const friendly = (points) =>
       points?.some((p) => !enemy(p)) ? points.filter((p) => !enemy(p)) : points;
@@ -2829,7 +2829,7 @@ export function buildAggregate({
     for (const q of abilityQuests) {
       const who = new Set(audience(q));
       const chain = [...chainOf.get(q.id)].map((id) => byId.get(id));
-      if (new Set(chain.flatMap(audience).map((w) => w.split(':')[0])).size !== 1) continue;
+      if (new Set(chain.flatMap(audience).map((w) => w.split(":")[0])).size !== 1) continue;
       if (
         new Set(
           chain.flatMap((c) => [...(c.starts ?? []), ...(c.ends ?? [])]).map((p) => p.uiMapId),
@@ -2871,7 +2871,7 @@ export function buildAggregate({
       const single = q?.preQuestSingle ?? [];
       return (
         Boolean(q) &&
-        (['raid', 'dungeon', 'unplaced'].includes(q.group) ||
+        (["raid", "dungeon", "unplaced"].includes(q.group) ||
           (q.preQuestGroup ?? []).some(hard) ||
           (single.length > 0 && single.every(hard)))
       );
@@ -3047,13 +3047,13 @@ export function buildAggregate({
           }),
         );
         bandGuides.push({
-          name: '',
+          name: "",
           faction,
           from: pendingFrom ?? band.from,
           to: band.to,
           zone,
           uiMapId,
-          source: `Tauracle_Data;leveling-zones ${band.source ?? ''}`.trim(),
+          source: `Tauracle_Data;leveling-zones ${band.source ?? ""}`.trim(),
           steps,
         });
       }
@@ -3080,8 +3080,8 @@ export function buildAggregate({
         step.chain = [...chainOf.get(questOf(step))].sort((a, b) => a - b);
         if (soleQuests.has(questOf(step)) && !group.has(questOf(step))) step.sole = true;
         const c = byId.get(questOf(step));
-        const lists = step.elements[0].kind === 'accept' && c.classes ? lessonsOf(c) : null;
-        if (lists) step.guards.push({ kind: 'lesson', taught: lists });
+        const lists = step.elements[0].kind === "accept" && c.classes ? lessonsOf(c) : null;
+        if (lists) step.guards.push({ kind: "lesson", taught: lists });
       }
     }
     const faults = questOrderFaults(guides);
@@ -3093,7 +3093,7 @@ export function buildAggregate({
             (f) =>
               `${f.questId} ${f.element} at ${f.guide}#${f.step} before its ${f.after.element} at ${f.after.guide}#${f.after.step}`,
           )
-          .join('; ')}`,
+          .join("; ")}`,
       );
     const offband = fits.filter((q) => !placed.has(q.id) && !left.has(q.id)).length;
     const excludedWhy = new Map(
@@ -3107,7 +3107,7 @@ export function buildAggregate({
       seen.add(id);
       if (!byId.has(id))
         return [
-          `${id} ${excludedWhy.get(id) ?? (anyQuest.has(id) ? 'not for this faction' : 'not in the quest data')}`,
+          `${id} ${excludedWhy.get(id) ?? (anyQuest.has(id) ? "not for this faction" : "not in the quest data")}`,
         ];
       return prerequisites(byId.get(id))
         .filter((p) => !reach(p))
@@ -3128,7 +3128,7 @@ export function buildAggregate({
         name: q.name,
         blocked: byId.has(q.id)
           ? blockers(q.id)
-          : [`${q.id} ${excludedWhy.get(q.id) ?? 'not routed'}`],
+          : [`${q.id} ${excludedWhy.get(q.id) ?? "not routed"}`],
       }));
     factions[faction] = guides.filter((g) => g.steps.length);
     report[faction] = {
@@ -3177,9 +3177,9 @@ export function readQuestData(dir, faction) {
   if (!existsSync(dir)) return [];
   const read = (d) =>
     readdirSync(d)
-      .filter((f) => f.endsWith('.json'))
+      .filter((f) => f.endsWith(".json"))
       .sort()
-      .map((f) => JSON.parse(readFileSync(join(d, f), 'utf8')));
+      .map((f) => JSON.parse(readFileSync(join(d, f), "utf8")));
   const folders = (faction ? [faction] : FACTIONS)
     .map((f) => questDataDir(dir, f))
     .filter((d) => existsSync(d));
@@ -3188,26 +3188,26 @@ export function readQuestData(dir, faction) {
 
 /** QuestXP.db as questId -> [level, xp]: QuestieDB's xpDB-classic.lua, then xpDB-traces.lua over it (its TOC order). */
 export async function readQuestXp(dir) {
-  const files = ['xpDB-classic.lua', 'xpDB-traces.lua']
+  const files = ["xpDB-classic.lua", "xpDB-traces.lua"]
     .map((f) => join(dir, f))
     .filter((f) => existsSync(f));
   const source = [
-    '__qxp = {}',
-    'QuestieLoader = { ImportModule = function() return __qxp end }',
-    ...files.map((f) => `do\n${readFileSync(f, 'utf8')}\nend`),
-  ].join('\n');
-  const { __qxp } = await readGlobals(source, ['__qxp']);
+    "__qxp = {}",
+    "QuestieLoader = { ImportModule = function() return __qxp end }",
+    ...files.map((f) => `do\n${readFileSync(f, "utf8")}\nend`),
+  ].join("\n");
+  const { __qxp } = await readGlobals(source, ["__qxp"]);
   return new Map(Object.entries(__qxp.db ?? {}).map(([id, v]) => [Number(id), v]));
 }
 
 /** Lua source for Generated/Aggregate.lua: ns.GeneratedAggregate = { asOf, sources, factions }. */
 export function renderAggregateLua({ factions, asOf, sources }) {
   return [
-    '-- Generated by tools/route.mjs --aggregate from Tauracle_Data quest data and data/research/leveling-zones.json. Do not edit; rerun the tool.',
-    'local _, ns = ...',
+    "-- Generated by tools/route.mjs --aggregate from Tauracle_Data quest data and data/research/leveling-zones.json. Do not edit; rerun the tool.",
+    "local _, ns = ...",
     `ns.GeneratedAggregate = ${lua({ asOf, sources, factions })}`,
-    '',
-  ].join('\n');
+    "",
+  ].join("\n");
 }
 
 /** The Aggregate.lua text of one faction's addon, from buildAggregate's result. */
@@ -3217,9 +3217,9 @@ export const factionAggregateLua = ({ factions, asOf, sources }, faction) =>
 export async function readArrowQuestData(
   dataAddon,
   faction,
-  tauracleDir = join(dataAddon, '..', 'Tauracle'),
+  tauracleDir = join(dataAddon, "..", "Tauracle"),
 ) {
-  const { tauracleDataRows } = await import('./questie.mjs');
+  const { tauracleDataRows } = await import("./questie.mjs");
   return tauracleDataRows({ dataAddon, faction, tauracleDir });
 }
 
@@ -3229,14 +3229,14 @@ export async function readArrowQuestData(
  * second, Route.WALK_SPEED), `entrySeconds` (reaching another zone, RoutePort.REALIGN_FAR), and the yardstick MODEL's
  * `talkSeconds` and `crossingSeconds`.
  */
-export async function aggregateModel(tauracleDir = join(addonRoot, 'Tauracle')) {
+export async function aggregateModel(tauracleDir = join(addonRoot, "Tauracle")) {
   const lua = await createEngine();
   try {
     await lua.doString(`local stub
 stub = setmetatable({}, { __index = function() return stub end, __call = function() return stub end })
 __ns = setmetatable({ Facade = { Register = function(self, name, t) self[name] = t end } }, { __index = function() return stub end })`);
-    for (const f of ['Fill.lua', 'Port.lua', 'Walk.lua', 'State.lua', 'Trips.lua']) {
-      lua.global.set('__src', readFileSync(join(tauracleDir, 'Features', 'Route', f), 'utf8'));
+    for (const f of ["Fill.lua", "Port.lua", "Walk.lua", "State.lua", "Trips.lua"]) {
+      lua.global.set("__src", readFileSync(join(tauracleDir, "Features", "Route", f), "utf8"));
       await lua.doString(
         `assert(load(__src, ${JSON.stringify(`@Features/Route/${f}`)}))(nil, __ns); __src = nil`,
       );
@@ -3244,7 +3244,7 @@ __ns = setmetatable({ Facade = { Register = function(self, name, t) self[name] =
     await lua.doString(`local F = __ns.RouteFill
 __model = { grind = {}, walkSpeed = __ns.Facade.Route.WALK_SPEED, entrySeconds = __ns.RoutePort.REALIGN_FAR }
 for level = 1, 60 do __model.grind[level] = F.MobXp(level, level, "normal") * 3600 / F.KillSeconds(level, level) end`);
-    const m = await globalAsJson(lua, '__model');
+    const m = await globalAsJson(lua, "__model");
     return {
       grind: new Map(m.grind.map((v, i) => [i + 1, v])),
       walkSpeed: m.walkSpeed,
@@ -3260,7 +3260,7 @@ for level = 1, 60 do __model.grind[level] = F.MobXp(level, level, "normal") * 36
 /** The configured install's Interface/AddOns folder, or null without a config. */
 export function installedAddons() {
   try {
-    return join(loadConfig().wowRoot, 'Interface', 'AddOns');
+    return join(loadConfig().wowRoot, "Interface", "AddOns");
   } catch {
     return null;
   }
@@ -3269,15 +3269,15 @@ export function installedAddons() {
 export async function foreverWithReputation(store, factions = FACTIONS) {
   const forever = await readForeverFacts(store);
   const addons = installedAddons();
-  if (!addons || !existsSync(join(addons, 'QuestieDB'))) {
+  if (!addons || !existsSync(join(addons, "QuestieDB"))) {
     console.error(
-      'no installed QuestieDB: quest reputation requirements are left off the aggregate route',
+      "no installed QuestieDB: quest reputation requirements are left off the aggregate route",
     );
     return forever;
   }
   for (const faction of factions)
     forever.reputation[faction] = await readQuestieReputation(addons, faction);
-  for (const id of await laterPhaseQuests(join(addons, 'Questie'))) {
+  for (const id of await laterPhaseQuests(join(addons, "Questie"))) {
     if (!forever.quests.get(id)?.seen)
       forever.quests.set(id, { ...forever.quests.get(id), later: true });
   }
@@ -3286,22 +3286,22 @@ export async function foreverWithReputation(store, factions = FACTIONS) {
 
 /** The buildAggregate inputs every faction shares: the researched zones, and QuestieDB's zone tables and quest XP under `addons`. */
 export async function aggregateTables(addons = addonRoot) {
-  const questie = join(addons, 'Tauracle_QuestieDB', 'support', 'Forever');
+  const questie = join(addons, "Tauracle_QuestieDB", "support", "Forever");
   const leveling = JSON.parse(
-    readFileSync(join(repoRoot, 'data', 'research', 'leveling-zones.json'), 'utf8'),
+    readFileSync(join(repoRoot, "data", "research", "leveling-zones.json"), "utf8"),
   );
-  const areaSource = readFileSync(join(questie, 'Zones', 'areaIdToUiMapId.lua'), 'utf8');
+  const areaSource = readFileSync(join(questie, "Zones", "areaIdToUiMapId.lua"), "utf8");
   return {
     leveling,
     zones: zoneIds(areaSource),
     areas: areaIds(areaSource),
-    xp: await readQuestXp(join(questie, 'QuestXP')),
+    xp: await readQuestXp(join(questie, "QuestXP")),
   };
 }
 
 /** buildAggregate's inputs as `node tools/route.mjs --aggregate` reads them, without the worth model and map frames. */
 export async function aggregateInputs({
-  dataAddon = join(addonRoot, 'Tauracle_Data'),
+  dataAddon = join(addonRoot, "Tauracle_Data"),
   store = defaultStoreDir,
 } = {}) {
   const maps = {};
@@ -3317,7 +3317,7 @@ export async function aggregateInputs({
 const counts = (o) =>
   Object.entries(o)
     .map(([k, n]) => `${k}:${n}`)
-    .join(',');
+    .join(",");
 
 async function aggregateMain({ dataAddon, out, listUnroutable, listLeft, store }) {
   const inputs = await aggregateInputs({ dataAddon, store });
@@ -3330,64 +3330,64 @@ async function aggregateMain({ dataAddon, out, listUnroutable, listLeft, store }
   const r = built.report;
   for (const faction of Object.keys(built.factions)) {
     const text = factionAggregateLua(built, faction);
-    writeFactionData(out, faction, 'Aggregate.lua', text);
+    writeFactionData(out, faction, "Aggregate.lua", text);
     const f = r[faction];
     if (listLeft) {
       for (const q of f.left)
         printLine(
-          `left faction=${faction} quest=${q.id} level=${q.level} why=${q.far ? 'farZone' : 'belowGrind'} name="${q.name}"`,
+          `left faction=${faction} quest=${q.id} level=${q.level} why=${q.far ? "farZone" : "belowGrind"} name="${q.name}"`,
         );
       for (const o of f.orphans)
-        printLine(`orphan faction=${faction} quest=${o.questId} needs=${o.needs.join(',')}`);
+        printLine(`orphan faction=${faction} quest=${o.questId} needs=${o.needs.join(",")}`);
     }
     for (const c of f.itemCycles)
       printLine(`item-cycle faction=${faction} quest=${c.questId} reward=${c.reward}`);
     for (const q of f.unreachableAbility)
       printLine(
-        `unreachable-ability faction=${faction} quest=${q.id} name="${q.name}" blocked=${q.blocked.join('; ') || 'none'}`,
+        `unreachable-ability faction=${faction} quest=${q.id} name="${q.name}" blocked=${q.blocked.join("; ") || "none"}`,
       );
     printLine(
       `faction=${faction} maps=${maps[faction].length} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} group=${f.group} steps=${f.steps} offband=${f.offband} belowGrind=${f.belowGrind} farZone=${f.farZone} orphans=${f.orphans.length} otherFaction=${f.otherFaction} carried=${f.carried} gaps=${f.gaps} addon=${factionAddon(faction)} bytes=${Buffer.byteLength(text)}`,
     );
   }
   printLine(`excluded=${counts(r.excluded)}`);
-  printLine(`grouped=${counts(r.grouped) || 'none'}`);
+  printLine(`grouped=${counts(r.grouped) || "none"}`);
   printLine(
-    `unroutable=${r.unroutableQuests.length} by=${counts(r.unroutable) || 'none'} placed=${counts(r.placedObjectives) || 'none'}`,
+    `unroutable=${r.unroutableQuests.length} by=${counts(r.unroutable) || "none"} placed=${counts(r.placedObjectives) || "none"}`,
   );
   if (listUnroutable)
     for (const q of r.unroutableQuests)
       printLine(`unroutable quest=${q.id} reason=${q.reason} name="${q.name}"`);
-  if (r.unresolvedZones.length) console.error(`unresolved zones: ${r.unresolvedZones.join(', ')}`);
+  if (r.unresolvedZones.length) console.error(`unresolved zones: ${r.unresolvedZones.join(", ")}`);
 }
 
 const { values: cli } = import.meta.main
   ? parseArgs({
       options: {
-        aggregate: { type: 'boolean' },
-        'data-addon': { type: 'string' },
-        out: { type: 'string' },
-        unroutable: { type: 'boolean' },
-        left: { type: 'boolean' },
-        store: { type: 'string' },
+        aggregate: { type: "boolean" },
+        "data-addon": { type: "string" },
+        out: { type: "string" },
+        unroutable: { type: "boolean" },
+        left: { type: "boolean" },
+        store: { type: "string" },
       },
     })
   : { values: {} };
 
 if (import.meta.main && cli.aggregate) {
   aggregateMain({
-    dataAddon: cli['data-addon'] ?? join(addonRoot, 'Tauracle_Data'),
+    dataAddon: cli["data-addon"] ?? join(addonRoot, "Tauracle_Data"),
     out: cli.out ?? addonRoot,
     listUnroutable: cli.unroutable,
     listLeft: cli.left,
     store: cli.store ?? defaultStoreDir,
   }).catch((error) => {
-    console.error(error.code === 'NO_DATA' ? error.message : error);
+    console.error(error.code === "NO_DATA" ? error.message : error);
     process.exitCode = 1;
   });
 } else if (import.meta.main) {
-  const addons = join(loadConfig().wowRoot, 'Interface', 'AddOns');
-  const compiled = compileInstalled(addons, readQuestData(join(repoRoot, 'data', 'quests')));
+  const addons = join(loadConfig().wowRoot, "Interface", "AddOns");
+  const compiled = compileInstalled(addons, readQuestData(join(repoRoot, "data", "quests")));
   const r = compiled.report;
   const steps = compiled.guides.reduce((n, g) => n + g.steps.length, 0);
   for (const g of compiled.guides.filter((x) => x.extra))
@@ -3398,7 +3398,7 @@ if (import.meta.main && cli.aggregate) {
     printLine(`faction=${faction} guides=${f.guides} maxLevel=${f.maxLevel} dropped=${f.dropped}`);
   for (const faction of FACTIONS) {
     const text = factionRouteLua(compiled, faction);
-    writeFactionData(addonRoot, faction, 'Route.lua', text);
+    writeFactionData(addonRoot, faction, "Route.lua", text);
     printLine(
       `faction=${faction} addon=${factionAddon(faction)} file=Route.lua bytes=${Buffer.byteLength(text)}`,
     );
@@ -3406,7 +3406,7 @@ if (import.meta.main && cli.aggregate) {
   printLine(
     `listed=${r.listed} skipped=${r.skipped} parsed=${r.parsed} extra=${r.extra} dropped=${r.dropped} guides=${compiled.guides.length} steps=${steps} world=${r.world} zone=${r.zone} unresolved=${r.unresolved} unknown=${Object.keys(r.unknown).length} version=${r.version} hash=${r.hash}`,
   );
-  printLine(`notLeveling=${counts(r.notLeveling) || 'none'}`);
+  printLine(`notLeveling=${counts(r.notLeveling) || "none"}`);
   printLine(`ignored=${counts(r.ignored)}`);
   if (r.unresolved) console.error(`unresolved zones: ${JSON.stringify(r.unresolvedZones)}`);
   if (Object.keys(r.unknown).length || r.unresolved) {

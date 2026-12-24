@@ -33,25 +33,26 @@
 // Error whose `code` callers branch on: FLOOR, DAILY_CAP, RESEARCH_BUDGET, CREDIT_CHECK (credit limits and a failed
 // credit check, never recorded as a page failure), CACHE_MISS (opts.cacheOnly), RECENTLY_FAILED (err.via 'recently-failed', err.failure the record),
 // FIRECRAWL, and for plain-only fetches WAF, HTTP_<status> or NETWORK.
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from "node:crypto";
 import {
+  closeSync,
   existsSync,
   mkdirSync,
   openSync,
-  closeSync,
   readFileSync,
   renameSync,
   rmSync,
   statSync,
   writeFileSync,
-} from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { repoRoot } from './config.mjs';
-import { textHash } from './guide-text.mjs';
-import { byCodeUnit } from './order.mjs';
-import { printLine } from './print.mjs';
-import { runProcess } from './process.mjs';
+} from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+
+import { repoRoot } from "./config.mjs";
+import { textHash } from "./guide-text.mjs";
+import { byCodeUnit } from "./order.mjs";
+import { printLine } from "./print.mjs";
+import { runProcess } from "./process.mjs";
 
 export const LIMITS = {
   dailyCap: 8,
@@ -59,9 +60,9 @@ export const LIMITS = {
   floor: 150,
   failureRetryDays: 7,
   hosts: {
-    '*': { concurrency: 2, minIntervalMs: 250 },
-    'nether.wowhead.com': { concurrency: 4, minIntervalMs: 100 },
-    'wago.tools': { concurrency: 2, minIntervalMs: 250 },
+    "*": { concurrency: 2, minIntervalMs: 250 },
+    "nether.wowhead.com": { concurrency: 4, minIntervalMs: 100 },
+    "wago.tools": { concurrency: 2, minIntervalMs: 250 },
   },
 };
 const DAY_MS = 86400000;
@@ -77,8 +78,8 @@ export const webLimits = (config = {}) => ({
 
 /** { concurrency, minIntervalMs } for a host: its own entry over the '*' entry. */
 export const hostLimits = (limits, host) => ({
-  ...LIMITS.hosts['*'],
-  ...limits?.hosts?.['*'],
+  ...LIMITS.hosts["*"],
+  ...limits?.hosts?.["*"],
   ...LIMITS.hosts[host],
   ...limits?.hosts?.[host],
 });
@@ -94,10 +95,10 @@ const TRANSIENT_TEXT =
 /** 'transient' or 'permanent' for a failure { code, reason, transient? }; see the header. */
 export const failureClass = (failure) =>
   failure.transient ||
-  TRANSIENT_CODE.test(failure.code ?? '') ||
-  (failure.code === 'FIRECRAWL' && TRANSIENT_TEXT.test(failure.reason ?? ''))
-    ? 'transient'
-    : 'permanent';
+  TRANSIENT_CODE.test(failure.code ?? "") ||
+  (failure.code === "FIRECRAWL" && TRANSIENT_TEXT.test(failure.reason ?? ""))
+    ? "transient"
+    : "permanent";
 
 const typed = (code, message, extra = {}) =>
   Object.assign(
@@ -123,32 +124,32 @@ function retryDelay(attempt, retryAfter, now) {
 }
 
 /** { host, name } of the cache file for a url, under the cache root. */
-export const slug = (url, ext = 'md') => {
+export const slug = (url, ext = "md") => {
   const u = new URL(url);
   return {
     host: u.hostname,
-    name: `${(u.pathname + u.search).replace(/[^A-Za-z0-9=._-]+/g, '_').replace(/^_+|_+$/g, '') || 'index'}.${ext}`,
+    name: `${(u.pathname + u.search).replace(/[^A-Za-z0-9=._-]+/g, "_").replace(/^_+|_+$/g, "") || "index"}.${ext}`,
   };
 };
 
 /** The page body of a cache file: everything after the header's blank line. */
-export const rawBody = (text) => text.slice(text.indexOf('\n\n') + 2);
+export const rawBody = (text) => text.slice(text.indexOf("\n\n") + 2);
 
-const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 
 function locate(url, { cacheRoot, rawCacheRoot, raw = false }) {
   const root = raw ? rawCacheRoot : cacheRoot;
-  const { host, name } = slug(url, raw ? 'html' : 'md');
+  const { host, name } = slug(url, raw ? "html" : "md");
   return {
     host,
     rel: `${host}/${name}`,
     path: join(root, host, name),
-    recordPath: join(root, '.index', host, `${name}.json`),
+    recordPath: join(root, ".index", host, `${name}.json`),
   };
 }
 
 /** The codes of a file another program holds. cpSync gives Windows' sharing violation as EPIPE and its refused access as EIO. */
-const BUSY = new Set(['EPERM', 'EACCES', 'EBUSY', 'EPIPE', 'EIO']);
+const BUSY = new Set(["EPERM", "EACCES", "EBUSY", "EPIPE", "EIO"]);
 
 /** What `action` returns, tried again for up to `ms` while another program (a peer, a virus scanner) holds its file (Windows). */
 export function retryBusy(action, ms = 200) {
@@ -165,7 +166,7 @@ export function retryBusy(action, ms = 200) {
 /** Writes through a temporary file renamed into place. */
 export function writeAtomic(path, text) {
   mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
+  const tmp = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
   writeFileSync(tmp, text);
   try {
     retryBusy(() => renameSync(tmp, path));
@@ -176,7 +177,7 @@ export function writeAtomic(path, text) {
 }
 
 const readRecord = (recordPath) =>
-  existsSync(recordPath) ? JSON.parse(readFileSync(recordPath, 'utf8')) : null;
+  existsSync(recordPath) ? JSON.parse(readFileSync(recordPath, "utf8")) : null;
 
 /** The cache-index record of a url (see the header), or null; opts carries cacheRoot, rawCacheRoot and raw. */
 export const cacheRecord = (url, opts) => readRecord(locate(url, opts).recordPath);
@@ -208,10 +209,10 @@ async function withFileLock(ledgerPath, body) {
   mkdirSync(dirname(ledgerPath), { recursive: true });
   for (let tries = 0; ; tries += 1) {
     try {
-      closeSync(openSync(lock, 'wx'));
+      closeSync(openSync(lock, "wx"));
       break;
     } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
+      if (error.code !== "EEXIST") throw error;
       if (Date.now() - statSync(lock).mtimeMs > 60000) rmSync(lock, { force: true });
       if (tries > 200) throw new Error(`could not take ${lock}`);
       await pause(25);
@@ -230,7 +231,7 @@ const BALANCE_RECHECK_MARGIN = 1000;
 /** Reserves one firecrawl credit in the shared ledger or throws with the limit that stops it. */
 async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits }) {
   return withLock(ledgerPath, async () => {
-    const ledger = existsSync(ledgerPath) ? JSON.parse(readFileSync(ledgerPath, 'utf8')) : {};
+    const ledger = existsSync(ledgerPath) ? JSON.parse(readFileSync(ledgerPath, "utf8")) : {};
     const day = now().toISOString().slice(0, 10);
     const web = ledger.web ?? {};
     if (web.day !== day) Object.assign(web, { day, creditsToday: 0 });
@@ -244,7 +245,7 @@ async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits
       try {
         remaining = await remainingCredits();
       } catch (error) {
-        throw typed('CREDIT_CHECK', `firecrawl credit check failed: ${error.message}`, {
+        throw typed("CREDIT_CHECK", `firecrawl credit check failed: ${error.message}`, {
           cause: error,
         });
       }
@@ -252,21 +253,21 @@ async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits
     }
     if (remaining <= limits.floor)
       throw typed(
-        'FLOOR',
+        "FLOOR",
         `firecrawl credits ${remaining} are at or below the floor ${limits.floor}`,
       );
     if (
-      budget === 'research' &&
+      budget === "research" &&
       limits.researchBudget != null &&
       web.researchUsed >= limits.researchBudget
     )
       throw typed(
-        'RESEARCH_BUDGET',
+        "RESEARCH_BUDGET",
         `research budget of ${limits.researchBudget} credits is spent`,
       );
-    if (budget !== 'research' && limits.dailyCap != null && web.creditsToday >= limits.dailyCap)
-      throw typed('DAILY_CAP', `daily cap of ${limits.dailyCap} credits is spent`);
-    if (budget === 'research') web.researchUsed += 1;
+    if (budget !== "research" && limits.dailyCap != null && web.creditsToday >= limits.dailyCap)
+      throw typed("DAILY_CAP", `daily cap of ${limits.dailyCap} credits is spent`);
+    if (budget === "research") web.researchUsed += 1;
     else web.creditsToday += 1;
     Object.assign(web, {
       dailyCap: limits.dailyCap,
@@ -333,7 +334,7 @@ async function plainRequest(url, opts, headers) {
   try {
     res = await limit(() => opts.plain(url, { headers }));
   } catch (error) {
-    return { failure: { code: 'NETWORK', reason: error.message } };
+    return { failure: { code: "NETWORK", reason: error.message } };
   }
   if (res.status === 304)
     return { notModified: true, etag: res.etag, lastModified: res.lastModified };
@@ -344,12 +345,12 @@ async function plainRequest(url, opts, headers) {
     };
   if (REFUSED.test(res.text))
     return {
-      failure: { code: 'WAF', reason: `challenge page (HTTP ${res.status})`, status: res.status },
+      failure: { code: "WAF", reason: `challenge page (HTTP ${res.status})`, status: res.status },
     };
   if (ENTITY_NOT_FOUND.test(res.text))
     return {
       failure: {
-        code: 'NOT_FOUND',
+        code: "NOT_FOUND",
         reason: `Entity not found (HTTP ${res.status})`,
         status: res.status,
       },
@@ -370,28 +371,28 @@ export async function fetchPage(url, opts) {
   const { now, maxAgeDays, raw = false, force = false } = opts;
   const { rel, path, recordPath } = locate(url, opts);
   const record = readRecord(recordPath);
-  const cachedText = existsSync(path) ? readFileSync(path, 'utf8') : null;
+  const cachedText = existsSync(path) ? readFileSync(path, "utf8") : null;
   const headerAt = cachedText ? /^fetchedAt: (.+)$/m.exec(cachedText)?.[1] : undefined;
   const lastAt = [headerAt, record?.fetchedAt].filter(Boolean).sort(byCodeUnit).at(-1);
   const hashOf = (text) =>
     record?.hash && record.path === rel ? record.hash : sha256(rawBody(text));
   if (cachedText && fresh(lastAt, maxAgeDays, now))
-    return { via: 'cache', path, text: cachedText, hash: hashOf(cachedText), changed: false };
-  if (opts.cacheOnly) throw typed('CACHE_MISS', 'not cached (cache only reads no network)');
+    return { via: "cache", path, text: cachedText, hash: hashOf(cachedText), changed: false };
+  if (opts.cacheOnly) throw typed("CACHE_MISS", "not cached (cache only reads no network)");
 
   const failure = record?.failure;
   const retryDays = opts.limits?.failureRetryDays ?? LIMITS.failureRetryDays;
   if (
     failure &&
     !force &&
-    failureClass(failure) === 'permanent' &&
+    failureClass(failure) === "permanent" &&
     now() - new Date(failure.at) < retryDays * DAY_MS
   ) {
     const after = new Date(new Date(failure.at).getTime() + retryDays * DAY_MS).toISOString();
     throw typed(
-      'RECENTLY_FAILED',
+      "RECENTLY_FAILED",
       `failed ${failure.at} (${failure.reason}); not retried before ${after}`,
-      { via: 'recently-failed', failure },
+      { via: "recently-failed", failure },
     );
   }
   const recordFailure = (f) =>
@@ -412,18 +413,18 @@ export async function fetchPage(url, opts) {
   };
 
   const validators = {};
-  if (cachedText && record?.via === 'plain' && record.path === rel) {
-    if (record.etag) validators['If-None-Match'] = record.etag;
-    if (record.lastModified) validators['If-Modified-Since'] = record.lastModified;
+  if (cachedText && record?.via === "plain" && record.path === rel) {
+    if (record.etag) validators["If-None-Match"] = record.etag;
+    if (record.lastModified) validators["If-Modified-Since"] = record.lastModified;
   }
-  const fallback = !opts.plainOnly && typeof opts.firecrawl === 'function';
+  const fallback = !opts.plainOnly && typeof opts.firecrawl === "function";
   let plain;
   for (let attempt = 0; ; attempt += 1) {
     plain = await plainRequest(url, opts, validators);
     const code = plain.failure?.code;
     const retryable =
       code &&
-      failureClass(plain.failure) === 'transient' &&
+      failureClass(plain.failure) === "transient" &&
       (!fallback || PLAIN_BEFORE_FALLBACK.test(code));
     if (!retryable || !(await backoff(attempt, code, plain.retryAfter))) break;
   }
@@ -437,23 +438,23 @@ export async function fetchPage(url, opts) {
         fetchedAt: now().toISOString(),
       };
     });
-    return { via: 'not-modified', path, text: cachedText, hash: record.hash, changed: false };
+    return { via: "not-modified", path, text: cachedText, hash: record.hash, changed: false };
   }
 
-  let via = 'plain';
+  let via = "plain";
   let body;
   if (plain.ok) body = plain.text;
   else {
     const failed = plain.failure ?? {
       code: `HTTP_304`,
-      reason: 'HTTP 304 to an unconditional request',
+      reason: "HTTP 304 to an unconditional request",
       status: 304,
     };
     if (!fallback || NOT_FOUND.test(failed.code)) {
       await recordFailure(failed);
       throw typed(failed.code, `${url}: ${failed.reason}`);
     }
-    via = 'firecrawl';
+    via = "firecrawl";
     let reserved = false;
     for (let attempt = 0; ; attempt += 1) {
       for (let check = 0; !reserved; check += 1) {
@@ -461,25 +462,25 @@ export async function fetchPage(url, opts) {
           await reserveCredit(opts);
           reserved = true;
         } catch (error) {
-          if (error.code !== 'CREDIT_CHECK' || !(await backoff(check, error.code))) throw error;
+          if (error.code !== "CREDIT_CHECK" || !(await backoff(check, error.code))) throw error;
         }
       }
       try {
-        body = await opts.firecrawl(url, raw ? 'rawHtml' : 'markdown');
+        body = await opts.firecrawl(url, raw ? "rawHtml" : "markdown");
         break;
       } catch (error) {
         const reached = error.reached ?? true;
         const scrapeFailure = {
-          code: 'FIRECRAWL',
+          code: "FIRECRAWL",
           reason: error.message,
           ...(reached ? {} : { transient: true }),
         };
-        if (failureClass(scrapeFailure) === 'transient' && (await backoff(attempt, 'FIRECRAWL'))) {
+        if (failureClass(scrapeFailure) === "transient" && (await backoff(attempt, "FIRECRAWL"))) {
           reserved = !reached;
           continue;
         }
         await recordFailure(scrapeFailure);
-        throw typed('FIRECRAWL', error.message, {
+        throw typed("FIRECRAWL", error.message, {
           cause: error,
           ...(reached ? {} : { transient: true }),
         });
@@ -507,13 +508,13 @@ export async function fetchPage(url, opts) {
   return { via, path, text, hash, changed: previousHash !== hash };
 }
 
-const FIRECRAWL = join(homedir(), '.local', 'bin', 'firecrawl.ps1');
+const FIRECRAWL = join(homedir(), ".local", "bin", "firecrawl.ps1");
 
 /** What the firecrawl command printed; rejects when it fails or hangs, with `reached` false when it never ran. */
 async function firecrawlCli(config, ...args) {
   const r = await runProcess(
-    'pwsh',
-    ['-NoProfile', '-File', config.firecrawl ?? FIRECRAWL, ...args],
+    "pwsh",
+    ["-NoProfile", "-File", config.firecrawl ?? FIRECRAWL, ...args],
     { timeout: 5 * 60000 },
   );
   if (r.code)
@@ -526,17 +527,17 @@ async function firecrawlCli(config, ...args) {
 export function liveOptions(config = {}) {
   const limits = webLimits(config);
   return {
-    cacheRoot: join(repoRoot, 'data', 'web-cache'),
-    rawCacheRoot: join(repoRoot, 'data', 'web-cache', '.raw'),
-    ledgerPath: join(repoRoot, 'data', 'refresh.json'),
+    cacheRoot: join(repoRoot, "data", "web-cache"),
+    rawCacheRoot: join(repoRoot, "data", "web-cache", ".raw"),
+    ledgerPath: join(repoRoot, "data", "refresh.json"),
     now: () => new Date(),
     limits,
     limiter: hostLimiter(limits),
     plain: async (url, { headers = {} } = {}) => {
       const res = await fetch(url, {
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-          Accept: 'text/html',
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+          Accept: "text/html",
           ...headers,
         },
         signal: AbortSignal.timeout(60000),
@@ -544,65 +545,65 @@ export function liveOptions(config = {}) {
       return {
         status: res.status,
         text: await res.text(),
-        etag: res.headers.get('etag') ?? undefined,
-        lastModified: res.headers.get('last-modified') ?? undefined,
-        retryAfter: res.headers.get('retry-after') ?? undefined,
+        etag: res.headers.get("etag") ?? undefined,
+        lastModified: res.headers.get("last-modified") ?? undefined,
+        retryAfter: res.headers.get("retry-after") ?? undefined,
       };
     },
-    firecrawl: async (url, format = 'markdown') => {
+    firecrawl: async (url, format = "markdown") => {
       const out = join(
         repoRoot,
-        'data',
-        'web-cache',
-        `.firecrawl-out.${process.pid}.${randomBytes(6).toString('hex')}.${format === 'rawHtml' ? 'html' : 'md'}`,
+        "data",
+        "web-cache",
+        `.firecrawl-out.${process.pid}.${randomBytes(6).toString("hex")}.${format === "rawHtml" ? "html" : "md"}`,
       );
       mkdirSync(dirname(out), { recursive: true });
-      const shape = format === 'rawHtml' ? ['--format', 'rawHtml'] : ['--only-main-content'];
+      const shape = format === "rawHtml" ? ["--format", "rawHtml"] : ["--only-main-content"];
       const script = config.firecrawl ?? FIRECRAWL;
       if (!existsSync(script))
         throw Object.assign(new Error(`firecrawl CLI not found at ${script}`), { reached: false });
-      await firecrawlCli(config, 'scrape', url, ...shape, '-o', out);
-      const text = readFileSync(out, 'utf8');
+      await firecrawlCli(config, "scrape", url, ...shape, "-o", out);
+      const text = readFileSync(out, "utf8");
       rmSync(out, { force: true });
       return text;
     },
     remainingCredits: async () => {
-      const stdout = await firecrawlCli(config, 'credit-usage');
+      const stdout = await firecrawlCli(config, "credit-usage");
       const m = /Remaining Credits:\s*([\d,]+)/.exec(stdout);
-      if (!m) throw new Error('firecrawl credit-usage printed no remaining credits');
-      return Number(m[1].replace(/,/g, ''));
+      if (!m) throw new Error("firecrawl credit-usage printed no remaining credits");
+      return Number(m[1].replace(/,/g, ""));
     },
   };
 }
 
 if (import.meta.main) {
   const [action, url, ...rest] = process.argv.slice(2);
-  if (action !== 'fetch' || !url)
+  if (action !== "fetch" || !url)
     throw new Error(
-      'usage: node tools/web.mjs fetch <url> [--raw] [--max-age <days>] [--budget daily|research] [--plain-only] [--force]',
+      "usage: node tools/web.mjs fetch <url> [--raw] [--max-age <days>] [--budget daily|research] [--plain-only] [--force]",
     );
   const flag = (name) => {
     const i = rest.indexOf(name);
     return i >= 0 ? rest[i + 1] : undefined;
   };
-  const configPath = join(repoRoot, 'tauracle.config.json');
-  const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
-  const maxAge = flag('--max-age');
+  const configPath = join(repoRoot, "tauracle.config.json");
+  const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, "utf8")) : {};
+  const maxAge = flag("--max-age");
   try {
     const page = await fetchPage(url, {
       ...liveOptions(config),
       maxAgeDays: maxAge === undefined ? undefined : Number(maxAge),
-      budget: flag('--budget') ?? 'daily',
-      raw: rest.includes('--raw'),
-      plainOnly: rest.includes('--plain-only'),
-      force: rest.includes('--force'),
+      budget: flag("--budget") ?? "daily",
+      raw: rest.includes("--raw"),
+      plainOnly: rest.includes("--plain-only"),
+      force: rest.includes("--force"),
     });
     printLine(
       `via=${page.via} path=${page.path} bytes=${page.text.length} hash=${page.hash} changed=${page.changed}`,
     );
   } catch (error) {
     console.error(
-      `fetch failed url=${url} code=${error.code ?? 'UNKNOWN'} via=${error.via ?? 'none'} reason="${error.message}"`,
+      `fetch failed url=${url} code=${error.code ?? "UNKNOWN"} via=${error.via ?? "none"} reason="${error.message}"`,
     );
     process.exitCode = 1;
   }

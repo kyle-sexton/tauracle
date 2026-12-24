@@ -8,25 +8,26 @@
 // Due: sources when an installed source's TOC version differs from the recorded one; route when the RXPGuides
 // version or guide hash differs; research when a spec's asOf is over 24 hours old and it was not attempted today.
 // It writes only git-ignored files (data/refresh.json); --promote writes data/research/ for an attended commit.
-import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
-import { basename, join } from 'node:path';
-import { parseArgs } from 'node:util';
-import { loadConfig, localConfig, repoRoot } from './config.mjs';
-import { textHash } from './guide-text.mjs';
-import { pickResearch } from './plan.mjs';
-import { printLine } from './print.mjs';
-import { guideHash } from './route.mjs';
-import { installedVersions } from './vendor.mjs';
+import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { basename, join } from "node:path";
+import { parseArgs } from "node:util";
+
+import { loadConfig, localConfig, repoRoot } from "./config.mjs";
+import { textHash } from "./guide-text.mjs";
+import { pickResearch } from "./plan.mjs";
+import { printLine } from "./print.mjs";
+import { guideHash } from "./route.mjs";
+import { installedVersions } from "./vendor.mjs";
 import {
   LIMITS,
-  fetchPage as webFetch,
   liveOptions,
   retryBusy,
   slug,
+  fetchPage as webFetch,
   webLimits,
   withLock,
   writeAtomic,
-} from './web.mjs';
+} from "./web.mjs";
 
 const DAY = 86400000;
 
@@ -34,7 +35,7 @@ const DAY = 86400000;
  *  cannot be read throws and stays where it is: it holds the pending pages and the credit count. */
 export function readLedger(path) {
   if (!existsSync(path)) return {};
-  const text = retryBusy(() => readFileSync(path, 'utf8'));
+  const text = retryBusy(() => readFileSync(path, "utf8"));
   try {
     return JSON.parse(text);
   } catch {
@@ -47,14 +48,14 @@ export function readLedger(path) {
 export const updateLedger = (ctx, change) =>
   withLock(ctx.ledgerPath, async () => {
     const ledger = readLedger(ctx.ledgerPath);
-    const next = { ...ledger, ...(typeof change === 'function' ? change(ledger) : change) };
+    const next = { ...ledger, ...(typeof change === "function" ? change(ledger) : change) };
     writeAtomic(ctx.ledgerPath, `${JSON.stringify(next, null, 2)}\n`);
     return next;
   });
 
 const today = (now) => now().toISOString().slice(0, 10);
 const specKey = (s) => `${s.classId}:${s.specId}`;
-const specs = (ctx) => JSON.parse(readFileSync(ctx.specsPath, 'utf8')).specs;
+const specs = (ctx) => JSON.parse(readFileSync(ctx.specsPath, "utf8")).specs;
 
 /** Each spec's effective research (the newer of tracked and live) and its recorded state. */
 function specStates(ctx, ledger) {
@@ -79,14 +80,14 @@ export function checkDue(ctx) {
   const recorded = new Map((ledger.sources ?? []).map((s) => [s.id, s.version]));
   for (const s of installedVersions(ctx.addonsDir)) {
     if (recorded.get(s.id) !== s.version)
-      lines.push(`source=${s.id} recorded=${recorded.get(s.id) ?? 'none'} installed=${s.version}`);
+      lines.push(`source=${s.id} recorded=${recorded.get(s.id) ?? "none"} installed=${s.version}`);
   }
   const sourcesDue = lines.length > 0;
-  const rxp = guideHash(join(ctx.addonsDir, 'RXPGuides'));
+  const rxp = guideHash(join(ctx.addonsDir, "RXPGuides"));
   const routeDue = ledger.rxp?.version !== rxp.version || ledger.rxp?.hash !== rxp.hash;
   if (routeDue)
     lines.push(
-      `route recorded=${ledger.rxp?.version ?? 'none'}/${ledger.rxp?.hash ?? 'none'} installed=${rxp.version}/${rxp.hash}`,
+      `route recorded=${ledger.rxp?.version ?? "none"}/${ledger.rxp?.hash ?? "none"} installed=${rxp.version}/${rxp.hash}`,
     );
   const research = specStates(ctx, ledger).filter((s) => s.due);
   for (const s of research)
@@ -94,9 +95,9 @@ export function checkDue(ctx) {
       `research=${basename(s.spec.research)} asOf=${s.picked.research.asOf} from=${s.picked.from}`,
     );
   const due = [
-    sourcesDue && 'sources',
-    routeDue && 'route',
-    research.length > 0 && 'research',
+    sourcesDue && "sources",
+    routeDue && "route",
+    research.length > 0 && "research",
   ].filter(Boolean);
   const stale = ledger.lastRun
     ? Math.floor((ctx.now() - Date.parse(ledger.lastRun)) / 3600000)
@@ -106,7 +107,7 @@ export function checkDue(ctx) {
 
 /** Output lines of --check: the due= stale= line first, then one line per reason. */
 export function formatCheck({ due, stale, lines }) {
-  return [`due=${due.length ? due.join(',') : 'none'} stale=${stale ?? 'never'}`, ...lines];
+  return [`due=${due.length ? due.join(",") : "none"} stale=${stale ?? "never"}`, ...lines];
 }
 
 /** Writes lastRun, the installed source versions, the guide hash and each spec's asOf; a spec still over a day
@@ -127,7 +128,7 @@ export async function record(ctx, { installed = true } = {}) {
             ...s,
             changed: was.get(s.id) !== s.version,
           })),
-          rxp: guideHash(join(ctx.addonsDir, 'RXPGuides')),
+          rxp: guideHash(join(ctx.addonsDir, "RXPGuides")),
         }
       : {};
     return { lastRun: ctx.now().toISOString(), ...seen, specs: states };
@@ -142,7 +143,7 @@ export function promote(ctx) {
     const live = join(ctx.liveDir, basename(s.research));
     const tracked = join(ctx.repo, s.research);
     if (!existsSync(live)) continue;
-    const [a, b] = [readFileSync(live, 'utf8'), readFileSync(tracked, 'utf8')];
+    const [a, b] = [readFileSync(live, "utf8"), readFileSync(tracked, "utf8")];
     if (a !== b) {
       if (Date.parse(JSON.parse(a).asOf) < Date.parse(JSON.parse(b).asOf)) continue;
       copyFileSync(live, tracked);
@@ -157,15 +158,15 @@ function cacheEntry(ctx, url) {
   const { host, name } = slug(url);
   const path = join(ctx.cacheRoot, host, name);
   if (!existsSync(path)) return null;
-  const text = readFileSync(path, 'utf8');
-  const split = text.indexOf('\n\n');
+  const text = readFileSync(path, "utf8");
+  const split = text.indexOf("\n\n");
   const head = split < 0 ? text : text.slice(0, split);
-  const body = split < 0 ? '' : text.slice(split + 2);
-  const field = (name) => new RegExp(`^${name}: (.+)$`, 'm').exec(head)?.[1];
-  const recorded = field('textHash');
+  const body = split < 0 ? "" : text.slice(split + 2);
+  const field = (name) => new RegExp(`^${name}: (.+)$`, "m").exec(head)?.[1];
+  const recorded = field("textHash");
   return {
-    via: field('via'),
-    fetchedAt: field('fetchedAt') ?? '',
+    via: field("via"),
+    fetchedAt: field("fetchedAt") ?? "",
     body,
     get textHash() {
       return recorded ?? textHash(body);
@@ -177,9 +178,9 @@ function cacheEntry(ctx, url) {
 function firecrawlHost(ctx, host, memo) {
   if (!memo.has(host)) {
     const dir = join(ctx.cacheRoot, host);
-    const pages = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.md')) : [];
-    const viaOf = (f) => /^via: (.+)$/m.exec(readFileSync(join(dir, f), 'utf8'))?.[1];
-    memo.set(host, pages.length > 0 && pages.every((f) => viaOf(f) === 'firecrawl'));
+    const pages = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")) : [];
+    const viaOf = (f) => /^via: (.+)$/m.exec(readFileSync(join(dir, f), "utf8"))?.[1];
+    memo.set(host, pages.length > 0 && pages.every((f) => viaOf(f) === "firecrawl"));
   }
   return memo.get(host);
 }
@@ -193,7 +194,7 @@ export function researchTargets(ctx) {
   const byUrl = new Map();
   for (const s of specStates(ctx, ledger).filter((x) => x.due)) {
     const file =
-      s.picked.from === 'live'
+      s.picked.from === "live"
         ? `data/live/research/${basename(s.spec.research)}`
         : s.spec.research;
     for (const src of s.picked.research.sources) {
@@ -205,12 +206,12 @@ export function researchTargets(ctx) {
   }
   const memo = new Map();
   const viaFirecrawl = (t) =>
-    t.cache ? t.cache.via === 'firecrawl' : firecrawlHost(ctx, slug(t.url).host, memo);
+    t.cache ? t.cache.via === "firecrawl" : firecrawlHost(ctx, slug(t.url).host, memo);
   const all = [...byUrl.values()];
   const plain = all.filter((t) => !viaFirecrawl(t));
   const firecrawl = all
     .filter(viaFirecrawl)
-    .sort((a, b) => (a.cache?.fetchedAt ?? '').localeCompare(b.cache?.fetchedAt ?? ''));
+    .sort((a, b) => (a.cache?.fetchedAt ?? "").localeCompare(b.cache?.fetchedAt ?? ""));
   const web = ledger.web ?? {};
   const cap = (ctx.limits ?? LIMITS).dailyCap;
   const left =
@@ -225,7 +226,7 @@ export function researchTargets(ctx) {
 }
 
 /** The fetchPage error codes that say no further credit will be given today. */
-const NO_CREDIT = new Set(['FLOOR', 'DAILY_CAP', 'RESEARCH_BUDGET', 'CREDIT_CHECK']);
+const NO_CREDIT = new Set(["FLOOR", "DAILY_CAP", "RESEARCH_BUDGET", "CREDIT_CHECK"]);
 
 /** Fetches the targets (web.mjs, at most half a day old so every nightly run reads them, daily budget) and reports per page { url, files, via, changed, error };
  *  changed means the page's guide text (guide-text.mjs textHash) differs, not its markup, ads or timestamps.
@@ -237,8 +238,8 @@ export async function refreshResearch(
   const { plain, rotation } = targets;
   const results = [];
   for (const [kind, list] of [
-    ['plain', plain],
-    ['firecrawl', rotation],
+    ["plain", plain],
+    ["firecrawl", rotation],
   ]) {
     for (const t of list) {
       if (dryRun) {
@@ -246,7 +247,7 @@ export async function refreshResearch(
         continue;
       }
       try {
-        const page = await fetchPage(t.url, { ...fetchOptions, maxAgeDays: 0.5, budget: 'daily' });
+        const page = await fetchPage(t.url, { ...fetchOptions, maxAgeDays: 0.5, budget: "daily" });
         results.push({
           url: t.url,
           files: t.files,
@@ -257,7 +258,7 @@ export async function refreshResearch(
         results.push({
           url: t.url,
           files: t.files,
-          via: 'error',
+          via: "error",
           changed: null,
           error: error.message,
         });
@@ -273,13 +274,13 @@ export function liveContext(flags = {}) {
   return {
     limits: webLimits(localConfig()),
     get addonsDir() {
-      return flags.addons ?? join(loadConfig().wowRoot, 'Interface', 'AddOns');
+      return flags.addons ?? join(loadConfig().wowRoot, "Interface", "AddOns");
     },
-    ledgerPath: flags.ledger ?? join(repoRoot, 'data', 'refresh.json'),
-    specsPath: flags.specs ?? join(repoRoot, 'data', 'specs.json'),
+    ledgerPath: flags.ledger ?? join(repoRoot, "data", "refresh.json"),
+    specsPath: flags.specs ?? join(repoRoot, "data", "specs.json"),
     repo: repoRoot,
-    liveDir: join(repoRoot, 'data', 'live', 'research'),
-    cacheRoot: join(repoRoot, 'data', 'web-cache'),
+    liveDir: join(repoRoot, "data", "live", "research"),
+    cacheRoot: join(repoRoot, "data", "web-cache"),
     now: () => new Date(),
   };
 }
@@ -287,14 +288,14 @@ export function liveContext(flags = {}) {
 if (import.meta.main) {
   const { values: v } = parseArgs({
     options: {
-      check: { type: 'boolean' },
-      record: { type: 'boolean' },
-      research: { type: 'boolean' },
-      promote: { type: 'boolean' },
-      'dry-run': { type: 'boolean' },
-      addons: { type: 'string' },
-      ledger: { type: 'string' },
-      specs: { type: 'string' },
+      check: { type: "boolean" },
+      record: { type: "boolean" },
+      research: { type: "boolean" },
+      promote: { type: "boolean" },
+      "dry-run": { type: "boolean" },
+      addons: { type: "string" },
+      ledger: { type: "string" },
+      specs: { type: "string" },
     },
   });
   if (v.promote) {
@@ -304,23 +305,23 @@ if (import.meta.main) {
   } else if (v.record) {
     const r = await record(liveContext(v));
     printLine(
-      `lastRun=${r.lastRun} sources=${r.sources.map((s) => `${s.id}:${s.version}`).join(',')} rxp=${r.rxp.version}/${r.rxp.hash} specs=${r.specs.length}`,
+      `lastRun=${r.lastRun} sources=${r.sources.map((s) => `${s.id}:${s.version}`).join(",")} rxp=${r.rxp.version}/${r.rxp.hash} specs=${r.specs.length}`,
     );
   } else if (v.research) {
     const ctx = liveContext(v);
     const targets = researchTargets(ctx);
     const results = await refreshResearch(ctx, {
       fetchOptions: liveOptions(localConfig()),
-      dryRun: v['dry-run'] ?? false,
+      dryRun: v["dry-run"] ?? false,
       targets,
     });
     for (const r of results) {
       const page =
-        r.via.startsWith('planned') || r.via === 'error'
-          ? ''
+        r.via.startsWith("planned") || r.via === "error"
+          ? ""
           : ` cache=${join(ctx.cacheRoot, slug(r.url).host, slug(r.url).name)}`;
       printLine(
-        `url=${r.url} via=${r.via} changed=${r.changed ?? '-'} files=${r.files.join(',')}${page}${r.error ? ` error=${r.error}` : ''}`,
+        `url=${r.url} via=${r.via} changed=${r.changed ?? "-"} files=${r.files.join(",")}${page}${r.error ? ` error=${r.error}` : ""}`,
       );
     }
     printLine(
@@ -330,7 +331,7 @@ if (import.meta.main) {
     for (const line of formatCheck(checkDue(liveContext(v)))) printLine(line);
   } else {
     console.error(
-      'usage: node tools/refresh.mjs --check | --record | --research [--dry-run] | --promote',
+      "usage: node tools/refresh.mjs --check | --record | --research [--dry-run] | --promote",
     );
     process.exitCode = 1;
   }

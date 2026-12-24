@@ -6,25 +6,26 @@
 // spells it triggers), B is no spell another spell triggers (an effect spell such as Abolish Poison Effect is never
 // learned), and B is learned at a higher level (SpellLevels BaseLevel, else SpellLevel).
 //   node tools/spell-supersede.mjs   writes data/spell-supersede.json (tools/vendor.mjs folds it into the rank groups)
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { loadConfig, repoRoot } from './config.mjs';
-import { localBuild } from './forever/build.mjs';
-import { tableUrl } from './forever/db2.mjs';
-import { parseCsv } from './forever/lib/csv.mjs';
-import { printLine } from './print.mjs';
-import { fetchPage, liveOptions, rawBody } from './web.mjs';
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { loadConfig, repoRoot } from "./config.mjs";
+import { localBuild } from "./forever/build.mjs";
+import { tableUrl } from "./forever/db2.mjs";
+import { parseCsv } from "./forever/lib/csv.mjs";
+import { printLine } from "./print.mjs";
+import { fetchPage, liveOptions, rawBody } from "./web.mjs";
 
 const DISPEL = 38;
 const TABLES = {
-  skillLineAbility: 'SkillLineAbility',
-  spellEffect: 'SpellEffect',
-  spellLevels: 'SpellLevels',
-  spellName: 'SpellName',
+  skillLineAbility: "SkillLineAbility",
+  spellEffect: "SpellEffect",
+  spellLevels: "SpellLevels",
+  spellName: "SpellName",
 };
-const supersedePath = join(repoRoot, 'data', 'spell-supersede.json');
+const supersedePath = join(repoRoot, "data", "spell-supersede.json");
 
-const num = (v) => (v === undefined || v === '' ? 0 : Number(v));
+const num = (v) => (v === undefined || v === "" ? 0 : Number(v));
 
 /**
  * [{ spellId, name, supersededBy, byName, source }] sorted by spellId then supersededBy, from the four tables' rows
@@ -83,7 +84,7 @@ export function supersedeRows({ skillLineAbility, spellEffect, spellLevels, spel
           ![...typesA].every((t) => typesB.has(t))
         )
           continue;
-        const list = (s) => [...s].sort((x, y) => x - y).join(',');
+        const list = (s) => [...s].sort((x, y) => x - y).join(",");
         rows.push({
           spellId: a,
           name: names.get(a),
@@ -110,7 +111,7 @@ if (import.meta.main) {
   const rows = supersedeRows(tables);
   writeFileSync(
     supersedePath,
-    `${JSON.stringify({ build: build.version, rule: 'tools/spell-supersede.mjs header', rows }, null, 2)}\n`,
+    `${JSON.stringify({ build: build.version, rule: "tools/spell-supersede.mjs header", rows }, null, 2)}\n`,
   );
   printLine(`wrote data/spell-supersede.json rows=${rows.length}`);
 }

@@ -1,12 +1,13 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { readGlobals } from '../../lua.mjs';
-import { luaList, spotOf, tocMetadata } from './lib.mjs';
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
-export const SOURCE = 'dungeon-journal';
+import { readGlobals } from "../../lua.mjs";
+import { luaList, spotOf, tocMetadata } from "./lib.mjs";
 
-const SIDES = Object.freeze({ Alliance: 'A', Horde: 'H', Both: 'AH' });
-const FILES = Object.freeze(['Dungeons.lua', 'QuestMaps.lua']);
+export const SOURCE = "dungeon-journal";
+
+const SIDES = Object.freeze({ Alliance: "A", Horde: "H", Both: "AH" });
+const FILES = Object.freeze(["Dungeons.lua", "QuestMaps.lua"]);
 /** Any constant the data files read is an empty string: only ids, levels and places are kept. */
 const STUB =
   'local blank = setmetatable({}, { __index = function() return "" end })\nForeverDungeonJournal_NS = { Constants = blank }\n';
@@ -35,20 +36,20 @@ export function questRecords(dungeons, places) {
 
 /** { build, byType } for ForeverDungeonJournal under the AddOns folder; a missing addon adds nothing. */
 export async function extract(addonsDir) {
-  const root = join(addonsDir, 'ForeverDungeonJournal');
-  const files = FILES.map((f) => join(root, 'Data', f)).filter((f) => existsSync(f));
+  const root = join(addonsDir, "ForeverDungeonJournal");
+  const files = FILES.map((f) => join(root, "Data", f)).filter((f) => existsSync(f));
   if (!files.length) return { build: null, byType: {} };
-  const toc = join(root, 'ForeverDungeonJournal.toc');
+  const toc = join(root, "ForeverDungeonJournal.toc");
   const build = existsSync(toc)
-    ? (tocMetadata(readFileSync(toc, 'utf8')).get('Version') ?? null)
+    ? (tocMetadata(readFileSync(toc, "utf8")).get("Version") ?? null)
     : null;
   const chunks = files.map(
     (f) =>
-      `(function(...)\n${readFileSync(f, 'utf8').replace(/^\uFEFF/, '')}\nend)("ForeverDungeonJournal", ForeverDungeonJournal_NS)`,
+      `(function(...)\n${readFileSync(f, "utf8").replace(/^\uFEFF/, "")}\nend)("ForeverDungeonJournal", ForeverDungeonJournal_NS)`,
   );
   const { __db, __maps } = await readGlobals(
-    `${STUB}${chunks.join(';\n')}\n__db = ForeverDungeonJournal_NS.DB or {}\n__maps = ForeverDungeonJournal_NS.QUEST_START_MAPS or {}`,
-    ['__db', '__maps'],
+    `${STUB}${chunks.join(";\n")}\n__db = ForeverDungeonJournal_NS.DB or {}\n__maps = ForeverDungeonJournal_NS.QUEST_START_MAPS or {}`,
+    ["__db", "__maps"],
   );
   return { build, byType: { quest: questRecords(__db, __maps) } };
 }

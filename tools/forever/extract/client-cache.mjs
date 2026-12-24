@@ -1,17 +1,18 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { typed } from '../lib/jsonl.mjs';
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
-export const SOURCE = 'client-cache';
+import { typed } from "../lib/jsonl.mjs";
+
+export const SOURCE = "client-cache";
 
 const HEADER = 24;
 
 /** The records of a client cache file (.wdb): its build and [{ id, data }]. A file of another kind than `signature` throws BAD_WDB. */
 export function wdbRecords(bytes, signature) {
-  const found = bytes.length >= HEADER ? bytes.toString('latin1', 0, 4) : '';
+  const found = bytes.length >= HEADER ? bytes.toString("latin1", 0, 4) : "";
   if (found !== signature)
     throw typed(
-      'BAD_WDB',
+      "BAD_WDB",
       `client cache starts with ${JSON.stringify(found)}, expected ${signature}`,
     );
   const records = [];
@@ -31,8 +32,8 @@ function textAt(data, at) {
     let end = start;
     while (end < data.length && data[end] >= 0x20) end += 1;
     if (data[end] === 0 && end - start > 1) {
-      const text = data.toString('utf8', start, end);
-      if (!text.includes('�')) return text;
+      const text = data.toString("utf8", start, end);
+      if (!text.includes("�")) return text;
     }
     start = end;
   }
@@ -44,22 +45,22 @@ const questFields = (data) => ({
   minLevel: data.readInt32LE(16),
 });
 const KINDS = Object.freeze({
-  quest: { file: 'questcache.wdb', signature: 'TSQW', fields: questFields },
+  quest: { file: "questcache.wdb", signature: "TSQW", fields: questFields },
   npc: {
-    file: 'creaturecache.wdb',
-    signature: 'BOMW',
+    file: "creaturecache.wdb",
+    signature: "BOMW",
     fields: (data) => ({ name: textAt(data, 14) }),
   },
   object: {
-    file: 'gameobjectcache.wdb',
-    signature: 'BOGW',
+    file: "gameobjectcache.wdb",
+    signature: "BOGW",
     fields: (data) => ({ name: textAt(data, 8) }),
   },
 });
 
 /** { build, byType } of the server's answers the game client keeps on disk (enUS); a missing file adds nothing. */
 export async function extract(addonsDir) {
-  const dir = join(addonsDir, '..', '..', 'Cache', 'WDB', 'enUS');
+  const dir = join(addonsDir, "..", "..", "Cache", "WDB", "enUS");
   const byType = {};
   let build = null;
   for (const [type, { file, signature, fields }] of Object.entries(KINDS)) {

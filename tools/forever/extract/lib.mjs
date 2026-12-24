@@ -1,9 +1,10 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { inflateRawSync, inflateSync } from 'node:zlib';
-import { byCodeUnit } from '../../order.mjs';
-import { writeAtomic } from '../../web.mjs';
-import { canonical, sha256, typed } from '../lib/jsonl.mjs';
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { inflateRawSync, inflateSync } from "node:zlib";
+
+import { byCodeUnit } from "../../order.mjs";
+import { writeAtomic } from "../../web.mjs";
+import { canonical, sha256, typed } from "../lib/jsonl.mjs";
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
@@ -32,18 +33,18 @@ export function contractLines(source, type, records) {
   for (let i = 0; i < sorted.length; i += 1) {
     if (!Number.isInteger(sorted[i].id))
       throw typed(
-        'BAD_RECORD',
+        "BAD_RECORD",
         `${source} ${type}: id ${JSON.stringify(sorted[i].id)} is not an integer`,
       );
     if (i && sorted[i].id === sorted[i - 1].id)
-      throw typed('DUPLICATE_ID', `${source} ${type}: id ${sorted[i].id} given twice`);
+      throw typed("DUPLICATE_ID", `${source} ${type}: id ${sorted[i].id} given twice`);
   }
   return sorted
     .map((r) => {
       const fields = plain(r.fields);
       return `${JSON.stringify({ id: r.id, type, source, fields, hash: sha256(canonical(fields)) })}\n`;
     })
-    .join('');
+    .join("");
 }
 
 /**
@@ -57,7 +58,7 @@ export function writeSource(
   byType,
   { build = null, ranAt = new Date().toISOString() } = {},
 ) {
-  const dir = join(root, 'out', source);
+  const dir = join(root, "out", source);
   const manifest = { source, build, ranAt, types: {} };
   const counts = {};
   for (const type of Object.keys(byType).sort(byCodeUnit)) {
@@ -73,7 +74,7 @@ export function writeSource(
       hash: sha256(text),
     };
   }
-  writeAtomic(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  writeAtomic(join(dir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   return counts;
 }
 
@@ -86,15 +87,15 @@ const SIDE_FLAG = { A: 1, H: 2 };
  * without them.
  */
 export function taxiNodes(out) {
-  const path = join(out, 'out', 'db2', 'taxi.jsonl');
+  const path = join(out, "out", "db2", "taxi.jsonl");
   if (!existsSync(path))
-    throw typed('NO_TAXI', `no taxi nodes at ${path}: run node tools/forever/db2.mjs first`);
-  const rows = readFileSync(path, 'utf8')
-    .split('\n')
+    throw typed("NO_TAXI", `no taxi nodes at ${path}: run node tools/forever/db2.mjs first`);
+  const rows = readFileSync(path, "utf8")
+    .split("\n")
     .filter(Boolean)
     .map((l) => JSON.parse(l))
     .filter((r) => r.fields.extra?.paths?.length);
-  const key = (instance, name) => `${instance}:${name.split(',')[0].trim().toLowerCase()}`;
+  const key = (instance, name) => `${instance}:${name.split(",")[0].trim().toLowerCase()}`;
   return Object.fromEntries(
     Object.entries(SIDE_FLAG).map(([side, flag]) => {
       const byName = new Map(
@@ -115,12 +116,12 @@ export function decodeCbor(bytes) {
   const buf = Buffer.from(bytes);
   let at = 0;
   const need = (n) => {
-    if (at + n > buf.length) throw typed('BAD_CBOR', `CBOR ends at ${buf.length}, needs ${at + n}`);
+    if (at + n > buf.length) throw typed("BAD_CBOR", `CBOR ends at ${buf.length}, needs ${at + n}`);
   };
   const length = (info) => {
     if (info < 24) return info;
     const size = { 24: 1, 25: 2, 26: 4, 27: 8 }[info];
-    if (!size) throw typed('BAD_CBOR', `CBOR length code ${info} at ${at}`);
+    if (!size) throw typed("BAD_CBOR", `CBOR length code ${info} at ${at}`);
     need(size);
     const n = size === 8 ? Number(buf.readBigUInt64BE(at)) : buf.readUIntBE(at, size);
     at += size;
@@ -150,7 +151,7 @@ export function decodeCbor(bytes) {
       if (info === 21) return true;
       if (info === 22 || info === 23) return null;
       const size = { 25: 2, 26: 4, 27: 8 }[info];
-      if (!size) throw typed('BAD_CBOR', `CBOR simple value ${info} at ${at - 1}`);
+      if (!size) throw typed("BAD_CBOR", `CBOR simple value ${info} at ${at - 1}`);
       need(size);
       const v =
         size === 2
@@ -161,13 +162,13 @@ export function decodeCbor(bytes) {
       at += size;
       return v;
     }
-    if (info === 31) throw typed('BAD_CBOR', `CBOR indefinite length at ${at - 1}`);
+    if (info === 31) throw typed("BAD_CBOR", `CBOR indefinite length at ${at - 1}`);
     const n = length(info);
     if (major === 0) return n;
     if (major === 1) return -1 - n;
     if (major === 2 || major === 3) {
       need(n);
-      const text = buf.toString('utf8', at, at + n);
+      const text = buf.toString("utf8", at, at + n);
       at += n;
       return text;
     }
@@ -184,14 +185,14 @@ export function decodeCbor(bytes) {
   };
   const value = item();
   if (at !== buf.length)
-    throw typed('BAD_CBOR', `CBOR has ${buf.length - at} bytes after its value`);
+    throw typed("BAD_CBOR", `CBOR has ${buf.length - at} bytes after its value`);
   return value;
 }
 
 /** A Lua table read from CBOR (an array, or an object keyed "1".."n") as a JS array; anything else as []. */
 export function luaList(value) {
   if (Array.isArray(value)) return value;
-  if (!value || typeof value !== 'object') return [];
+  if (!value || typeof value !== "object") return [];
   return Object.keys(value)
     .filter((k) => /^\d+$/.test(k))
     .sort((a, b) => a - b)
@@ -207,24 +208,24 @@ export function tocMetadata(toc) {
 
 /** The first word of a TOC file's `## Version:` line, or null without the file or the line. */
 export const tocVersion = (path) =>
-  existsSync(path) ? (/^## Version:\s*(\S+)/m.exec(readFileSync(path, 'utf8'))?.[1] ?? null) : null;
+  existsSync(path) ? (/^## Version:\s*(\S+)/m.exec(readFileSync(path, "utf8"))?.[1] ?? null) : null;
 
 /** A TOC metadata value, its `~N~` chunk header resolved to the joined `<key>-1`..`<key>-N` parts, or undefined. */
 export function storedValue(meta, key) {
   const value = meta.get(key);
-  const parts = /^~(\d+)~$/.exec(value ?? '');
+  const parts = /^~(\d+)~$/.exec(value ?? "");
   if (!parts) return value;
   return Array.from({ length: Number(parts[1]) }, (_, i) => {
     const part = meta.get(`${key}-${i + 1}`);
     if (part === undefined)
-      throw typed('BAD_CHUNK', `${key} declares ${parts[1]} parts but part ${i + 1} is missing`);
+      throw typed("BAD_CHUNK", `${key} declares ${parts[1]} parts but part ${i + 1} is missing`);
     return part;
-  }).join('');
+  }).join("");
 }
 
 /** A compressed base64 CBOR value (QuestieDB's id header) decoded; the compression is tried as zlib, then raw deflate. */
 export function decodeCompressed(base64) {
-  const bytes = Buffer.from(base64, 'base64');
+  const bytes = Buffer.from(base64, "base64");
   let raw;
   try {
     raw = inflateSync(bytes);

@@ -1,14 +1,15 @@
 /**
  * Usage: node tools/data/quests-parity.mjs [--faction Horde|Alliance] [--every <n>] [--addons <AddOns>] [--quests <Quests.lua>]
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { isDeepStrictEqual, parseArgs } from 'node:util';
-import { addonRoot, loadConfig } from '../config.mjs';
-import { globalAsJson } from '../lua.mjs';
-import { printLine } from '../print.mjs';
-import { compileQuests, FLIGHT_MASTER_TITLE, gatherQuestie, renderQuestsLua } from './quests.mjs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { isDeepStrictEqual, parseArgs } from "node:util";
+
+import { addonRoot, loadConfig } from "../config.mjs";
+import { globalAsJson } from "../lua.mjs";
+import { printLine } from "../print.mjs";
+import { compileQuests, FLIGHT_MASTER_TITLE, gatherQuestie, renderQuestsLua } from "./quests.mjs";
 
 const DRIVER = String.raw`
 local ns = __tauracle
@@ -48,40 +49,40 @@ end
 const snap = (v) => Math.round(v * 1000 + 1e-6) / 1000;
 const isPoint = (v) =>
   v &&
-  typeof v === 'object' &&
+  typeof v === "object" &&
   !Array.isArray(v) &&
-  typeof v.uiMapId === 'number' &&
-  typeof v.x === 'number';
-const isPath = (v) => v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.points);
+  typeof v.uiMapId === "number" &&
+  typeof v.x === "number";
+const isPath = (v) => v && typeof v === "object" && !Array.isArray(v) && Array.isArray(v.points);
 const sorted = (list) => [...list].sort((p, q) => (JSON.stringify(p) < JSON.stringify(q) ? -1 : 1));
 
 function canonical(v, inPoints = false) {
-  if (typeof v === 'number') return inPoints ? snap(v) : v;
+  if (typeof v === "number") return inPoints ? snap(v) : v;
   if (Array.isArray(v)) {
     if (v.length && v.every(isPoint))
       return sorted(v.map((p) => ({ ...p, x: snap(p.x), y: snap(p.y) })));
     if (v.length && v.every(isPath)) return sorted(v.map((p) => canonical(p)));
     return v.map((x) => canonical(x, inPoints));
   }
-  if (v && typeof v === 'object')
+  if (v && typeof v === "object")
     return Object.fromEntries(
-      Object.entries(v).map(([k, x]) => [k, canonical(x, inPoints || k === 'points')]),
+      Object.entries(v).map(([k, x]) => [k, canonical(x, inPoints || k === "points")]),
     );
   return v;
 }
 
-function firstDifference(a, b, path = '') {
-  if (path === '') [a, b] = [canonical(a), canonical(b)];
+function firstDifference(a, b, path = "") {
+  if (path === "") [a, b] = [canonical(a), canonical(b)];
   if (isDeepStrictEqual(a, b)) return null;
   if ((a === undefined || a === null) && (b === undefined || b === null)) return null;
-  if (a && b && typeof a === 'object' && typeof b === 'object') {
+  if (a && b && typeof a === "object" && typeof b === "object") {
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
       const d = firstDifference(a[k], b[k], `${path}.${k}`);
       if (d) return d;
     }
     return null;
   }
-  return path || '(value)';
+  return path || "(value)";
 }
 
 /**
@@ -91,17 +92,17 @@ function firstDifference(a, b, path = '') {
  */
 export async function questParity({
   addonsDir,
-  faction = 'Horde',
+  faction = "Horde",
   every = 10,
-  zones = join(addonRoot, 'Tauracle_Data', 'Zones.lua'),
+  zones = join(addonRoot, "Tauracle_Data", "Zones.lua"),
   quests = null,
 }) {
-  const { loadQuestieDB, loadAdapter, run } = await import('../questie.mjs');
+  const { loadQuestieDB, loadAdapter, run } = await import("../questie.mjs");
   const zoneRows = [];
-  for (const m of readFileSync(zones, 'utf8').matchAll(/^\[(\d+)\]=\{(\d+),/gm))
+  for (const m of readFileSync(zones, "utf8").matchAll(/^\[(\d+)\]=\{(\d+),/gm))
     zoneRows.push([Number(m[1]), Number(m[2])]);
   const { lua } = await loadQuestieDB(addonsDir, { faction });
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-parity-'));
+  const dir = mkdtempSync(join(tmpdir(), "tauracle-parity-"));
   try {
     const compiled = quests
       ? null
@@ -111,34 +112,34 @@ export async function questParity({
           places: false,
           cleanNames: false,
         });
-    writeFileSync(join(dir, 'Begin.lua'), 'TauracleData = {}\n');
-    writeFileSync(join(dir, 'Zones.lua'), readFileSync(zones, 'utf8'));
-    writeFileSync(join(dir, 'End.lua'), '\n');
+    writeFileSync(join(dir, "Begin.lua"), "TauracleData = {}\n");
+    writeFileSync(join(dir, "Zones.lua"), readFileSync(zones, "utf8"));
+    writeFileSync(join(dir, "End.lua"), "\n");
     writeFileSync(
-      join(dir, 'Quests.lua'),
-      quests ? readFileSync(quests, 'utf8') : renderQuestsLua(compiled.rows, compiled),
+      join(dir, "Quests.lua"),
+      quests ? readFileSync(quests, "utf8") : renderQuestsLua(compiled.rows, compiled),
     );
     await loadAdapter(lua, { dataAddon: dir });
-    await run(lua, join(dir, 'Quests.lua'), 'Tauracle_Data/Quests.lua', '"Tauracle_Data"', '{}');
+    await run(lua, join(dir, "Quests.lua"), "Tauracle_Data/Quests.lua", '"Tauracle_Data"', "{}");
     await run(
       lua,
-      join(addonRoot, 'Tauracle', 'Sources', 'TauracleData', 'Quests.lua'),
-      'Tauracle/Sources/TauracleData/Quests.lua',
+      join(addonRoot, "Tauracle", "Sources", "TauracleData", "Quests.lua"),
+      "Tauracle/Sources/TauracleData/Quests.lua",
       '"Tauracle"',
-      '__tauracle',
+      "__tauracle",
     );
-    lua.global.set('__every', every);
+    lua.global.set("__every", every);
     await lua.doString(DRIVER);
-    const out = await globalAsJson(lua, '__out');
+    const out = await globalAsJson(lua, "__out");
     const { a: theirs, b: ours } = out.flags.NpcsWithFlags;
     const flagged = new Set(theirs.FLIGHT_MASTER.map((n) => n.id));
     ours.FLIGHT_MASTER = ours.FLIGHT_MASTER.filter(
-      (n) => flagged.has(n.id) || !FLIGHT_MASTER_TITLE.test(n.subName ?? ''),
+      (n) => flagged.has(n.id) || !FLIGHT_MASTER_TITLE.test(n.subName ?? ""),
     );
     const differences = [];
     let compared = 0;
-    for (const kind of ['quests', 'npcs', 'items', 'flags']) {
-      const rows = kind === 'flags' ? { '': out[kind] } : out[kind];
+    for (const kind of ["quests", "npcs", "items", "flags"]) {
+      const rows = kind === "flags" ? { "": out[kind] } : out[kind];
       for (const [id, methods] of Object.entries(rows ?? {})) {
         for (const [method, { a, b }] of Object.entries(methods ?? {})) {
           compared += 1;
@@ -157,17 +158,17 @@ export async function questParity({
 if (import.meta.main) {
   const { values } = parseArgs({
     options: {
-      faction: { type: 'string' },
-      every: { type: 'string' },
-      addons: { type: 'string' },
-      quests: { type: 'string' },
+      faction: { type: "string" },
+      every: { type: "string" },
+      addons: { type: "string" },
+      quests: { type: "string" },
     },
   });
-  const addonsDir = values.addons ?? join(loadConfig().wowRoot, 'Interface', 'AddOns');
-  if (!existsSync(join(addonsDir, 'QuestieDB'))) throw new Error(`no QuestieDB in ${addonsDir}`);
+  const addonsDir = values.addons ?? join(loadConfig().wowRoot, "Interface", "AddOns");
+  if (!existsSync(join(addonsDir, "QuestieDB"))) throw new Error(`no QuestieDB in ${addonsDir}`);
   const r = await questParity({
     addonsDir,
-    faction: values.faction ?? 'Horde',
+    faction: values.faction ?? "Horde",
     every: Number(values.every ?? 10),
     quests: values.quests ?? null,
   });
@@ -176,9 +177,9 @@ if (import.meta.main) {
   );
   const byPath = new Map();
   for (const d of r.differences) {
-    const key = `${d.method} ${d.path.replace(/\.\d+/g, '.n')}`;
+    const key = `${d.method} ${d.path.replace(/\.\d+/g, ".n")}`;
     byPath.set(key, [...(byPath.get(key) ?? []), d.id]);
   }
   for (const [key, ids] of [...byPath].sort((x, y) => y[1].length - x[1].length))
-    printLine(`${ids.length} ${key} e.g. ${ids.slice(0, 5).join(',')}`);
+    printLine(`${ids.length} ${key} e.g. ${ids.slice(0, 5).join(",")}`);
 }

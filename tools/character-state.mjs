@@ -1,10 +1,11 @@
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { parseArgs } from 'node:util';
-import { loadConfig } from './config.mjs';
-import { readTracking, requireSavePath } from './journal.mjs';
-import { luaValues, readGlobals } from './lua.mjs';
-import { printLine } from './print.mjs';
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+
+import { loadConfig } from "./config.mjs";
+import { readTracking, requireSavePath } from "./journal.mjs";
+import { luaValues, readGlobals } from "./lua.mjs";
+import { printLine } from "./print.mjs";
 
 const ids = (set) => [...set].sort((a, b) => a - b);
 const keyIds = (table) => ids(Object.keys(table ?? {}).map(Number));
@@ -25,12 +26,12 @@ function rxpTurnIns(tracking) {
   return out;
 }
 
-const TURNED_IN = new Set(['turnin', 'complete', 'reward']);
+const TURNED_IN = new Set(["turnin", "complete", "reward"]);
 
 function journalTurnIns(entries) {
   const out = new Set();
   for (const e of entries) {
-    if (e.kind === 'quest-xp' || (e.kind === 'auto' && TURNED_IN.has(e.data?.action))) {
+    if (e.kind === "quest-xp" || (e.kind === "auto" && TURNED_IN.has(e.data?.action))) {
       const id = Number(e.subject);
       if (Number.isInteger(id) && id > 0) out.add(id);
     }
@@ -41,20 +42,20 @@ function journalTurnIns(entries) {
 function knownSpells(character, entries) {
   const out = new Set();
   for (const slot of luaValues(character?.combatSetup?.barsAfter))
-    if (slot?.kind === 'spell' && slot.id) out.add(Number(slot.id));
+    if (slot?.kind === "spell" && slot.id) out.add(Number(slot.id));
   for (const e of entries) {
-    if (e.kind === 'macro-branch')
-      for (const m of String(e.data?.stances ?? '').matchAll(/(\d+)=/g)) out.add(Number(m[1]));
-    if (e.kind === 'trainer-skip')
-      for (const m of String(e.data?.spells ?? '').matchAll(/>(\d+)/g)) out.add(Number(m[1]));
+    if (e.kind === "macro-branch")
+      for (const m of String(e.data?.stances ?? "").matchAll(/(\d+)=/g)) out.add(Number(m[1]));
+    if (e.kind === "trainer-skip")
+      for (const m of String(e.data?.spells ?? "").matchAll(/>(\d+)/g)) out.add(Number(m[1]));
   }
   return ids(out);
 }
 
 function supersededSpells(entries) {
   const out = new Map();
-  for (const e of entries.filter((x) => x.kind === 'trainer-skip')) {
-    for (const m of String(e.data?.spells ?? '').matchAll(/(\d+)>(\d+)/g))
+  for (const e of entries.filter((x) => x.kind === "trainer-skip")) {
+    for (const m of String(e.data?.spells ?? "").matchAll(/(\d+)>(\d+)/g))
       out.set(Number(m[1]), Number(m[2]));
   }
   return [...out].sort((a, b) => a[0] - b[0]);
@@ -63,7 +64,7 @@ function supersededSpells(entries) {
 function lastPosition(entries) {
   for (let i = entries.length - 1; i >= 0; i--) {
     const m = /^(\d+):([\d.]+),([\d.]+)$/.exec(
-      entries[i].kind === 'route-step' ? (entries[i].data?.at ?? '') : '',
+      entries[i].kind === "route-step" ? (entries[i].data?.at ?? "") : "",
     );
     if (m) return { uiMapId: Number(m[1]), x: Number(m[2]), y: Number(m[3]) };
   }
@@ -74,14 +75,14 @@ function lastPosition(entries) {
 export async function readCharacterState(wtfDir, character) {
   const file = requireSavePath(wtfDir, character);
   const { TauracleCharacter: c, TauracleJournal: j } = await readGlobals(
-    readFileSync(file, 'utf8'),
-    ['TauracleCharacter', 'TauracleJournal'],
+    readFileSync(file, "utf8"),
+    ["TauracleCharacter", "TauracleJournal"],
   );
   const entries = luaValues(j?.entries);
   const tracking = await readTracking(file);
   const snap = c?.leveling?.snap ?? {};
   const route = c?.route ?? {};
-  const levelUps = entries.filter((e) => e.kind === 'level-up');
+  const levelUps = entries.filter((e) => e.kind === "level-up");
   return {
     character,
     level: snap.level ?? null,
@@ -120,11 +121,11 @@ export async function readCharacterState(wtfDir, character) {
 
 if (import.meta.main) {
   const { values } = parseArgs({
-    options: { character: { type: 'string' }, out: { type: 'string' }, wtf: { type: 'string' } },
+    options: { character: { type: "string" }, out: { type: "string" }, wtf: { type: "string" } },
   });
-  if (!values.character) throw new Error('--character is required');
+  if (!values.character) throw new Error("--character is required");
   const state = await readCharacterState(
-    values.wtf ?? join(loadConfig().wowRoot, 'WTF'),
+    values.wtf ?? join(loadConfig().wowRoot, "WTF"),
     values.character,
   );
   if (values.out) {

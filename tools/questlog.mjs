@@ -1,19 +1,20 @@
 // Prints a character's quest log as Tauracle last saved it (TauracleCharacter.questLog, Features/Quests/Observed.lua;
 // written by the game on /reload or logout), one quest per line, lowest level first.
 // Usage: node tools/questlog.mjs --character Turok [--json] [--wtf <WTF folder>]
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { parseArgs } from 'node:util';
-import { loadConfig } from './config.mjs';
-import { requireSavePath } from './journal.mjs';
-import { luaValues, readGlobals } from './lua.mjs';
-import { printLine } from './print.mjs';
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+
+import { loadConfig } from "./config.mjs";
+import { requireSavePath } from "./journal.mjs";
+import { luaValues, readGlobals } from "./lua.mjs";
+import { printLine } from "./print.mjs";
 
 /** The saved quest log: { at, quests: [{ id, title, level, complete, failed, objectives: [{ text, done, have, need }] }] }. */
 export async function readQuestLog(wtfDir, character) {
   const file = requireSavePath(wtfDir, character);
-  const { TauracleCharacter } = await readGlobals(readFileSync(file, 'utf8'), [
-    'TauracleCharacter',
+  const { TauracleCharacter } = await readGlobals(readFileSync(file, "utf8"), [
+    "TauracleCharacter",
   ]);
   const log = TauracleCharacter?.questLog;
   if (!log) throw new Error(`no quest log saved for ${character} yet: /reload in game first`);
@@ -28,10 +29,10 @@ function sortByLevel(quests) {
 }
 
 function summary(q) {
-  if (q.failed) return 'failed';
-  if (q.complete) return 'complete';
-  if (!q.objectives.length) return 'no objectives';
-  return q.objectives.map((o) => `${o.text} ${o.have}/${o.need}`).join(', ');
+  if (q.failed) return "failed";
+  if (q.complete) return "complete";
+  if (!q.objectives.length) return "no objectives";
+  return q.objectives.map((o) => `${o.text} ${o.have}/${o.need}`).join(", ");
 }
 
 /** One line per quest: `<id> <title> [<level>] <progress or state>`. */
@@ -41,10 +42,10 @@ export function formatQuestLog(log) {
 
 if (import.meta.main) {
   const { values } = parseArgs({
-    options: { character: { type: 'string' }, json: { type: 'boolean' }, wtf: { type: 'string' } },
+    options: { character: { type: "string" }, json: { type: "boolean" }, wtf: { type: "string" } },
   });
-  if (!values.character) throw new Error('--character is required');
-  const log = await readQuestLog(values.wtf ?? join(loadConfig().wowRoot, 'WTF'), values.character);
+  if (!values.character) throw new Error("--character is required");
+  const log = await readQuestLog(values.wtf ?? join(loadConfig().wowRoot, "WTF"), values.character);
   if (values.json)
     printLine(JSON.stringify({ at: log.at, quests: sortByLevel(log.quests) }, null, 2));
   else for (const line of formatQuestLog(log)) printLine(line);

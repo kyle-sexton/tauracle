@@ -1,115 +1,116 @@
-import { createReadStream, existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { createInterface } from 'node:readline';
-import { createEngine, globalAsJson } from '../../tools/lua.mjs';
+import { createReadStream, existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
 
-const root = join(import.meta.dirname, '..', '..');
+import { createEngine, globalAsJson } from "../../tools/lua.mjs";
+
+const root = join(import.meta.dirname, "..", "..");
 const at = (...p) => join(root, ...p);
 
-const ITEMS = at('data/forever/store/item.jsonl');
-const WEIGHTS = at('addon/Tauracle_Data/Gear.lua');
-const PLAN = at('addon/Tauracle/Generated/Plan.lua');
+const ITEMS = at("data/forever/store/item.jsonl");
+const WEIGHTS = at("addon/Tauracle_Data/Gear.lua");
+const PLAN = at("addon/Tauracle/Generated/Plan.lua");
 export const missing = [ITEMS, WEIGHTS, PLAN].filter((f) => !existsSync(f));
 
 const FILES = [
-  'Core/Boot.lua',
-  'Core/Facade.lua',
-  'Core/ClientApi/Base.lua',
-  'Core/ClientApi/Map.lua',
-  'Core/ClientApi/Items.lua',
-  'Core/ClientApi/Quests.lua',
-  'Core/ClientApi/Spells.lua',
-  'Core/ClientApi/Spellbook.lua',
-  'Core/ClientApi/Settings.lua',
-  'Core/ClientApi/Automation.lua',
-  'Core/ClientApi/Frames.lua',
-  'Core/Events.lua',
-  'Core/CombatQueue.lua',
-  'Kernel/Provenance.lua',
-  'Kernel/Journal.lua',
-  'Kernel/Plan.lua',
-  'Kernel/Settings.lua',
-  'Kernel/Features.lua',
-  'Kernel/SourceRegistry.lua',
-  'Adapters/Settings/Memory.lua',
-  'Generated/Plan.lua',
-  'Sources/Pawn/Adapter.lua',
-  'Sources/RestedXP/Weights.lua',
-  'Sources/TauracleData/Gear.lua',
-  'Features/Gear/Options.lua',
-  'Features/Gear/ItemReader.lua',
-  'Features/Gear/Service.lua',
-  'Features/Gear/Tooltip.lua',
+  "Core/Boot.lua",
+  "Core/Facade.lua",
+  "Core/ClientApi/Base.lua",
+  "Core/ClientApi/Map.lua",
+  "Core/ClientApi/Items.lua",
+  "Core/ClientApi/Quests.lua",
+  "Core/ClientApi/Spells.lua",
+  "Core/ClientApi/Spellbook.lua",
+  "Core/ClientApi/Settings.lua",
+  "Core/ClientApi/Automation.lua",
+  "Core/ClientApi/Frames.lua",
+  "Core/Events.lua",
+  "Core/CombatQueue.lua",
+  "Kernel/Provenance.lua",
+  "Kernel/Journal.lua",
+  "Kernel/Plan.lua",
+  "Kernel/Settings.lua",
+  "Kernel/Features.lua",
+  "Kernel/SourceRegistry.lua",
+  "Adapters/Settings/Memory.lua",
+  "Generated/Plan.lua",
+  "Sources/Pawn/Adapter.lua",
+  "Sources/RestedXP/Weights.lua",
+  "Sources/TauracleData/Gear.lua",
+  "Features/Gear/Options.lua",
+  "Features/Gear/ItemReader.lua",
+  "Features/Gear/Service.lua",
+  "Features/Gear/Tooltip.lua",
 ];
 
 const EQUIP_LOC = {
-  1: 'HEAD',
-  2: 'NECK',
-  3: 'SHOULDER',
-  4: 'BODY',
-  5: 'CHEST',
-  6: 'WAIST',
-  7: 'LEGS',
-  8: 'FEET',
-  9: 'WRIST',
-  10: 'HAND',
-  11: 'FINGER',
-  12: 'TRINKET',
-  13: 'WEAPON',
-  14: 'SHIELD',
-  15: 'RANGED',
-  16: 'CLOAK',
-  17: '2HWEAPON',
-  19: 'TABARD',
-  20: 'ROBE',
-  21: 'WEAPONMAINHAND',
-  22: 'WEAPONOFFHAND',
-  23: 'HOLDABLE',
-  25: 'THROWN',
-  26: 'RANGEDRIGHT',
-  28: 'RELIC',
+  1: "HEAD",
+  2: "NECK",
+  3: "SHOULDER",
+  4: "BODY",
+  5: "CHEST",
+  6: "WAIST",
+  7: "LEGS",
+  8: "FEET",
+  9: "WRIST",
+  10: "HAND",
+  11: "FINGER",
+  12: "TRINKET",
+  13: "WEAPON",
+  14: "SHIELD",
+  15: "RANGED",
+  16: "CLOAK",
+  17: "2HWEAPON",
+  19: "TABARD",
+  20: "ROBE",
+  21: "WEAPONMAINHAND",
+  22: "WEAPONOFFHAND",
+  23: "HOLDABLE",
+  25: "THROWN",
+  26: "RANGEDRIGHT",
+  28: "RELIC",
 };
 const API_STAT = {
-  Strength: 'ITEM_MOD_STRENGTH_SHORT',
-  Agility: 'ITEM_MOD_AGILITY_SHORT',
-  Stamina: 'ITEM_MOD_STAMINA_SHORT',
-  Intellect: 'ITEM_MOD_INTELLECT_SHORT',
-  Spirit: 'ITEM_MOD_SPIRIT_SHORT',
-  Armor: 'RESISTANCE0_NAME',
-  'Fire Resistance': 'RESISTANCE2_NAME',
-  'Nature Resistance': 'RESISTANCE3_NAME',
-  'Frost Resistance': 'RESISTANCE4_NAME',
-  'Shadow Resistance': 'RESISTANCE5_NAME',
-  'Arcane Resistance': 'RESISTANCE6_NAME',
+  Strength: "ITEM_MOD_STRENGTH_SHORT",
+  Agility: "ITEM_MOD_AGILITY_SHORT",
+  Stamina: "ITEM_MOD_STAMINA_SHORT",
+  Intellect: "ITEM_MOD_INTELLECT_SHORT",
+  Spirit: "ITEM_MOD_SPIRIT_SHORT",
+  Armor: "RESISTANCE0_NAME",
+  "Fire Resistance": "RESISTANCE2_NAME",
+  "Nature Resistance": "RESISTANCE3_NAME",
+  "Frost Resistance": "RESISTANCE4_NAME",
+  "Shadow Resistance": "RESISTANCE5_NAME",
+  "Arcane Resistance": "RESISTANCE6_NAME",
 };
-const RANDOM = '<Random additional stats>';
+const RANDOM = "<Random additional stats>";
 const CLASS_NAME = {
-  1: 'Warrior',
-  2: 'Paladin',
-  3: 'Hunter',
-  4: 'Rogue',
-  5: 'Priest',
-  7: 'Shaman',
-  8: 'Mage',
-  9: 'Warlock',
-  11: 'Druid',
+  1: "Warrior",
+  2: "Paladin",
+  3: "Hunter",
+  4: "Rogue",
+  5: "Priest",
+  7: "Shaman",
+  8: "Mage",
+  9: "Warlock",
+  11: "Druid",
 };
 const ALL_CLASSES = 0x7fff;
 const SKILL_NAME = {
-  129: 'First Aid',
-  164: 'Blacksmithing',
-  165: 'Leatherworking',
-  171: 'Alchemy',
-  182: 'Herbalism',
-  185: 'Cooking',
-  186: 'Mining',
-  197: 'Tailoring',
-  202: 'Engineering',
-  333: 'Enchanting',
-  356: 'Fishing',
-  393: 'Skinning',
-  2938: 'Blacksmithing',
-  2941: 'Engineering',
+  129: "First Aid",
+  164: "Blacksmithing",
+  165: "Leatherworking",
+  171: "Alchemy",
+  182: "Herbalism",
+  185: "Cooking",
+  186: "Mining",
+  197: "Tailoring",
+  202: "Engineering",
+  333: "Enchanting",
+  356: "Fishing",
+  393: "Skinning",
+  2938: "Blacksmithing",
+  2941: "Engineering",
 };
 
 /** Whether the store's class mask lets a class wear the item. */
@@ -141,13 +142,13 @@ export function clientItem(row) {
   if (e.splpwr && !e.splheal) stats.ITEM_MOD_SPELL_POWER_SHORT = e.splpwr;
   if (e.rgdatkpwr) stats.ITEM_MOD_RANGED_ATTACK_POWER_SHORT = e.rgdatkpwr;
   if (e.blockamount) lines.push({ left: `${e.blockamount} Block` });
-  if (e.unique) lines.push({ left: 'Unique' });
+  if (e.unique) lines.push({ left: "Unique" });
   if (!Object.keys(CLASS_NAME).every((id) => forClass(row, id))) {
     lines.push({
       left: `Classes: ${Object.entries(CLASS_NAME)
         .filter(([id]) => forClass(row, id))
         .map(([, name]) => name)
-        .join(', ')}`,
+        .join(", ")}`,
     });
   }
   if (SKILL_NAME[e.reqskill])
@@ -161,7 +162,7 @@ export function clientItem(row) {
   return {
     id: row.id,
     name: f.name,
-    loc: EQUIP_LOC[f.slot] ? `INVTYPE_${EQUIP_LOC[f.slot]}` : '',
+    loc: EQUIP_LOC[f.slot] ? `INVTYPE_${EQUIP_LOC[f.slot]}` : "",
     class: f.class,
     sub: Math.max(0, f.subclass ?? 0),
     min: f.minLevel ?? 0,
@@ -184,14 +185,14 @@ export async function readGearItems() {
 }
 
 const toLua = (v) => {
-  if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object')
+  if (Array.isArray(v)) return `{${v.map(toLua).join(",")}}`;
+  if (v && typeof v === "object")
     return `{${Object.entries(v)
       .map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`)
-      .join(',')}}`;
+      .join(",")}}`;
   return v === null || v === undefined
-    ? 'nil'
-    : typeof v === 'string'
+    ? "nil"
+    : typeof v === "string"
       ? JSON.stringify(v)
       : String(v);
 };
@@ -234,11 +235,11 @@ C_SkillInfo = { GetSkillLineInfoByID = function(id) local rank = __who.skills an
 export async function gearAdvisor(items) {
   const lua = await createEngine();
   const run = async (file, args) => {
-    lua.global.set('__src', readFileSync(at(file), 'utf8'));
+    lua.global.set("__src", readFileSync(at(file), "utf8"));
     await lua.doString(`assert(load(__src, ${JSON.stringify(`@${file}`)}))(${args}); __src = nil`);
   };
   await lua.doString(`${CLIENT}\nTauracleData = {}\n__addon_ns = {}`);
-  await run('addon/Tauracle_Data/Gear.lua', '"Tauracle_Data", {}');
+  await run("addon/Tauracle_Data/Gear.lua", '"Tauracle_Data", {}');
   for (const file of FILES) await run(`addon/Tauracle/${file}`, '"Tauracle", __addon_ns');
   await lua.doString(`local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New())
@@ -262,7 +263,7 @@ ns.Sources:Load()`);
   };
   return {
     async wear({ worn = {}, spec, ...who }) {
-      const list = Object.values(worn).map((w) => (typeof w === 'number' ? known(w) : w));
+      const list = Object.values(worn).map((w) => (typeof w === "number" ? known(w) : w));
       await give(list);
       const links = Object.fromEntries(
         Object.keys(worn).map((slot, i) => [slot, `item:${list[i].id}::::::`]),
@@ -277,7 +278,7 @@ for _, id in ipairs(${toLua(ids)}) do
   local v = Tauracle.Gear:EvaluateItem("item:" .. id .. "::::::")
   __out["i" .. id] = v and { line = (__addon_ns.GearTooltip.Line(v)), verdict = v }
 end`);
-      const out = await globalAsJson(lua, '__out');
+      const out = await globalAsJson(lua, "__out");
       return new Map(ids.map((id) => [id, out[`i${id}`]]));
     },
     close: () => lua.global.close(),

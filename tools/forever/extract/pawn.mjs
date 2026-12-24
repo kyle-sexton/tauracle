@@ -1,9 +1,10 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { readPawnScales } from '../../vendor.mjs';
-import { tocVersion } from './lib.mjs';
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
-export const SOURCE = 'pawn';
+import { readPawnScales } from "../../vendor.mjs";
+import { tocVersion } from "./lib.mjs";
+
+export const SOURCE = "pawn";
 
 /** The scale record id of a class and spec (Pawn numbers specs 1 to 4 within a class). */
 export const scaleId = (classId, spec) => classId * 100 + spec;
@@ -20,8 +21,8 @@ export const scaleRecords = (scales) =>
 
 /** { build, byType } for Pawn under the AddOns folder; a missing addon adds nothing. */
 export async function extract(addonsDir) {
-  const root = join(addonsDir, 'Pawn');
-  if (!existsSync(join(root, 'ClassicHawsJon.lua'))) return { build: null, byType: {} };
-  const build = tocVersion(join(root, 'Pawn.toc'));
+  const root = join(addonsDir, "Pawn");
+  if (!existsSync(join(root, "ClassicHawsJon.lua"))) return { build: null, byType: {} };
+  const build = tocVersion(join(root, "Pawn.toc"));
   return { build, byType: { scale: scaleRecords(await readPawnScales(addonsDir)) } };
 }

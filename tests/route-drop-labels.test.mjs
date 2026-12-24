@@ -1,17 +1,18 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { createEngine, globalAsJson } from "../tools/lua.mjs";
 import {
   adviceForOtherQuests,
   compileGuideText,
   completeTargets,
   keepKnownQuests,
-} from '../tools/route.mjs';
-import { createEngine, globalAsJson } from '../tools/lua.mjs';
-import { loadAddon, PORT_FILES } from './route-lua.mjs';
+} from "../tools/route.mjs";
+import { loadAddon, PORT_FILES } from "./route-lua.mjs";
 
 const guideOf = (steps) =>
   compileGuideText(
-    ['#name 26-30 Test', ...steps.flatMap((s) => ['step', ...s.map((l) => `    ${l}`)])].join('\n'),
+    ["#name 26-30 Test", ...steps.flatMap((s) => ["step", ...s.map((l) => `    ${l}`)])].join("\n"),
   ).guide;
 const view = (guide) =>
   guide.steps.map((s) =>
@@ -28,41 +29,41 @@ const view = (guide) =>
 const KNOWN = new Set([1, 2, 3, 4]);
 const CASES = [
   {
-    shape: 'a dropped labeled step mid-guide gives its label to the next kept step',
+    shape: "a dropped labeled step mid-guide gives its label to the next kept step",
     steps: [
-      ['#completewith steelsnap', '.complete 1,1'],
-      ['#label steelsnap', '.complete 9433,1'],
-      ['.accept 2'],
-      ['.accept 3'],
+      ["#completewith steelsnap", ".complete 1,1"],
+      ["#label steelsnap", ".complete 9433,1"],
+      [".accept 2"],
+      [".accept 3"],
     ],
-    want: [{ q: 1 }, { q: 2, labels: [[{ value: 'steelsnap' }]] }, { q: 3 }],
+    want: [{ q: 1 }, { q: 2, labels: [[{ value: "steelsnap" }]] }, { q: 3 }],
   },
   {
-    shape: 'a dropped labeled step at the guide end gives its label to the previous kept step',
+    shape: "a dropped labeled step at the guide end gives its label to the previous kept step",
     steps: [
-      ['#completewith done', '.complete 1,1'],
-      ['.accept 2'],
-      ['#label done', '.complete 9433,1'],
+      ["#completewith done", ".complete 1,1"],
+      [".accept 2"],
+      ["#label done", ".complete 9433,1"],
     ],
-    want: [{ q: 1 }, { q: 2, labels: [[{ value: 'done' }]] }],
+    want: [{ q: 1 }, { q: 2, labels: [[{ value: "done" }]] }],
   },
   {
-    shape: 'a kept step with its own label keeps it and gains the dropped one',
+    shape: "a kept step with its own label keeps it and gains the dropped one",
     steps: [
-      ['#label first', '.complete 9433,1'],
-      ['#label own', '.accept 2'],
+      ["#label first", ".complete 9433,1"],
+      ["#label own", ".accept 2"],
     ],
-    want: [{ q: 2, label: 'own', labels: [[{ value: 'first' }]] }],
+    want: [{ q: 2, label: "own", labels: [[{ value: "first" }]] }],
   },
   {
     shape: "a dropped step's filtered label goes on with its filter",
-    steps: [['#label A << Horde', '#label B', '.complete 9433,1'], ['.accept 2']],
-    want: [{ q: 2, labels: [[{ value: 'A', filter: 'Horde' }, { value: 'B' }]] }],
+    steps: [["#label A << Horde", "#label B", ".complete 9433,1"], [".accept 2"]],
+    want: [{ q: 2, labels: [[{ value: "A", filter: "Horde" }, { value: "B" }]] }],
   },
   {
-    shape: 'labels of two dropped steps in a row both land on the next kept step',
-    steps: [['#label one', '.complete 9433,1'], ['#label two', '.accept 9434'], ['.accept 2']],
-    want: [{ q: 2, labels: [[{ value: 'one' }], [{ value: 'two' }]] }],
+    shape: "labels of two dropped steps in a row both land on the next kept step",
+    steps: [["#label one", ".complete 9433,1"], ["#label two", ".accept 9434"], [".accept 2"]],
+    want: [{ q: 2, labels: [[{ value: "one" }], [{ value: "two" }]] }],
   },
 ];
 
@@ -74,74 +75,74 @@ for (const c of CASES) {
   });
 }
 
-test('a giver named only for a dropped quest leaves the step with it, one who gives a kept quest stays', () => {
+test("a giver named only for a dropped quest leaves the step with it, one who gives a kept quest stays", () => {
   const guide = guideOf([
     [
-      '>> Accept quests',
-      '.target Magistrix Elosai',
-      '>>Talk to |cRXP_FRIENDLY_Magistrix Elosai|r',
-      '.accept 9431 >> Accept A',
-      '.accept 2 >> Accept B',
+      ">> Accept quests",
+      ".target Magistrix Elosai",
+      ">>Talk to |cRXP_FRIENDLY_Magistrix Elosai|r",
+      ".accept 9431 >> Accept A",
+      ".accept 2 >> Accept B",
     ],
     [
-      '.target Rau',
-      '>>Talk to |cRXP_FRIENDLY_Rau|r',
-      '.turnin 9434 >> Turn in C',
-      '.accept 3 >> Accept D',
+      ".target Rau",
+      ">>Talk to |cRXP_FRIENDLY_Rau|r",
+      ".turnin 9434 >> Turn in C",
+      ".accept 3 >> Accept D",
     ],
   ]);
   keepKnownQuests(guide, KNOWN);
   const quests = new Map([
-    [2, { id: 2, starters: [], startObject: 'Wanted Poster' }],
+    [2, { id: 2, starters: [], startObject: "Wanted Poster" }],
     [3, { id: 3, starters: [10] }],
   ]);
   completeTargets(
     guide.steps,
     quests,
-    new Map([[10, { id: 10, name: 'Rau', points: [] }]]),
-    'Horde',
+    new Map([[10, { id: 10, name: "Rau", points: [] }]]),
+    "Horde",
     { toWorld: () => null },
   );
   assert.deepEqual(
-    guide.steps.map((s) => [s.text, ...s.elements.filter((e) => e.kind === 'target')]),
-    [['Accept quests. Accept at Wanted Poster'], ['Talk to Rau', { kind: 'target', name: 'Rau' }]],
+    guide.steps.map((s) => [s.text, ...s.elements.filter((e) => e.kind === "target")]),
+    [["Accept quests. Accept at Wanted Poster"], ["Talk to Rau", { kind: "target", name: "Rau" }]],
   );
 });
 
-test('a sentence about the items of another quest of the guide is kept apart from the step text, with that quest', () => {
+test("a sentence about the items of another quest of the guide is kept apart from the step text, with that quest", () => {
   const eggs = new Map([
-    [1, { id: 1, objectives: [{ kind: 'item', name: 'Highperch Wyvern Egg' }] }],
+    [1, { id: 1, objectives: [{ kind: "item", name: "Highperch Wyvern Egg" }] }],
     [2, { id: 2, objectives: [] }],
   ]);
   const guide = guideOf([
     [
-      '>>Start it when ready. Try to have 5-6 eggs before starting. Talk to Rau',
-      '.accept 2 >> Accept B',
+      ">>Start it when ready. Try to have 5-6 eggs before starting. Talk to Rau",
+      ".accept 2 >> Accept B",
     ],
-    ['>>Make sure you have 10 eggs.', '.complete 1,1'],
-    ['>>You have 45 minutes to finish.', '.accept 2'],
+    [">>Make sure you have 10 eggs.", ".complete 1,1"],
+    [">>You have 45 minutes to finish.", ".accept 2"],
   ]);
   adviceForOtherQuests(guide.steps, eggs);
   assert.deepEqual(
     guide.steps.map((s) => [s.text, s.advice]),
     [
       [
-        'Start it when ready. Talk to Rau',
-        [{ text: 'Try to have 5-6 eggs before starting.', questIds: [1] }],
+        "Start it when ready. Talk to Rau",
+        [{ text: "Try to have 5-6 eggs before starting.", questIds: [1] }],
       ],
-      ['Make sure you have 10 eggs.', undefined],
-      ['You have 45 minutes to finish.', undefined],
+      ["Make sure you have 10 eggs.", undefined],
+      ["You have 45 minutes to finish.", undefined],
     ],
   );
 });
 
-test('dropped steps keep their labels: a step the compiler leaves out for its variant (#hardcore on a standard route) gives its label on too', () => {
+test("dropped steps keep their labels: a step the compiler leaves out for its variant (#hardcore on a standard route) gives its label on too", () => {
   const guide = guideOf([
-    ['#completewith gone', '.complete 1,1'],
-    ['#hardcore', '#label gone', '.accept 2'],
-    ['.accept 3'],
+    ["#completewith gone", ".complete 1,1"],
+    ["#hardcore", "#label gone", ".accept 2"],
+    [".accept 3"],
   ]);
-  assert.deepEqual(view(guide), [{ q: 1 }, { q: 3, labels: [[{ value: 'gone' }]] }]);
+  assert.deepEqual(view(guide), [{ q: 1 }, { q: 3, labels: [[{ value: "gone" }]] }]);
 });
 
 const ALSO = String.raw`
@@ -162,22 +163,22 @@ __out = { before = at(3), after = at(4) }
 
 const RUNTIME = [
   {
-    shape: 'a carried label closes the hint once the walk passes it',
+    shape: "a carried label closes the hint once the walk passes it",
     carried: '{ { { value = "steelsnap" } } }',
-    faction: 'Horde',
-    want: { before: 'steelsnap', after: 'none' },
+    faction: "Horde",
+    want: { before: "steelsnap", after: "none" },
   },
   {
-    shape: 'a carried label filtered to Horde closes it for a Horde character',
+    shape: "a carried label filtered to Horde closes it for a Horde character",
     carried: '{ { { value = "steelsnap", filter = "Horde" } } }',
-    faction: 'Horde',
-    want: { before: 'steelsnap', after: 'none' },
+    faction: "Horde",
+    want: { before: "steelsnap", after: "none" },
   },
   {
-    shape: 'a carried label filtered to Alliance leaves it open for a Horde character',
+    shape: "a carried label filtered to Alliance leaves it open for a Horde character",
     carried: '{ { { value = "steelsnap", filter = "Alliance" } } }',
-    faction: 'Horde',
-    want: { before: 'steelsnap', after: 'steelsnap' },
+    faction: "Horde",
+    want: { before: "steelsnap", after: "steelsnap" },
   },
 ];
 
@@ -188,7 +189,7 @@ for (const c of RUNTIME) {
       await loadAddon(lua, PORT_FILES);
       await lua.doString(`__carried, __faction = ${c.carried}, ${JSON.stringify(c.faction)}`);
       await lua.doString(ALSO);
-      assert.deepEqual(await globalAsJson(lua, '__out'), c.want);
+      assert.deepEqual(await globalAsJson(lua, "__out"), c.want);
     } finally {
       lua.global.close();
     }

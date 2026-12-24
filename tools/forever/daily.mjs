@@ -17,90 +17,91 @@
 // List rows and tooltip hashes are handed from step to step in memory, so no step reads another's output files.
 // One line per step: `step <name> gate=.. cost=.. exit=.. requests=<n> (<host>:<n>,..) credits=<n> skipped=<n> ms=..`
 // (or `skipped reason=".."`); the gates' memory is data/forever/state/daily.json.
-import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { delimiter, dirname, join } from 'node:path';
-import { repoRoot, tocInterface } from '../config.mjs';
-import { printLine } from '../print.mjs';
-import { runAccuracy } from './accuracy.mjs';
-import { buildStatus, foreverRoot, interfaceOf, PRODUCT, writeJsonAtomic } from './build.mjs';
-import { runDb2 } from './db2.mjs';
-import { collect as collectEglink } from './eglink.mjs';
-import { extractAll } from './extract.mjs';
-import { collect as collectForeverDb } from './foreverdb.mjs';
-import { readJson } from './lib/jsonl.mjs';
-import { TYPES as LIST_TYPES, listFetcher, runLists } from './lists.mjs';
-import { normalize } from './normalize.mjs';
-import { PAGE_TYPES, pageFetcher, runPages } from './pages.mjs';
-import { runSources, sourceReport } from './sources.mjs';
-import { formatStale, staleOf } from './stale.mjs';
-import { loadAreas, runTooltips, tooltipCache } from './tooltips.mjs';
-import { TYPES as TOOLTIP_TYPES } from './lib/tooltip.mjs';
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
+
+import { repoRoot, tocInterface } from "../config.mjs";
+import { printLine } from "../print.mjs";
+import { runAccuracy } from "./accuracy.mjs";
+import { buildStatus, foreverRoot, interfaceOf, PRODUCT, writeJsonAtomic } from "./build.mjs";
+import { runDb2 } from "./db2.mjs";
+import { collect as collectEglink } from "./eglink.mjs";
+import { extractAll } from "./extract.mjs";
+import { collect as collectForeverDb } from "./foreverdb.mjs";
+import { readJson } from "./lib/jsonl.mjs";
+import { TYPES as TOOLTIP_TYPES } from "./lib/tooltip.mjs";
+import { TYPES as LIST_TYPES, listFetcher, runLists } from "./lists.mjs";
+import { normalize } from "./normalize.mjs";
+import { PAGE_TYPES, pageFetcher, runPages } from "./pages.mjs";
+import { runSources, sourceReport } from "./sources.mjs";
+import { formatStale, staleOf } from "./stale.mjs";
+import { loadAreas, runTooltips, tooltipCache } from "./tooltips.mjs";
 
 export const STEP_TABLE = Object.freeze(
   [
-    { name: 'build', cmd: 'node tools/forever/build.mjs', gate: 'daily', costClass: 'free' },
-    { name: 'db2', cmd: 'node tools/forever/db2.mjs', gate: 'build', costClass: 'free' },
+    { name: "build", cmd: "node tools/forever/build.mjs", gate: "daily", costClass: "free" },
+    { name: "db2", cmd: "node tools/forever/db2.mjs", gate: "build", costClass: "free" },
     {
-      name: 'spell-supersede',
-      cmd: 'node tools/spell-supersede.mjs',
-      gate: 'build',
-      costClass: 'free',
+      name: "spell-supersede",
+      cmd: "node tools/spell-supersede.mjs",
+      gate: "build",
+      costClass: "free",
     },
     {
-      name: 'lists',
-      cmd: 'node tools/forever/lists.mjs --max-age 0.5',
-      gate: 'daily',
-      costClass: 'credits',
+      name: "lists",
+      cmd: "node tools/forever/lists.mjs --max-age 0.5",
+      gate: "daily",
+      costClass: "credits",
     },
-    { name: 'tooltips', cmd: 'node tools/forever/tooltips.mjs', gate: 'daily', costClass: 'free' },
-    { name: 'pages', cmd: 'node tools/forever/pages.mjs', gate: 'daily', costClass: 'credits' },
+    { name: "tooltips", cmd: "node tools/forever/tooltips.mjs", gate: "daily", costClass: "free" },
+    { name: "pages", cmd: "node tools/forever/pages.mjs", gate: "daily", costClass: "credits" },
     {
-      name: 'foreverdb',
-      cmd: 'node tools/forever/foreverdb.mjs',
-      gate: 'daily',
-      costClass: 'quota',
+      name: "foreverdb",
+      cmd: "node tools/forever/foreverdb.mjs",
+      gate: "daily",
+      costClass: "quota",
     },
-    { name: 'eglink', cmd: 'node tools/forever/eglink.mjs', gate: 'daily', costClass: 'free' },
-    { name: 'extract', cmd: 'node tools/forever/extract.mjs', gate: 'daily', costClass: 'local' },
-    { name: 'questie', cmd: 'node tools/questie.mjs', gate: 'daily', costClass: 'local' },
+    { name: "eglink", cmd: "node tools/forever/eglink.mjs", gate: "daily", costClass: "free" },
+    { name: "extract", cmd: "node tools/forever/extract.mjs", gate: "daily", costClass: "local" },
+    { name: "questie", cmd: "node tools/questie.mjs", gate: "daily", costClass: "local" },
     {
-      name: 'consensus-all',
-      cmd: 'node tools/consensus.mjs --all',
-      gate: 'weekly',
-      costClass: 'credits',
-    },
-    {
-      name: 'consensus',
-      cmd: 'node tools/consensus.mjs',
-      gate: 'daily',
-      costClass: 'credits',
-      coveredBy: 'consensus-all',
+      name: "consensus-all",
+      cmd: "node tools/consensus.mjs --all",
+      gate: "weekly",
+      costClass: "credits",
     },
     {
-      name: 'normalize',
-      cmd: 'node tools/forever/normalize.mjs',
-      gate: 'daily',
-      costClass: 'local',
+      name: "consensus",
+      cmd: "node tools/consensus.mjs",
+      gate: "daily",
+      costClass: "credits",
+      coveredBy: "consensus-all",
     },
     {
-      name: 'sources',
-      cmd: 'node tools/forever/sources.mjs --releases',
-      gate: 'daily',
-      costClass: 'free',
+      name: "normalize",
+      cmd: "node tools/forever/normalize.mjs",
+      gate: "daily",
+      costClass: "local",
     },
-    { name: 'report', cmd: 'node tools/forever.mjs --report', gate: 'daily', costClass: 'local' },
+    {
+      name: "sources",
+      cmd: "node tools/forever/sources.mjs --releases",
+      gate: "daily",
+      costClass: "free",
+    },
+    { name: "report", cmd: "node tools/forever.mjs --report", gate: "daily", costClass: "local" },
   ].map(Object.freeze),
 );
 
 /** The source tags a step that fails leaves unread. */
 const STEP_SOURCES = Object.freeze({
-  db2: ['db2'],
-  lists: ['wowhead-list'],
-  tooltips: ['wowhead-tooltip'],
-  pages: ['wowhead-page'],
-  foreverdb: ['foreverdb'],
-  eglink: ['eglink'],
+  db2: ["db2"],
+  lists: ["wowhead-list"],
+  tooltips: ["wowhead-tooltip"],
+  pages: ["wowhead-page"],
+  foreverdb: ["foreverdb"],
+  eglink: ["eglink"],
 });
 
 const DAY_MS = 86400000;
@@ -163,16 +164,16 @@ export async function runDaily(options) {
   for (const step of table) {
     const last = state.steps[step.name];
     let reason = null;
-    if (!steps[step.name]) reason = 'no implementation';
-    else if (noConsensus && step.name === 'consensus') reason = 'run by the caller';
+    if (!steps[step.name]) reason = "no implementation";
+    else if (noConsensus && step.name === "consensus") reason = "run by the caller";
     else if (step.coveredBy && results[step.coveredBy]?.ran && results[step.coveredBy].code === 0)
       reason = `covered by ${step.coveredBy}`;
-    else if (step.gate === 'build' && !full) {
-      if (!ctx.build) reason = 'build unknown';
+    else if (step.gate === "build" && !full) {
+      if (!ctx.build) reason = "build unknown";
       else if (!ctx.buildChanged && last?.code === 0 && last.build === ctx.build)
         reason = `build ${ctx.build} unchanged`;
     } else if (
-      step.gate === 'weekly' &&
+      step.gate === "weekly" &&
       !full &&
       last?.code === 0 &&
       now().getTime() - Date.parse(last.at) < WEEK_MS
@@ -197,7 +198,7 @@ export async function runDaily(options) {
     try {
       out = (await steps[step.name](ctx)) ?? {};
     } catch (error) {
-      out = { code: 1, note: `error code=${error.code ?? 'ERROR'} message="${error.message}"` };
+      out = { code: 1, note: `error code=${error.code ?? "ERROR"} message="${error.message}"` };
       log(`step ${step.name} stack ${JSON.stringify(error.stack ?? String(error))}`);
     }
     if (out.code)
@@ -219,9 +220,9 @@ export async function runDaily(options) {
     const total = sum(Object.values(r.requests));
     const hosts = Object.entries(r.requests)
       .map(([h, n]) => `${h}:${n}`)
-      .join(',');
+      .join(",");
     log(
-      `step ${step.name} gate=${step.gate} cost=${step.costClass} exit=${r.code} requests=${total}${hosts ? ` (${hosts})` : ''} credits=${r.credits} skipped=${r.skipped} ms=${r.ms}${out.note ? ` ${out.note}` : ''}`,
+      `step ${step.name} gate=${step.gate} cost=${step.costClass} exit=${r.code} requests=${total}${hosts ? ` (${hosts})` : ""} credits=${r.credits} skipped=${r.skipped} ms=${r.ms}${out.note ? ` ${out.note}` : ""}`,
     );
     state.steps[step.name] = {
       at: now().toISOString(),
@@ -239,7 +240,7 @@ export async function runDaily(options) {
   const ran = Object.values(results);
   const total = sum(ran.flatMap((r) => Object.values(r.requests)));
   log(
-    `daily done requests=${total} credits=${sum(ran.map((r) => r.credits))} failed=${failed.join(',') || 'none'}`,
+    `daily done requests=${total} credits=${sum(ran.map((r) => r.credits))} failed=${failed.join(",") || "none"}`,
   );
   return { code: failed.length ? 1 : 0, steps: results };
 }
@@ -247,7 +248,7 @@ export async function runDaily(options) {
 function spawnTool(args, { repo = repoRoot, timeout = 6 * 3600000 } = {}) {
   const env = {
     ...process.env,
-    PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ''}`,
+    PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ""}`,
   };
   return new Promise((resolve) => {
     execFile(
@@ -256,9 +257,9 @@ function spawnTool(args, { repo = repoRoot, timeout = 6 * 3600000 } = {}) {
       { cwd: repo, env, timeout, maxBuffer: 1 << 28, windowsHide: true },
       (error, stdout, stderr) => {
         resolve({
-          code: error ? (typeof error.code === 'number' ? error.code : 1) : 0,
-          stdout: String(stdout ?? ''),
-          stderr: String(stderr ?? ''),
+          code: error ? (typeof error.code === "number" ? error.code : 1) : 0,
+          stdout: String(stdout ?? ""),
+          stderr: String(stderr ?? ""),
         });
       },
     );
@@ -280,28 +281,28 @@ export function dailySteps({
   web,
   root = foreverRoot,
   repo = repoRoot,
-  overridesDir = join(repoRoot, 'data', 'overrides'),
-  observedPath = join(repoRoot, 'data', 'observed', 'quests.json'),
-  questsDir = join(repoRoot, 'data', 'quests'),
+  overridesDir = join(repoRoot, "data", "overrides"),
+  observedPath = join(repoRoot, "data", "observed", "quests.json"),
+  questsDir = join(repoRoot, "data", "quests"),
   types = {},
   spawn = spawnTool,
   log = printLine,
 }) {
   const product = config.foreverProduct ?? PRODUCT;
-  const out = join(root, 'out');
-  const addonsDir = config.wowRoot ? join(config.wowRoot, 'Interface', 'AddOns') : null;
+  const out = join(root, "out");
+  const addonsDir = config.wowRoot ? join(config.wowRoot, "Interface", "AddOns") : null;
   const tail = (r) => {
     for (const l of `${r.stdout}\n${r.stderr}`.trim().split(/\r?\n/).filter(Boolean).slice(-5))
       log(`  ${l}`);
   };
   const consensus = async (ctx, extra) => {
-    if (!existsSync(questsDir)) return { code: 0, note: 'skipped: no data/quests' };
-    const args = ['tools/consensus.mjs', ...extra];
-    const gated = ctx.shared.tooltipModes?.quest === 'gated';
+    if (!existsSync(questsDir)) return { code: 0, note: "skipped: no data/quests" };
+    const args = ["tools/consensus.mjs", ...extra];
+    const gated = ctx.shared.tooltipModes?.quest === "gated";
     if (gated) {
-      const fresh = join(root, 'state', 'consensus-tooltip-fresh.json');
+      const fresh = join(root, "state", "consensus-tooltip-fresh.json");
       writeJsonAtomic(fresh, ctx.shared.tooltipTouched?.quest ?? []);
-      args.push('--tooltip-max-age', String(CONSENSUS_TOOLTIP_DAYS), '--tooltip-fresh', fresh);
+      args.push("--tooltip-max-age", String(CONSENSUS_TOOLTIP_DAYS), "--tooltip-fresh", fresh);
     }
     const r = await spawn(args, { repo });
     tail(r);
@@ -309,12 +310,12 @@ export function dailySteps({
     return {
       code: r.code,
       credits: spend.credits,
-      note: `pages=${spend.pages}${gated ? ` tooltips=gated fresh=${ctx.shared.tooltipTouched?.quest?.length ?? 0}` : ''}`,
+      note: `pages=${spend.pages}${gated ? ` tooltips=gated fresh=${ctx.shared.tooltipTouched?.quest?.length ?? 0}` : ""}`,
     };
   };
   return {
     build: async (ctx) => {
-      const statePath = join(root, 'state', 'build.json');
+      const statePath = join(root, "state", "build.json");
       try {
         const { current, changed } = await buildStatus({
           wowRoot: config.wowRoot,
@@ -328,7 +329,7 @@ export function dailySteps({
         const toc = tocInterface();
         const differs =
           client === toc
-            ? ''
+            ? ""
             : ` client interface=${client} differs from "## Interface: ${toc}" in addon/Tauracle/Tauracle.toc`;
         return { code: 0, note: `build=${ctx.build} changed=${changed}${differs}` };
       } catch (error) {
@@ -337,24 +338,24 @@ export function dailySteps({
         ctx.build = saved ? `${saved.version}:${saved.buildKey}` : null;
         return {
           code: 1,
-          note: `error code=${error.code ?? 'ERROR'} message="${error.message}" using=${ctx.build ?? 'none'}`,
+          note: `error code=${error.code ?? "ERROR"} message="${error.message}" using=${ctx.build ?? "none"}`,
         };
       }
     },
     db2: async () => {
       const r = await runDb2({ wowRoot: config.wowRoot, web, root, product, log });
-      return { code: r.ok ? 0 : 1, note: r.skipped ? 'outputs current' : '' };
+      return { code: r.ok ? 0 : 1, note: r.skipped ? "outputs current" : "" };
     },
-    'spell-supersede': async () => {
-      const r = await spawn(['tools/spell-supersede.mjs'], { repo });
+    "spell-supersede": async () => {
+      const r = await spawn(["tools/spell-supersede.mjs"], { repo });
       tail(r);
       return { code: r.code };
     },
     lists: async (ctx) => {
       const fetchList = listFetcher({
         ...web,
-        rawCacheRoot: join(root, 'raw', 'wowhead-list'),
-        budget: 'daily',
+        rawCacheRoot: join(root, "raw", "wowhead-list"),
+        budget: "daily",
         maxAgeDays: LIST_MAX_AGE_DAYS,
       });
       const r = await runLists({
@@ -370,7 +371,7 @@ export function dailySteps({
           new Map(res.records.map((r) => [r.id, r])),
         ]),
       );
-      return { code: r.stopped ? 1 : 0, note: r.stopped ? `stopped=${r.stopped}` : '' };
+      return { code: r.stopped ? 1 : 0, note: r.stopped ? `stopped=${r.stopped}` : "" };
     },
     tooltips: async (ctx) => {
       const chosen = types.tooltips ?? TOOLTIP_TYPES;
@@ -380,7 +381,7 @@ export function dailySteps({
         if (list?.size)
           inputs[type] = {
             ids: [...list.keys()].sort((a, b) => a - b),
-            from: 'wowhead-list',
+            from: "wowhead-list",
             listHashes: new Map([...list].map(([id, r]) => [id, r.hash])),
           };
       }
@@ -389,7 +390,7 @@ export function dailySteps({
         inputs,
         web: { ...web, ...tooltipCache(root) },
         outRoot: out,
-        statePath: join(root, 'state', 'wowhead-tooltip.json'),
+        statePath: join(root, "state", "wowhead-tooltip.json"),
         areas: loadAreas({}, config, log),
         build: ctx.build,
         full: ctx.full,
@@ -403,13 +404,13 @@ export function dailySteps({
       const total = (k) => sum(counts.map(([, c]) => c[k]));
       return {
         code: 0,
-        skipped: total('skippedUnchanged'),
-        note: `checked=${total('checked')} new=${total('new')} modes=${counts.map(([t, c]) => `${t}:${c.mode}`).join(',')}`,
+        skipped: total("skippedUnchanged"),
+        note: `checked=${total("checked")} new=${total("new")} modes=${counts.map(([t, c]) => `${t}:${c.mode}`).join(",")}`,
       };
     },
     pages: async (ctx) => {
       const fetchEntity = pageFetcher(
-        { ...web, rawCacheRoot: join(root, 'raw', 'wowhead-page'), budget: 'daily' },
+        { ...web, rawCacheRoot: join(root, "raw", "wowhead-page"), budget: "daily" },
         { sharedRawRoot: web.rawCacheRoot },
       );
       const r = await runPages({
@@ -424,7 +425,7 @@ export function dailySteps({
       return {
         code: r.stopped ? 1 : 0,
         skipped: reused,
-        note: r.stopped ? `stopped=${r.stopped}` : '',
+        note: r.stopped ? `stopped=${r.stopped}` : "",
       };
     },
     foreverdb: async () => {
@@ -442,26 +443,26 @@ export function dailySteps({
     },
     eglink: async () => {
       const r = await collectEglink({ plain: web.plain, root, now: web.now, log });
-      const failed = r.failed.map((f) => `${f.file} ${f.code}`).join(', ');
+      const failed = r.failed.map((f) => `${f.file} ${f.code}`).join(", ");
       return {
         code: failed ? 1 : 0,
-        note: `build=${r.build} changed=${r.changed.length}${failed ? ` failed=${failed}` : ''}`,
+        note: `build=${r.build} changed=${r.changed.length}${failed ? ` failed=${failed}` : ""}`,
       };
     },
     extract: async () => {
       if (!addonsDir || !existsSync(addonsDir))
-        return { code: 0, note: 'skipped: no AddOns folder' };
+        return { code: 0, note: "skipped: no AddOns folder" };
       const { failed } = await extractAll({ addonsDir, out: root, log });
       return { code: Object.keys(failed).length ? 1 : 0, unread: failed };
     },
     questie: async () => {
-      if (!addonsDir || !existsSync(join(addonsDir, 'QuestieDB')))
-        return { code: 0, note: 'skipped: QuestieDB not installed' };
-      const r = await spawn(['tools/questie.mjs', '--out', questsDir], { repo });
+      if (!addonsDir || !existsSync(join(addonsDir, "QuestieDB")))
+        return { code: 0, note: "skipped: QuestieDB not installed" };
+      const r = await spawn(["tools/questie.mjs", "--out", questsDir], { repo });
       tail(r);
       return { code: r.code };
     },
-    'consensus-all': (ctx) => consensus(ctx, ['--all']),
+    "consensus-all": (ctx) => consensus(ctx, ["--all"]),
     consensus: (ctx) => consensus(ctx, []),
     normalize: async () => {
       const r = await normalize({ inRoot: root, outRoot: root, observedPath, questsDir, log });

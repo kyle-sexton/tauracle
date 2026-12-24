@@ -1,12 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { repoRoot } from '../config.mjs';
-import { liveOptions } from '../web.mjs';
-import { foreverRoot } from './build.mjs';
-import { placedBySources } from './evidence.mjs';
-import { loadUiMapFrames } from './maps.mjs';
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
-const ERA = JSON.parse(readFileSync(join(repoRoot, 'data', 'era-maps.json'), 'utf8')).maps;
+import { repoRoot } from "../config.mjs";
+import { liveOptions } from "../web.mjs";
+import { foreverRoot } from "./build.mjs";
+import { placedBySources } from "./evidence.mjs";
+import { loadUiMapFrames } from "./maps.mjs";
+
+const ERA = JSON.parse(readFileSync(join(repoRoot, "data", "era-maps.json"), "utf8")).maps;
 /** Map percent a corner may differ by and the map still be the same one. */
 const SAME = 0.05;
 const FRAME_RADIUS = 0.6;
@@ -41,14 +42,14 @@ export function redrawnMaps(frames, places = []) {
 }
 
 export const installedFrames = (root = foreverRoot, { rawCacheRoot } = liveOptions()) =>
-  loadUiMapFrames({ db2Dir: join(root, 'out', 'db2'), rawCacheRoot });
+  loadUiMapFrames({ db2Dir: join(root, "out", "db2"), rawCacheRoot });
 
 /** redrawnMaps of the client tables tools/forever/db2.mjs last fetched and the sources' places under `root`. */
 export function installedRedrawn(root = foreverRoot, options = undefined, placed = undefined) {
   const frames = installedFrames(root, options);
   return redrawnMaps(
     frames,
-    frames ? (placed ?? placedBySources(join(root, 'out'))).flatMap((r) => r.points) : [],
+    frames ? (placed ?? placedBySources(join(root, "out"))).flatMap((r) => r.points) : [],
   );
 }
 
@@ -94,22 +95,22 @@ const meets = ([, , , , spots = []], p) => {
 function frameOf(p, shifted, map, clean) {
   const here = distance(p, clean);
   const there = distance(shifted, clean);
-  if (here <= FRAME_RADIUS) return 'new';
+  if (here <= FRAME_RADIUS) return "new";
   if (clean.length && Math.min(here, there) > STRAY_RADIUS) return null;
   const met = meets(map, p);
-  const spot = met === meets(map, shifted) ? null : met ? 'new' : 'old';
+  const spot = met === meets(map, shifted) ? null : met ? "new" : "old";
   const nearer =
     here <= STRAY_RADIUS && here * 2 < there
-      ? 'new'
+      ? "new"
       : there <= STRAY_RADIUS && there * 2 < here
-        ? 'old'
+        ? "old"
         : null;
   return spot && nearer && spot !== nearer ? null : (spot ?? nearer);
 }
 
 /** The one map all a thing's points were taken on: the one at least MOSTLY times as many settled points are on. */
 const mostly = (old, fresh) =>
-  old >= MOSTLY * Math.max(1, fresh) ? 'old' : fresh >= MOSTLY * Math.max(1, old) ? 'new' : null;
+  old >= MOSTLY * Math.max(1, fresh) ? "old" : fresh >= MOSTLY * Math.max(1, old) ? "new" : null;
 
 /**
  * One source's `points` (map percent) with those still on a zone's Classic Era map put on the new one. `others` are the
@@ -127,9 +128,9 @@ export function withoutEraCopies(points, others, maps) {
       return { p, shifted, frame: frameOf(p, shifted, map, clean) };
     });
     const count = (frame) => read.filter((r) => r.frame === frame).length;
-    const whole = mostly(count('old'), count('new'));
+    const whole = mostly(count("old"), count("new"));
     const stands = ({ p, frame }) =>
-      frame === 'new' || (!frame && whole === 'new' && distance(p, clean) <= STRAY_RADIUS);
+      frame === "new" || (!frame && whole === "new" && distance(p, clean) <= STRAY_RADIUS);
     if (clean.length)
       return [
         ...new Set(
@@ -146,7 +147,7 @@ export function withoutEraCopies(points, others, maps) {
       ) <= FRAME_RADIUS;
     return read
       .filter((r) => !copied(r))
-      .map((r) => ((whole ?? r.frame) === 'old' ? r.shifted : r.p));
+      .map((r) => ((whole ?? r.frame) === "old" ? r.shifted : r.p));
   });
 }
 

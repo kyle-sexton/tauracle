@@ -1,57 +1,58 @@
 // Runs the route replay (replay.lua) for one faction; tests/route-replay.test.mjs asserts on what it leaves.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { createEngine, globalAsJson } from '../../tools/lua.mjs';
-import { toLua } from '../../tools/route-audit.mjs';
-import { clientMaps } from '../client-maps.mjs';
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
-const root = join(import.meta.dirname, '..', '..');
+import { createEngine, globalAsJson } from "../../tools/lua.mjs";
+import { toLua } from "../../tools/route-audit.mjs";
+import { clientMaps } from "../client-maps.mjs";
+
+const root = join(import.meta.dirname, "..", "..");
 
 const FILES = [
-  'Core/Boot.lua',
-  'Core/Facade.lua',
-  'Core/ClientApi/Base.lua',
-  'Core/ClientApi/Map.lua',
-  'Core/ClientApi/Quests.lua',
-  'Core/ClientApi/Frames.lua',
-  'Core/ClientApi/Travel.lua',
-  'Core/Events.lua',
-  'Core/CombatQueue.lua',
-  'Kernel/Provenance.lua',
-  'Kernel/Journal.lua',
-  'Kernel/Plan.lua',
-  'Kernel/Settings.lua',
-  'Kernel/Features.lua',
-  'Kernel/Notices.lua',
-  'Kernel/SourceRegistry.lua',
-  'Adapters/Settings/Memory.lua',
-  'Display/MapPins.lua',
-  'Display/RouteLine.lua',
-  'Display/Arrow.lua',
-  'Sources/RestedXP/Travel.lua',
-  'Sources/NextStep/Data.lua',
-  'Sources/NextStep/Adapter.lua',
-  'Sources/TauracleData/Adapter.lua',
-  'Sources/TauracleData/World.lua',
-  'Features/Quests/Options.lua',
-  'Features/Quests/Rules.lua',
-  'Features/Quests/Spots.lua',
-  'Features/Route/Options.lua',
-  'Features/Route/Filter.lua',
-  'Features/Route/Port.lua',
-  'Features/Route/Walk.lua',
-  'Features/Route/StopRules.lua',
-  'Features/Route/Guide.lua',
-  'Features/Route/State.lua',
-  'Features/Route/Trips.lua',
-  'Features/Route/Aim.lua',
-  'Features/Route/Stops.lua',
-  'Features/Route/View.lua',
-  'Features/Route/Service.lua',
-  'Features/Travel/Flights.lua',
-  'Features/Automation/Options.lua',
+  "Core/Boot.lua",
+  "Core/Facade.lua",
+  "Core/ClientApi/Base.lua",
+  "Core/ClientApi/Map.lua",
+  "Core/ClientApi/Quests.lua",
+  "Core/ClientApi/Frames.lua",
+  "Core/ClientApi/Travel.lua",
+  "Core/Events.lua",
+  "Core/CombatQueue.lua",
+  "Kernel/Provenance.lua",
+  "Kernel/Journal.lua",
+  "Kernel/Plan.lua",
+  "Kernel/Settings.lua",
+  "Kernel/Features.lua",
+  "Kernel/Notices.lua",
+  "Kernel/SourceRegistry.lua",
+  "Adapters/Settings/Memory.lua",
+  "Display/MapPins.lua",
+  "Display/RouteLine.lua",
+  "Display/Arrow.lua",
+  "Sources/RestedXP/Travel.lua",
+  "Sources/NextStep/Data.lua",
+  "Sources/NextStep/Adapter.lua",
+  "Sources/TauracleData/Adapter.lua",
+  "Sources/TauracleData/World.lua",
+  "Features/Quests/Options.lua",
+  "Features/Quests/Rules.lua",
+  "Features/Quests/Spots.lua",
+  "Features/Route/Options.lua",
+  "Features/Route/Filter.lua",
+  "Features/Route/Port.lua",
+  "Features/Route/Walk.lua",
+  "Features/Route/StopRules.lua",
+  "Features/Route/Guide.lua",
+  "Features/Route/State.lua",
+  "Features/Route/Trips.lua",
+  "Features/Route/Aim.lua",
+  "Features/Route/Stops.lua",
+  "Features/Route/View.lua",
+  "Features/Route/Service.lua",
+  "Features/Travel/Flights.lua",
+  "Features/Automation/Options.lua",
 ].map((f) => `addon/Tauracle/${f}`);
-const DATA_FILES = ['Begin.lua', 'Zones.lua', 'Travel.lua', 'End.lua'].map(
+const DATA_FILES = ["Begin.lua", "Zones.lua", "Travel.lua", "End.lua"].map(
   (f) => `addon/Tauracle_Data/${f}`,
 );
 
@@ -69,8 +70,8 @@ function questieFrom(dir, wanted) {
   if (!existsSync(dir)) return null;
   const quests = new Map();
   const npcs = new Map();
-  for (const f of readdirSync(dir).filter((x) => x.endsWith('.json'))) {
-    const map = JSON.parse(readFileSync(join(dir, f), 'utf8'));
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".json"))) {
+    const map = JSON.parse(readFileSync(join(dir, f), "utf8"));
     for (const q of map.quests ?? []) if (!quests.has(q.id)) quests.set(q.id, q);
     for (const n of map.npcs ?? []) {
       const had = npcs.get(n.id);
@@ -146,29 +147,29 @@ function questieFrom(dir, wanted) {
 /** The quest ids QuestieDB's copy holds: its baked TOC keys each quest's fields as `## X-Quest-<id>-<field>`. */
 export function questieIds(toc) {
   const ids = new Set();
-  for (const m of readFileSync(toc, 'utf8').matchAll(/^## X-Quest-(\d+)-/gm)) ids.add(Number(m[1]));
+  for (const m of readFileSync(toc, "utf8").matchAll(/^## X-Quest-(\d+)-/gm)) ids.add(Number(m[1]));
   return ids;
 }
 
 async function replay(faction, routeSource, extra) {
   const lua = await createEngine();
   try {
-    await lua.doString('__addon_ns = {}');
+    await lua.doString("__addon_ns = {}");
     for (const file of [...DATA_FILES, ...FILES]) {
-      lua.global.set('__src', readFileSync(at(file), 'utf8'));
+      lua.global.set("__src", readFileSync(at(file), "utf8"));
       await lua.doString(
         `assert(load(__src, ${JSON.stringify(`@${file}`)}))("Tauracle", __addon_ns)`,
       );
     }
-    lua.global.set('__src', routeSource);
+    lua.global.set("__src", routeSource);
     await lua.doString(
       `local scratch = {}; assert(load(__src, "@Route.lua"))("Tauracle_Route${faction}", scratch); __route = scratch.GeneratedRoute; __src = nil`,
     );
     await lua.doString(
-      '__fitGuides = {}; for _, g in ipairs(__route.guides) do __fitGuides[#__fitGuides + 1] = g end',
+      "__fitGuides = {}; for _, g in ipairs(__route.guides) do __fitGuides[#__fitGuides + 1] = g end",
     );
     if (extra.otherRoute) {
-      lua.global.set('__src', extra.otherRoute);
+      lua.global.set("__src", extra.otherRoute);
       await lua.doString(
         'local scratch = {}; assert(load(__src, "@Other.lua"))("Other", scratch); for _, g in ipairs(scratch.GeneratedRoute.guides) do __fitGuides[#__fitGuides + 1] = g end; __src = nil',
       );
@@ -180,9 +181,9 @@ async function replay(faction, routeSource, extra) {
       await lua.doString(`__quests = ${toLua(extra.questie.quests)}`);
       await lua.doString(`__npcs = ${toLua(extra.questie.npcs)}`);
     }
-    lua.global.set('__src', readFileSync(at('tests/route-replay/replay.lua'), 'utf8'));
+    lua.global.set("__src", readFileSync(at("tests/route-replay/replay.lua"), "utf8"));
     await lua.doString('assert(load(__src, "@tests/route-replay/replay.lua"))()');
-    return await globalAsJson(lua, '__replay');
+    return await globalAsJson(lua, "__replay");
   } finally {
     lua.global.close();
   }
@@ -190,12 +191,12 @@ async function replay(faction, routeSource, extra) {
 
 export const at = (...p) => join(root, ...p);
 const routeFile = (faction) => at(`addon/Tauracle_Route${faction}/Route.lua`);
-const ZONES = 'addon/Tauracle_Data/Zones.lua';
+const ZONES = "addon/Tauracle_Data/Zones.lua";
 
 function zoneNames(source) {
   const names = {};
   for (const m of source.matchAll(/^\[\d+\]=\{(\d+),0,\d+,\d+,"((?:[^"\\]|\\.)*)"\},$/gm)) {
-    if (m[1] !== '0' && !(m[1] in names)) names[m[1]] = m[2].replace(/\\(.)/g, '$1');
+    if (m[1] !== "0" && !(m[1] in names)) names[m[1]] = m[2].replace(/\\(.)/g, "$1");
   }
   return names;
 }
@@ -206,7 +207,7 @@ export function inputsFor(faction) {
   return [
     routeFile(faction),
     at(ZONES),
-    at('addon/Tauracle_Data/Travel.lua'),
+    at("addon/Tauracle_Data/Travel.lua"),
     at(`data/quests/${faction}`),
   ];
 }
@@ -219,12 +220,12 @@ export function missingFor(faction) {
 
 /** { result: __replay, wanted (the quest ids the route names), questie, ms } for one faction. */
 export async function replayFaction(faction) {
-  const source = readFileSync(routeFile(faction), 'utf8');
+  const source = readFileSync(routeFile(faction), "utf8");
   const wanted = [...new Set([...source.matchAll(/questId=(\d+)/g)].map((m) => Number(m[1])))];
-  const zones = zoneNames(readFileSync(at(ZONES), 'utf8'));
+  const zones = zoneNames(readFileSync(at(ZONES), "utf8"));
   const questie = questieFrom(at(`data/quests/${faction}`), wanted);
-  const other = routeFile(faction === 'Horde' ? 'Alliance' : 'Horde');
-  const otherRoute = existsSync(other) ? readFileSync(other, 'utf8') : null;
+  const other = routeFile(faction === "Horde" ? "Alliance" : "Horde");
+  const otherRoute = existsSync(other) ? readFileSync(other, "utf8") : null;
   const started = Date.now();
   const result = await replay(faction, source, { zones, questie, otherRoute });
   const taken = [

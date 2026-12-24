@@ -1,11 +1,12 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { globalAsJson } from '../tools/lua.mjs';
-import { harness, missing, toLua } from './route-stops/harness.mjs';
-import { TUROK, recordedDone } from './route-walk/run.mjs';
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
 
-const skipOpts = { skip: missing.length ? `missing ${missing.join(', ')}` : false };
+import { globalAsJson } from "../tools/lua.mjs";
+import { harness, missing, toLua } from "./route-stops/harness.mjs";
+import { recordedDone, TUROK } from "./route-walk/run.mjs";
+
+const skipOpts = { skip: missing.length ? `missing ${missing.join(", ")}` : false };
 
 const FRAME_BUDGET_LUA = String.raw`
 local ns, H = __addon_ns, __harness
@@ -58,17 +59,17 @@ holds:Forget()
 __whole = { login = play(45), up = play(46) }`;
 
 test(
-  'a level-up and a first look check only a few pulls a frame, and the order once all are checked is the one a single frame gives',
+  "a level-up and a first look check only a few pulls a frame, and the order once all are checked is the one a single frame gives",
   skipOpts,
   async () => {
     const h = await harness();
     try {
       await h.lua.doString(
-        `__done = ${toLua(recordedDone(JSON.parse(readFileSync(TUROK, 'utf8'))))}\n${FRAME_BUDGET_LUA}`,
+        `__done = ${toLua(recordedDone(JSON.parse(readFileSync(TUROK, "utf8"))))}\n${FRAME_BUDGET_LUA}`,
       );
-      const spread = await globalAsJson(h.lua, '__spread');
-      const whole = await globalAsJson(h.lua, '__whole');
-      for (const when of ['login', 'up']) {
+      const spread = await globalAsJson(h.lua, "__spread");
+      const whole = await globalAsJson(h.lua, "__whole");
+      for (const when of ["login", "up"]) {
         const s = spread[when];
         assert.ok(s.frames > 10, `${when}: the checks take ${s.frames} frames`);
         assert.ok(s.most <= 5, `${when}: at most 5 checks in one frame (${s.most})`);
@@ -78,7 +79,7 @@ test(
       assert.deepEqual(
         [...new Set(Object.values(spread.up.steps))],
         [whole.login.shown],
-        'the step he is on stays up while the new level is checked',
+        "the step he is on stays up while the new level is checked",
       );
     } finally {
       h.close();

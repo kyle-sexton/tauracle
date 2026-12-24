@@ -1,11 +1,12 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { repoRoot } from '../../config.mjs';
-import { byCodeUnit } from '../../order.mjs';
-import { readWhatsTraining } from '../../vendor.mjs';
-import { extraRecords, luaList, tocVersion } from './lib.mjs';
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
-export const SOURCE = 'whatstraining';
+import { repoRoot } from "../../config.mjs";
+import { byCodeUnit } from "../../order.mjs";
+import { readWhatsTraining } from "../../vendor.mjs";
+import { extraRecords, luaList, tocVersion } from "./lib.mjs";
+
+export const SOURCE = "whatstraining";
 
 export const CLASS_IDS = Object.freeze({
   WARRIOR: 1,
@@ -130,12 +131,12 @@ export function classRecords(data = {}) {
           side,
           ids(list).map((id) => {
             const city = factions[id]?.city;
-            return { id, city: typeof city === 'boolean' && city };
+            return { id, city: typeof city === "boolean" && city };
           }),
         ]),
       );
     }
-    if (token === 'WARLOCK' && data.tomes?.byLevel) {
+    if (token === "WARLOCK" && data.tomes?.byLevel) {
       const tomes = [];
       for (const [level, list] of Object.entries(data.tomes.byLevel)) {
         for (const t of luaList(list)) {
@@ -158,12 +159,12 @@ export function classRecords(data = {}) {
 
 /** { build, byType } for WhatsTraining under the AddOns folder; a missing addon adds nothing. */
 export async function extract(addonsDir) {
-  const root = join(addonsDir, 'WhatsTraining');
-  if (!existsSync(join(root, 'Classes', 'Camelot'))) return { build: null, byType: {} };
-  const build = tocVersion(join(root, 'WhatsTraining.toc'));
+  const root = join(addonsDir, "WhatsTraining");
+  if (!existsSync(join(root, "Classes", "Camelot"))) return { build: null, byType: {} };
+  const build = tocVersion(join(root, "WhatsTraining.toc"));
   const { byClass, data } = await readWhatsTraining(
     addonsDir,
-    join(repoRoot, 'data', 'spell-supersede.json'),
+    join(repoRoot, "data", "spell-supersede.json"),
   );
   return { build, byType: { spell: spellRecords(byClass, data), class: classRecords(data) } };
 }

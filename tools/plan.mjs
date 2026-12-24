@@ -5,27 +5,28 @@
 // Specs come from data/specs.json: { "specs": [ { classId, specId, scaleName, research, leveling } ] }
 // Per spec it reads the newer of data/research/<file> and the refresh job's data/live/research/<file> (live wins a
 // tie), and refuses to write when any spec's research would be older than the plan on disk.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
-import { parseArgs } from 'node:util';
-import { addonRoot, repoRoot } from './config.mjs';
-import { KEYWORDS } from './data/literal.mjs';
-import { readJson as readJsonIf } from './forever/lib/jsonl.mjs';
-import { readGlobals } from './lua.mjs';
-import { printLine } from './print.mjs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { parseArgs } from "node:util";
+
+import { addonRoot, repoRoot } from "./config.mjs";
+import { KEYWORDS } from "./data/literal.mjs";
+import { readJson as readJsonIf } from "./forever/lib/jsonl.mjs";
+import { readGlobals } from "./lua.mjs";
+import { printLine } from "./print.mjs";
 
 const WEAPON_SUBCLASS = {
-  'One-Handed Axes': 0,
-  'Two-Handed Axes': 1,
+  "One-Handed Axes": 0,
+  "Two-Handed Axes": 1,
   Bows: 2,
   Guns: 3,
-  'One-Handed Maces': 4,
-  'Two-Handed Maces': 5,
+  "One-Handed Maces": 4,
+  "Two-Handed Maces": 5,
   Polearms: 6,
-  'One-Handed Swords': 7,
-  'Two-Handed Swords': 8,
+  "One-Handed Swords": 7,
+  "Two-Handed Swords": 8,
   Staves: 10,
-  'Fist Weapons': 13,
+  "Fist Weapons": 13,
   Daggers: 15,
   Thrown: 16,
   Crossbows: 18,
@@ -34,17 +35,17 @@ const WEAPON_SUBCLASS = {
 const ARMOR_SUBCLASS = { Cloth: 1, Leather: 2, Mail: 3, Plate: 4, Shields: 6 };
 const MISC_ARMOR = 0;
 const RELIC = { DRUID: 8, PALADIN: 7, SHAMAN: 9 };
-const CLASS_RANGED = { WARRIOR: ['Bows', 'Guns', 'Crossbows'] };
+const CLASS_RANGED = { WARRIOR: ["Bows", "Guns", "Crossbows"] };
 /** The melee weapons a class trains, by how it holds them (the classes in the Forever skill lines' masks), for the
  *  classes whose spec guides name only some of them. */
 const CLASS_MELEE = {
   WARRIOR: [
-    ['One-Handed Axes', 'One-Handed Maces', 'One-Handed Swords', 'Fist Weapons', 'Daggers'],
-    ['Two-Handed Axes', 'Two-Handed Maces', 'Two-Handed Swords', 'Polearms', 'Staves'],
+    ["One-Handed Axes", "One-Handed Maces", "One-Handed Swords", "Fist Weapons", "Daggers"],
+    ["Two-Handed Axes", "Two-Handed Maces", "Two-Handed Swords", "Polearms", "Staves"],
   ],
   PALADIN: [
-    ['One-Handed Axes', 'One-Handed Maces', 'One-Handed Swords'],
-    ['Two-Handed Axes', 'Two-Handed Maces', 'Two-Handed Swords', 'Polearms'],
+    ["One-Handed Axes", "One-Handed Maces", "One-Handed Swords"],
+    ["Two-Handed Axes", "Two-Handed Maces", "Two-Handed Swords", "Polearms"],
   ],
 };
 const heldAlike = (className, types) =>
@@ -54,8 +55,8 @@ const cite = (research, ids) =>
   [
     ...new Set(
       ids.flatMap((id) =>
-        String(id ?? '')
-          .split(',')
+        String(id ?? "")
+          .split(",")
           .map((x) => x.trim()),
       ),
     ),
@@ -73,29 +74,29 @@ const ITEMS_TOKEN = /\{(\??)(\w+):@(\w+)(?:\.(\w+))?\}/g;
  *  kind and `?` carry over. An unknown key or an empty list throws, so a macro never names items the data lacks. */
 export function expandItems(body, items) {
   return body.replace(ITEMS_TOKEN, (_, optional, kind, key, list) => {
-    const ids = items?.[key]?.[list ?? 'ids'];
+    const ids = items?.[key]?.[list ?? "ids"];
     if (!Array.isArray(ids) || ids.length === 0)
-      throw new Error(`unknown bar-roles items list: ${key}${list ? `.${list}` : ''}`);
-    return `{${optional}${kind}:${ids.join('|')}}`;
+      throw new Error(`unknown bar-roles items list: ${key}${list ? `.${list}` : ""}`);
+    return `{${optional}${kind}:${ids.join("|")}}`;
   });
 }
 
 /** The only commands a macro body may hold. Bodies come from research read off web pages, and other commands run code,
  *  speak or leave the guild. */
 const MACRO_COMMANDS = [
-  '#showtooltip',
-  '/cast',
-  '/use',
-  '/equip',
-  '/cancelform',
-  '/startattack',
-  '/stopcasting',
-  '/petattack',
-  '/petfollow',
-  '/petpassive',
-  '/petstopattack',
-  '/petautocaston',
-  '/petautocastoff',
+  "#showtooltip",
+  "/cast",
+  "/use",
+  "/equip",
+  "/cancelform",
+  "/startattack",
+  "/stopcasting",
+  "/petattack",
+  "/petfollow",
+  "/petpassive",
+  "/petstopattack",
+  "/petautocaston",
+  "/petautocastoff",
 ];
 
 /** The first line of a macro body whose command is none of MACRO_COMMANDS, as its first word; undefined when all are. */
@@ -115,12 +116,12 @@ const bodyOf = (name, body, items) => {
 /** A macro row's per-mode fields as the addon reads them (Kernel/Plan.lua ForMode): "skip", or body, pages, bar and
  *  learnedAt, the body's item tokens written out. */
 const modeOf = (name, items) => (over) =>
-  over === 'skip'
+  over === "skip"
     ? over
     : Object.fromEntries(
         Object.entries(over)
-          .filter(([k]) => ['body', 'pages', 'bar', 'learnedAt'].includes(k))
-          .map(([k, v]) => [k, k === 'body' ? bodyOf(name, v, items) : v]),
+          .filter(([k]) => ["body", "pages", "bar", "learnedAt"].includes(k))
+          .map(([k, v]) => [k, k === "body" ? bodyOf(name, v, items) : v]),
       );
 
 const macroOf =
@@ -174,13 +175,13 @@ export function buildPlan(character, research, shared, items) {
     .sort((a, b) => a - b);
   const armor = [
     MISC_ARMOR,
-    ...new Set(['Cloth', ...research.armor].map((a) => ARMOR_SUBCLASS[a])),
+    ...new Set(["Cloth", ...research.armor].map((a) => ARMOR_SUBCLASS[a])),
   ];
   if (RELIC[research.class] !== undefined) armor.push(RELIC[research.class]);
   const plan = {
-    leveling: typeof character.leveling === 'boolean' && character.leveling,
+    leveling: typeof character.leveling === "boolean" && character.leveling,
     tab: character.tab,
-    primaryForTab: typeof character.primaryForTab === 'boolean' && character.primaryForTab,
+    primaryForTab: typeof character.primaryForTab === "boolean" && character.primaryForTab,
     scale: { class: character.classId, spec: character.specId, name: character.scaleName },
     usable: { armor: armor.sort((a, b) => a - b), weapons },
     talentBuild: research.talents.map(({ level, talent, tree, rank }) => ({
@@ -190,13 +191,13 @@ export function buildPlan(character, research, shared, items) {
       rank,
     })),
     sourcePriority: {
-      ItemValue: { Score: ['Pawn'] },
-      QuestSource: { QuestsOn: ['TauracleData'] },
-      RouteSource: { StepsFor: ['RestedXP', 'Aggregate'] },
+      ItemValue: { Score: ["Pawn"] },
+      QuestSource: { QuestsOn: ["TauracleData"] },
+      RouteSource: { StepsFor: ["RestedXP", "Aggregate"] },
     },
     citations: {
       scale: [
-        'Pawn ClassicHawsJon.lua, Forever scales curated by HawsJon',
+        "Pawn ClassicHawsJon.lua, Forever scales curated by HawsJon",
         ...cite(
           research,
           research.statPriority.map((s) => s.source),
@@ -211,8 +212,8 @@ export function buildPlan(character, research, shared, items) {
         research.talents.map((t) => t.source),
       ),
       sourcePriority: [
-        'design T4: one source per field until the audit finds a better one',
-        'plan D16: RestedXP first, the aggregate route for every level RestedXP has no guide for',
+        "design T4: one source per field until the audit finds a better one",
+        "plan D16: RestedXP first, the aggregate route for every level RestedXP has no guide for",
       ],
     },
     researchAsOf: research.asOf,
@@ -254,9 +255,9 @@ export function buildPlan(character, research, shared, items) {
   return plan;
 }
 
-const lua = (v, indent = '') => {
-  if (Array.isArray(v)) return `{ ${v.map((x) => lua(x, indent)).join(', ')} }`;
-  if (v && typeof v === 'object') {
+const lua = (v, indent = "") => {
+  if (Array.isArray(v)) return `{ ${v.map((x) => lua(x, indent)).join(", ")} }`;
+  if (v && typeof v === "object") {
     const inner = `${indent}  `;
     // Integer keys (class and spec ids) stay numbers in Lua; the game looks them up as numbers.
     const key = (k) =>
@@ -266,9 +267,9 @@ const lua = (v, indent = '') => {
           ? k
           : `[${JSON.stringify(k)}]`;
     const body = Object.entries(v).map(([k, x]) => `${inner}${key(k)} = ${lua(x, inner)},`);
-    return `{\n${body.join('\n')}\n${indent}}`;
+    return `{\n${body.join("\n")}\n${indent}}`;
   }
-  return typeof v === 'string' ? JSON.stringify(v) : String(v);
+  return typeof v === "string" ? JSON.stringify(v) : String(v);
 };
 
 /** bestArmor for Generated/Plan.lua from data/research/best-armor.json: class -> armor subclass id -> the level that
@@ -287,7 +288,7 @@ export function compileBestArmor(data) {
   );
 }
 
-const OVERRIDE_KINDS = ['objectives', 'location', 'itemSource', 'start', 'end'];
+const OVERRIDE_KINDS = ["objectives", "location", "itemSource", "start", "end"];
 
 /** Only the listed fields that hold a value, so no citation field and no null reaches the Lua. */
 const pick = (o, keys) =>
@@ -295,22 +296,22 @@ const pick = (o, keys) =>
     keys.filter((k) => o?.[k] !== undefined && o[k] !== null).map((k) => [k, o[k]]),
   );
 const spots = (list) =>
-  (list ?? []).filter((p) => p.uiMapId != null).map((p) => pick(p, ['uiMapId', 'x', 'y']));
+  (list ?? []).filter((p) => p.uiMapId != null).map((p) => pick(p, ["uiMapId", "x", "y"]));
 const endpoint = (e) => ({
-  ...pick(e, ['kind', 'id', 'name']),
-  ...(e.from?.length && { from: e.from.map((s) => pick(s, ['kind', 'id', 'name'])) }),
+  ...pick(e, ["kind", "id", "name"]),
+  ...(e.from?.length && { from: e.from.map((s) => pick(s, ["kind", "id", "name"])) }),
   points: spots(e.points),
 });
 
 const FIELDS = [
   [
     /^objectives$/,
-    () => ['objectives', null, (v) => v.map((o) => pick(o, ['kind', 'id', 'name', 'count']))],
+    () => ["objectives", null, (v) => v.map((o) => pick(o, ["kind", "id", "name", "count"]))],
   ],
-  [/^location:(\w+:\d+)$/, (m) => ['location', m[1], spots]],
+  [/^location:(\w+:\d+)$/, (m) => ["location", m[1], spots]],
   [
     /^itemSource:(\d+)$/,
-    (m) => ['itemSource', m[1], (v) => v.map((s) => pick(s, ['kind', 'id', 'name']))],
+    (m) => ["itemSource", m[1], (v) => v.map((s) => pick(s, ["kind", "id", "name"]))],
   ],
   [/^(start|end)$/, (m) => [m[1], null, endpoint]],
 ];
@@ -352,7 +353,7 @@ export function compileQuestOverrides(
 
 const CONTINENTS = new Set([1414, 1415]);
 const shareRace = (a, b) =>
-  typeof a !== 'number' || typeof b !== 'number' || (BigInt(a) & BigInt(b)) !== 0n;
+  typeof a !== "number" || typeof b !== "number" || (BigInt(a) & BigInt(b)) !== 0n;
 
 /** A reader of the store's records by type, [] for a type it lacks; each file is parsed once per reader. */
 function storeRows(store) {
@@ -360,11 +361,11 @@ function storeRows(store) {
   return (name) => {
     if (!read.has(name)) {
       const file = join(store, `${name}.jsonl`);
-      const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+      const text = existsSync(file) ? readFileSync(file, "utf8") : "";
       read.set(
         name,
         text
-          .split('\n')
+          .split("\n")
           .filter(Boolean)
           .map((l) => JSON.parse(l)),
       );
@@ -381,17 +382,17 @@ function storeRows(store) {
  * the Tunnel Rat Geomancer of the Dwarf quest 94466, QuestieDB the Razormane droppers in the Barrens too.
  */
 export function itemSourceForOthers(store, rows = storeRows(store)) {
-  const quest = new Map(rows('quest').map((r) => [r.id, r.fields ?? {}]));
+  const quest = new Map(rows("quest").map((r) => [r.id, r.fields ?? {}]));
   const related = new Map(
-    rows('item')
+    rows("item")
       .filter((r) => r.fields?.extra?.relatedQuests?.length)
       .map((r) => [r.id, r.fields.extra.relatedQuests]),
   );
   const spawns = new Map(
-    rows('npc').map((r) => [r.id, (r.fields?.spawns ?? []).map((s) => s.uiMapId)]),
+    rows("npc").map((r) => [r.id, (r.fields?.spawns ?? []).map((s) => s.uiMapId)]),
   );
   const parent = new Map(
-    rows('zone')
+    rows("zone")
       .filter((r) => r.fields?.extra?.parentId !== undefined)
       .map((r) => [r.id, r.fields.extra.parentId]),
   );
@@ -404,7 +405,7 @@ export function itemSourceForOthers(store, rows = storeRows(store)) {
   const continents = (npcs) =>
     new Set(
       npcs
-        .flatMap((n) => (n.kind === 'npc' ? (spawns.get(n.id) ?? []) : []))
+        .flatMap((n) => (n.kind === "npc" ? (spawns.get(n.id) ?? []) : []))
         .map(continentOf)
         .filter(Boolean),
     );
@@ -450,19 +451,19 @@ const SURE_OBJECT = 50;
  * mob of any other rank stays, since it may stand guard at the object: Klaven Mortwake at his journal (2359).
  */
 export function withoutRareSpawns(store, rows = storeRows(store)) {
-  const rank = new Map(rows('npc').map((r) => [r.id, r.fields?.extra?.classification]));
-  const sources = new Map(rows('item').map((r) => [r.id, r.fields?.sources ?? []]));
+  const rank = new Map(rows("npc").map((r) => [r.id, r.fields?.extra?.classification]));
+  const sources = new Map(rows("item").map((r) => [r.id, r.fields?.sources ?? []]));
   return (field, value) => {
     const item = Number(/^itemSource:(\d+)$/.exec(field)?.[1]);
     const named = item && Array.isArray(value) ? value : [];
     const chance = (kind, id) =>
       sources.get(item)?.find((s) => s.kind === kind && s.id === id)?.chance;
-    const mobs = named.filter((v) => v.kind === 'npc');
+    const mobs = named.filter((v) => v.kind === "npc");
     const rare =
       mobs.length > 0 &&
-      mobs.every((m) => RARES.has(rank.get(m.id)) && chance('drop', m.id) < RARE_DROP) &&
-      named.some((v) => v.kind === 'object' && chance('object', v.id) >= SURE_OBJECT);
-    return rare ? named.filter((v) => v.kind !== 'npc') : value;
+      mobs.every((m) => RARES.has(rank.get(m.id)) && chance("drop", m.id) < RARE_DROP) &&
+      named.some((v) => v.kind === "object" && chance("object", v.id) >= SURE_OBJECT);
+    return rare ? named.filter((v) => v.kind !== "npc") : value;
   };
 }
 
@@ -480,7 +481,7 @@ const anyOf =
 export function itemPlacesOnFriendly(store, rows = storeRows(store)) {
   const key = (uiMapId, x, y) => `${uiMapId}:${Math.round(x * 10)}:${Math.round(y * 10)}`;
   const friendlyAt = new Map();
-  for (const r of rows('npc')) {
+  for (const r of rows("npc")) {
     const react = r.fields?.extra?.react;
     if (
       !(Array.isArray(react) && react[0] === 1 && react[1] === 1) ||
@@ -494,9 +495,9 @@ export function itemPlacesOnFriendly(store, rows = storeRows(store)) {
     }
   }
   const droppers = new Map(
-    rows('item').map((r) => [
+    rows("item").map((r) => [
       r.id,
-      new Set((r.fields?.sources ?? []).filter((x) => x.kind === 'drop').map((x) => x.id)),
+      new Set((r.fields?.sources ?? []).filter((x) => x.kind === "drop").map((x) => x.id)),
     ]),
   );
   return (_questId, field, override) => {
@@ -568,20 +569,20 @@ export function renderPlanLua(plans, { refreshedAt, barRoles, bestArmor, quests 
     ...(refreshedAt ? { refreshedAt } : {}),
   };
   return [
-    '-- Generated by tools/plan.mjs. Do not edit; rerun the tool.',
-    'local _, ns = ...',
+    "-- Generated by tools/plan.mjs. Do not edit; rerun the tool.",
+    "local _, ns = ...",
     `ns.GeneratedPlan = ${lua(generated)}`,
     ...(quests ? [`ns.GeneratedQuests = ${lua(quests)}`] : []),
-    '',
-  ].join('\n');
+    "",
+  ].join("\n");
 }
 
-const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
+const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
 
 /** { research, path, from: tracked|live }: the newer asOf of the tracked file and its live overlay (live wins a tie). */
 export function pickResearch(
   spec,
-  { repo = repoRoot, liveDir = join(repoRoot, 'data', 'live', 'research') } = {},
+  { repo = repoRoot, liveDir = join(repoRoot, "data", "live", "research") } = {},
 ) {
   const trackedPath = join(repo, spec.research);
   const tracked = readJson(trackedPath);
@@ -589,9 +590,9 @@ export function pickResearch(
   if (existsSync(livePath)) {
     const live = readJson(livePath);
     if (Date.parse(live.asOf) >= Date.parse(tracked.asOf))
-      return { research: live, path: livePath, from: 'live' };
+      return { research: live, path: livePath, from: "live" };
   }
-  return { research: tracked, path: trackedPath, from: 'tracked' };
+  return { research: tracked, path: trackedPath, from: "tracked" };
 }
 
 const PLAN_ROWS = String.raw`
@@ -603,8 +604,8 @@ end`;
 /** { refreshedAt, researchAsOf: { "classId:specId": asOf } } of the Plan.lua on disk, or null when there is none. */
 export async function readPlanFile(path) {
   if (!existsSync(path)) return null;
-  const source = readFileSync(path, 'utf8').replace(/^local _, ns = \.\.\.$/m, 'ns = {}');
-  const { __plan } = await readGlobals(`${source}\n${PLAN_ROWS}`, ['__plan']);
+  const source = readFileSync(path, "utf8").replace(/^local _, ns = \.\.\.$/m, "ns = {}");
+  const { __plan } = await readGlobals(`${source}\n${PLAN_ROWS}`, ["__plan"]);
   return {
     refreshedAt: __plan.refreshedAt,
     researchAsOf: Object.fromEntries((__plan.rows ?? []).map((r) => [r.key, r.asOf])),
@@ -626,16 +627,16 @@ function olderThanDisk(disk, plans) {
  * `dest` (temp file, then rename) unless it would be older: { plans, refused, quests: { count, counts } }.
  */
 export async function writePlan({
-  specsPath = join(repoRoot, 'data', 'specs.json'),
+  specsPath = join(repoRoot, "data", "specs.json"),
   repo = repoRoot,
   liveDir,
   now = () => new Date(),
-  dest = join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua'),
-  overridesPath = join(repo, 'data', 'overrides', 'quests.json'),
-  store = join(repo, 'data', 'forever', 'store'),
+  dest = join(addonRoot, "Tauracle", "Generated", "Plan.lua"),
+  overridesPath = join(repo, "data", "overrides", "quests.json"),
+  store = join(repo, "data", "forever", "store"),
 } = {}) {
-  const shared = readJsonIf(join(repo, 'data', 'research', 'shared-macros.json'));
-  const barRoles = readJsonIf(join(repo, 'data', 'research', 'bar-roles.json'));
+  const shared = readJsonIf(join(repo, "data", "research", "shared-macros.json"));
+  const barRoles = readJsonIf(join(repo, "data", "research", "bar-roles.json"));
   const plans = readJson(specsPath).specs.map((s) => {
     const picked = pickResearch(s, { repo, liveDir });
     return { ...buildPlan(s, picked.research, shared, barRoles?.items), from: picked.from };
@@ -648,8 +649,8 @@ export async function writePlan({
   const questSummary = { count: Object.keys(quests).length, counts };
   const refused = olderThanDisk(await readPlanFile(dest), plans);
   if (refused.length) return { plans, refused, quests: questSummary };
-  mkdirSync(join(dest, '..'), { recursive: true });
-  const bestArmor = readJsonIf(join(repo, 'data', 'research', 'best-armor.json'));
+  mkdirSync(join(dest, ".."), { recursive: true });
+  const bestArmor = readJsonIf(join(repo, "data", "research", "best-armor.json"));
   writeFileSync(
     `${dest}.tmp`,
     renderPlanLua(
@@ -662,7 +663,7 @@ export async function writePlan({
 }
 
 if (import.meta.main) {
-  const { values: cli } = parseArgs({ options: { overrides: { type: 'string' } } });
+  const { values: cli } = parseArgs({ options: { overrides: { type: "string" } } });
   const { plans, refused, quests } = await writePlan(
     cli.overrides ? { overridesPath: cli.overrides } : {},
   );
@@ -673,10 +674,10 @@ if (import.meta.main) {
   }
   for (const p of plans) {
     printLine(
-      `class=${p.scale.class} spec=${p.scale.spec} scale=${p.scale.name}${p.leveling ? ' leveling' : ''} talents=${p.talentBuild.length} research=${p.researchAsOf} from=${p.from}`,
+      `class=${p.scale.class} spec=${p.scale.spec} scale=${p.scale.name}${p.leveling ? " leveling" : ""} talents=${p.talentBuild.length} research=${p.researchAsOf} from=${p.from}`,
     );
   }
   printLine(
-    `quest-overrides quests=${quests.count} ${OVERRIDE_KINDS.map((k) => `${k}=${quests.counts[k]}`).join(' ')}`,
+    `quest-overrides quests=${quests.count} ${OVERRIDE_KINDS.map((k) => `${k}=${quests.counts[k]}`).join(" ")}`,
   );
 }

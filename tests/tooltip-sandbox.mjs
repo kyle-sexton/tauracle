@@ -1,11 +1,12 @@
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runTooltips } from '../tools/forever/tooltips.mjs';
-import { readLines } from './jsonl-files.mjs';
-import { tempDir } from './temp-dir.mjs';
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
-export const NETHER = 'https://nether.wowhead.com/forever/tooltip';
+import { runTooltips } from "../tools/forever/tooltips.mjs";
+import { readLines } from "./jsonl-files.mjs";
+import { tempDir } from "./temp-dir.mjs";
+
+export const NETHER = "https://nether.wowhead.com/forever/tooltip";
 const DAY = 86400000;
 
 export const npcBody = (id, label = `Npc ${id}`) =>
@@ -15,8 +16,8 @@ export const npcBody = (id, label = `Npc ${id}`) =>
   });
 
 export function tooltipSandbox(t, { pages = {}, script = {}, ...defaults } = {}) {
-  const dir = tempDir(t, 'tauracle-tooltips-');
-  let time = Date.parse('2026-12-04T12:00:00Z');
+  const dir = tempDir(t, "tauracle-tooltips-");
+  let time = Date.parse("2026-12-04T12:00:00Z");
   const calls = [];
   const sleeps = [];
   const lines = [];
@@ -27,23 +28,23 @@ export function tooltipSandbox(t, { pages = {}, script = {}, ...defaults } = {})
     if (queued?.length) return queued.shift();
     const body = pages[url];
     if (body === undefined) return { status: 404, text: '{"error":"Entity not found"}' };
-    const etag = `W/"${createHash('sha256').update(body).digest('hex').slice(0, 8)}:71091"`;
-    if (headers['If-None-Match'] === etag) return { status: 304, text: '', etag };
+    const etag = `W/"${createHash("sha256").update(body).digest("hex").slice(0, 8)}:71091"`;
+    if (headers["If-None-Match"] === etag) return { status: 304, text: "", etag };
     return { status: 200, text: body, etag };
   };
   const run = (opts) =>
     runTooltips({
-      types: ['npc'],
+      types: ["npc"],
       web: {
-        cacheRoot: join(dir, 'raw'),
-        rawCacheRoot: join(dir, 'raw', '.raw'),
-        ledgerPath: join(dir, 'refresh.json'),
+        cacheRoot: join(dir, "raw"),
+        rawCacheRoot: join(dir, "raw", ".raw"),
+        ledgerPath: join(dir, "refresh.json"),
         now: () => new Date(time),
         plain,
         limits: {},
       },
-      outRoot: join(dir, 'out'),
-      statePath: join(dir, 'state', 'wowhead-tooltip.json'),
+      outRoot: join(dir, "out"),
+      statePath: join(dir, "state", "wowhead-tooltip.json"),
       clock: () => time,
       sleep: async (ms) => {
         sleeps.push(ms);
@@ -53,7 +54,7 @@ export function tooltipSandbox(t, { pages = {}, script = {}, ...defaults } = {})
       ...defaults,
       ...opts,
     });
-  const out = (f) => join(dir, 'out', 'wowhead-tooltip', f);
+  const out = (f) => join(dir, "out", "wowhead-tooltip", f);
   return {
     dir,
     calls,
@@ -62,8 +63,8 @@ export function tooltipSandbox(t, { pages = {}, script = {}, ...defaults } = {})
     pages,
     run,
     out,
-    records: () => readLines(out('npc.jsonl')),
-    npcManifest: () => JSON.parse(readFileSync(out('manifest.json'), 'utf8')).types.npc,
+    records: () => readLines(out("npc.jsonl")),
+    npcManifest: () => JSON.parse(readFileSync(out("manifest.json"), "utf8")).types.npc,
     advanceDays: (d) => {
       time += d * DAY;
     },

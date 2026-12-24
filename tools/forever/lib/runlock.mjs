@@ -10,14 +10,15 @@
 // that fails is logged and the lock is taken.
 //
 // A blocked runner logs `skipped: another run holds the lock (pid N, since T)` and exits 0 (blockedLine).
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { repoRoot } from '../../config.mjs';
-import { printLine } from '../../print.mjs';
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
-export const LOCK_ENV = 'TAURACLE_RUN_LOCK';
-const LOCK_PATH = join(repoRoot, 'data', 'forever', 'state', 'run.lock');
+import { repoRoot } from "../../config.mjs";
+import { printLine } from "../../print.mjs";
+
+export const LOCK_ENV = "TAURACLE_RUN_LOCK";
+const LOCK_PATH = join(repoRoot, "data", "forever", "state", "run.lock");
 /** A command line that runs one of the long Forever runners. */
 export const RUNNER = /tools[\\/](?:forever[\\/]|forever\.mjs\b|consensus\.mjs\b)/i;
 
@@ -26,16 +27,16 @@ export function pidAlive(pid) {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return error.code === 'EPERM';
+    return error.code === "EPERM";
   }
 }
 
 function listNodeProcesses() {
-  if (process.platform === 'win32') {
+  if (process.platform === "win32") {
     const ps =
       "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | ForEach-Object { '{0}|{1}|{2}' -f $_.ProcessId, $(if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') } else { '' }), $_.CommandLine }";
-    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
-      encoding: 'utf8',
+    const out = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], {
+      encoding: "utf8",
       timeout: 60000,
       windowsHide: true,
     });
@@ -43,13 +44,13 @@ function listNodeProcesses() {
       .split(/\r?\n/)
       .filter(Boolean)
       .map((line) => {
-        const [pid, since, ...cmd] = line.split('|');
-        return { pid: Number(pid), since: since || null, cmd: cmd.join('|') };
+        const [pid, since, ...cmd] = line.split("|");
+        return { pid: Number(pid), since: since || null, cmd: cmd.join("|") };
       });
   }
-  const out = execFileSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8', timeout: 60000 });
+  const out = execFileSync("ps", ["-eo", "pid=,args="], { encoding: "utf8", timeout: 60000 });
   return out
-    .split('\n')
+    .split("\n")
     .map((l) => /^\s*(\d+)\s+(.*)$/.exec(l))
     .filter(Boolean)
     .filter((m) => /\bnode\b/.test(m[2]))
@@ -76,11 +77,11 @@ export function holderAlive(pid, holder, list = listNodeProcesses) {
 
 /** The running runner processes other than `pid`, from list(). */
 export const scanRunners = ({ pid = process.pid, list = listNodeProcesses } = {}) =>
-  list().filter((p) => p.pid !== pid && RUNNER.test(p.cmd ?? ''));
+  list().filter((p) => p.pid !== pid && RUNNER.test(p.cmd ?? ""));
 
 const readHolder = (path) => {
   try {
-    const text = readFileSync(path, 'utf8').trim();
+    const text = readFileSync(path, "utf8").trim();
     if (/^\d+$/.test(text)) return { pid: Number(text), startedAt: null };
     return JSON.parse(text);
   } catch {
@@ -116,7 +117,7 @@ export function takeSharedLock(options = {}) {
       if (holder?.pid && holder.pid !== pid && alive(holder.pid, holder))
         return {
           ok: false,
-          holder: { pid: holder.pid, since: holder.startedAt ?? null, cmd: holder.argv?.join(' ') },
+          holder: { pid: holder.pid, since: holder.startedAt ?? null, cmd: holder.argv?.join(" ") },
         };
       rmSync(path, { force: true });
     }
@@ -134,9 +135,9 @@ export function takeSharedLock(options = {}) {
       };
     try {
       const text = `${JSON.stringify({ pid, startedAt: now().toISOString(), argv })}\n`;
-      writeFileSync(path, text, { flag: 'wx' });
+      writeFileSync(path, text, { flag: "wx" });
     } catch (error) {
-      if (error.code === 'EEXIST') continue;
+      if (error.code === "EEXIST") continue;
       throw error;
     }
     env[LOCK_ENV] = String(pid);
@@ -155,7 +156,7 @@ export function takeSharedLock(options = {}) {
 
 /** The line a blocked runner logs. */
 export const blockedLine = (holder) =>
-  `skipped: another run holds the lock (pid ${holder.pid ?? 'unknown'}, since ${holder.since ?? 'unknown'})`;
+  `skipped: another run holds the lock (pid ${holder.pid ?? "unknown"}, since ${holder.since ?? "unknown"})`;
 
 /**
  * Runs body() under the lock, or logs blockedLine and resolves 0 without running it. Resolves body's result.

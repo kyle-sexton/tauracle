@@ -11,19 +11,20 @@
  * unchanged is not rewritten; map files left directly in --out by the single-folder layout are removed.
  * --compare prints, per field, how the headless rows differ from an in-game dump (tools/snapshot.mjs --all).
  */
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { isDeepStrictEqual, parseArgs } from 'node:util';
-import { inflateRawSync, inflateSync } from 'node:zlib';
-import { addonRoot, loadConfig, repoRoot, tocInterface } from './config.mjs';
-import { tocMetadata } from './forever/extract/lib.mjs';
-import { createEngine, globalAsJson } from './lua.mjs';
-import { byCodeUnit } from './order.mjs';
-import { printLine } from './print.mjs';
-import { FACTIONS, questDataDir } from './route.mjs';
-import { questRows, writeQuestData } from './snapshot.mjs';
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { isDeepStrictEqual, parseArgs } from "node:util";
+import { inflateRawSync, inflateSync } from "node:zlib";
 
-const TOC = 'QuestieDB_Forever.toc';
+import { addonRoot, loadConfig, repoRoot, tocInterface } from "./config.mjs";
+import { tocMetadata } from "./forever/extract/lib.mjs";
+import { createEngine, globalAsJson } from "./lua.mjs";
+import { byCodeUnit } from "./order.mjs";
+import { printLine } from "./print.mjs";
+import { FACTIONS, questDataDir } from "./route.mjs";
+import { questRows, writeQuestData } from "./snapshot.mjs";
+
+const TOC = "QuestieDB_Forever.toc";
 
 /**
  * The WoW API QuestieDB reads while it loads, as headless stand-ins. GetBuildInfo answers as the client of the
@@ -152,8 +153,8 @@ end })
 `;
 
 const luaString = (s) => {
-  let eq = '';
-  while (s.includes(`]${eq}]`)) eq += '=';
+  let eq = "";
+  while (s.includes(`]${eq}]`)) eq += "=";
   return `[${eq}[${s}]${eq}]`;
 };
 
@@ -162,12 +163,12 @@ export const tocFiles = (toc) =>
   toc
     .split(/\r?\n/)
     .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith('#'))
-    .map((l) => l.replaceAll('\\', '/'));
+    .filter((l) => l && !l.startsWith("#"))
+    .map((l) => l.replaceAll("\\", "/"));
 
 export async function run(lua, file, name, ...args) {
   await lua.doString(
-    `assert(load(${luaString(readFileSync(file, 'utf8'))}, ${luaString(`@${name}`)}))(${args.join(', ')})`,
+    `assert(load(${luaString(readFileSync(file, "utf8"))}, ${luaString(`@${name}`)}))(${args.join(", ")})`,
   );
 }
 
@@ -175,23 +176,23 @@ export async function run(lua, file, name, ...args) {
 export async function stubEngine({
   metadata = () => undefined,
   faction = FACTIONS[0],
-  className = 'DRUID',
+  className = "DRUID",
 } = {}) {
   const lua = await createEngine();
-  lua.global.set('__metadata', metadata);
-  lua.global.set('__inflate', (hex) => {
-    const bytes = Buffer.from(hex, 'hex');
+  lua.global.set("__metadata", metadata);
+  lua.global.set("__inflate", (hex) => {
+    const bytes = Buffer.from(hex, "hex");
     let raw;
     try {
       raw = inflateSync(bytes);
     } catch {
       raw = inflateRawSync(bytes);
     }
-    return raw.toString('hex');
+    return raw.toString("hex");
   });
-  lua.global.set('__interface', tocInterface());
-  lua.global.set('__faction', faction);
-  lua.global.set('__class', className);
+  lua.global.set("__interface", tocInterface());
+  lua.global.set("__faction", faction);
+  lua.global.set("__class", className);
   await lua.doString(STUBS);
   return lua;
 }
@@ -203,33 +204,33 @@ export async function stubEngine({
  */
 /** The installed QuestieDB's toc Version, or null. */
 export const questieVersion = (addonsDir) =>
-  tocMetadata(readFileSync(join(addonsDir, 'QuestieDB', TOC), 'utf8')).get('Version') ?? null;
+  tocMetadata(readFileSync(join(addonsDir, "QuestieDB", TOC), "utf8")).get("Version") ?? null;
 
-export async function loadQuestieDB(addonsDir, { faction, className = 'DRUID' } = {}) {
+export async function loadQuestieDB(addonsDir, { faction, className = "DRUID" } = {}) {
   if (!FACTIONS.includes(faction))
-    throw new Error(`QuestieDB loads for one of ${FACTIONS.join(', ')}, not ${faction}`);
-  const dir = join(addonsDir, 'QuestieDB');
-  const toc = readFileSync(join(dir, TOC), 'utf8');
+    throw new Error(`QuestieDB loads for one of ${FACTIONS.join(", ")}, not ${faction}`);
+  const dir = join(addonsDir, "QuestieDB");
+  const toc = readFileSync(join(dir, TOC), "utf8");
   const meta = tocMetadata(toc);
   const lua = await stubEngine({
-    metadata: (addon, key) => (addon === 'QuestieDB' ? meta.get(key) : undefined),
+    metadata: (addon, key) => (addon === "QuestieDB" ? meta.get(key) : undefined),
     faction,
     className,
   });
-  await lua.doString('__questiedb = {}');
+  await lua.doString("__questiedb = {}");
   for (const file of tocFiles(toc))
-    await run(lua, join(dir, file), `QuestieDB/${file}`, '"QuestieDB"', '__questiedb');
-  await lua.doString('TauracleQuestieDB = LibQuestieDB');
-  const missing = await globalAsJson(lua, '__missing');
-  return { lua, build: meta.get('Version') ?? null, missing };
+    await run(lua, join(dir, file), `QuestieDB/${file}`, '"QuestieDB"', "__questiedb");
+  await lua.doString("TauracleQuestieDB = LibQuestieDB");
+  const missing = await globalAsJson(lua, "__missing");
+  return { lua, build: meta.get("Version") ?? null, missing };
 }
 
-export const TAURACLE_FILES = ['Core/Boot.lua', 'Core/ClientApi/Base.lua'];
+export const TAURACLE_FILES = ["Core/Boot.lua", "Core/ClientApi/Base.lua"];
 export const SOURCE_FILES = [
-  'Sources/Quests/Port.lua',
-  'Sources/QuestieDB/Adapter.lua',
-  'Sources/TauracleData/Adapter.lua',
-  'Features/Quests/Dump.lua',
+  "Sources/Quests/Port.lua",
+  "Sources/QuestieDB/Adapter.lua",
+  "Sources/TauracleData/Adapter.lua",
+  "Features/Quests/Dump.lua",
 ];
 
 const HOST = String.raw`
@@ -244,7 +245,7 @@ ns.Notices = { Say = function(_, text) __tauracle_said[#__tauracle_said + 1] = t
 ns.Events = { On = function() end }
 `;
 
-const questSources = (adapter, setup = '') => String.raw`
+const questSources = (adapter, setup = "") => String.raw`
 local ns = __tauracle
 ${setup}
 local port = ns.SourceAdapters.${adapter}.provides.QuestSource
@@ -260,15 +261,15 @@ end }
 async function loadTauracle(lua, { plan, dataAddon, dataFiles, sourceFiles, tauracleDir }) {
   const runTauracle = async (files) => {
     for (const file of files)
-      await run(lua, join(tauracleDir, file), `Tauracle/${file}`, '"Tauracle"', '__tauracle');
+      await run(lua, join(tauracleDir, file), `Tauracle/${file}`, '"Tauracle"', "__tauracle");
   };
-  await lua.doString('__tauracle = {}');
+  await lua.doString("__tauracle = {}");
   await runTauracle(TAURACLE_FILES);
   await lua.doString(HOST);
-  if (plan) await run(lua, plan, 'Tauracle/Generated/Plan.lua', '"Tauracle"', '__tauracle');
+  if (plan) await run(lua, plan, "Tauracle/Generated/Plan.lua", '"Tauracle"', "__tauracle");
   if (dataAddon)
     for (const file of dataFiles)
-      await run(lua, join(dataAddon, file), `Tauracle_Data/${file}`, '"Tauracle_Data"', '{}');
+      await run(lua, join(dataAddon, file), `Tauracle_Data/${file}`, '"Tauracle_Data"', "{}");
   await runTauracle(sourceFiles);
 }
 
@@ -280,16 +281,16 @@ async function loadTauracle(lua, { plan, dataAddon, dataFiles, sourceFiles, taur
  */
 export async function loadAdapter(
   lua,
-  { plan = null, dataAddon = null, tauracleDir = join(addonRoot, 'Tauracle') } = {},
+  { plan = null, dataAddon = null, tauracleDir = join(addonRoot, "Tauracle") } = {},
 ) {
   await loadTauracle(lua, {
     plan,
     dataAddon,
-    dataFiles: ['Begin.lua', 'Zones.lua', 'End.lua'],
+    dataFiles: ["Begin.lua", "Zones.lua", "End.lua"],
     sourceFiles: SOURCE_FILES,
     tauracleDir,
   });
-  await lua.doString(questSources('QuestieDB'));
+  await lua.doString(questSources("QuestieDB"));
 }
 
 const DRIVER = String.raw`
@@ -309,21 +310,21 @@ end
  */
 export async function headlessDump({
   addonsDir,
-  dataAddon = join(addonRoot, 'Tauracle_Data'),
+  dataAddon = join(addonRoot, "Tauracle_Data"),
   plan = null,
   faction,
   tauracleDir,
 }) {
-  if (!existsSync(join(dataAddon, 'Zones.lua')))
+  if (!existsSync(join(dataAddon, "Zones.lua")))
     throw Object.assign(new Error(`no zone table at ${dataAddon}: run node tools/data.mjs`), {
-      code: 'NO_ZONES',
+      code: "NO_ZONES",
     });
   const { lua, build, missing } = await loadQuestieDB(addonsDir, { faction });
   try {
     await loadAdapter(lua, { plan, dataAddon, tauracleDir });
     await lua.doString(DRIVER);
-    const dump = await globalAsJson(lua, 'TauracleDump');
-    const errors = await globalAsJson(lua, '__tauracle_errors');
+    const dump = await globalAsJson(lua, "TauracleDump");
+    const errors = await globalAsJson(lua, "__tauracle_errors");
     return { dump, build, missing, errors: Array.isArray(errors) ? errors : [] };
   } finally {
     lua.global.close();
@@ -388,40 +389,40 @@ end
 `;
 
 export async function tauracleDataRows({
-  dataAddon = join(addonRoot, 'Tauracle_Data'),
+  dataAddon = join(addonRoot, "Tauracle_Data"),
   faction,
-  tauracleDir = join(addonRoot, 'Tauracle'),
-  plan = join(tauracleDir, 'Generated', 'Plan.lua'),
+  tauracleDir = join(addonRoot, "Tauracle"),
+  plan = join(tauracleDir, "Generated", "Plan.lua"),
 }) {
-  for (const file of ['Zones.lua', 'Quests.lua']) {
+  for (const file of ["Zones.lua", "Quests.lua"]) {
     if (!existsSync(join(dataAddon, file)))
       throw Object.assign(new Error(`no ${file} at ${dataAddon}: run node tools/data.mjs`), {
-        code: 'NO_DATA',
+        code: "NO_DATA",
       });
   }
   if (!existsSync(plan))
-    throw Object.assign(new Error(`no ${plan}: run node tools/plan.mjs`), { code: 'NO_DATA' });
+    throw Object.assign(new Error(`no ${plan}: run node tools/plan.mjs`), { code: "NO_DATA" });
   const lua = await stubEngine({ faction });
   try {
     await loadTauracle(lua, {
       plan,
       dataAddon,
-      dataFiles: ['Begin.lua', 'Zones.lua', 'Quests.lua', 'End.lua'],
+      dataFiles: ["Begin.lua", "Zones.lua", "Quests.lua", "End.lua"],
       sourceFiles: [
-        'Sources/Quests/Port.lua',
-        'Sources/TauracleData/Adapter.lua',
-        'Sources/TauracleData/Quests.lua',
-        'Features/Quests/Dump.lua',
+        "Sources/Quests/Port.lua",
+        "Sources/TauracleData/Adapter.lua",
+        "Sources/TauracleData/Quests.lua",
+        "Features/Quests/Dump.lua",
       ],
       tauracleDir,
     });
     await lua.doString(
-      questSources('TauracleData', 'ns.ClientApi.PlayerFaction = function() return __faction end'),
+      questSources("TauracleData", "ns.ClientApi.PlayerFaction = function() return __faction end"),
     );
     await lua.doString(DRIVER);
     await lua.doString(GIVERS);
-    const dump = await globalAsJson(lua, 'TauracleDump');
-    const errors = await globalAsJson(lua, '__tauracle_errors');
+    const dump = await globalAsJson(lua, "TauracleDump");
+    const errors = await globalAsJson(lua, "__tauracle_errors");
     if (Array.isArray(errors) && errors.length)
       throw new Error(`the Tauracle_Data quest dump failed: ${errors[0]}`);
     return questRows(dump).sort((a, b) => `${a.uiMapId}.json`.localeCompare(`${b.uiMapId}.json`));
@@ -432,32 +433,32 @@ export async function tauracleDataRows({
 
 export const CAUSES = Object.freeze({
   float:
-    'a number differs below 1e-9: the last binary digit of a quotient as the client writes it to SavedVariables',
+    "a number differs below 1e-9: the last binary digit of a quotient as the client writes it to SavedVariables",
   order:
     "the same points in another order: pairs() over a spawn or waypoint table of several areas visits them in hash order, which differs between the client's Lua 5.1 and wasmoon's Lua 5.4",
 });
 const PRECISION = 1e9;
 
 const rounded = (v) =>
-  typeof v === 'number' && !Number.isInteger(v)
+  typeof v === "number" && !Number.isInteger(v)
     ? Math.round(v * PRECISION) / PRECISION
     : Array.isArray(v)
       ? v.map(rounded)
-      : v && typeof v === 'object'
+      : v && typeof v === "object"
         ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, rounded(x)]))
         : v;
 const isPlaced = (x) =>
   x &&
-  typeof x === 'object' &&
+  typeof x === "object" &&
   !Array.isArray(x) &&
   Number.isFinite(x.uiMapId) &&
-  ('x' in x || 'points' in x);
+  ("x" in x || "points" in x);
 const unordered = (v) =>
   Array.isArray(v)
     ? v.length && v.every(isPlaced)
       ? v.map((x) => JSON.stringify(unordered(x))).sort()
       : v.map(unordered)
-    : v && typeof v === 'object'
+    : v && typeof v === "object"
       ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unordered(x)]))
       : v;
 
@@ -466,8 +467,8 @@ export function difference(a, b) {
   if (isDeepStrictEqual(a, b)) return null;
   const ra = rounded(a);
   const rb = rounded(b);
-  if (isDeepStrictEqual(ra, rb)) return 'float';
-  return isDeepStrictEqual(unordered(ra), unordered(rb)) ? 'order' : 'value';
+  if (isDeepStrictEqual(ra, rb)) return "float";
+  return isDeepStrictEqual(unordered(ra), unordered(rb)) ? "order" : "value";
 }
 
 const mapFiles = (dir) =>
@@ -488,12 +489,12 @@ export function compareQuestDirs(actualDir, expectedDir) {
     ...actualMaps.filter((f) => !expectedMaps.includes(f)),
     ...expectedMaps.filter((f) => !actualMaps.includes(f)),
   ])
-    result.unexplained.push({ map, kind: 'map' });
+    result.unexplained.push({ map, kind: "map" });
   for (const map of actualMaps.filter((f) => expectedMaps.includes(f))) {
     result.maps += 1;
-    const actual = JSON.parse(readFileSync(join(actualDir, map), 'utf8'));
-    const expected = JSON.parse(readFileSync(join(expectedDir, map), 'utf8'));
-    for (const kind of ['quests', 'npcs']) {
+    const actual = JSON.parse(readFileSync(join(actualDir, map), "utf8"));
+    const expected = JSON.parse(readFileSync(join(expectedDir, map), "utf8"));
+    for (const kind of ["quests", "npcs"]) {
       const rows = new Map((expected[kind] ?? []).map((r) => [r.id, r]));
       const ids = (actual[kind] ?? []).map((r) => r.id);
       for (const id of [
@@ -507,7 +508,7 @@ export function compareQuestDirs(actualDir, expectedDir) {
           [...rows.keys()].filter((id) => ids.includes(id)),
         )
       )
-        result.unexplained.push({ map, kind, field: '(row order)' });
+        result.unexplained.push({ map, kind, field: "(row order)" });
       for (const a of actual[kind] ?? []) {
         const e = rows.get(a.id);
         if (!e) continue;
@@ -515,7 +516,7 @@ export function compareQuestDirs(actualDir, expectedDir) {
         for (const field of new Set([...Object.keys(a), ...Object.keys(e)])) {
           const how = difference(a[field], e[field]);
           if (!how) continue;
-          if (how === 'value') {
+          if (how === "value") {
             result.unexplained.push({
               map,
               kind,
@@ -539,15 +540,15 @@ export function compareQuestDirs(actualDir, expectedDir) {
 if (import.meta.main) {
   const { values } = parseArgs({
     options: {
-      faction: { type: 'string' },
-      out: { type: 'string' },
-      addons: { type: 'string' },
-      'data-addon': { type: 'string' },
-      plan: { type: 'string' },
-      compare: { type: 'string' },
+      faction: { type: "string" },
+      out: { type: "string" },
+      addons: { type: "string" },
+      "data-addon": { type: "string" },
+      plan: { type: "string" },
+      compare: { type: "string" },
     },
   });
-  const out = resolve(values.out ?? join(repoRoot, 'data', 'quests'));
+  const out = resolve(values.out ?? join(repoRoot, "data", "quests"));
   if (values.compare) {
     const r = compareQuestDirs(out, resolve(values.compare));
     printLine(`maps=${r.maps} rows=${r.rows} unexplained=${r.unexplained.length}`);
@@ -557,15 +558,15 @@ if (import.meta.main) {
       printLine(`unexplained ${JSON.stringify(d).slice(0, 400)}`);
     if (r.unexplained.length) process.exitCode = 1;
   } else {
-    const addonsDir = values.addons ?? join(loadConfig().wowRoot, 'Interface', 'AddOns');
+    const addonsDir = values.addons ?? join(loadConfig().wowRoot, "Interface", "AddOns");
     if (values.faction && !FACTIONS.includes(values.faction))
-      throw new Error(`--faction is one of ${FACTIONS.join(', ')}`);
+      throw new Error(`--faction is one of ${FACTIONS.join(", ")}`);
     for (const faction of values.faction ? [values.faction] : FACTIONS) {
       const started = Date.now();
       const dir = questDataDir(out, faction);
       const { dump, build, missing, errors } = await headlessDump({
         addonsDir,
-        dataAddon: values['data-addon'] ? resolve(values['data-addon']) : undefined,
+        dataAddon: values["data-addon"] ? resolve(values["data-addon"]) : undefined,
         plan: values.plan ? resolve(values.plan) : null,
         faction,
       });
@@ -574,7 +575,7 @@ if (import.meta.main) {
         `questiedb=${build} faction=${faction} maps=${written.length} quests=${Object.keys(dump.quests ?? {}).length} npcs=${Object.keys(dump.npcs ?? {}).length} errors=${errors.length} ms=${Date.now() - started} out=${dir}`,
       );
       if (Object.keys(missing).length)
-        printLine(`unstubbed globals read: ${Object.keys(missing).sort(byCodeUnit).join(', ')}`);
+        printLine(`unstubbed globals read: ${Object.keys(missing).sort(byCodeUnit).join(", ")}`);
       for (const e of errors) console.error(`error ${e}`);
       if (errors.length) process.exitCode = 1;
     }

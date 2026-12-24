@@ -24,42 +24,43 @@
 // spending a credit twice. --dry-run reads the cache only and writes nothing.
 // tools/forever.mjs --daily reads every list page once a day (--max-age 0.5) to see what is new or changed. Takes the
 // shared run lock (lib/runlock.mjs); a blocked run logs that and exits 0.
-import { join } from 'node:path';
-import { parseArgs } from 'node:util';
-import { repoRoot } from '../config.mjs';
-import { printLine } from '../print.mjs';
-import { fetchPage, liveOptions, rawBody } from '../web.mjs';
-import { foreverRoot } from './build.mjs';
-import { typed } from './lib/jsonl.mjs';
-import { jsonlText, listRecord, parseListPage, readJson, writeAtomic } from './lib/wowhead.mjs';
-import { withRunLock } from './lib/runlock.mjs';
+import { join } from "node:path";
+import { parseArgs } from "node:util";
 
-const SOURCE = 'wowhead-list';
+import { repoRoot } from "../config.mjs";
+import { printLine } from "../print.mjs";
+import { fetchPage, liveOptions, rawBody } from "../web.mjs";
+import { foreverRoot } from "./build.mjs";
+import { typed } from "./lib/jsonl.mjs";
+import { withRunLock } from "./lib/runlock.mjs";
+import { jsonlText, listRecord, parseListPage, readJson, writeAtomic } from "./lib/wowhead.mjs";
+
+const SOURCE = "wowhead-list";
 export const CAP = 1000;
 const TARGET = 750;
-const BASE = 'https://www.wowhead.com/forever';
+const BASE = "https://www.wowhead.com/forever";
 export const TYPES = {
-  item: { path: 'items', idCriterion: 151 },
-  npc: { path: 'npcs', idCriterion: 37 },
-  object: { path: 'objects', idCriterion: 15 },
-  quest: { path: 'quests', idCriterion: 30 },
-  spell: { path: 'spells', idCriterion: 14 },
-  zone: { path: 'zones', idCriterion: null },
-  faction: { path: 'factions', idCriterion: null },
-  itemset: { path: 'item-sets', idCriterion: 2 },
+  item: { path: "items", idCriterion: 151 },
+  npc: { path: "npcs", idCriterion: 37 },
+  object: { path: "objects", idCriterion: 15 },
+  quest: { path: "quests", idCriterion: 30 },
+  spell: { path: "spells", idCriterion: 14 },
+  zone: { path: "zones", idCriterion: null },
+  faction: { path: "factions", idCriterion: null },
+  itemset: { path: "item-sets", idCriterion: 2 },
 };
 /** Errors that end the whole run: a spent budget or credit limit, not a fault of one slice. */
 const STOPS = new Set([
-  'BUDGET',
-  'FLOOR',
-  'DAILY_CAP',
-  'RESEARCH_BUDGET',
-  'CREDIT_CHECK',
-  'CACHE_MISS',
+  "BUDGET",
+  "FLOOR",
+  "DAILY_CAP",
+  "RESEARCH_BUDGET",
+  "CREDIT_CHECK",
+  "CACHE_MISS",
 ]);
 
 /** Whether an error ends the whole run rather than one slice. */
-const endsRun = (error) => STOPS.has(error.code) || error.code === 'FILTER_MISMATCH';
+const endsRun = (error) => STOPS.has(error.code) || error.code === "FILTER_MISMATCH";
 
 /** The id range of the unfiltered list. */
 const ROOT = Object.freeze({ lo: 0, hi: null });
@@ -75,7 +76,7 @@ function sliceUrl(type, r) {
   const { path, idCriterion } = TYPES[type];
   const f = sliceFilters(idCriterion, r);
   if (!f.length) return `${BASE}/${path}`;
-  return `${BASE}/${path}?filter=${f.map((x) => x.id).join(':')};${f.map((x) => x.select).join(':')};${f.map((x) => x.value).join(':')}`;
+  return `${BASE}/${path}?filter=${f.map((x) => x.id).join(":")};${f.map((x) => x.select).join(":")};${f.map((x) => x.value).join(":")}`;
 }
 
 function splitRange(r, rows, total) {
@@ -92,8 +93,8 @@ function splitRange(r, rows, total) {
   if (!cuts.length) {
     if (r.hi === null || r.hi - r.lo < 2)
       throw typed(
-        'UNSPLITTABLE',
-        `slice ${r.lo}-${r.hi ?? ''} lists ${total} rows and cannot be split`,
+        "UNSPLITTABLE",
+        `slice ${r.lo}-${r.hi ?? ""} lists ${total} rows and cannot be split`,
       );
     cuts.push(Math.floor((r.lo + r.hi) / 2));
   }
@@ -112,10 +113,10 @@ async function readSlice(type, r, fetchList) {
   const { html, via } = await fetchList(url);
   const page = parseListPage(html, path);
   if (!sameFilters(page.activeFilters, sliceFilters(idCriterion, r)))
-    throw typed('FILTER_MISMATCH', `${url} shows filters ${JSON.stringify(page.activeFilters)}`);
+    throw typed("FILTER_MISMATCH", `${url} shows filters ${JSON.stringify(page.activeFilters)}`);
   const outside = page.rows.find((row) => row.id < r.lo || (r.hi !== null && row.id >= r.hi));
   if (outside)
-    throw typed('FILTER_MISMATCH', `${url} lists id ${outside.id} outside ${r.lo}-${r.hi ?? ''}`);
+    throw typed("FILTER_MISMATCH", `${url} lists id ${outside.id} outside ${r.lo}-${r.hi ?? ""}`);
   return { ...r, total: page.total, truncated: page.truncated, rows: page.rows, via, url };
 }
 
@@ -140,7 +141,7 @@ export async function collectType(type, { fetchList, stored = null, ids = null, 
   const expected = root.total;
   let queue = [];
   if (capped(root)) {
-    if (idCriterion === null) failed.push({ id: null, slice: root.url, code: 'NO_ID_FILTER' });
+    if (idCriterion === null) failed.push({ id: null, slice: root.url, code: "NO_ID_FILTER" });
     else if (
       !ids &&
       stored?.length &&
@@ -157,7 +158,7 @@ export async function collectType(type, { fetchList, stored = null, ids = null, 
     log(
       `progress ${type} done=${rows.size}/${expected} via=${Object.entries(via)
         .map(([k, v]) => `${k}:${v}`)
-        .join(',')} failed=${failed.length} slice=${s.lo}-${s.hi ?? ''} total=${s.total}`,
+        .join(",")} failed=${failed.length} slice=${s.lo}-${s.hi ?? ""} total=${s.total}`,
     );
   };
   if (!queue.length) take(root);
@@ -169,9 +170,9 @@ export async function collectType(type, { fetchList, stored = null, ids = null, 
     } catch (error) {
       if (endsRun(error))
         throw Object.assign(error, { partial: { expected, leaves, rows, failed, via } });
-      failed.push({ id: null, slice: sliceUrl(type, r), code: error.code ?? 'PARSE' });
+      failed.push({ id: null, slice: sliceUrl(type, r), code: error.code ?? "PARSE" });
       log(
-        `slice-failed ${type} slice=${r.lo}-${r.hi ?? ''} code=${error.code ?? 'PARSE'} reason="${error.message}"`,
+        `slice-failed ${type} slice=${r.lo}-${r.hi ?? ""} code=${error.code ?? "PARSE"} reason="${error.message}"`,
       );
       continue;
     }
@@ -197,18 +198,18 @@ export async function collectType(type, { fetchList, stored = null, ids = null, 
  * network fetch; at most `max` of those run (then BUDGET). dryRun reads the cache only (CACHE_MISS).
  */
 export function listFetcher(opts, { max = Number.POSITIVE_INFINITY, dryRun = false } = {}) {
-  if (!(max >= 0)) throw new Error('--max takes the number of network fetches allowed');
+  if (!(max >= 0)) throw new Error("--max takes the number of network fetches allowed");
   const spent = { network: 0, firecrawl: 0 };
   const fetchList = async (url) => {
     const page = await fetchPage(url, { ...opts, raw: true, cacheOnly: true }).catch((e) =>
-      e.code === 'CACHE_MISS' ? null : Promise.reject(e),
+      e.code === "CACHE_MISS" ? null : Promise.reject(e),
     );
     if (page) return { html: rawBody(page.text), via: page.via };
-    if (dryRun) throw typed('CACHE_MISS', `${url} is not cached (dry run)`);
-    if (spent.network >= max) throw typed('BUDGET', `--max ${max} network fetches spent`);
+    if (dryRun) throw typed("CACHE_MISS", `${url} is not cached (dry run)`);
+    if (spent.network >= max) throw typed("BUDGET", `--max ${max} network fetches spent`);
     spent.network += 1;
     const fresh = await fetchPage(url, { ...opts, raw: true });
-    if (fresh.via === 'firecrawl') spent.firecrawl += 1;
+    if (fresh.via === "firecrawl") spent.firecrawl += 1;
     return { html: rawBody(fresh.text), via: fresh.via };
   };
   return Object.assign(fetchList, { spent });
@@ -227,9 +228,9 @@ export async function runLists({
   dryRun = false,
   log = printLine,
 }) {
-  const outPath = join(outDir, 'out', SOURCE);
-  const statePath = join(outDir, 'state', `${SOURCE}.json`);
-  const manifestPath = join(outPath, 'manifest.json');
+  const outPath = join(outDir, "out", SOURCE);
+  const statePath = join(outDir, "state", `${SOURCE}.json`);
+  const manifestPath = join(outPath, "manifest.json");
   const state = readJson(statePath, { types: {} });
   const manifest = readJson(manifestPath, { source: SOURCE, build: null, ranAt: null, types: {} });
   const results = {};
@@ -241,13 +242,13 @@ export async function runLists({
     } catch (error) {
       if (!endsRun(error)) {
         log(
-          `failed ${type} code=${error.code ?? 'PARSE'} reason="${error.message}" (the unfiltered list page could not be read)`,
+          `failed ${type} code=${error.code ?? "PARSE"} reason="${error.message}" (the unfiltered list page could not be read)`,
         );
         continue;
       }
       stopped = error.code;
       log(
-        `stopped ${type} code=${error.code} reason="${error.message}" done=${error.partial?.rows.size ?? 0}/${error.partial?.expected ?? '?'}`,
+        `stopped ${type} code=${error.code} reason="${error.message}" done=${error.partial?.rows.size ?? 0}/${error.partial?.expected ?? "?"}`,
       );
       break;
     }
@@ -289,43 +290,43 @@ if (import.meta.main) {
   await withRunLock(async () => {
     const { values } = parseArgs({
       options: {
-        type: { type: 'string' },
-        ids: { type: 'string' },
-        'dry-run': { type: 'boolean', default: false },
-        max: { type: 'string' },
-        'max-age': { type: 'string', default: '7' },
-        config: { type: 'string' },
-        out: { type: 'string' },
+        type: { type: "string" },
+        ids: { type: "string" },
+        "dry-run": { type: "boolean", default: false },
+        max: { type: "string" },
+        "max-age": { type: "string", default: "7" },
+        config: { type: "string" },
+        out: { type: "string" },
       },
     });
-    const configPath = values.config ?? join(repoRoot, 'tauracle.config.json');
+    const configPath = values.config ?? join(repoRoot, "tauracle.config.json");
     const config = readJson(configPath, {});
     const outDir = values.out ?? foreverRoot;
     const types = values.type ? [values.type] : Object.keys(TYPES);
     for (const t of types)
-      if (!TYPES[t]) throw new Error(`--type must be one of ${Object.keys(TYPES).join(', ')}`);
+      if (!TYPES[t]) throw new Error(`--type must be one of ${Object.keys(TYPES).join(", ")}`);
     const range = values.ids && /^(\d+)-(\d+)$/.exec(values.ids);
-    if (values.ids && !range) throw new Error('--ids must be a-b');
+    if (values.ids && !range) throw new Error("--ids must be a-b");
     const ids = range ? { lo: Number(range[1]), hi: Number(range[2]) + 1 } : null;
     const opts = {
       ...liveOptions(config),
-      rawCacheRoot: join(outDir, 'raw', SOURCE),
-      budget: 'daily',
-      maxAgeDays: Number(values['max-age']),
+      rawCacheRoot: join(outDir, "raw", SOURCE),
+      budget: "daily",
+      maxAgeDays: Number(values["max-age"]),
     };
     const fetchList = listFetcher(opts, {
       max: values.max === undefined ? Number.POSITIVE_INFINITY : Number(values.max),
-      dryRun: values['dry-run'],
+      dryRun: values["dry-run"],
     });
     const { stopped } = await runLists({
       types,
       fetchList,
       outDir,
       ids,
-      dryRun: values['dry-run'],
+      dryRun: values["dry-run"],
     });
     printLine(
-      `done ${SOURCE} types=${types.length} stopped=${stopped ?? 'no'} network=${fetchList.spent.network} credits=${fetchList.spent.firecrawl}`,
+      `done ${SOURCE} types=${types.length} stopped=${stopped ?? "no"} network=${fetchList.spent.network} credits=${fetchList.spent.firecrawl}`,
     );
     if (stopped) process.exitCode = 1;
   });

@@ -1,12 +1,13 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { areaMap } from '../../consensus.mjs';
-import { globalAsJson } from '../../lua.mjs';
-import { loadAdapter, loadQuestieDB } from '../../questie.mjs';
-import { FACTIONS } from '../../route.mjs';
-import { questiePolicy } from '../../vendor.mjs';
-import { factionFields, fromQuestie } from '../normalize.mjs';
-import { typed } from '../lib/jsonl.mjs';
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { areaMap } from "../../consensus.mjs";
+import { globalAsJson } from "../../lua.mjs";
+import { loadAdapter, loadQuestieDB } from "../../questie.mjs";
+import { FACTIONS } from "../../route.mjs";
+import { questiePolicy } from "../../vendor.mjs";
+import { typed } from "../lib/jsonl.mjs";
+import { factionFields, fromQuestie } from "../normalize.mjs";
 import {
   decodeCbor,
   decodeCompressed,
@@ -15,9 +16,9 @@ import {
   spotOf,
   storedValue,
   tocMetadata,
-} from './lib.mjs';
+} from "./lib.mjs";
 
-export const SOURCE = 'questie';
+export const SOURCE = "questie";
 
 const NPC = {
   name: 1,
@@ -51,7 +52,7 @@ const ITEM = {
   relatedQuests: 15,
   teachesSpell: 16,
 };
-const PREFIX = { npc: 'Npc', object: 'Object', item: 'Item' };
+const PREFIX = { npc: "Npc", object: "Object", item: "Item" };
 const TABLES = {
   npc: [NPC.spawns, NPC.questStarts, NPC.questEnds],
   object: [OBJECT.spawns, OBJECT.questStarts, OBJECT.questEnds],
@@ -89,7 +90,7 @@ export function questieSpawns(spawns, areas) {
 
 /** One QuestieDB entity row ({ <fieldIndex>: value }, scalar and table fields together) as contract fields. */
 export function entityFields(type, row, areas) {
-  if (type === 'npc') {
+  if (type === "npc") {
     return {
       name: row[NPC.name],
       level: row[NPC.maxLevel],
@@ -107,7 +108,7 @@ export function entityFields(type, row, areas) {
       },
     };
   }
-  if (type === 'object') {
+  if (type === "object") {
     return {
       name: row[OBJECT.name],
       spawns: questieSpawns(row[OBJECT.spawns], areas),
@@ -140,7 +141,7 @@ export function entityFields(type, row, areas) {
   };
 }
 
-const decodeRow = (text) => decodeCbor(Buffer.from(text, 'base64'));
+const decodeRow = (text) => decodeCbor(Buffer.from(text, "base64"));
 
 /**
  * QuestieDB's baked npc, object and item rows (the X-<Entity>-* metadata of its Forever TOC) as { npc, object, item }
@@ -152,7 +153,7 @@ export function bakedEntities(toc, areas) {
   const out = {};
   for (const [type, prefix] of Object.entries(PREFIX)) {
     const header = storedValue(meta, `X-${prefix}-IDS`);
-    if (header === undefined) throw typed('NO_IDS', `QuestieDB TOC has no X-${prefix}-IDS`);
+    if (header === undefined) throw typed("NO_IDS", `QuestieDB TOC has no X-${prefix}-IDS`);
     out[type] = luaList(decodeCompressed(header)).map((id) => {
       const scalar = storedValue(meta, `X-${prefix}-${id}-S`);
       const row = scalar === undefined ? {} : decodeRow(scalar);
@@ -172,9 +173,9 @@ async function factionQuests(addonsDir, faction) {
   try {
     await loadAdapter(lua);
     await lua.doString(
-      '__quests = {} for _, id in ipairs(LibQuestieDB.Quest.GetAllIds()) do __quests[#__quests + 1] = __tauracle_quests:Quest(id) end',
+      "__quests = {} for _, id in ipairs(LibQuestieDB.Quest.GetAllIds()) do __quests[#__quests + 1] = __tauracle_quests:Quest(id) end",
     );
-    return new Map((await globalAsJson(lua, '__quests')).map((row) => [row.id, fromQuestie(row)]));
+    return new Map((await globalAsJson(lua, "__quests")).map((row) => [row.id, fromQuestie(row)]));
   } finally {
     lua.global.close();
   }
@@ -206,7 +207,7 @@ export const zoneRecords = (areas) =>
 export function policyRecords(policy) {
   const quest = extraRecords();
   for (const [id, v] of Object.entries(policy.blacklist ?? {}))
-    quest.at(Number(id)).extra.hidden = v === 'map' ? 'map' : 'always';
+    quest.at(Number(id)).extra.hidden = v === "map" ? "map" : "always";
   for (const [id, tag] of Object.entries(policy.tags ?? {}))
     quest.at(Number(id)).extra.questTag = tag;
   for (const id of Object.keys(policy.autoDeny?.accept ?? {}))
@@ -217,7 +218,7 @@ export function policyRecords(policy) {
   for (const id of Object.keys(policy.autoDeny?.npcs ?? {}))
     npc.at(Number(id)).extra.autoDeny = true;
   const item = extraRecords();
-  for (const kind of ['food', 'drink'])
+  for (const kind of ["food", "drink"])
     for (const id of policy.supplies?.[kind] ?? []) item.at(id).extra.townsfolk = kind;
   return { quest: quest.records(), npc: npc.records(), item: item.records() };
 }
@@ -235,15 +236,15 @@ export function layExtras(base, extras) {
 
 /** { build, byType } for QuestieDB (baked rows, quests loaded headlessly) and Questie (policy) under the AddOns folder; a missing addon adds nothing. */
 export async function extract(addonsDir) {
-  const dbDir = join(addonsDir, 'QuestieDB');
-  const tocPath = join(dbDir, 'QuestieDB_Forever.toc');
+  const dbDir = join(addonsDir, "QuestieDB");
+  const tocPath = join(dbDir, "QuestieDB_Forever.toc");
   const byType = {};
   let build = null;
   if (existsSync(tocPath)) {
-    const toc = readFileSync(tocPath, 'utf8');
+    const toc = readFileSync(tocPath, "utf8");
     build = /^## Version:\s*(\S+)/m.exec(toc)?.[1] ?? null;
     const areas = areaMap(
-      readFileSync(join(dbDir, 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'),
+      readFileSync(join(dbDir, "support", "Forever", "Zones", "areaIdToUiMapId.lua"), "utf8"),
     );
     Object.assign(byType, bakedEntities(toc, areas), {
       zone: zoneRecords(areas),
@@ -251,9 +252,9 @@ export async function extract(addonsDir) {
     });
   }
   if (
-    existsSync(join(addonsDir, 'Questie', 'Database', 'Corrections', 'QuestieQuestBlacklist.lua'))
+    existsSync(join(addonsDir, "Questie", "Database", "Corrections", "QuestieQuestBlacklist.lua"))
   ) {
-    const policy = policyRecords(await questiePolicy(join(addonsDir, 'Questie')));
+    const policy = policyRecords(await questiePolicy(join(addonsDir, "Questie")));
     for (const [type, records] of Object.entries(policy))
       byType[type] = layExtras(byType[type] ?? [], records);
   }

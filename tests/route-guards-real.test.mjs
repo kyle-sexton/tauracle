@@ -1,14 +1,15 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { createEngine, globalAsJson } from '../tools/lua.mjs';
-import { toLua } from '../tools/route-audit.mjs';
-import { loadAddon, loadRoute, PORT_FILES, questsById } from './route-lua.mjs';
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
 
-const root = join(import.meta.dirname, '..');
+import { createEngine, globalAsJson } from "../tools/lua.mjs";
+import { toLua } from "../tools/route-audit.mjs";
+import { loadAddon, loadRoute, PORT_FILES, questsById } from "./route-lua.mjs";
+
+const root = join(import.meta.dirname, "..");
 const routeFile = (faction) => join(root, `addon/Tauracle_Route${faction}/Route.lua`);
-const questDir = (faction) => join(root, 'data/quests', faction);
+const questDir = (faction) => join(root, "data/quests", faction);
 const missing = (faction) => [routeFile(faction), questDir(faction)].filter((f) => !existsSync(f));
 
 const prerequisites = (faction) =>
@@ -81,19 +82,19 @@ async function walk(c) {
   if (!engines[faction]) {
     const lua = await createEngine();
     await loadAddon(lua, PORT_FILES);
-    await loadRoute(lua, readFileSync(routeFile(faction), 'utf8'));
+    await loadRoute(lua, readFileSync(routeFile(faction), "utf8"));
     await lua.doString(`__quests = ${toLua(prerequisites(faction))}`);
     engines[faction] = lua;
   }
   const lua = engines[faction];
   await lua.doString(`__case = ${toLua(c)}`);
   await lua.doString(WALK);
-  return globalAsJson(lua, '__result');
+  return globalAsJson(lua, "__result");
 }
 
-const horde = { skip: missing('Horde').length ? `missing ${missing('Horde').join(', ')}` : false };
+const horde = { skip: missing("Horde").length ? `missing ${missing("Horde").join(", ")}` : false };
 const alliance = {
-  skip: missing('Alliance').length ? `missing ${missing('Alliance').join(', ')}` : false,
+  skip: missing("Alliance").length ? `missing ${missing("Alliance").join(", ")}` : false,
 };
 
 test.after(() => {
@@ -101,324 +102,324 @@ test.after(() => {
 });
 
 test(
-  'a guard line filtered to Tauren Shamans leaves Sergra (turn in 844, accept 845) to everyone else',
+  "a guard line filtered to Tauren Shamans leaves Sergra (turn in 844, accept 845) to everyone else",
   horde,
   async () => {
     const orc = await walk({
-      faction: 'Horde',
-      class: 'WARRIOR',
-      race: 'Orc',
+      faction: "Horde",
+      class: "WARRIOR",
+      race: "Orc",
       level: 14,
-      mark: '12-17 The Barrens#39',
+      mark: "12-17 The Barrens#39",
       done: [842],
       inLog: [844],
       complete: [844],
     });
-    assert.equal(orc.upcoming[0], '12-17 The Barrens#39');
+    assert.equal(orc.upcoming[0], "12-17 The Barrens#39");
     const druid = await walk({
-      faction: 'Horde',
-      class: 'DRUID',
-      race: 'Tauren',
+      faction: "Horde",
+      class: "DRUID",
+      race: "Tauren",
       level: 14,
-      mark: '12-17 The Barrens#39',
+      mark: "12-17 The Barrens#39",
       inLog: [844],
       complete: [844],
     });
-    assert.equal(druid.upcoming[0], '12-17 The Barrens#39');
+    assert.equal(druid.upcoming[0], "12-17 The Barrens#39");
     const shaman = await walk({
-      faction: 'Horde',
-      class: 'SHAMAN',
-      race: 'Tauren',
+      faction: "Horde",
+      class: "SHAMAN",
+      race: "Tauren",
       level: 14,
-      mark: '12-17 The Barrens#39',
+      mark: "12-17 The Barrens#39",
       inLog: [844],
       complete: [844],
-      probe: ['12-17 The Barrens#39'],
+      probe: ["12-17 The Barrens#39"],
     });
     assert.equal(
-      shaman.applies['12-17 The Barrens#39'],
+      shaman.applies["12-17 The Barrens#39"],
       false,
-      'the guard still holds for a Tauren Shaman not on 842',
+      "the guard still holds for a Tauren Shaman not on 842",
     );
   },
 );
 
 test(
-  'isQuestAvailable keeps a step while its quest is not turned in, in the log or not',
+  "isQuestAvailable keeps a step while its quest is not turned in, in the log or not",
   alliance,
   async () => {
     const human = await walk({
-      faction: 'Alliance',
-      class: 'WARRIOR',
-      race: 'Human',
+      faction: "Alliance",
+      class: "WARRIOR",
+      race: "Human",
       level: 14,
-      mark: '13-15 Westfall#48',
+      mark: "13-15 Westfall#48",
       inLog: [9, 38, 103],
     });
-    assert.equal(human.upcoming[0], '13-15 Westfall#48');
+    assert.equal(human.upcoming[0], "13-15 Westfall#48");
   },
 );
 
 test(
-  'isQuestAvailable keeps the Coarse Thread step while The Chill of Death is in the log',
+  "isQuestAvailable keeps the Coarse Thread step while The Chill of Death is in the log",
   horde,
   async () => {
     const undead = await walk({
-      faction: 'Horde',
-      class: 'WARRIOR',
-      race: 'Scourge',
+      faction: "Horde",
+      class: "WARRIOR",
+      race: "Scourge",
       level: 8,
-      mark: '6-12 Tirisfal Glades#117',
+      mark: "6-12 Tirisfal Glades#117",
       inLog: [375],
     });
-    assert.equal(undead.upcoming[0], '6-12 Tirisfal Glades#117');
+    assert.equal(undead.upcoming[0], "6-12 Tirisfal Glades#117");
   },
 );
 
 test(
-  'a negative .complete id is the same quest: the Shimmering Flats objectives come before their turn-ins',
+  "a negative .complete id is the same quest: the Shimmering Flats objectives come before their turn-ins",
   horde,
   async () => {
     const druid = await walk({
-      faction: 'Horde',
-      class: 'DRUID',
-      race: 'Tauren',
+      faction: "Horde",
+      class: "DRUID",
+      race: "Tauren",
       level: 29,
-      mark: '26-30 Ashenvale / Thousand Needles#187',
+      mark: "26-30 Ashenvale / Thousand Needles#187",
       inLog: [1110, 1104, 1105],
     });
-    assert.equal(druid.upcoming[0], '26-30 Ashenvale / Thousand Needles#188');
+    assert.equal(druid.upcoming[0], "26-30 Ashenvale / Thousand Needles#188");
   },
 );
 
-test('.dungeon steps stay hidden and their .dungeon !X alternatives show', horde, async () => {
+test(".dungeon steps stay hidden and their .dungeon !X alternatives show", horde, async () => {
   const orc = await walk({
-    faction: 'Horde',
-    class: 'WARRIOR',
-    race: 'Orc',
+    faction: "Horde",
+    class: "WARRIOR",
+    race: "Orc",
     level: 12,
-    mark: '10-12 Durotar#80',
+    mark: "10-12 Durotar#80",
     inLog: [5726, 832],
     complete: [832],
-    probe: ['10-12 Durotar#81', '10-12 Durotar#82'],
+    probe: ["10-12 Durotar#81", "10-12 Durotar#82"],
   });
   assert.ok(
-    !['10-12 Durotar#80', '10-12 Durotar#81', '10-12 Durotar#82'].includes(orc.upcoming[0]),
+    !["10-12 Durotar#80", "10-12 Durotar#81", "10-12 Durotar#82"].includes(orc.upcoming[0]),
     `upcoming ${orc.upcoming[0]}`,
   );
-  assert.equal(orc.applies['10-12 Durotar#82'], false);
+  assert.equal(orc.applies["10-12 Durotar#82"], false);
   const shaman = await walk({
-    faction: 'Horde',
-    class: 'SHAMAN',
-    race: 'Orc',
+    faction: "Horde",
+    class: "SHAMAN",
+    race: "Orc",
     level: 11,
     inLog: [5726],
     complete: [5726],
-    probe: ['10-12 Durotar#60', '10-12 Durotar#61'],
+    probe: ["10-12 Durotar#60", "10-12 Durotar#61"],
   });
-  assert.equal(shaman.applies['10-12 Durotar#60'], false);
-  assert.equal(shaman.applies['10-12 Durotar#61'], true);
+  assert.equal(shaman.applies["10-12 Durotar#60"], false);
+  assert.equal(shaman.applies["10-12 Durotar#61"], true);
 });
 
 test(
-  '.group steps (the Piznik escort) are left to group play, which is off unless the player turns it on',
+  ".group steps (the Piznik escort) are left to group play, which is off unless the player turns it on",
   horde,
   async () => {
     const solo = await walk({
-      faction: 'Horde',
-      class: 'DRUID',
-      race: 'Tauren',
+      faction: "Horde",
+      class: "DRUID",
+      race: "Tauren",
       level: 20,
-      probe: ['17-22 Stonetalon/Barrens/Ashenvale#252', '17-22 Stonetalon/Barrens/Ashenvale#70'],
+      probe: ["17-22 Stonetalon/Barrens/Ashenvale#252", "17-22 Stonetalon/Barrens/Ashenvale#70"],
     });
-    assert.equal(solo.applies['17-22 Stonetalon/Barrens/Ashenvale#252'], false);
+    assert.equal(solo.applies["17-22 Stonetalon/Barrens/Ashenvale#252"], false);
     assert.equal(
-      solo.applies['17-22 Stonetalon/Barrens/Ashenvale#70'],
+      solo.applies["17-22 Stonetalon/Barrens/Ashenvale#70"],
       true,
-      'Bruuz is a group step for Rogues and Warriors only',
+      "Bruuz is a group step for Rogues and Warriors only",
     );
     const warrior = await walk({
-      faction: 'Horde',
-      class: 'WARRIOR',
-      race: 'Tauren',
+      faction: "Horde",
+      class: "WARRIOR",
+      race: "Tauren",
       level: 20,
-      probe: ['17-22 Stonetalon/Barrens/Ashenvale#70'],
+      probe: ["17-22 Stonetalon/Barrens/Ashenvale#70"],
     });
-    assert.equal(warrior.applies['17-22 Stonetalon/Barrens/Ashenvale#70'], false);
+    assert.equal(warrior.applies["17-22 Stonetalon/Barrens/Ashenvale#70"], false);
     const grouped = await walk({
-      faction: 'Horde',
-      class: 'DRUID',
-      race: 'Tauren',
+      faction: "Horde",
+      class: "DRUID",
+      race: "Tauren",
       level: 20,
       group: true,
-      probe: ['17-22 Stonetalon/Barrens/Ashenvale#252'],
+      probe: ["17-22 Stonetalon/Barrens/Ashenvale#252"],
     });
-    assert.equal(grouped.applies['17-22 Stonetalon/Barrens/Ashenvale#252'], true);
+    assert.equal(grouped.applies["17-22 Stonetalon/Barrens/Ashenvale#252"], true);
   },
 );
 
 test(
-  '.money and .skill skip a buy step the player cannot pay for and a profession quest he lacks the skill for',
+  ".money and .skill skip a buy step the player cannot pay for and a profession quest he lacks the skill for",
   horde,
   async () => {
     const poor = await walk({
-      faction: 'Horde',
-      class: 'MAGE',
-      race: 'Troll',
+      faction: "Horde",
+      class: "MAGE",
+      race: "Troll",
       level: 9,
-      mark: '6-10 Durotar#130',
+      mark: "6-10 Durotar#130",
       inLog: [825],
       money: 500,
     });
-    assert.notEqual(poor.upcoming[0], '6-10 Durotar#130');
+    assert.notEqual(poor.upcoming[0], "6-10 Durotar#130");
     const rich = await walk({
-      faction: 'Horde',
-      class: 'MAGE',
-      race: 'Troll',
+      faction: "Horde",
+      class: "MAGE",
+      race: "Troll",
       level: 9,
-      mark: '6-10 Durotar#130',
+      mark: "6-10 Durotar#130",
       inLog: [825],
       money: 100000,
     });
-    assert.equal(rich.upcoming[0], '6-10 Durotar#130');
+    assert.equal(rich.upcoming[0], "6-10 Durotar#130");
     const druid = await walk({
-      faction: 'Horde',
-      class: 'DRUID',
-      race: 'Tauren',
+      faction: "Horde",
+      class: "DRUID",
+      race: "Tauren",
       level: 11,
-      mark: '6-12 Mulgore#209',
+      mark: "6-12 Mulgore#209",
       skills: {},
     });
-    assert.notEqual(druid.upcoming[0], '6-12 Mulgore#209');
+    assert.notEqual(druid.upcoming[0], "6-12 Mulgore#209");
     const skinner = await walk({
-      faction: 'Horde',
-      class: 'DRUID',
-      race: 'Tauren',
+      faction: "Horde",
+      class: "DRUID",
+      race: "Tauren",
       level: 11,
-      mark: '6-12 Mulgore#209',
+      mark: "6-12 Mulgore#209",
       skills: { skinning: 1 },
     });
-    assert.equal(skinner.upcoming[0], '6-12 Mulgore#209');
+    assert.equal(skinner.upcoming[0], "6-12 Mulgore#209");
   },
 );
 
 test(
-  'a tag line filtered to some characters holds for them only: #optional << Paladin',
+  "a tag line filtered to some characters holds for them only: #optional << Paladin",
   horde,
   async () => {
     const warrior = await walk({
-      faction: 'Horde',
-      class: 'WARRIOR',
-      race: 'Scourge',
+      faction: "Horde",
+      class: "WARRIOR",
+      race: "Scourge",
       level: 8,
-      mark: '6-12 Tirisfal Glades#69',
+      mark: "6-12 Tirisfal Glades#69",
       inLog: [99144],
       complete: [99144],
-      probe: ['6-12 Tirisfal Glades#69'],
+      probe: ["6-12 Tirisfal Glades#69"],
     });
-    assert.equal(warrior.optional['6-12 Tirisfal Glades#69'], false);
-    assert.equal(warrior.upcoming[0], '6-12 Tirisfal Glades#69');
+    assert.equal(warrior.optional["6-12 Tirisfal Glades#69"], false);
+    assert.equal(warrior.upcoming[0], "6-12 Tirisfal Glades#69");
     const paladin = await walk({
-      faction: 'Horde',
-      class: 'PALADIN',
-      race: 'Scourge',
+      faction: "Horde",
+      class: "PALADIN",
+      race: "Scourge",
       level: 8,
-      probe: ['6-12 Tirisfal Glades#69'],
+      probe: ["6-12 Tirisfal Glades#69"],
     });
-    assert.equal(paladin.optional['6-12 Tirisfal Glades#69'], true);
+    assert.equal(paladin.optional["6-12 Tirisfal Glades#69"], true);
   },
 );
 
 test(
-  'a #season 0,1 step is on the season-0 route: Northshire offers Brotherhood of Thieves, Milly Osworth and Garrick Padfoot',
+  "a #season 0,1 step is on the season-0 route: Northshire offers Brotherhood of Thieves, Milly Osworth and Garrick Padfoot",
   alliance,
   async () => {
     const human = await walk({
-      faction: 'Alliance',
-      class: 'WARRIOR',
-      race: 'Human',
+      faction: "Alliance",
+      class: "WARRIOR",
+      race: "Human",
       level: 4,
-      scan: '1-6 Northshire',
+      scan: "1-6 Northshire",
     });
-    for (const q of ['accept:18', 'turnin:18', 'accept:3903', 'accept:6', 'complete:15'])
+    for (const q of ["accept:18", "turnin:18", "accept:3903", "accept:6", "complete:15"])
       assert.ok(human.named.includes(q), `${q} on the walk`);
   },
 );
 
 test(
-  'reward splits name every class: a Skyborne Paladin turns in 92528 and an Alliance Skyborne Shaman 92880',
+  "reward splits name every class: a Skyborne Paladin turns in 92528 and an Alliance Skyborne Shaman 92880",
   alliance,
   async () => {
     const paladin = await walk({
-      faction: 'Alliance',
-      class: 'PALADIN',
-      race: 'Skyborne',
+      faction: "Alliance",
+      class: "PALADIN",
+      race: "Skyborne",
       level: 8,
       inLog: [92528],
       complete: [92528],
-      probe: ['1-9 Zephras Isle V2#229'],
+      probe: ["1-9 Zephras Isle V2#229"],
     });
     assert.ok(
-      paladin.elements['1-9 Zephras Isle V2#229'].includes('turnin:92528=open'),
+      paladin.elements["1-9 Zephras Isle V2#229"].includes("turnin:92528=open"),
       JSON.stringify(paladin.elements),
     );
     const shaman = await walk({
-      faction: 'Alliance',
-      class: 'SHAMAN',
-      race: 'Skyborne',
+      faction: "Alliance",
+      class: "SHAMAN",
+      race: "Skyborne",
       level: 12,
       inLog: [92880],
       complete: [92880],
-      probe: ['9-13 Zephras Isle V2#225'],
+      probe: ["9-13 Zephras Isle V2#225"],
     });
     assert.ok(
-      shaman.elements['9-13 Zephras Isle V2#225'].includes('turnin:92880=open'),
+      shaman.elements["9-13 Zephras Isle V2#225"].includes("turnin:92880=open"),
       JSON.stringify(shaman.elements),
     );
   },
 );
 
 test(
-  '.zoneskip passes a step while the player is in the zone it names, or with ,1 outside it',
+  ".zoneskip passes a step while the player is in the zone it names, or with ,1 outside it",
   horde,
   async () => {
     const undead = {
-      faction: 'Horde',
-      class: 'WARRIOR',
-      race: 'Scourge',
+      faction: "Horde",
+      class: "WARRIOR",
+      race: "Scourge",
       level: 13,
-      mark: '12-14 Silverpine Forest#73',
+      mark: "12-14 Silverpine Forest#73",
       inLog: [6321],
       complete: [6321],
     };
     assert.notEqual(
       (await walk({ ...undead, map: 1458 })).upcoming[0],
-      '12-14 Silverpine Forest#73',
-      'in Undercity',
+      "12-14 Silverpine Forest#73",
+      "in Undercity",
     );
     assert.equal(
       (await walk({ ...undead, map: 1421 })).upcoming[0],
-      '12-14 Silverpine Forest#73',
-      'in Silverpine Forest',
+      "12-14 Silverpine Forest#73",
+      "in Silverpine Forest",
     );
     const orc = {
-      faction: 'Horde',
-      class: 'WARRIOR',
-      race: 'Orc',
+      faction: "Horde",
+      class: "WARRIOR",
+      race: "Orc",
       level: 11,
-      mark: '10-12 Tirisfal (Orc/Troll)#40',
+      mark: "10-12 Tirisfal (Orc/Troll)#40",
       inLog: [91920],
-      probe: ['10-12 Tirisfal (Orc/Troll)#40'],
+      probe: ["10-12 Tirisfal (Orc/Troll)#40"],
     };
     assert.equal(
-      (await walk({ ...orc, map: 1458 })).applies['10-12 Tirisfal (Orc/Troll)#40'],
+      (await walk({ ...orc, map: 1458 })).applies["10-12 Tirisfal (Orc/Troll)#40"],
       true,
-      'inside Undercity',
+      "inside Undercity",
     );
     assert.equal(
-      (await walk({ ...orc, map: 1420 })).applies['10-12 Tirisfal (Orc/Troll)#40'],
+      (await walk({ ...orc, map: 1420 })).applies["10-12 Tirisfal (Orc/Troll)#40"],
       false,
-      'outside Undercity',
+      "outside Undercity",
     );
   },
 );
@@ -427,21 +428,21 @@ test(
   "a .subzoneskip 16624,1 turn-in is passed once the player is outside Shen'dar Village",
   horde,
   async () => {
-    const at = '1-9 Zephras Isle V2#169';
+    const at = "1-9 Zephras Isle V2#169";
     const base = {
-      faction: 'Horde',
-      class: 'WARRIOR',
-      race: 'Skyborne',
+      faction: "Horde",
+      class: "WARRIOR",
+      race: "Skyborne",
       level: 6,
       mark: at,
       inLog: [92553, 92517],
       complete: [92553],
     };
-    assert.equal((await walk({ ...base, area: 16624 })).upcoming[0], at, 'in the village');
+    assert.equal((await walk({ ...base, area: 16624 })).upcoming[0], at, "in the village");
     assert.notEqual(
       (await walk({ ...base, area: 16626 })).upcoming[0],
       at,
-      'out in the Gustberry Lowlands',
+      "out in the Gustberry Lowlands",
     );
   },
 );

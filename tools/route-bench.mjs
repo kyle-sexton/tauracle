@@ -1,51 +1,52 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { parseArgs } from 'node:util';
-import { addonRoot, defaultStoreDir, repoRoot } from './config.mjs';
-import { globalAsJson } from './lua.mjs';
-import { printLine } from './print.mjs';
-import { auditFaction, defaultFrames, toLua } from './route-audit.mjs';
-import { CLASS_IDS } from './forever/extract/whatstraining.mjs';
-import { hasBit, raceClasses } from './races.mjs';
-import { MODEL, XP_TO_LEVEL } from './route-model.mjs';
-import { readQuestData } from './route.mjs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
 
-export { MODEL, XP_TO_LEVEL } from './route-model.mjs';
+import { addonRoot, defaultStoreDir, repoRoot } from "./config.mjs";
+import { CLASS_IDS } from "./forever/extract/whatstraining.mjs";
+import { globalAsJson } from "./lua.mjs";
+import { printLine } from "./print.mjs";
+import { hasBit, raceClasses } from "./races.mjs";
+import { readQuestData } from "./route.mjs";
+import { auditFaction, defaultFrames, toLua } from "./route-audit.mjs";
+import { MODEL, XP_TO_LEVEL } from "./route-model.mjs";
+
+export { MODEL, XP_TO_LEVEL } from "./route-model.mjs";
 
 const WALK_MODEL = [
-  'mountLevel',
-  'riding',
-  'mountType',
-  'swiftnessLevels',
-  'deathShare',
-  'objectiveCap',
-  'learnYards',
-  'crossingSeconds',
-  'talkSeconds',
-  'stopYards',
+  "mountLevel",
+  "riding",
+  "mountType",
+  "swiftnessLevels",
+  "deathShare",
+  "objectiveCap",
+  "learnYards",
+  "crossingSeconds",
+  "talkSeconds",
+  "stopYards",
 ];
 const modelLua = (over) =>
   toLua(Object.fromEntries(WALK_MODEL.map((k) => [k, over[k] ?? MODEL[k].value])));
 
 const STARTS = {
   Horde: [
-    ['Orc', 'WARRIOR'],
-    ['Troll', 'WARRIOR'],
-    ['Tauren', 'DRUID'],
-    ['Scourge', 'WARRIOR'],
-    ['Skyborne', 'WARRIOR'],
+    ["Orc", "WARRIOR"],
+    ["Troll", "WARRIOR"],
+    ["Tauren", "DRUID"],
+    ["Scourge", "WARRIOR"],
+    ["Skyborne", "WARRIOR"],
   ],
   Alliance: [
-    ['Human', 'WARRIOR'],
-    ['Dwarf', 'WARRIOR'],
-    ['Gnome', 'WARRIOR'],
-    ['NightElf', 'WARRIOR'],
-    ['Skyborne', 'WARRIOR'],
+    ["Human", "WARRIOR"],
+    ["Dwarf", "WARRIOR"],
+    ["Gnome", "WARRIOR"],
+    ["NightElf", "WARRIOR"],
+    ["Skyborne", "WARRIOR"],
   ],
 };
 
 /** Every race and class pair of `faction` the Forever quest data proves playable. */
-export function allStarts(faction, dir = join(repoRoot, 'data', 'quests')) {
+export function allStarts(faction, dir = join(repoRoot, "data", "quests")) {
   const starts = raceClasses(
     readQuestData(dir, faction).flatMap((m) => m.quests ?? []),
     faction,
@@ -57,14 +58,14 @@ export function allStarts(faction, dir = join(repoRoot, 'data', 'quests')) {
 export function storeFacts(store = defaultStoreDir) {
   const xp = {};
   const counts = {};
-  const file = join(store, 'quest.jsonl');
+  const file = join(store, "quest.jsonl");
   if (!existsSync(file)) return { xp, counts };
-  for (const line of readFileSync(file, 'utf8').split('\n')) {
+  for (const line of readFileSync(file, "utf8").split("\n")) {
     if (!line) continue;
     const r = JSON.parse(line);
     const base = r.fields?.extra?.xp;
-    if (typeof base === 'number' && base > 0) xp[r.id] = base;
-    const wanted = (r.fields?.objectives ?? []).filter((o) => o.kind === 'requirement' && o.text);
+    if (typeof base === "number" && base > 0) xp[r.id] = base;
+    const wanted = (r.fields?.objectives ?? []).filter((o) => o.kind === "requirement" && o.text);
     if (wanted.length)
       counts[r.id] = Object.fromEntries(wanted.map((o) => [o.text.toLowerCase(), o.count ?? 1]));
   }
@@ -75,9 +76,9 @@ export function storeFacts(store = defaultStoreDir) {
 export function spellLevels(ids, store = defaultStoreDir) {
   const out = {};
   const wanted = new Set(ids);
-  const file = join(store, 'spell.jsonl');
+  const file = join(store, "spell.jsonl");
   if (!existsSync(file)) return out;
-  for (const line of readFileSync(file, 'utf8').split('\n')) {
+  for (const line of readFileSync(file, "utf8").split("\n")) {
     const id = Number(/^\{"id":(\d+),/.exec(line)?.[1]);
     if (!wanted.has(id)) continue;
     const { classMask, level } = JSON.parse(line).fields;
@@ -92,17 +93,17 @@ export function spellLevels(ids, store = defaultStoreDir) {
 }
 
 const EXTRA_FILES = [
-  'Features/Route/Fill.lua',
-  'Features/Route/Pace.lua',
-  'Sources/Aggregate/Adapter.lua',
+  "Features/Route/Fill.lua",
+  "Features/Route/Pace.lua",
+  "Sources/Aggregate/Adapter.lua",
 ];
 
 /** Each rule the walk can follow as the game and the addon do; none on is the yardstick as it was. */
-export const RULES = ['holds', 'logLimit', 'chains', 'pace', 'deathSeconds', 'ahead'];
+export const RULES = ["holds", "logLimit", "chains", "pace", "deathSeconds", "ahead"];
 export const AS_PLAYED = { holds: true, logLimit: MODEL.logLimit.value, chains: true, pace: true };
 const rulesOn = (rules = {}) =>
   Object.fromEntries(
-    RULES.filter((k) => (k === 'ahead' ? typeof rules[k] === 'number' : rules[k])).map((k) => [
+    RULES.filter((k) => (k === "ahead" ? typeof rules[k] === "number" : rules[k])).map((k) => [
       k,
       rules[k],
     ]),
@@ -115,7 +116,7 @@ export async function benchFaction(
     frames = defaultFrames(),
     from = 1,
     to = 30,
-    sources = ['route', 'aggregate'],
+    sources = ["route", "aggregate"],
     starts = STARTS[faction],
     startMap,
     facts = storeFacts(),
@@ -142,13 +143,13 @@ export async function benchFaction(
     addons,
     frames,
     afterLoad: async (lua, load) => {
-      for (const f of EXTRA_FILES) await load(join(addons, 'Tauracle', f), `Tauracle/${f}`);
+      for (const f of EXTRA_FILES) await load(join(addons, "Tauracle", f), `Tauracle/${f}`);
       if (killSeconds)
         await lua.doString(`__addon_ns.RouteFill.KILL_SECONDS = ${Number(killSeconds)}`);
       if (walkSpeed)
         await lua.doString(`__addon_ns.Facade.Route.WALK_SPEED = ${Number(walkSpeed)}`);
       await lua.doString(
-        '__routes = { route = __routes[1].guides, aggregate = __routes[2] and __routes[2].guides or {} }',
+        "__routes = { route = __routes[1].guides, aggregate = __routes[2] and __routes[2].guides or {} }",
       );
       await lua.doString(
         `__model = ${modelLua(model)}; __need = ${toLua(Object.fromEntries(XP_TO_LEVEL.map((v, i) => [i, v])))}; __runs = ${toLua(runs)}`,
@@ -159,10 +160,10 @@ __spells = { P.CAT }
 for id in pairs(P.FORMS) do __spells[#__spells + 1] = id end
 for _, list in pairs(T.TANKS) do for _, id in ipairs(list) do __spells[#__spells + 1] = id end end`);
       await lua.doString(
-        `__known = ${toLua(spellLevels(await globalAsJson(lua, '__spells')))}; __options = ${toLua(rulesOn(rules))}`,
+        `__known = ${toLua(spellLevels(await globalAsJson(lua, "__spells")))}; __options = ${toLua(rulesOn(rules))}`,
       );
-      await load(join(repoRoot, 'tools', 'route-bench.lua'), 'tools/route-bench.lua');
-      const results = await globalAsJson(lua, '__bench');
+      await load(join(repoRoot, "tools", "route-bench.lua"), "tools/route-bench.lua");
+      const results = await globalAsJson(lua, "__bench");
       runs.forEach((r, i) => {
         if (!results[i].startMap)
           throw new Error(
@@ -190,25 +191,25 @@ export function bandRows(run, bands = BANDS) {
   const hi = Math.max(...bands.map((b) => b[1]));
   return (bands.length > 1 ? [...bands, [lo, hi]] : bands).map(([a, b]) => {
     const f = (k) => sum(run.levels, a, b, k);
-    const seconds = f('seconds');
-    const xp = f('quest') + f('kill') + f('grind');
+    const seconds = f("seconds");
+    const xp = f("quest") + f("kill") + f("grind");
     return {
       band: `${a}-${b}`,
       hours: seconds / 3600,
       xpPerHour: seconds ? xp / (seconds / 3600) : 0,
-      turnins: f('turnins'),
-      zones: f('zones'),
-      crossings: f('crossings'),
-      flights: f('flights'),
-      perStop: f('stops') ? f('turnins') / f('stops') : 0,
-      held: f('held'),
-      accepts: f('accepts'),
-      grindShare: xp ? f('grind') / xp : 0,
-      travelShare: seconds ? f('travel') / seconds : 0,
-      overHold: f('overHold'),
-      overSolo: f('overSolo'),
-      deaths: f('deaths'),
-      deathHours: f('death') / 3600,
+      turnins: f("turnins"),
+      zones: f("zones"),
+      crossings: f("crossings"),
+      flights: f("flights"),
+      perStop: f("stops") ? f("turnins") / f("stops") : 0,
+      held: f("held"),
+      accepts: f("accepts"),
+      grindShare: xp ? f("grind") / xp : 0,
+      travelShare: seconds ? f("travel") / seconds : 0,
+      overHold: f("overHold"),
+      overSolo: f("overSolo"),
+      deaths: f("deaths"),
+      deathHours: f("death") / 3600,
     };
   });
 }
@@ -247,8 +248,8 @@ const listed = (x) => (Array.isArray(x) ? x : Object.values(x ?? {}));
 
 export const dropped = (run) => ({ orphans: listed(run.orphans), skipped: listed(run.skipped) });
 
-const f1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : '-');
-const f0 = (v) => (Number.isFinite(v) ? Math.round(v).toString() : '-');
+const f1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : "-");
+const f0 = (v) => (Number.isFinite(v) ? Math.round(v).toString() : "-");
 
 const riskText = (m) =>
   `${f1(m.overHold)} pulls over the hold limit, ${f1(m.overSolo)} over the solo limit, ${f1(m.deaths)} deaths expected (${f1(m.deathHours)} h counted), fullest log ${m.fullest}`;
@@ -264,7 +265,7 @@ export function formatRuns(faction, runs, rules) {
     `${faction} | band | source | hours | xp/h | turn-ins | zones | crossings | flights | turn-ins/stop | held | grind% | travel%`,
   );
   for (const [key, pair] of pairs) {
-    for (const source of ['route', 'aggregate']) {
+    for (const source of ["route", "aggregate"]) {
       const run = pair[source];
       if (!run) continue;
       const bands =
@@ -280,7 +281,7 @@ export function formatRuns(faction, runs, rules) {
       }
       const d = dropped(run);
       lines.push(
-        `${key} | ${source} accepted and never turned in ${d.orphans.length} (${d.orphans.slice(0, 10).join(' ')}); accepted after their turn-in band ${d.skipped.length} (${d.skipped.slice(0, 10).join(' ')})`,
+        `${key} | ${source} accepted and never turned in ${d.orphans.length} (${d.orphans.slice(0, 10).join(" ")}); accepted after their turn-in band ${d.skipped.length} (${d.skipped.slice(0, 10).join(" ")})`,
       );
       if (rules)
         lines.push(
@@ -288,7 +289,7 @@ export function formatRuns(faction, runs, rules) {
         );
       if (run.ended)
         lines.push(
-          `${key} | ${source} ran out of steps at ${run.ended}${run.stuck ? `, stuck on ${run.stuck}` : ''}`,
+          `${key} | ${source} ran out of steps at ${run.ended}${run.stuck ? `, stuck on ${run.stuck}` : ""}`,
         );
       else if (run.stuck) lines.push(`${key} | ${source} stuck on ${run.stuck}`);
     }
@@ -298,29 +299,29 @@ export function formatRuns(faction, runs, rules) {
         list
           .slice(0, 5)
           .map((q) => `${q.questId}@${q.level}:${f0(q.perHour)}`)
-          .join(' ');
+          .join(" ");
       lines.push(
         `${key} | quests: both ${c.both}, RestedXP only ${c.routeOnly}, aggregate only ${c.aggregateOnly}; missing high-value ${c.missingHighValue.length} (${top(c.missingHighValue)}); extra low-value ${c.extraLowValue.length} (${top(c.extraLowValue)})`,
       );
     }
   }
-  return lines.join('\n');
+  return lines.join("\n");
 }
 
 const MEANS = [
-  'hours',
-  'xpPerHour',
-  'zones',
-  'crossings',
-  'perStop',
-  'travelShare',
-  'held',
-  'orphans',
-  'skipped',
-  'overHold',
-  'overSolo',
-  'deaths',
-  'deathHours',
+  "hours",
+  "xpPerHour",
+  "zones",
+  "crossings",
+  "perStop",
+  "travelShare",
+  "held",
+  "orphans",
+  "skipped",
+  "overHold",
+  "overSolo",
+  "deaths",
+  "deathHours",
 ];
 
 export function summary(runs) {
@@ -352,67 +353,67 @@ export function formatRules(rules, model = {}) {
   const flag = (k) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
   const on = new Set(Object.keys(rulesOn(rules)).map(flag));
   return Object.entries(MODEL)
-    .filter(([_name, p]) => on.has(p.option) || p.option === 'death-share')
+    .filter(([_name, p]) => on.has(p.option) || p.option === "death-share")
     .map(
       ([name, p]) =>
-        `${name}${p.value === null ? '' : ` ${rules[name] ?? model[name] ?? p.value}`} [${p.label}]: ${p.basis}. Check: ${p.check}`,
+        `${name}${p.value === null ? "" : ` ${rules[name] ?? model[name] ?? p.value}`} [${p.label}]: ${p.basis}. Check: ${p.check}`,
     )
-    .join('\n');
+    .join("\n");
 }
 
 const formatSummary = (faction, s, rules) =>
   Object.entries(s)
     .map(
       ([source, m]) =>
-        `${faction} ${source}: ${m.runs} runs, mean ${f1(m.hours)} h, ${f0(m.xpPerHour)} xp/h, ${f1(m.zones)} zone changes, ${f1(m.crossings)} crossings, ${m.perStop.toFixed(2)} turn-ins/stop, ${f0(100 * m.travelShare)}% travel, ${f1(m.held)} held accepts, ${f1(m.orphans)} accepted never turned in, ${f1(m.skipped)} accepted after their turn-in band${rules ? `, ${riskText(m)}` : ''}`,
+        `${faction} ${source}: ${m.runs} runs, mean ${f1(m.hours)} h, ${f0(m.xpPerHour)} xp/h, ${f1(m.zones)} zone changes, ${f1(m.crossings)} crossings, ${m.perStop.toFixed(2)} turn-ins/stop, ${f0(100 * m.travelShare)}% travel, ${f1(m.held)} held accepts, ${f1(m.orphans)} accepted never turned in, ${f1(m.skipped)} accepted after their turn-in band${rules ? `, ${riskText(m)}` : ""}`,
     )
-    .join('\n');
+    .join("\n");
 
 async function main() {
   const { values } = parseArgs({
     options: {
-      faction: { type: 'string' },
-      from: { type: 'string' },
-      to: { type: 'string' },
-      source: { type: 'string' },
-      json: { type: 'boolean' },
-      out: { type: 'string' },
-      addons: { type: 'string' },
-      map: { type: 'string' },
-      all: { type: 'boolean' },
-      'kill-seconds': { type: 'string' },
-      'walk-speed': { type: 'string' },
-      groups: { type: 'boolean' },
-      'as-played': { type: 'boolean' },
-      holds: { type: 'boolean' },
-      'log-limit': { type: 'string' },
-      chains: { type: 'boolean' },
-      pace: { type: 'boolean' },
-      'mount-level': { type: 'string' },
-      'death-seconds': { type: 'string' },
-      'death-share': { type: 'string' },
-      ahead: { type: 'string' },
+      faction: { type: "string" },
+      from: { type: "string" },
+      to: { type: "string" },
+      source: { type: "string" },
+      json: { type: "boolean" },
+      out: { type: "string" },
+      addons: { type: "string" },
+      map: { type: "string" },
+      all: { type: "boolean" },
+      "kill-seconds": { type: "string" },
+      "walk-speed": { type: "string" },
+      groups: { type: "boolean" },
+      "as-played": { type: "boolean" },
+      holds: { type: "boolean" },
+      "log-limit": { type: "string" },
+      chains: { type: "boolean" },
+      pace: { type: "boolean" },
+      "mount-level": { type: "string" },
+      "death-seconds": { type: "string" },
+      "death-share": { type: "string" },
+      ahead: { type: "string" },
     },
   });
   const number = (v) => (v === undefined ? undefined : Number(v));
   const given = {
-    ...(values['as-played'] ? AS_PLAYED : {}),
+    ...(values["as-played"] ? AS_PLAYED : {}),
     ...rulesOn({
       holds: values.holds,
-      logLimit: number(values['log-limit']),
+      logLimit: number(values["log-limit"]),
       chains: values.chains,
       pace: values.pace,
-      deathSeconds: number(values['death-seconds']),
+      deathSeconds: number(values["death-seconds"]),
       ahead: number(values.ahead),
     }),
   };
   const rules = Object.keys(given).length ? given : undefined;
   const model = {
-    mountLevel: number(values['mount-level']),
-    deathShare: number(values['death-share']),
+    mountLevel: number(values["mount-level"]),
+    deathShare: number(values["death-share"]),
   };
-  const factions = values.faction ? [values.faction] : ['Horde', 'Alliance'];
-  const outDir = values.out ?? join(repoRoot, '.work', 'route-bench');
+  const factions = values.faction ? [values.faction] : ["Horde", "Alliance"];
+  const outDir = values.out ?? join(repoRoot, ".work", "route-bench");
   mkdirSync(outDir, { recursive: true });
   if (rules && !values.json) printLine(formatRules(rules, model));
   const frames = defaultFrames();
@@ -424,11 +425,11 @@ async function main() {
       addons: values.addons ?? addonRoot,
       from: Number(values.from ?? 1),
       to: Number(values.to ?? 30),
-      sources: (values.source ?? 'route,aggregate').split(','),
+      sources: (values.source ?? "route,aggregate").split(","),
       startMap: values.map ? Number(values.map) : undefined,
       starts: values.all ? allStarts(faction) : STARTS[faction],
-      killSeconds: values['kill-seconds'],
-      walkSpeed: values['walk-speed'],
+      killSeconds: values["kill-seconds"],
+      walkSpeed: values["walk-speed"],
       groups: values.groups,
       rules,
       model,

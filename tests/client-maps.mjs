@@ -1,4 +1,4 @@
-import { defaultFrames } from '../tools/route-audit.mjs';
+import { defaultFrames } from "../tools/route-audit.mjs";
 
 /**
  * The client's own map frames for the Lua harnesses: { maps: uiMapId -> [width, height, left, top, instance], names:
@@ -20,4 +20,4 @@ export function clientMaps() {
 
 export const MISSING_MAPS = defaultFrames()
   ? []
-  : ['the client map tables (node tools/forever/db2.mjs)'];
+  : ["the client map tables (node tools/forever/db2.mjs)"];

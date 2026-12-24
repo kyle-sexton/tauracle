@@ -6,18 +6,20 @@
 // way. The compiled route and the quest dump are machine-local (git-ignored): the test is skipped without them.
 // Quest levels, prerequisites and maps come from data/quests; the game's gray line at 26 is 19 (green range 7,
 // QuestieLib GetQuestGreyLevel: 26 - floor(26 / 10) - 5); a quest's prerequisites are done when it is in the log.
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { createEngine, globalAsJson } from '../tools/lua.mjs';
-import { toLua } from '../tools/route-audit.mjs';
-import { loadAddon, loadRoute, PORT_FILES, questsById } from './route-lua.mjs';
-import { skipIf } from './skip-if.mjs';
 
-const root = join(import.meta.dirname, '..');
-const routeFile = join(root, 'addon/Tauracle_RouteHorde/Route.lua');
-const questDir = join(root, 'data/quests/Horde');
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { createEngine, globalAsJson } from "../tools/lua.mjs";
+import { toLua } from "../tools/route-audit.mjs";
+import { loadAddon, loadRoute, PORT_FILES, questsById } from "./route-lua.mjs";
+import { skipIf } from "./skip-if.mjs";
+
+const root = join(import.meta.dirname, "..");
+const routeFile = join(root, "addon/Tauracle_RouteHorde/Route.lua");
+const questDir = join(root, "data/quests/Horde");
 const missing = [routeFile, questDir].filter((f) => !existsSync(f));
 
 const BARRENS = 1413;
@@ -30,7 +32,7 @@ const FULL_FROM = 21;
 
 const quests = () =>
   Object.fromEntries(
-    Object.entries(questsById('Horde')).map(([id, q]) => [
+    Object.entries(questsById("Horde")).map(([id, q]) => [
       id,
       {
         level: q.level,
@@ -99,51 +101,51 @@ end
 `;
 
 test(
-  'route: Turok (26, Horde) realigns to his log and walks on without gray, abandoned or far stops',
-  skipIf(missing.length ? `missing ${missing.join(', ')}` : false),
+  "route: Turok (26, Horde) realigns to his log and walks on without gray, abandoned or far stops",
+  skipIf(missing.length ? `missing ${missing.join(", ")}` : false),
   async (t) => {
-    t.diagnostic(`real data: ${[routeFile, questDir].join(', ')}`);
+    t.diagnostic(`real data: ${[routeFile, questDir].join(", ")}`);
     const log = JSON.parse(
-      readFileSync(join(root, 'tests/fixtures/route/turok-questlog.json'), 'utf8'),
+      readFileSync(join(root, "tests/fixtures/route/turok-questlog.json"), "utf8"),
     ).quests;
     const lua = await createEngine();
     let result;
     try {
       await loadAddon(lua, PORT_FILES);
-      await loadRoute(lua, readFileSync(routeFile, 'utf8'));
+      await loadRoute(lua, readFileSync(routeFile, "utf8"));
       await lua.doString(`__quests = ${toLua(quests())}`);
       await lua.doString(`__log = ${toLua(log.map((q) => ({ id: q.id, complete: q.complete })))}`);
       await lua.doString(
         `__grayBelow, __needles, __dustwallow, __abandoned = ${GRAY_BELOW}, ${NEEDLES}, ${DUSTWALLOW}, ${toLua(ABANDONED)}`,
       );
       await lua.doString(WALK);
-      result = await globalAsJson(lua, '__result');
+      result = await globalAsJson(lua, "__result");
     } finally {
       lua.global.close();
     }
     const inLog = new Set(log.map((q) => q.id));
     const steps = result.steps ?? [];
     t.diagnostic(
-      `landed (${result.why}): ${steps.map((s) => `${s.id} @${s.map} ${s.open.map((e) => `${e.kind}:${e.questId}[${e.level}]`).join(',')}`).join(' | ')}`,
+      `landed (${result.why}): ${steps.map((s) => `${s.id} @${s.map} ${s.open.map((e) => `${e.kind}:${e.questId}[${e.level}]`).join(",")}`).join(" | ")}`,
     );
     t.diagnostic(
       `Brackenwall flight path: ${result.brackenwall}; Dustwallow's first guide level: ${result.dustwallowLevel}`,
     );
 
-    assert.equal(result.why, 'log', 'Realign lands on a step for a quest in the log');
+    assert.equal(result.why, "log", "Realign lands on a step for a quest in the log");
     const [landing, ...next] = steps;
     assert.ok(
       [BARRENS, NEEDLES].includes(landing.map),
       `landing ${landing.id} is in the Barrens or Thousand Needles (map ${landing.map})`,
     );
     assert.ok(
-      landing.open.some((e) => inLog.has(e.questId) && e.kind !== 'accept' && e.level >= FULL_FROM),
+      landing.open.some((e) => inLog.has(e.questId) && e.kind !== "accept" && e.level >= FULL_FROM),
       `landing ${landing.id} works a full-experience quest in the log`,
     );
-    assert.equal(next.length, 8, 'eight steps follow the landing');
+    assert.equal(next.length, 8, "eight steps follow the landing");
     for (const s of steps) {
       for (const e of s.open) {
-        if (e.kind === 'accept') {
+        if (e.kind === "accept") {
           assert.ok(!inLog.has(e.questId), `${s.id}: accept of ${e.questId} already in the log`);
           assert.ok(
             e.level == null || e.level >= GRAY_BELOW,
@@ -164,14 +166,14 @@ test(
     }
     assert.notEqual(
       result.brackenwall,
-      'none',
-      'the Brackenwall Village flight master is no stop on the way',
+      "none",
+      "the Brackenwall Village flight master is no stop on the way",
     );
 
     for (const s of result.ahead ?? []) {
       for (const e of s.open) {
         assert.ok(
-          !(e.kind === 'accept' && ABANDONED.includes(e.questId)),
+          !(e.kind === "accept" && ABANDONED.includes(e.questId)),
           `${s.id}: accept of abandoned quest ${e.questId} further on`,
         );
       }
@@ -181,7 +183,7 @@ test(
       "a Stonetalon pickup shown is RestedXP's own next step, not gray and not abandoned (RestedXP's 17-22 order goes there)",
       () => {
         for (const [i, s] of steps.entries()) {
-          if (i === 0 || s.map !== STONETALON || !s.open.some((e) => e.kind === 'accept')) continue;
+          if (i === 0 || s.map !== STONETALON || !s.open.some((e) => e.kind === "accept")) continue;
           const before = steps[i - 1];
           assert.equal(
             s.guide,
@@ -192,7 +194,7 @@ test(
             s.position > before.position,
             `${s.id} comes after ${before.id} in RestedXP's order`,
           );
-          for (const e of s.open.filter((x) => x.kind === 'accept')) {
+          for (const e of s.open.filter((x) => x.kind === "accept")) {
             assert.ok(
               e.level != null && e.level >= GRAY_BELOW,
               `${s.id}: accept of ${e.questId} is not gray (level ${e.level})`,

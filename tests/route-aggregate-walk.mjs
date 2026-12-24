@@ -1,19 +1,20 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { createEngine, globalAsJson } from '../tools/lua.mjs';
-import { defaultFrames } from '../tools/route-audit.mjs';
-import { readForeverFacts } from '../tools/route.mjs';
-import { XP_TO_LEVEL } from '../tools/route-bench.mjs';
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
-const root = join(import.meta.dirname, '..');
-export const storeDir = join(root, 'data/forever/store');
+import { createEngine, globalAsJson } from "../tools/lua.mjs";
+import { readForeverFacts } from "../tools/route.mjs";
+import { defaultFrames } from "../tools/route-audit.mjs";
+import { XP_TO_LEVEL } from "../tools/route-bench.mjs";
+
+const root = join(import.meta.dirname, "..");
+export const storeDir = join(root, "data/forever/store");
 const aggregateFile = (faction) => join(root, `addon/Tauracle_Route${faction}/Aggregate.lua`);
-const questDir = (faction) => join(root, 'data/quests', faction);
+const questDir = (faction) => join(root, "data/quests", faction);
 
 const walkInputs = (faction) => [
   aggregateFile(faction),
   questDir(faction),
-  join(storeDir, 'zone.jsonl'),
+  join(storeDir, "zone.jsonl"),
 ];
 
 const WALK = String.raw`
@@ -129,8 +130,8 @@ export async function walkAggregate({
 }) {
   const levels = {};
   const objectives = {};
-  for (const f of readdirSync(questDir(faction)).filter((x) => x.endsWith('.json'))) {
-    for (const q of JSON.parse(readFileSync(join(questDir(faction), f), 'utf8')).quests ?? []) {
+  for (const f of readdirSync(questDir(faction)).filter((x) => x.endsWith(".json"))) {
+    for (const q of JSON.parse(readFileSync(join(questDir(faction), f), "utf8")).quests ?? []) {
       if (q.level > 0) levels[q.id] ??= q.level;
       objectives[q.id] ??= (q.objectives ?? []).length;
     }
@@ -138,19 +139,19 @@ export async function walkAggregate({
   const { continents } = await readForeverFacts(storeDir);
   const lua = await createEngine();
   try {
-    lua.global.set('__xp', XP_TO_LEVEL);
+    lua.global.set("__xp", XP_TO_LEVEL);
     await lua.doString(
       `OBJ = {${Object.entries(objectives)
         .map(([id, n]) => `[${id}]=${n}`)
-        .join(',')}}`,
+        .join(",")}}`,
     );
     await lua.doString(
       `QL = {${Object.entries(levels)
         .map(([id, l]) => `[${id}]=${l}`)
-        .join(',')}}`,
+        .join(",")}}`,
     );
     await lua.doString(
-      `__continent = {${[...continents].map(([id, c]) => `[${id}]=${c}`).join(',')}}`,
+      `__continent = {${[...continents].map(([id, c]) => `[${id}]=${c}`).join(",")}}`,
     );
     await lua.doString(`__startMap = ${startMap}`);
     const frames = defaultFrames();
@@ -158,7 +159,7 @@ export async function walkAggregate({
       .map((id) => [id, frames.map(id).frame])
       .filter(([, f]) => f?.inst !== undefined);
     await lua.doString(
-      `__frame = {${rows.map(([id, f]) => `[${id}]={${f.minX},${f.maxX},${f.minY},${f.maxY},${f.inst}}`).join(',')}}`,
+      `__frame = {${rows.map(([id, f]) => `[${id}]={${f.minX},${f.maxX},${f.minY},${f.maxY},${f.inst}}`).join(",")}}`,
     );
     await lua.doString(`NS = { Boot = { Step = function() end }, ClientApi = {
       QuestLogIds = function() return {} end, MapContinent = function(id) return __continent[id] end, MapZone = function(id) return id end,
@@ -168,24 +169,24 @@ export async function walkAggregate({
         return f[4] - x * (f[4] - f[3]), f[2] - y * (f[2] - f[1]), f[5]
       end } }`);
     for (const rel of [
-      'addon/Tauracle/Features/Route/Filter.lua',
-      'addon/Tauracle/Features/Route/Port.lua',
-      'addon/Tauracle/Features/Route/Walk.lua',
-      'addon/Tauracle/Features/Route/StopRules.lua',
-      'addon/Tauracle/Features/Quests/Rules.lua',
-      'addon/Tauracle/Features/Route/Fill.lua',
-      'addon/Tauracle/Sources/Aggregate/Adapter.lua',
+      "addon/Tauracle/Features/Route/Filter.lua",
+      "addon/Tauracle/Features/Route/Port.lua",
+      "addon/Tauracle/Features/Route/Walk.lua",
+      "addon/Tauracle/Features/Route/StopRules.lua",
+      "addon/Tauracle/Features/Quests/Rules.lua",
+      "addon/Tauracle/Features/Route/Fill.lua",
+      "addon/Tauracle/Sources/Aggregate/Adapter.lua",
     ]) {
-      lua.global.set('__src', readFileSync(join(root, rel), 'utf8'));
+      lua.global.set("__src", readFileSync(join(root, rel), "utf8"));
       await lua.doString(`assert(load(__src, "@${rel}"))("Tauracle", NS)`);
     }
-    lua.global.set('__src', readFileSync(aggregateFile(faction), 'utf8'));
+    lua.global.set("__src", readFileSync(aggregateFile(faction), "utf8"));
     await lua.doString(
       'local s = {}; assert(load(__src, "@Aggregate.lua"))("R", s); NS.GeneratedAggregate = s.GeneratedAggregate; __src = nil',
     );
-    lua.global.set('__args', [faction, race, cls, k, start, stop]);
+    lua.global.set("__args", [faction, race, cls, k, start, stop]);
     await lua.doString(WALK);
-    return await globalAsJson(lua, '__walk');
+    return await globalAsJson(lua, "__walk");
   } finally {
     lua.global.close();
   }

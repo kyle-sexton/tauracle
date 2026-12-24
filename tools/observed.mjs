@@ -2,20 +2,21 @@
 // TauracleAccountSettings.global._observedQuests) into data/observed/quests.json, keyed by quest id in id order.
 // Quests already in the file stay; a quest in both keeps the record seen last. The same input gives the same bytes.
 // Usage: node tools/observed.mjs --character Turok
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { parseArgs } from 'node:util';
-import { loadConfig, repoRoot } from './config.mjs';
-import { requireSavePath, savePath } from './journal.mjs';
-import { luaValues, readGlobals } from './lua.mjs';
-import { printLine } from './print.mjs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { parseArgs } from "node:util";
+
+import { loadConfig, repoRoot } from "./config.mjs";
+import { requireSavePath, savePath } from "./journal.mjs";
+import { luaValues, readGlobals } from "./lua.mjs";
+import { printLine } from "./print.mjs";
 
 /** <wtf>/Account/<account>/SavedVariables/Tauracle.lua of the account the character is on, or null. */
 export function accountSaveFor(wtfDir, character) {
   const characterSave = savePath(wtfDir, character);
   if (!characterSave) return null;
   const account = dirname(dirname(dirname(dirname(characterSave))));
-  const file = join(account, 'SavedVariables', 'Tauracle.lua');
+  const file = join(account, "SavedVariables", "Tauracle.lua");
   return existsSync(file) ? file : null;
 }
 
@@ -26,7 +27,7 @@ function normalize(record) {
     questId: record.questId,
     objectives: luaValues(record.objectives).map((o) => ({
       type: o.type ?? null,
-      text: o.text ?? '',
+      text: o.text ?? "",
       numRequired: o.numRequired ?? 0,
     })),
     poi: poi ? { uiMapId: poi.uiMapId, x: poi.x, y: poi.y } : null,
@@ -35,8 +36,8 @@ function normalize(record) {
 }
 
 async function readObserved(file) {
-  const { TauracleAccountSettings } = await readGlobals(readFileSync(file, 'utf8'), [
-    'TauracleAccountSettings',
+  const { TauracleAccountSettings } = await readGlobals(readFileSync(file, "utf8"), [
+    "TauracleAccountSettings",
   ]);
   return luaValues(TauracleAccountSettings?.global?._observedQuests)
     .filter((r) => r && Number.isInteger(r.questId))
@@ -58,7 +59,7 @@ function mergeObserved(existing, records) {
 export async function writeObserved({ wtfDir, character, outFile }) {
   const file = requireSavePath(wtfDir, character, accountSaveFor);
   const records = await readObserved(file);
-  const existing = existsSync(outFile) ? JSON.parse(readFileSync(outFile, 'utf8')) : {};
+  const existing = existsSync(outFile) ? JSON.parse(readFileSync(outFile, "utf8")) : {};
   const merged = mergeObserved(existing, records);
   mkdirSync(dirname(outFile), { recursive: true });
   writeFileSync(`${outFile}.tmp`, `${JSON.stringify(merged, null, 2)}\n`);
@@ -67,11 +68,11 @@ export async function writeObserved({ wtfDir, character, outFile }) {
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { character: { type: 'string' } } });
-  if (!values.character) throw new Error('--character is required');
-  const outFile = join(repoRoot, 'data', 'observed', 'quests.json');
+  const { values } = parseArgs({ options: { character: { type: "string" } } });
+  if (!values.character) throw new Error("--character is required");
+  const outFile = join(repoRoot, "data", "observed", "quests.json");
   const { quests, read } = await writeObserved({
-    wtfDir: join(loadConfig().wowRoot, 'WTF'),
+    wtfDir: join(loadConfig().wowRoot, "WTF"),
     character: values.character,
     outFile,
   });

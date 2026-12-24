@@ -9,20 +9,21 @@
 //            as above.
 //   list     last-complete: when the type's slices last read clean; failed-slices.
 //   consensus  failed pages by class: transient next run, permanent after consensus.mjs RETRY_DAYS.
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { RETRY_DAYS } from '../consensus.mjs';
-import { byCodeUnit } from '../order.mjs';
-import { LIMITS, cacheRecord, failureClass } from '../web.mjs';
-import { tooltipUrl } from './lib/tooltip.mjs';
-import { readJsonl } from './lib/wowhead.mjs';
-import { pageUrl } from './pages.mjs';
-import { tooltipCache } from './tooltips.mjs';
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { RETRY_DAYS } from "../consensus.mjs";
+import { byCodeUnit } from "../order.mjs";
+import { cacheRecord, failureClass, LIMITS } from "../web.mjs";
+import { tooltipUrl } from "./lib/tooltip.mjs";
+import { readJsonl } from "./lib/wowhead.mjs";
+import { pageUrl } from "./pages.mjs";
+import { tooltipCache } from "./tooltips.mjs";
 
 const DAY_MS = 86400000;
 const readJson = (path, fallback) => {
   try {
-    return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
+    return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : fallback;
   } catch {
     return fallback;
   }
@@ -43,7 +44,7 @@ function byClass(failures, days) {
   };
   for (const f of failures) {
     if (
-      failureClass({ code: f.code, reason: f.reason ?? '', transient: f.transient }) === 'transient'
+      failureClass({ code: f.code, reason: f.reason ?? "", transient: f.transient }) === "transient"
     ) {
       out.transient.count += 1;
       continue;
@@ -66,14 +67,14 @@ function byClass(failures, days) {
  */
 export function staleOf({ root, overridesDir, lists = {}, limits = LIMITS }) {
   const days = limits.failureRetryDays ?? LIMITS.failureRetryDays;
-  const out = join(root, 'out');
-  const tooltipState = readJson(join(root, 'state', 'wowhead-tooltip.json'), { types: {} });
-  const tooltipManifest = readJson(join(out, 'wowhead-tooltip', 'manifest.json'), { types: {} });
-  const pageState = readJson(join(root, 'state', 'wowhead-page.json'), { types: {} });
-  const pageManifest = readJson(join(out, 'wowhead-page', 'manifest.json'), { types: {} });
-  const listState = readJson(join(root, 'state', 'wowhead-list.json'), { types: {} });
-  const listManifest = readJson(join(out, 'wowhead-list', 'manifest.json'), { types: {} });
-  const pageCache = { rawCacheRoot: join(root, 'raw', 'wowhead-page'), raw: true };
+  const out = join(root, "out");
+  const tooltipState = readJson(join(root, "state", "wowhead-tooltip.json"), { types: {} });
+  const tooltipManifest = readJson(join(out, "wowhead-tooltip", "manifest.json"), { types: {} });
+  const pageState = readJson(join(root, "state", "wowhead-page.json"), { types: {} });
+  const pageManifest = readJson(join(out, "wowhead-page", "manifest.json"), { types: {} });
+  const listState = readJson(join(root, "state", "wowhead-list.json"), { types: {} });
+  const listManifest = readJson(join(out, "wowhead-list", "manifest.json"), { types: {} });
+  const pageCache = { rawCacheRoot: join(root, "raw", "wowhead-page"), raw: true };
   const types = [
     ...new Set([
       ...Object.keys(listManifest.types ?? {}),
@@ -84,8 +85,8 @@ export function staleOf({ root, overridesDir, lists = {}, limits = LIMITS }) {
   ].sort(byCodeUnit);
   const result = { types: {} };
   for (const type of types) {
-    const listed = lists[type] ?? readJsonl(join(out, 'wowhead-list', `${type}.jsonl`));
-    const ids = [...(listed.size ? listed : readJsonl(join(out, 'db2', `${type}.jsonl`))).keys()];
+    const listed = lists[type] ?? readJsonl(join(out, "wowhead-list", `${type}.jsonl`));
+    const ids = [...(listed.size ? listed : readJsonl(join(out, "db2", `${type}.jsonl`))).keys()];
     const entry = {};
     const tst = tooltipState.types?.[type];
     const tfailed = tooltipManifest.types?.[type]?.failed ?? [];
@@ -124,7 +125,7 @@ export function staleOf({ root, overridesDir, lists = {}, limits = LIMITS }) {
       };
     result.types[type] = entry;
   }
-  const checked = readJson(join(overridesDir, 'checked.json'), {});
+  const checked = readJson(join(overridesDir, "checked.json"), {});
   const pageFailures = Object.values(checked).flatMap((q) => Object.values(q?.failed ?? {}));
   result.consensus = { failed: byClass(pageFailures, RETRY_DAYS) };
   return result;
@@ -137,17 +138,17 @@ const classLine = (f) => {
     p.nextRun && `${p.nextRun} next run`,
   ]
     .filter(Boolean)
-    .join(', ');
-  return `failed transient=${f.transient.count} (next run) permanent=${p.count}${p.count ? ` (${when})` : ''}`;
+    .join(", ");
+  return `failed transient=${f.transient.count} (next run) permanent=${p.count}${p.count ? ` (${when})` : ""}`;
 };
 
 /** The stale section as text lines. */
 export function formatStale(stale) {
-  const lines = ['stale'];
+  const lines = ["stale"];
   for (const [type, e] of Object.entries(stale.types)) {
     if (e.tooltip)
       lines.push(
-        `  ${type} tooltip: listed=${e.tooltip.listed} never-fetched=${e.tooltip.neverFetched} ${classLine(e.tooltip.failed)} last-full=${e.tooltip.lastFull ?? 'never'} build=${e.tooltip.build ?? '-'}`,
+        `  ${type} tooltip: listed=${e.tooltip.listed} never-fetched=${e.tooltip.neverFetched} ${classLine(e.tooltip.failed)} last-full=${e.tooltip.lastFull ?? "never"} build=${e.tooltip.build ?? "-"}`,
       );
     if (e.page)
       lines.push(
@@ -155,7 +156,7 @@ export function formatStale(stale) {
       );
     if (e.list)
       lines.push(
-        `  ${type} list: last-complete=${e.list.lastComplete ?? 'never'} failed-slices=${e.list.failedSlices}`,
+        `  ${type} list: last-complete=${e.list.lastComplete ?? "never"} failed-slices=${e.list.failedSlices}`,
       );
   }
   lines.push(`  consensus: ${classLine(stale.consensus.failed)}`);

@@ -1,28 +1,29 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { readForeverFacts } from '../tools/route.mjs';
-import { clientMaps } from './client-maps.mjs';
-import { questsById } from './route-lua.mjs';
-import { formatStep, lastTracked, missing, recordedDone, TUROK, walk } from './route-walk/run.mjs';
-import { skipIf } from './skip-if.mjs';
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
 
-const root = join(import.meta.dirname, '..');
-const state = JSON.parse(readFileSync(TUROK, 'utf8'));
+import { readForeverFacts } from "../tools/route.mjs";
+import { clientMaps } from "./client-maps.mjs";
+import { questsById } from "./route-lua.mjs";
+import { formatStep, lastTracked, missing, recordedDone, TUROK, walk } from "./route-walk/run.mjs";
+import { skipIf } from "./skip-if.mjs";
+
+const root = join(import.meta.dirname, "..");
+const state = JSON.parse(readFileSync(TUROK, "utf8"));
 
 const ARROW_YARDS = 40;
 const STORE_MAP_SHARE = 0.02;
 const ZONE_LEVELS_ABOVE = 5;
 const MOVING_GIVER = {
   5821: {
-    kind: 'accept',
-    why: 'Bodyguard for Hire: Cork Gizelton walks the Gizelton caravan path, and the arrow follows the path',
+    kind: "accept",
+    why: "Bodyguard for Hire: Cork Gizelton walks the Gizelton caravan path, and the arrow follows the path",
   },
-  5943: { kind: 'accept', why: 'Gizelton Caravan: Rigger Gizelton walks the same path' },
+  5943: { kind: "accept", why: "Gizelton Caravan: Rigger Gizelton walks the same path" },
   1431: {
-    kind: 'accept',
-    why: 'Alliance Relations: Craven Drok walks the Drag, and the arrow follows the path',
+    kind: "accept",
+    why: "Alliance Relations: Craven Drok walks the Drag, and the arrow follows the path",
   },
 };
 const MEASURED_CROSSINGS = 13;
@@ -47,7 +48,7 @@ function abilityChains(quests, facts) {
       for (const pre of [...(p.preQuestSingle ?? []), ...(p.preQuestGroup ?? [])]) walkBack(pre);
     };
     walkBack(id);
-    for (const t of fact.teaches) out.set(Number(String(t).replace('spell:', '')), chain);
+    for (const t of fact.teaches) out.set(Number(String(t).replace("spell:", "")), chain);
   }
   return out;
 }
@@ -55,7 +56,7 @@ function abilityChains(quests, facts) {
 /** Each store NPC's spawns, map percent: npcId -> [{ uiMapId, x, y }]. */
 function storeSpawns() {
   const out = new Map();
-  for (const line of readFileSync(join(root, 'data/forever/store/npc.jsonl'), 'utf8').split('\n')) {
+  for (const line of readFileSync(join(root, "data/forever/store/npc.jsonl"), "utf8").split("\n")) {
     if (!line) continue;
     const r = JSON.parse(line);
     out.set(r.id, r.fields?.spawns ?? []);
@@ -76,24 +77,24 @@ const onStoreSpawn = (ids, aim) => {
 };
 
 const skip = missing.length
-  ? `runs on the locally built Tauracle_Data, Generated/Plan.lua and Tauracle_RouteHorde Route.lua and Aggregate.lua (git-ignored); rebuild them: node tools/data.mjs, tools/plan.mjs, tools/route.mjs, tools/route.mjs --aggregate (missing ${missing.join(', ')})`
+  ? `runs on the locally built Tauracle_Data, Generated/Plan.lua and Tauracle_RouteHorde Route.lua and Aggregate.lua (git-ignored); rebuild them: node tools/data.mjs, tools/plan.mjs, tools/route.mjs, tools/route.mjs --aggregate (missing ${missing.join(", ")})`
   : false;
 
 const HUNT = { opener: 6383, opens: [2, 23, 24, 247] };
 
 test(
-  'route: Turok (Tauren druid, 28) walks from his saved state to 40 without a done, abandoned, gray, dead or misdirected step',
+  "route: Turok (Tauren druid, 28) walks from his saved state to 40 without a done, abandoned, gray, dead or misdirected step",
   skipIf(skip),
   async (t) => {
     const { steps, inferred } = await walk(state, { to: 40 });
     t.diagnostic(
       `done recorded ${recordedDone(state).length}, counted done before his RestedXP mark in guides of levels ${lastTracked(state)}-${state.journalFromLevel} ${inferred.length} (UNVERIFIED: his saves record no turn-ins between RestedXP's tracking and the Journal)`,
     );
-    t.diagnostic(`first 15: ${steps.slice(0, 15).map(formatStep).join('\n')}`);
+    t.diagnostic(`first 15: ${steps.slice(0, 15).map(formatStep).join("\n")}`);
     const done = new Set(recordedDone(state));
     const abandoned = new Set(state.abandoned);
 
-    await t.test('the route runs to 40: no error, no end, no step he cannot act on', () => {
+    await t.test("the route runs to 40: no error, no end, no step he cannot act on", () => {
       assert.deepEqual(
         steps.filter((s) => s.error || s.ended).map((s) => s.error ?? `ended at ${s.level}`),
         [],
@@ -102,7 +103,7 @@ test(
         steps.filter((s) => s.stuck).map((s) => `${s.id} at ${s.level}`),
         [],
       );
-      assert.equal(steps.at(-1).level, 39, 'the last step is taken at 39, on the way to 40');
+      assert.equal(steps.at(-1).level, 39, "the last step is taken at 39, on the way to 40");
     });
 
     await t.test(
@@ -111,12 +112,12 @@ test(
         assert.deepEqual(
           clientMaps().maps[1413].slice(0, 2).map(Math.round),
           [10133, 6756],
-          'The Barrens in yards',
+          "The Barrens in yards",
         );
         assert.deepEqual(
           steps.filter((s) => s.aim && !s.placed).map((s) => `${s.id} @${s.aim.uiMapId}`),
           [],
-          'every arrow has a place in the world',
+          "every arrow has a place in the world",
         );
         const needs = Object.fromEntries(
           steps.filter((s) => s.need).map((s) => [s.questId, s.need]),
@@ -124,13 +125,13 @@ test(
         assert.deepEqual(
           [605, 185, 187].map((q) => needs[q]),
           [10, 10, 10],
-          'Singing Crystal Shards and the tigers of two Tiger Masteries',
+          "Singing Crystal Shards and the tigers of two Tiger Masteries",
         );
       },
     );
 
-    await t.test('no accept of a quest he turned in, abandoned, or outleveled (gray)', () => {
-      const accepts = steps.filter((s) => s.kind === 'accept');
+    await t.test("no accept of a quest he turned in, abandoned, or outleveled (gray)", () => {
+      const accepts = steps.filter((s) => s.kind === "accept");
       assert.ok(accepts.length > 50, `the walk accepts quests (${accepts.length})`);
       assert.deepEqual(
         accepts.filter((s) => done.has(s.questId)).map((s) => s.questId),
@@ -147,16 +148,16 @@ test(
       assert.deepEqual(
         accepts.filter((s) => s.waits).map((s) => s.questId),
         [],
-        'every accept shown can be taken',
+        "every accept shown can be taken",
       );
     });
 
     await t.test(
-      'no accept of a quest his log or turn-ins show he has been past: 1150 in his log follows Test of Faith, 5064 turned in follows Pacify the Centaur',
+      "no accept of a quest his log or turn-ins show he has been past: 1150 in his log follows Test of Faith, 5064 turned in follows Pacify the Centaur",
       () => {
         assert.ok(
           state.log.some((q) => q.id === 1150) && done.has(5064),
-          'his saves hold both later quests',
+          "his saves hold both later quests",
         );
         assert.deepEqual(
           steps
@@ -168,11 +169,11 @@ test(
     );
 
     await t.test(
-      'no druid class quest teaching a spell he knows, or one a spell he knows replaces (Abolish Poison over Cure Poison)',
+      "no druid class quest teaching a spell he knows, or one a spell he knows replaces (Abolish Poison over Cure Poison)",
       async () => {
         const chains = abilityChains(
-          questsById('Horde'),
-          await readForeverFacts(join(root, 'data/forever/store')),
+          questsById("Horde"),
+          await readForeverFacts(join(root, "data/forever/store")),
         );
         const known = new Set([
           ...state.spells,
@@ -181,11 +182,11 @@ test(
         const sent = [...known].flatMap((spell) => [...(chains.get(spell) ?? [])]);
         assert.ok(
           chains.get(8946)?.has(6128),
-          'Gathering the Cure (6128) is in the Cure Poison chain',
+          "Gathering the Cure (6128) is in the Cure Poison chain",
         );
         assert.ok(
           state.log.some((q) => q.id === 6128) && known.has(8946),
-          'his log holds Gathering the Cure, and Abolish Poison replaces Cure Poison',
+          "his log holds Gathering the Cure, and Abolish Poison replaces Cure Poison",
         );
         for (const spell of [5487, 1066, 768])
           assert.ok(
@@ -202,14 +203,14 @@ test(
     );
 
     await t.test(
-      'each accept and turn-in arrow lands within 40 yards of a spawn the quest port gives its giver or taker, and on a store spawn of that NPC',
+      "each accept and turn-in arrow lands within 40 yards of a spawn the quest port gives its giver or taker, and on a store spawn of that NPC",
       () => {
-        const measured = steps.filter((s) => s.kind === 'accept' || s.kind === 'turnin');
+        const measured = steps.filter((s) => s.kind === "accept" || s.kind === "turnin");
         assert.ok(measured.length > 100, `arrows measured (${measured.length})`);
         assert.deepEqual(
           measured.filter((s) => s.toNpc == null).map((s) => `${s.id} ${s.kind} ${s.questId}`),
           [],
-          'the data places the NPC',
+          "the data places the NPC",
         );
         const moving = (s) =>
           MOVING_GIVER[s.questId]?.kind === s.kind && s.toPath != null && s.toPath <= ARROW_YARDS;
@@ -229,27 +230,27 @@ test(
               `${s.id} ${s.kind} ${s.questId} ${s.aim.name} @${s.aim.uiMapId}:${s.aim.x},${s.aim.y}`,
           ),
           [],
-          'the arrow stands on a store spawn of the NPC',
+          "the arrow stands on a store spawn of the NPC",
         );
       },
     );
 
     await t.test(
-      'Singing Blue Shards (605) are taken from the basilisks near his level, not from the ones of 41',
+      "Singing Blue Shards (605) are taken from the basilisks near his level, not from the ones of 41",
       () => {
-        const hunts = steps.filter((s) => s.questId === 605 && s.kind === 'complete');
+        const hunts = steps.filter((s) => s.questId === 605 && s.kind === "complete");
         assert.ok(hunts.length > 0);
         assert.deepEqual(
           hunts
             .filter((s) => !onStoreSpawn([688, 689], s.aim))
             .map((s) => `${s.aim.name} ${s.aim.x},${s.aim.y} at ${s.level}`),
           [],
-          'Stone Maw (31-32) or Crystal Spine Basilisk (34-35)',
+          "Stone Maw (31-32) or Crystal Spine Basilisk (34-35)",
         );
       },
     );
 
-    await t.test('no quest step in a zone that opens far above him, such as Silithus at 35', () => {
+    await t.test("no quest step in a zone that opens far above him, such as Silithus at 35", () => {
       const high = steps.filter((s) => s.questId && s.zoneMin > s.level + ZONE_LEVELS_ABOVE);
       assert.deepEqual(
         high.map((s) => `${s.id} ${s.kind} ${s.questId} in ${s.zone} (${s.zoneMin}) at ${s.level}`),
@@ -257,19 +258,19 @@ test(
       );
       assert.ok(
         steps.some((s) => s.questId && s.zoneMin > s.level),
-        'some steps lead to zones a few levels up',
+        "some steps lead to zones a few levels up",
       );
     });
 
     t.diagnostic(
       `threat-held accepts shown (the objectives wait): ${steps
-        .filter((s) => s.kind === 'accept' && typeof s.held === 'number')
+        .filter((s) => s.kind === "accept" && typeof s.held === "number")
         .map((s) => `${s.questId}@${s.level}->${s.held}`)
-        .join(' ')}`,
+        .join(" ")}`,
     );
     const crossings = steps.filter((s) => s.crossing && s.level >= 30);
     t.diagnostic(
-      `continent crossings from 30: ${crossings.map((s) => `${s.id}@${s.level}`).join(' ')}`,
+      `continent crossings from 30: ${crossings.map((s) => `${s.id}@${s.level}`).join(" ")}`,
     );
 
     await t.test(
@@ -277,13 +278,13 @@ test(
       () => {
         assert.ok(
           crossings.length <= MEASURED_CROSSINGS,
-          `${crossings.length} crossings, pinned at ${MEASURED_CROSSINGS}: lower the pin when the route crosses less; ${crossings.map((s) => `${s.id}@${s.level}`).join(' ')}`,
+          `${crossings.length} crossings, pinned at ${MEASURED_CROSSINGS}: lower the pin when the route crosses less; ${crossings.map((s) => `${s.id}@${s.level}`).join(" ")}`,
         );
       },
     );
 
     await t.test(
-      'the walk leaves no quest in his log to go gray: no on-the-way stop Port.Priority offers (D46) is at gray work',
+      "the walk leaves no quest in his log to go gray: no on-the-way stop Port.Priority offers (D46) is at gray work",
       () => {
         assert.deepEqual(
           steps.filter((s) => s.grayWork).map((s) => `${s.questId}@${s.level}`),
@@ -299,7 +300,7 @@ test(
   skipIf(skip),
   async (t) => {
     const { steps, inferred } = await walk(state, { to: 40, doneBeforeMark: false });
-    assert.deepEqual(inferred, [], 'only the quests his saves record count as done');
+    assert.deepEqual(inferred, [], "only the quests his saves record count as done");
     const done = new Set(recordedDone(state));
     const abandoned = new Set(state.abandoned);
     const after = steps.filter((s) => !s.beforeMark);
@@ -310,7 +311,7 @@ test(
         .map((s) => s.error ?? `${s.id} at ${s.level}`),
       [],
     );
-    const accepts = after.filter((s) => s.kind === 'accept');
+    const accepts = after.filter((s) => s.kind === "accept");
     assert.ok(accepts.length > 50, `accepts from the mark on (${accepts.length})`);
     assert.deepEqual(
       accepts
@@ -328,21 +329,21 @@ test(
     assert.deepEqual(
       accepts.filter((s) => s.questId === HUNT.opener).map((s) => s.gray),
       [true],
-      'The Ashenvale Hunt is taken once, though gray',
+      "The Ashenvale Hunt is taken once, though gray",
     );
     const paid = new Map(
-      after.filter((s) => s.kind === 'turnin').map((s) => [s.questId, s.reward]),
+      after.filter((s) => s.kind === "turnin").map((s) => [s.questId, s.reward]),
     );
     assert.deepEqual(
       HUNT.opens.filter((q) => !(paid.get(q) > 0)),
       [],
-      'every quest the Hunt opens is handed in for experience',
+      "every quest the Hunt opens is handed in for experience",
     );
     const bear = accepts.find((s) => s.questId === 23);
     assert.match(
-      bear.careful ?? '',
+      bear.careful ?? "",
       /Wandering Protector \(level 35 elite\).* where Ursangous roams/,
-      'the elite where Ursangous roams is named',
+      "the elite where Ursangous roams is named",
     );
   },
 );
@@ -366,7 +367,7 @@ test(
   skipIf(skip),
   async (t) => {
     const at29 = {
-      ...JSON.parse(readFileSync(join(root, 'tests/fixtures/route/turok-29-state.json'), 'utf8')),
+      ...JSON.parse(readFileSync(join(root, "tests/fixtures/route/turok-29-state.json"), "utf8")),
       at: ZORAMGAR,
     };
     const { after } = await walk(at29, { to: 30, limit: 0, after: WORTH_HERE });

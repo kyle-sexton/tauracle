@@ -1,14 +1,15 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { alike } from '../flights.mjs';
-import { taxiNodes, tocMetadata } from './lib.mjs';
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
-export const SOURCE = 'leatrix';
+import { alike } from "../flights.mjs";
+import { taxiNodes, tocMetadata } from "./lib.mjs";
+
+export const SOURCE = "leatrix";
 
 const CONTINENT = /^\s*\[(\d+)\]\s*=\s*\{/;
 const ROUTE = /^\s*\["([\d.:]+)"\]\s*=\s*(\d+(?:\.\d+)?),\s*--\s*(.+?)\s*$/;
 
-const pathOf = (ids) => ids.join('>');
+const pathOf = (ids) => ids.join(">");
 
 /**
  * The route a flight takes of those listed for it, best known first, or null when nothing settles it. The first stands
@@ -42,14 +43,14 @@ export function flightRoutes(text, nodeOf) {
     const route = ROUTE.exec(line);
     if (!route) continue;
     const names = route[3]
-      .replace(/\(.*$/, '')
-      .split(',')
+      .replace(/\(.*$/, "")
+      .split(",")
       .map((s) => s.trim())
       .filter((n, i, all) => n && n !== all[i - 1]);
     const ids = names.map((n) => nodeOf(uiMapId, n));
     if (
       ids.length < 2 ||
-      ids.length * 2 > route[1].split(':').length ||
+      ids.length * 2 > route[1].split(":").length ||
       ids.some((id) => id === null)
     ) {
       skipped.push(route[3]);
@@ -92,27 +93,27 @@ export function taxiRecords(bySide) {
 
 /** { build, byType } for the source addon's flight times under the AddOns folder; `out`: the collected sources, for the client's taxi nodes. */
 export async function extract(addonsDir, { out } = {}) {
-  const root = join(addonsDir, 'Leatrix_Plus');
+  const root = join(addonsDir, "Leatrix_Plus");
   const files = {
-    H: join(root, 'Leatrix_Plus_Flight_Horde.lua'),
-    A: join(root, 'Leatrix_Plus_Flight_Alliance.lua'),
+    H: join(root, "Leatrix_Plus_Flight_Horde.lua"),
+    A: join(root, "Leatrix_Plus_Flight_Alliance.lua"),
   };
   if (!Object.values(files).every((f) => existsSync(f))) return { build: null, byType: {} };
   const nodes = taxiNodes(out);
   const bySide = Object.fromEntries(
     Object.entries(files).map(([side, file]) => [
       side,
-      flightRoutes(readFileSync(file, 'utf8'), nodes[side]).rows,
+      flightRoutes(readFileSync(file, "utf8"), nodes[side]).rows,
     ]),
   );
   if (!Object.values(bySide).every((rows) => rows.length))
     throw new Error(
-      'Leatrix_Plus flight files hold no route this reads; update tools/forever/extract/leatrix.mjs',
+      "Leatrix_Plus flight files hold no route this reads; update tools/forever/extract/leatrix.mjs",
     );
-  const toc = join(root, 'Leatrix_Plus.toc');
+  const toc = join(root, "Leatrix_Plus.toc");
   return {
     build: existsSync(toc)
-      ? (tocMetadata(readFileSync(toc, 'utf8')).get('Version')?.trim() ?? null)
+      ? (tocMetadata(readFileSync(toc, "utf8")).get("Version")?.trim() ?? null)
       : null,
     byType: { taxi: taxiRecords(bySide) },
   };

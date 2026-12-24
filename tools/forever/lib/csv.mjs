@@ -12,7 +12,7 @@ export function parseCsv(input) {
   const text = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
   const records = [];
   let fields = [];
-  let field = '';
+  let field = "";
   let quoted = false;
   let start = 0;
   let line = 1;
@@ -22,7 +22,7 @@ export function parseCsv(input) {
     fields.push(field);
     records.push({ fields, raw: text.slice(start, end), line: startLine });
     fields = [];
-    field = '';
+    field = "";
   };
   let i = 0;
   while (i < text.length) {
@@ -36,7 +36,7 @@ export function parseCsv(input) {
         }
         quoted = false;
       } else {
-        if (c === '\n') line += 1;
+        if (c === "\n") line += 1;
         field += c;
       }
       i += 1;
@@ -44,13 +44,13 @@ export function parseCsv(input) {
       quoted = true;
       quoteLine = line;
       i += 1;
-    } else if (c === ',') {
+    } else if (c === ",") {
       fields.push(field);
-      field = '';
+      field = "";
       i += 1;
-    } else if (c === '\n' || (c === '\r' && text[i + 1] === '\n')) {
+    } else if (c === "\n" || (c === "\r" && text[i + 1] === "\n")) {
       endRecord(i);
-      i += c === '\r' ? 2 : 1;
+      i += c === "\r" ? 2 : 1;
       line += 1;
       start = i;
       startLine = line;
@@ -60,7 +60,7 @@ export function parseCsv(input) {
     }
   }
   if (quoted)
-    throw typed('CSV_UNTERMINATED', `quoted field opened on line ${quoteLine} never closes`, {
+    throw typed("CSV_UNTERMINATED", `quoted field opened on line ${quoteLine} never closes`, {
       line: quoteLine,
     });
   if (start < text.length) endRecord(text.length);
@@ -71,7 +71,7 @@ export function parseCsv(input) {
   const errors = [];
   for (const r of body) {
     if (r.fields.length !== header.length) {
-      errors.push({ line: r.line, code: 'FIELD_COUNT', fields: r.fields.length });
+      errors.push({ line: r.line, code: "FIELD_COUNT", fields: r.fields.length });
       continue;
     }
     const values = {};

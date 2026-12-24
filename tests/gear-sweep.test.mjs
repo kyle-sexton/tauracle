@@ -1,15 +1,16 @@
-import { after, test } from 'node:test';
-import assert from 'node:assert/strict';
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+
 import {
   clientItem,
   forClass,
   gearAdvisor,
   missing,
   readGearItems,
-} from './gear-sweep/harness.mjs';
-import { skipIf } from './skip-if.mjs';
+} from "./gear-sweep/harness.mjs";
+import { skipIf } from "./skip-if.mjs";
 
-const skip = missing.length > 0 && `needs ${missing.join(', ')}`;
+const skip = missing.length > 0 && `needs ${missing.join(", ")}`;
 const items = skip ? new Map() : await readGearItems();
 const upTo = (level) =>
   [...items].filter(([, r]) => (r.fields.minLevel ?? 0) <= level).map(([id]) => id);
@@ -29,10 +30,10 @@ const MAIL = 3;
 const WEAPON = 2;
 const ARMOR = 4;
 const WHO = {
-  druid: { class: 'DRUID', classId: 11, spec: 2 },
-  mage: { class: 'MAGE', classId: 8, spec: 3 },
-  hunter: { class: 'HUNTER', classId: 3, spec: 1, spells: [AUTO_SHOT], dualWields: true },
-  warrior: { class: 'WARRIOR', classId: 1, spec: 3, dualWields: true },
+  druid: { class: "DRUID", classId: 11, spec: 2 },
+  mage: { class: "MAGE", classId: 8, spec: 3 },
+  hunter: { class: "HUNTER", classId: 3, spec: 1, spells: [AUTO_SHOT], dualWields: true },
+  warrior: { class: "WARRIOR", classId: 1, spec: 3, dualWields: true },
 };
 const LEVEL_28_TAUREN_AS_WORN = {
   ...WHO.druid,
@@ -61,7 +62,7 @@ async function judged(who, ids) {
 }
 
 test(
-  'a level 28 feral druid with a staff hears what each find is worth to him, and what the score leaves open',
+  "a level 28 feral druid with a staff hears what each find is worth to him, and what the score leaves open",
   skipIf(skip),
   async () => {
     const ids = {
@@ -118,13 +119,13 @@ const KHOOS_POINT = 13058;
 const DUSTWALLOW_DIRK = 279474;
 const HULKING_SHIELD = 15891;
 for (const [holding, who] of [
-  ['druid with a staff', LEVEL_28_TAUREN_AS_WORN],
+  ["druid with a staff", LEVEL_28_TAUREN_AS_WORN],
   [
-    'warrior with a two-hand weapon',
+    "warrior with a two-hand weapon",
     { ...WHO.warrior, spec: 1, level: 28, worn: { 16: KHOOS_POINT } },
   ],
   [
-    'warrior with a one-hand weapon and a shield',
+    "warrior with a one-hand weapon and a shield",
     { ...WHO.warrior, spec: 1, level: 28, worn: { 16: DUSTWALLOW_DIRK, 17: HULKING_SHIELD } },
   ],
 ]) {
@@ -149,7 +150,7 @@ for (const [holding, who] of [
 }
 
 test(
-  'a hunter gets mail only from level 40, and never a thrown weapon in the place of the bow Auto Shot needs',
+  "a hunter gets mail only from level 40, and never a thrown weapon in the place of the bow Auto Shot needs",
   skipIf(skip),
   async () => {
     const type = (id) => {
@@ -167,7 +168,7 @@ test(
   },
 );
 
-test('a mage hears how hard a wand hits, which no caster scale weighs', skipIf(skip), async () => {
+test("a mage hears how hard a wand hits, which no caster scale weighs", skipIf(skip), async () => {
   const [[, { line }]] = await judged({ ...WHO.mage, level: 45, worn: { 18: 5215 } }, [18301]);
   assert.match(line, /wand damage is not counted: \d+\.\d a second, yours \d+\.\d/);
 });

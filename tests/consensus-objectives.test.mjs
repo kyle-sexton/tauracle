@@ -1,7 +1,8 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
 import {
   compareEndpoint,
   compareObjectives,
@@ -9,20 +10,20 @@ import {
   pageObjectives,
   parseMapperData,
   parseQuestPage,
-} from '../tools/consensus.mjs';
-import { questLevelOf } from '../tools/data/quests.mjs';
-import { rawBody } from '../tools/web.mjs';
-import { skipIf } from './skip-if.mjs';
+} from "../tools/consensus.mjs";
+import { questLevelOf } from "../tools/data/quests.mjs";
+import { rawBody } from "../tools/web.mjs";
+import { skipIf } from "./skip-if.mjs";
 
-const cacheDir = join(import.meta.dirname, '..', 'data', 'web-cache', '.raw', 'www.wowhead.com');
+const cacheDir = join(import.meta.dirname, "..", "data", "web-cache", ".raw", "www.wowhead.com");
 const pagePath = (id) => join(cacheDir, `forever_quest=${id}.html`);
-const parsed = (id) => parseQuestPage(rawBody(readFileSync(pagePath(id), 'utf8')), new Map());
+const parsed = (id) => parseQuestPage(rawBody(readFileSync(pagePath(id), "utf8")), new Map());
 const page = (id) => parsed(id).objectives;
 const cached = (...ids) =>
-  ids.every((id) => existsSync(pagePath(id))) ? false : 'no cached Wowhead quest page';
+  ids.every((id) => existsSync(pagePath(id))) ? false : "no cached Wowhead quest page";
 const brief = (list) => list.map((o) => `${o.kind}:${o.id ?? o.name}`);
 
-test('a g_mapperData (0,0) placeholder is no spawn', () => {
+test("a g_mapperData (0,0) placeholder is no spawn", () => {
   const html = 'var g_mapperData = {"1519":[{"uiMapId":1453,"coords":[[0,0],[50.5,40.2]]}]};';
   assert.deepEqual(
     parseMapperData(html).map((p) => [p.uiMapId, Math.round(p.x * 1000), Math.round(p.y * 1000)]),
@@ -31,7 +32,7 @@ test('a g_mapperData (0,0) placeholder is no spawn', () => {
 });
 
 test(
-  'a page lists every objective row: links, plain-text events and grouped kill credits',
+  "a page lists every objective row: links, plain-text events and grouped kill credits",
   skipIf(cached(4966, 94489, 4285)),
   () => {
     assert.ok(page(4966).length > 0);
@@ -45,74 +46,74 @@ test(
   },
 );
 
-test('a group row pairs with the QuestieDB kill credit that shares a member', () => {
+test("a group row pairs with the QuestieDB kill credit that shares a member", () => {
   const rows = [
-    { kind: 'npc', id: null, name: 'Injured Druids healed', count: 7, group: [257964, 258137] },
+    { kind: "npc", id: null, name: "Injured Druids healed", count: 7, group: [257964, 258137] },
   ];
   const out = pageObjectives(rows, [
-    { kind: 'npc', id: 257964, name: 'Injured Druid', group: [257964, 258137] },
+    { kind: "npc", id: 257964, name: "Injured Druid", group: [257964, 258137] },
   ]);
-  assert.deepEqual(brief(out), ['npc:257964']);
+  assert.deepEqual(brief(out), ["npc:257964"]);
 });
 
-test('a page entry and the QuestieDB event of the same name are one objective, unless the quest log lists the name twice', () => {
-  const rows = [{ kind: 'npc', id: 236987, name: 'Panacea administered', count: 1 }];
-  const questie = [{ kind: 'event', id: null, name: 'Panacea administered' }];
+test("a page entry and the QuestieDB event of the same name are one objective, unless the quest log lists the name twice", () => {
+  const rows = [{ kind: "npc", id: 236987, name: "Panacea administered", count: 1 }];
+  const questie = [{ kind: "event", id: null, name: "Panacea administered" }];
   assert.equal(
-    pageObjectives(rows, questie, { tooltip: [{ name: 'Panacea administered' }] }).length,
+    pageObjectives(rows, questie, { tooltip: [{ name: "Panacea administered" }] }).length,
     1,
   );
-  const twice = [{ name: 'Panacea administered' }, { name: 'Panacea administered' }];
+  const twice = [{ name: "Panacea administered" }, { name: "Panacea administered" }];
   assert.equal(
     pageObjectives(rows, questie, { tooltip: twice }).filter(
-      (o) => o.name === 'Panacea administered',
+      (o) => o.name === "Panacea administered",
     ).length,
     1,
   );
 });
 
 test("a kill credited to the quest's own giver is of the mob the other source names, unless the row names the giver", () => {
-  const rows = [{ kind: 'npc', id: 263190, name: 'Freshwater Crocolisk impaled', count: 10 }];
-  const questie = [{ kind: 'npc', id: 259046, name: 'Freshwater Crocolisk' }];
-  const tanjani = { kind: 'npc', id: 263190, name: "Tan'jani" };
+  const rows = [{ kind: "npc", id: 263190, name: "Freshwater Crocolisk impaled", count: 10 }];
+  const questie = [{ kind: "npc", id: 259046, name: "Freshwater Crocolisk" }];
+  const tanjani = { kind: "npc", id: 263190, name: "Tan'jani" };
   assert.deepEqual(pageObjectives(rows, questie, { givers: [tanjani] }), [
-    { kind: 'npc', id: 259046, name: 'Freshwater Crocolisk', count: 10 },
+    { kind: "npc", id: 259046, name: "Freshwater Crocolisk", count: 10 },
   ]);
   assert.deepEqual(
     brief(pageObjectives(rows, questie)),
-    ['npc:263190'],
-    'another NPC may be the credit',
+    ["npc:263190"],
+    "another NPC may be the credit",
   );
-  const sully = { kind: 'npc', id: 260146, name: 'Sully' };
+  const sully = { kind: "npc", id: 260146, name: "Sully" };
   assert.deepEqual(
     brief(
       pageObjectives(
-        [{ kind: 'npc', id: 260146, name: 'Speak with Sully', count: 1 }],
-        [{ kind: 'npc', id: 260271, name: 'Sully' }],
+        [{ kind: "npc", id: 260146, name: "Speak with Sully", count: 1 }],
+        [{ kind: "npc", id: 260271, name: "Sully" }],
         { givers: [sully] },
       ),
     ),
-    ['npc:260146'],
+    ["npc:260146"],
   );
 });
 
-test('a page event the quest log does not list, and an item QuestieDB provides, are no objective', () => {
+test("a page event the quest log does not list, and an item QuestieDB provides, are no objective", () => {
   const rows = [
-    { kind: 'event', id: null, name: 'Explore Zone', count: 1 },
-    { kind: 'item', id: 15877, name: 'Shrine Bauble', count: 1 },
-    { kind: 'object', id: 15885, name: "Shrine of Dath'Remar", count: 1 },
+    { kind: "event", id: null, name: "Explore Zone", count: 1 },
+    { kind: "item", id: 15877, name: "Shrine Bauble", count: 1 },
+    { kind: "object", id: 15885, name: "Shrine of Dath'Remar", count: 1 },
   ];
-  const out = pageObjectives(rows, [{ kind: 'object', id: 15885, name: "Shrine of Dath'Remar" }], {
+  const out = pageObjectives(rows, [{ kind: "object", id: 15885, name: "Shrine of Dath'Remar" }], {
     tooltip: [{ name: "Shrine of Dath'Remar" }],
     sourceItems: [15877],
   });
-  assert.deepEqual(brief(out), ['object:15885']);
+  assert.deepEqual(brief(out), ["object:15885"]);
 });
 
-test('the same objectives in another order disagree: the list position is the quest log index', () => {
+test("the same objectives in another order disagree: the list position is the quest log index", () => {
   const a = [
-    { kind: 'item', id: 1, name: 'Note' },
-    { kind: 'npc', id: 2, name: 'Aanders' },
+    { kind: "item", id: 1, name: "Note" },
+    { kind: "npc", id: 2, name: "Aanders" },
   ];
   assert.equal(compareObjectives(a, [a[1], a[0]]), true);
   assert.equal(compareObjectives(a, a), false);
@@ -127,75 +128,75 @@ test("an endpoint naming one of QuestieDB's givers agrees with QuestieDB", () =>
   };
   assert.equal(
     compareEndpoint(
-      { kind: 'npc', id: 5479, points: [{ uiMapId: 1453, x: 0.6, y: 0.6 }] },
+      { kind: "npc", id: 5479, points: [{ uiMapId: 1453, x: 0.6, y: 0.6 }] },
       questie,
     ),
     false,
   );
   assert.equal(
     compareEndpoint(
-      { kind: 'npc', id: 9999, points: [{ uiMapId: 1453, x: 0.6, y: 0.6 }] },
+      { kind: "npc", id: 9999, points: [{ uiMapId: 1453, x: 0.6, y: 0.6 }] },
       questie,
     ),
     true,
   );
 });
 
-test('a quest level is the Forever change Wowhead logs, else the majority of ForeverDB, Wowhead and QuestieDB', () => {
+test("a quest level is the Forever change Wowhead logs, else the majority of ForeverDB, Wowhead and QuestieDB", () => {
   const logged = {
-    fields: { minLevel: 28, extra: { envChangeLines: ['Requires level 26 instead of 28'] } },
-    sources: { minLevel: 'foreverdb' },
+    fields: { minLevel: 28, extra: { envChangeLines: ["Requires level 26 instead of 28"] } },
+    sources: { minLevel: "foreverdb" },
   };
-  assert.equal(questLevelOf(logged, 'minLevel'), 26);
+  assert.equal(questLevelOf(logged, "minLevel"), 26);
   const voted = {
     fields: { level: 30 },
-    sources: { level: 'foreverdb' },
-    conflicts: [{ field: 'level', values: { foreverdb: 30, 'wowhead-list': 28, questie: 28 } }],
+    sources: { level: "foreverdb" },
+    conflicts: [{ field: "level", values: { foreverdb: 30, "wowhead-list": 28, questie: 28 } }],
   };
-  assert.equal(questLevelOf(voted, 'level'), 28);
+  assert.equal(questLevelOf(voted, "level"), 28);
 });
 
 const at = (uiMapId, x, y) => ({ uiMapId, x, y });
 const itemQuest = ({ vendorItems = [], points = [] } = {}) => ({
   id: 7,
   vendorItems,
-  objectives: [{ kind: 'item', id: 20, name: 'Hide', npcs: [5], points }],
+  objectives: [{ kind: "item", id: 20, name: "Hide", npcs: [5], points }],
 });
 const itemPage = (spots, sources) => ({
-  objectives: [{ kind: 'item', id: 20, name: 'Hide', count: 1 }],
-  url: 'https://www.wowhead.com/forever/quest=7',
+  objectives: [{ kind: "item", id: 20, name: "Hide", count: 1 }],
+  url: "https://www.wowhead.com/forever/quest=7",
   checkedAt: null,
-  spots: { 'item:20': { points: spots, url: 'u', checkedAt: null } },
-  items: { 20: { sources, url: 'i', checkedAt: null } },
+  spots: { "item:20": { points: spots, url: "u", checkedAt: null } },
+  items: { 20: { sources, url: "i", checkedAt: null } },
 });
 
-test('a Wowhead objective location replaces QuestieDB only on the maps it names', () => {
+test("a Wowhead objective location replaces QuestieDB only on the maps it names", () => {
   const r = decideQuest({
     questId: 7,
     questie: itemQuest({ points: [at(1420, 0.4, 0.4), at(1458, 0.5, 0.5)] }),
     wowhead: itemPage([at(1458, 0.2, 0.2), at(1458, 0.2, 0.2)], []),
   });
-  assert.deepEqual(r.overrides['location:item:20'].value, [at(1458, 0.2, 0.2), at(1420, 0.4, 0.4)]);
+  assert.deepEqual(r.overrides["location:item:20"].value, [at(1458, 0.2, 0.2), at(1420, 0.4, 0.4)]);
 });
 
-test('an objective item vendors sell takes no Wowhead location or item source', () => {
+test("an objective item vendors sell takes no Wowhead location or item source", () => {
   const r = decideQuest({
     questId: 7,
     questie: itemQuest({ vendorItems: [20] }),
-    wowhead: itemPage([at(1426, 0.2, 0.2)], [{ kind: 'object', id: 9, name: 'Fishing Rack' }]),
+    wowhead: itemPage([at(1426, 0.2, 0.2)], [{ kind: "object", id: 9, name: "Fishing Rack" }]),
   });
   assert.deepEqual(
-    [r.overrides['location:item:20'], r.overrides['itemSource:20']],
+    [r.overrides["location:item:20"], r.overrides["itemSource:20"]],
     [undefined, undefined],
   );
 });
 
 test(
-  'of several finishers on the map, the one Forever adds ends the quest; a start stays the first',
+  "of several finishers on the map, the one Forever adds ends the quest; a start stays the first",
   skipIf(cached(5639, 1505)),
   () => {
-    assert.equal(parsed(5639).end.name, 'High Priest Rohan');
-    assert.equal(parsed(1505).start.name, 'Tarshaw Jaggedscar');
+    assert.equal(parsed(5639).end.name, "High Priest Rohan");
+    assert.equal(parsed(1505).start.name, "Tarshaw Jaggedscar");
   },
 );
 
@@ -205,19 +206,19 @@ test(
   () => {
     const wowhead = {
       ...parsed(5639),
-      url: 'u',
-      checkedAt: 'c',
+      url: "u",
+      checkedAt: "c",
       items: {},
       spots: {},
       spawnless: [],
     };
-    const laurena = { kind: 'npc', id: 376, points: [{ uiMapId: 1453, x: 0.495, y: 0.446 }] };
+    const laurena = { kind: "npc", id: 376, points: [{ uiMapId: 1453, x: 0.495, y: 0.446 }] };
     const foreverdb = {
       seen: true,
-      start: { kind: 'npc', id: 11406, points: [] },
+      start: { kind: "npc", id: 11406, points: [] },
       end: laurena,
-      url: 'f',
-      checkedAt: 'c',
+      url: "f",
+      checkedAt: "c",
     };
     const questie = {
       id: 5639,
@@ -232,7 +233,7 @@ test(
 
 test("an item the quest database calls a source is an objective when the players' clients say the quest wants it, unless the quest gives it (94829, 93606)", () => {
   const wowhead = {
-    url: 'u',
+    url: "u",
     checkedAt: null,
     spots: {},
     items: {},
@@ -240,13 +241,13 @@ test("an item the quest database calls a source is an objective when the players
     start: null,
     end: null,
     objectives: [
-      { kind: 'item', id: 5, name: 'Mementos', count: 5 },
-      { kind: 'object', id: 6, name: 'Buried', count: 5 },
+      { kind: "item", id: 5, name: "Mementos", count: 5 },
+      { kind: "object", id: 6, name: "Buried", count: 5 },
     ],
   };
   const questie = {
     id: 94829,
-    objectives: [{ kind: 'object', id: 6, name: 'Loose Soil' }],
+    objectives: [{ kind: "object", id: 6, name: "Loose Soil" }],
     sourceItems: [5],
   };
   const ids = (players, given) =>
@@ -273,9 +274,9 @@ test("objectives follow the order the players' clients recorded, an event in its
   const questie = {
     id: 96476,
     objectives: [
-      { kind: 'creature', id: 221832, name: 'Signs' },
-      { kind: 'creature', id: 221587, name: 'Aeonas' },
-      { kind: 'event', text: 'Trail' },
+      { kind: "creature", id: 221832, name: "Signs" },
+      { kind: "creature", id: 221587, name: "Aeonas" },
+      { kind: "event", text: "Trail" },
     ],
   };
   const names = (order) =>
@@ -287,15 +288,15 @@ test("objectives follow the order the players' clients recorded, an event in its
       foreverdb: null,
       players: { spots: {}, order },
     }).overrides.objectives?.value.map((o) => o.name) ?? null;
-  assert.deepEqual(names(['npc:221832', 'event', 'npc:221587']), ['Signs', 'Trail', 'Aeonas']);
+  assert.deepEqual(names(["npc:221832", "event", "npc:221587"]), ["Signs", "Trail", "Aeonas"]);
   assert.deepEqual(
     [
-      names(['npc:221832', 'npc:221587', 'event']),
-      names(['npc:221832', 'event']),
-      names(['event', 'event', 'npc:221587']),
+      names(["npc:221832", "npc:221587", "event"]),
+      names(["npc:221832", "event"]),
+      names(["event", "event", "npc:221587"]),
       names(undefined),
     ],
     [null, null, null, null],
-    'the same order or other objectives change nothing',
+    "the same order or other objectives change nothing",
   );
 });

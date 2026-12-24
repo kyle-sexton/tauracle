@@ -1,14 +1,15 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { harness, missing } from './route-stops/harness.mjs';
-import { globalAsJson } from '../tools/lua.mjs';
-import { skipIf } from './skip-if.mjs';
+import assert from "node:assert/strict";
+import { test } from "node:test";
 
-const skip = missing.length ? `missing ${missing.join(', ')}` : false;
-const TN = '26-30 Ashenvale / Thousand Needles#';
+import { globalAsJson } from "../tools/lua.mjs";
+import { harness, missing } from "./route-stops/harness.mjs";
+import { skipIf } from "./skip-if.mjs";
+
+const skip = missing.length ? `missing ${missing.join(", ")}` : false;
+const TN = "26-30 Ashenvale / Thousand Needles#";
 
 test(
-  'a step that uses an item on an object leads to the object before the mob',
+  "a step that uses an item on an object leads to the object before the mob",
   skipIf(skip),
   async () => {
     const h = await harness();
@@ -18,8 +19,8 @@ test(
       );
       const done = [4542, 1149, 4841, 5064, 4767, 4904, 4821, 4865, 4770, 5062];
       for (const [lit, want] of [
-        [false, 'Sacred Fire of Life'],
-        [true, 'Arikara'],
+        [false, "Sacred Fire of Life"],
+        [true, "Arikara"],
       ]) {
         const log = [
           {
@@ -43,9 +44,9 @@ test(
         });
         assert.ok(r.ok, r.err);
         await h.lua.doString(
-          'local r = __addon_ns.Facade.Route __o = { id = r.current.value.id, name = (r:Aim(r.current.value) or {}).name }',
+          "local r = __addon_ns.Facade.Route __o = { id = r.current.value.id, name = (r:Aim(r.current.value) or {}).name }",
         );
-        assert.deepEqual(await globalAsJson(h.lua, '__o'), { id: `${TN}165`, name: want });
+        assert.deepEqual(await globalAsJson(h.lua, "__o"), { id: `${TN}165`, name: want });
       }
     } finally {
       h.close();

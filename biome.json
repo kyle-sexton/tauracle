@@ -2,13 +2,5 @@
   "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "files": {
     "includes": ["**", "!.work", "!data", "!tests/fixtures", "!package-lock.json"]
-  },
-  "javascript": {
-    "formatter": {
-      "enabled": false
-    }
-  },
-  "assist": {
-    "enabled": false
   }
 }

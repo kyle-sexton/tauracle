@@ -1,48 +1,49 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { byCodeUnit, byNumber } from '../tools/order.mjs';
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { addonRoot, repoRoot } from "../tools/config.mjs";
+import { uiMapFrames } from "../tools/forever/maps.mjs";
+import { readGlobals } from "../tools/lua.mjs";
+import { byCodeUnit, byNumber } from "../tools/order.mjs";
+import { readForeverFacts } from "../tools/route.mjs";
 import {
   aggregateGuides,
   auditFaction,
   defaultFrames,
-  questChoice,
-  questOrder,
   findingKey,
   isHeldAccept,
   majority,
   mergeHolds,
   misdirecting,
+  questChoice,
   questieIndex,
+  questOrder,
   settle,
   staleness,
   toLua,
-} from '../tools/route-audit.mjs';
-import { uiMapFrames } from '../tools/forever/maps.mjs';
-import { readGlobals } from '../tools/lua.mjs';
-import { readForeverFacts } from '../tools/route.mjs';
-import { addonRoot, repoRoot } from '../tools/config.mjs';
-import { missingFiles, skipIf } from './skip-if.mjs';
+} from "../tools/route-audit.mjs";
+import { missingFiles, skipIf } from "./skip-if.mjs";
 
-test('a table written as a Lua literal reads back the same, control characters and negative keys included', async () => {
-  const value = { text: 'a"\\\n\r\t\u0001\u001f\u00e9', '-3': [1, true], 7: { 'x\u0002': 'y' } };
-  const { back } = await readGlobals(`back = ${toLua(value)}`, ['back']);
+test("a table written as a Lua literal reads back the same, control characters and negative keys included", async () => {
+  const value = { text: 'a"\\\n\r\t\u0001\u001f\u00e9', "-3": [1, true], 7: { "x\u0002": "y" } };
+  const { back } = await readGlobals(`back = ${toLua(value)}`, ["back"]);
   assert.deepEqual(back, value);
 });
 
 const UI_MAP = [
-  'Name_lang,ID,ParentUiMapID,Flags,System,Type,BountySetID,BountyDisplayLocation,VisibilityPlayerConditionID,HelpTextPosition,BkgAtlasID,AlternateUiMapGroup,ContentTuningID,AdventureMapTextureKitID,MapArtZoneTextPosition',
-  'Durotar,1411,1414,2,0,3,0,0,0,0,0,0,0,0,0',
-  'Mulgore,1412,1414,2,0,3,0,0,0,0,0,0,0,0,0',
-  'Kalimdor,1414,947,0,0,2,0,0,0,0,0,0,0,0,0',
-  'Orgrimmar,1454,1411,4,0,3,0,0,0,0,0,0,0,0,0',
-].join('\n');
+  "Name_lang,ID,ParentUiMapID,Flags,System,Type,BountySetID,BountyDisplayLocation,VisibilityPlayerConditionID,HelpTextPosition,BkgAtlasID,AlternateUiMapGroup,ContentTuningID,AdventureMapTextureKitID,MapArtZoneTextPosition",
+  "Durotar,1411,1414,2,0,3,0,0,0,0,0,0,0,0,0",
+  "Mulgore,1412,1414,2,0,3,0,0,0,0,0,0,0,0,0",
+  "Kalimdor,1414,947,0,0,2,0,0,0,0,0,0,0,0,0",
+  "Orgrimmar,1454,1411,4,0,3,0,0,0,0,0,0,0,0,0",
+].join("\n");
 const ASSIGNMENTS = [
-  'UiMin_0,UiMin_1,UiMax_0,UiMax_1,Region_0,Region_1,Region_2,Region_3,Region_4,Region_5,ID,UiMapID,OrderIndex,MapID,AreaID,WMODoodadPlacementID,WMOGroupID,Field_11_2_5_62687_010',
-  '0,0,1,1,-1716.6666259766,-7249.9995117188,-1000000,1808.3332519531,-1962.4998779297,1000000,46721,1411,0,1,14,0,0,0',
-  '0,0,1,1,-3835.416015625,-3675,-1000000,266.666015625,2479.1669921875,1000000,46722,1412,0,1,215,0,0,0',
-].join('\n');
+  "UiMin_0,UiMin_1,UiMax_0,UiMax_1,Region_0,Region_1,Region_2,Region_3,Region_4,Region_5,ID,UiMapID,OrderIndex,MapID,AreaID,WMODoodadPlacementID,WMOGroupID,Field_11_2_5_62687_010",
+  "0,0,1,1,-1716.6666259766,-7249.9995117188,-1000000,1808.3332519531,-1962.4998779297,1000000,46721,1411,0,1,14,0,0,0",
+  "0,0,1,1,-3835.416015625,-3675,-1000000,266.666015625,2479.1669921875,1000000,46722,1412,0,1,215,0,0,0",
+].join("\n");
 const FRAMES = uiMapFrames(UI_MAP, ASSIGNMENTS);
 
 test("the client map frames convert as HereBeDragons does: world x runs west, y north, on the map's instance", () => {
@@ -55,9 +56,9 @@ test("the client map frames convert as HereBeDragons does: world x runs west, y 
   assert.equal(w.inst, 1);
   assert.deepEqual(
     Object.values(FRAMES.toMap(1412, w)).map((v) => v.toFixed(6)),
-    ['0.300000', '0.700000'],
+    ["0.300000", "0.700000"],
   );
-  assert.equal(FRAMES.toMap(1412, { ...w, inst: 0 }), null, 'another instance is not on the map');
+  assert.equal(FRAMES.toMap(1412, { ...w, inst: 0 }), null, "another instance is not on the map");
   assert.deepEqual(
     [FRAMES.zone(1454), FRAMES.continent(1412), FRAMES.zone(1414)],
     [1454, 1414, null],
@@ -66,13 +67,13 @@ test("the client map frames convert as HereBeDragons does: world x runs west, y 
     width: 2479.1669921875 + 3675,
     height: 266.666015625 + 3835.416015625,
   });
-  assert.equal(FRAMES.toWorld(1454, 0.5, 0.5), null, 'a map with no assignment has no frame');
+  assert.equal(FRAMES.toWorld(1454, 0.5, 0.5), null, "a map with no assignment has no frame");
 });
 
-test('a spot disagreement goes to the side QuestieDB stands with, in world yards, else it is split', () => {
+test("a spot disagreement goes to the side QuestieDB stands with, in world yards, else it is split", () => {
   const at = (x, y) => FRAMES.toWorld(1411, x, y);
   const finding = {
-    kind: 'giver-off',
+    kind: "giver-off",
     npcIds: [7],
     nearWorld: at(0.5, 0.5),
     dataWorld: at(0.6, 0.5),
@@ -83,23 +84,23 @@ test('a spot disagreement goes to the side QuestieDB stands with, in world yards
   });
   assert.equal(
     majority(finding, questie(0.501), FRAMES, 40),
-    'data',
-    'QuestieDB with the guide: the arrow on Tauracle_Data is wrong',
+    "data",
+    "QuestieDB with the guide: the arrow on Tauracle_Data is wrong",
   );
   assert.equal(
     majority(finding, questie(0.599), FRAMES, 40),
-    'guide',
-    'QuestieDB with Tauracle_Data: the guide alone is off',
+    "guide",
+    "QuestieDB with Tauracle_Data: the guide alone is off",
   );
-  assert.equal(majority(finding, questie(0.8), FRAMES, 40), 'split');
+  assert.equal(majority(finding, questie(0.8), FRAMES, 40), "split");
   assert.equal(
     majority(finding, questie(0.501, 1412), FRAMES, 40),
-    'split',
-    'the same map units on another map are another place',
+    "split",
+    "the same map units on another map are another place",
   );
-  assert.equal(majority({ ...finding, npcIds: [8] }, questie(0.501), FRAMES, 40), 'split');
+  assert.equal(majority({ ...finding, npcIds: [8] }, questie(0.501), FRAMES, 40), "split");
   const objective = {
-    kind: 'objective-off',
+    kind: "objective-off",
     questId: 5,
     onlyObjective: 2,
     nearWorld: at(0.5, 0.5),
@@ -118,20 +119,20 @@ test('a spot disagreement goes to the side QuestieDB stands with, in world yards
   ]);
   assert.equal(
     majority(objective, { npcs: new Map(), quests }, FRAMES, 250),
-    'data',
-    'the objective the finding is about, not another',
+    "data",
+    "the objective the finding is about, not another",
   );
   const event = new Map([
-    [5, { objectives: [{ kind: 'event', points: [{ uiMapId: 1411, x: 0.6, y: 0.5 }] }] }],
+    [5, { objectives: [{ kind: "event", points: [{ uiMapId: 1411, x: 0.6, y: 0.5 }] }] }],
   ]);
   assert.equal(
     majority(
-      { ...objective, objectiveKind: 'event' },
+      { ...objective, objectiveKind: "event" },
       { npcs: new Map(), quests: event },
       FRAMES,
       250,
     ),
-    'guide',
+    "guide",
     "QuestieDB's objective of the same kind, wherever its list puts it",
   );
 });
@@ -139,12 +140,12 @@ test('a spot disagreement goes to the side QuestieDB stands with, in world yards
 const frames = defaultFrames();
 const noData = frames
   ? missingFiles([
-      join(addonRoot, 'Tauracle_Data', 'Quests.lua'),
-      join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua'),
+      join(addonRoot, "Tauracle_Data", "Quests.lua"),
+      join(addonRoot, "Tauracle", "Generated", "Plan.lua"),
     ])
-  : 'missing the db2 UiMap tables (node tools/forever/db2.mjs)';
+  : "missing the db2 UiMap tables (node tools/forever/db2.mjs)";
 
-const G = { uiMapId: 1411, zx: 0.5, zy: 0.5, space: 'map' };
+const G = { uiMapId: 1411, zx: 0.5, zy: 0.5, space: "map" };
 const at = (uiMapId, x, y) => ({ uiMapId, x, y });
 const FAR = at(1411, 0.62, 0.62);
 const step = (elements, point = G, more = {}) => ({
@@ -155,19 +156,19 @@ const step = (elements, point = G, more = {}) => ({
   ...more,
 });
 const accept = (questId, target) => [
-  ...(target ? [{ kind: 'target', name: target }] : []),
-  { kind: 'accept', questId },
+  ...(target ? [{ kind: "target", name: target }] : []),
+  { kind: "accept", questId },
 ];
-const complete = (questId, more = {}) => ({ kind: 'complete', questId, ...more });
+const complete = (questId, more = {}) => ({ kind: "complete", questId, ...more });
 
 function fixtureRoutes() {
-  const tn = { uiMapId: 1441, zx: 0.386, zy: 0.274, space: 'map' };
+  const tn = { uiMapId: 1441, zx: 0.386, zy: 0.274, space: "map" };
   const w = frames.toWorld(1441, tn.zx, tn.zy);
   const barrens = frames.toMap(1413, w);
   const quests = {
     990001: {
       id: 990001,
-      name: 'Giver far',
+      name: "Giver far",
       level: 10,
       starters: [990101],
       finishers: [990101],
@@ -175,101 +176,101 @@ function fixtureRoutes() {
     },
     990002: {
       id: 990002,
-      name: 'Objective far on a target step',
+      name: "Objective far on a target step",
       level: 10,
-      objectives: [{ kind: 'monster', id: 990150, name: 'Boar', points: [FAR] }],
+      objectives: [{ kind: "monster", id: 990150, name: "Boar", points: [FAR] }],
     },
     990003: {
       id: 990003,
-      name: 'Objective on another continent',
+      name: "Objective on another continent",
       level: 10,
       objectives: [
-        { kind: 'monster', id: 990102, name: 'Tunnel Rat', points: [at(1426, 0.3, 0.3)] },
+        { kind: "monster", id: 990102, name: "Tunnel Rat", points: [at(1426, 0.3, 0.3)] },
       ],
     },
-    990004: { id: 990004, name: 'Patrol far', level: 10, starters: [990103], objectives: [] },
+    990004: { id: 990004, name: "Patrol far", level: 10, starters: [990103], objectives: [] },
     990005: {
       id: 990005,
-      name: 'Optional giver far',
+      name: "Optional giver far",
       level: 10,
       starters: [990101],
       objectives: [],
     },
     990006: {
       id: 990006,
-      name: 'Collect index',
+      name: "Collect index",
       level: 10,
       objectives: [
-        { kind: 'item', id: 990301, name: 'Hide', points: [at(1411, 0.5, 0.5)] },
-        { kind: 'item', id: 990302, name: 'Tusk', points: [at(1411, 0.5, 0.5)] },
+        { kind: "item", id: 990301, name: "Hide", points: [at(1411, 0.5, 0.5)] },
+        { kind: "item", id: 990302, name: "Tusk", points: [at(1411, 0.5, 0.5)] },
       ],
     },
     990007: {
       id: 990007,
-      name: 'Second objective far',
+      name: "Second objective far",
       level: 10,
       objectives: [
-        { kind: 'monster', id: 990151, name: 'Near', points: [at(1411, 0.5, 0.5)] },
-        { kind: 'monster', id: 990152, name: 'Far', points: [FAR] },
+        { kind: "monster", id: 990151, name: "Near", points: [at(1411, 0.5, 0.5)] },
+        { kind: "monster", id: 990152, name: "Far", points: [FAR] },
       ],
     },
     990008: {
       id: 990008,
-      name: 'Placed, yet the addon finds no arrow',
+      name: "Placed, yet the addon finds no arrow",
       level: 10,
-      objectives: [{ kind: 'monster', id: 990153, name: 'Ghost', points: [at(1411, 0.5, 0.5)] }],
+      objectives: [{ kind: "monster", id: 990153, name: "Ghost", points: [at(1411, 0.5, 0.5)] }],
     },
     990015: {
       id: 990015,
-      name: 'Nowhere',
+      name: "Nowhere",
       level: 10,
-      objectives: [{ kind: 'monster', id: 990155, name: 'Ghost', points: [] }],
+      objectives: [{ kind: "monster", id: 990155, name: "Ghost", points: [] }],
     },
     990009: {
       id: 990009,
-      name: 'Started by an item',
+      name: "Started by an item",
       level: 10,
-      startItem: { id: 990401, name: 'Letter' },
+      startItem: { id: 990401, name: "Letter" },
       objectives: [],
     },
     990010: {
       id: 990010,
-      name: 'Giver labeled on the next map',
+      name: "Giver labeled on the next map",
       level: 26,
       starters: [990104],
       objectives: [],
     },
     990011: {
       id: 990011,
-      name: 'Seed spot far',
+      name: "Seed spot far",
       level: 10,
-      objectives: [{ kind: 'monster', id: 990154, name: 'Here', points: [at(1411, 0.5, 0.5)] }],
+      objectives: [{ kind: "monster", id: 990154, name: "Here", points: [at(1411, 0.5, 0.5)] }],
     },
     990012: {
       id: 990012,
-      name: 'Giver on a map the client lacks',
+      name: "Giver on a map the client lacks",
       level: 10,
       starters: [990105],
       objectives: [],
     },
     990014: {
       id: 990014,
-      name: 'Dropper on another continent',
+      name: "Dropper on another continent",
       level: 10,
       objectives: [
-        { kind: 'item', id: 990201, name: 'Tar', points: [at(1411, 0.501, 0.501)], npcs: [990102] },
+        { kind: "item", id: 990201, name: "Tar", points: [at(1411, 0.501, 0.501)], npcs: [990102] },
       ],
     },
     990013: {
       id: 990013,
-      name: 'Kill an elite',
+      name: "Kill an elite",
       level: 10,
       starters: [990106],
       objectives: [
         {
-          kind: 'creature',
+          kind: "creature",
           id: 12262,
-          name: 'Ziggurat Protector',
+          name: "Ziggurat Protector",
           npcs: [12262],
           count: 1,
           points: [at(1411, 0.5, 0.5)],
@@ -278,11 +279,11 @@ function fixtureRoutes() {
     },
   };
   const npcs = {
-    990101: { id: 990101, name: 'Far Giver', points: [FAR] },
-    990102: { id: 990102, name: 'Tunnel Rat', points: [at(1426, 0.3, 0.3)] },
+    990101: { id: 990101, name: "Far Giver", points: [FAR] },
+    990102: { id: 990102, name: "Tunnel Rat", points: [at(1426, 0.3, 0.3)] },
     990103: {
       id: 990103,
-      name: 'Walker',
+      name: "Walker",
       points: [at(1411, 0.5, 0.5)],
       paths: [
         {
@@ -295,16 +296,16 @@ function fixtureRoutes() {
         },
       ],
     },
-    990104: { id: 990104, name: 'Border Giver', points: [at(1413, barrens.x, barrens.y)] },
-    990105: { id: 990105, name: 'Lost Giver', points: [at(235, 0.5, 0.5)] },
-    990106: { id: 990106, name: 'Near Giver', points: [at(1411, 0.5, 0.5)] },
+    990104: { id: 990104, name: "Border Giver", points: [at(1413, barrens.x, barrens.y)] },
+    990105: { id: 990105, name: "Lost Giver", points: [at(235, 0.5, 0.5)] },
+    990106: { id: 990106, name: "Near Giver", points: [at(1411, 0.5, 0.5)] },
   };
   const guide = {
-    name: '10-11 Audit Fixture',
-    faction: 'Horde',
+    name: "10-11 Audit Fixture",
+    faction: "Horde",
     steps: [
-      step(accept(990001, 'Far Giver')),
-      step([{ kind: 'target', name: 'Somebody' }, complete(990002, { objective: 1 })]),
+      step(accept(990001, "Far Giver")),
+      step([{ kind: "target", name: "Somebody" }, complete(990002, { objective: 1 })]),
       step([complete(990003, { objective: 1 })]),
       step(accept(990004)),
       step(accept(990005), G, { optional: true }),
@@ -313,7 +314,7 @@ function fixtureRoutes() {
       step([complete(990008, { objective: 1 })], null),
       step([complete(990015, { objective: 1 })], null),
       step(accept(990009), null),
-      step(accept(990010, 'Border Giver'), tn),
+      step(accept(990010, "Border Giver"), tn),
       step([complete(990011, { objective: 1 })]),
       step(accept(990012)),
       step(accept(990013)),
@@ -347,35 +348,35 @@ test(
   "the audit runs the addon's own aim and travel plan and flags each way a step misdirects",
   skipIf(noData),
   async () => {
-    const { findings } = await auditFaction('Horde', { frames, ...fixtureRoutes() });
+    const { findings } = await auditFaction("Horde", { frames, ...fixtureRoutes() });
     const got = findings
       .map(
         (r) =>
-          `${r.questId}:${r.kind}${r.onlyObjective ? `:o${r.onlyObjective}` : ''}${r.patrol ? ':patrol' : ''}${r.unplaced ? ':unplaced' : ''}`,
+          `${r.questId}:${r.kind}${r.onlyObjective ? `:o${r.onlyObjective}` : ""}${r.patrol ? ":patrol" : ""}${r.unplaced ? ":unplaced" : ""}`,
       )
       .sort();
     assert.deepEqual(got, [
-      '990001:giver-off',
-      '990002:objective-off',
-      '990003:objective-off-elsewhere',
-      '990004:giver-off:patrol',
-      '990006:objective-index',
-      '990007:objective-off:o2',
-      '990008:no-arrow',
-      '990010:false-crossing',
-      '990011:seed-spot-off:o1',
-      '990012:unmeasured',
-      '990013:accept-held',
-      '990015:no-arrow:unplaced',
+      "990001:giver-off",
+      "990002:objective-off",
+      "990003:objective-off-elsewhere",
+      "990004:giver-off:patrol",
+      "990006:objective-index",
+      "990007:objective-off:o2",
+      "990008:no-arrow",
+      "990010:false-crossing",
+      "990011:seed-spot-off:o1",
+      "990012:unmeasured",
+      "990013:accept-held",
+      "990015:no-arrow:unplaced",
     ]);
     const unaimed = (questie) =>
       settle(findings, questie, frames)
-        .filter((r) => r.kind === 'no-arrow')
-        .map((r) => `${r.questId}:${r.wrong ?? ''}`);
+        .filter((r) => r.kind === "no-arrow")
+        .map((r) => `${r.questId}:${r.wrong ?? ""}`);
     assert.deepEqual(
       unaimed({ npcs: new Map(), quests: new Map() }),
-      ['990008:', '990015:nowhere'],
-      'a step no source places has no arrow to miss',
+      ["990008:", "990015:nowhere"],
+      "a step no source places has no arrow to miss",
     );
     const placedByQuestie = {
       npcs: new Map(),
@@ -385,10 +386,10 @@ test(
     };
     assert.deepEqual(
       unaimed(placedByQuestie),
-      ['990008:', '990015:'],
-      'QuestieDB placing it keeps the missing arrow a misdirection',
+      ["990008:", "990015:"],
+      "QuestieDB placing it keeps the missing arrow a misdirection",
     );
-    const crossing = findings.find((r) => r.kind === 'false-crossing');
+    const crossing = findings.find((r) => r.kind === "false-crossing");
     assert.match(crossing.plan, /^Walk into The Barrens/);
   },
 );
@@ -424,42 +425,42 @@ test(
       qs.Quest = function(self, id) return races[id] and { id = id, name = "Q" .. id, level = 10, races = races[id], objectives = {} } or quest(self, id) end`,
         })
       ).findings
-        .filter((r) => r.kind === 'quest-other-faction')
+        .filter((r) => r.kind === "quest-other-faction")
         .map((r) => r.questId);
-    assert.deepEqual(await flagged('Alliance'), [990021, 990022, 990023]);
-    assert.deepEqual(await flagged('Horde'), [990024, 990025]);
+    assert.deepEqual(await flagged("Alliance"), [990021, 990022, 990023]);
+    assert.deepEqual(await flagged("Horde"), [990024, 990025]);
   },
 );
 
 test(
-  'an Aggregate.lua the compiler would no longer write is stale',
+  "an Aggregate.lua the compiler would no longer write is stale",
   skipIf(
     noData ||
-      (existsSync(join(addonRoot, 'Tauracle_RouteHorde', 'Aggregate.lua'))
+      (existsSync(join(addonRoot, "Tauracle_RouteHorde", "Aggregate.lua"))
         ? false
-        : 'no Aggregate.lua'),
+        : "no Aggregate.lua"),
   ),
   async () => {
-    const real = (f) => readFileSync(f, 'utf8');
+    const real = (f) => readFileSync(f, "utf8");
     assert.deepEqual(
       (
-        await staleness('Horde', {
+        await staleness("Horde", {
           wowAddons: null,
-          shipped: (f) => real(f).replace('questId=788', 'questId=789'),
+          shipped: (f) => real(f).replace("questId=788", "questId=789"),
         })
       ).map((r) => `${r.source}:${r.kind}`),
-      ['aggregate:stale'],
+      ["aggregate:stale"],
     );
   },
 );
 
-const GENERATED = ['Route.lua', 'Aggregate.lua'].flatMap((f) =>
-  ['Horde', 'Alliance'].map((faction) => join(addonRoot, `Tauracle_Route${faction}`, f)),
+const GENERATED = ["Route.lua", "Aggregate.lua"].flatMap((f) =>
+  ["Horde", "Alliance"].map((faction) => join(addonRoot, `Tauracle_Route${faction}`, f)),
 );
 const noRoutes =
   noData ||
   (GENERATED.some((f) => !existsSync(f))
-    ? `missing ${GENERATED.filter((f) => !existsSync(f)).join(', ')} (node tools/route.mjs [--aggregate])`
+    ? `missing ${GENERATED.filter((f) => !existsSync(f)).join(", ")} (node tools/route.mjs [--aggregate])`
     : false);
 
 test(
@@ -467,15 +468,15 @@ test(
   skipIf(noRoutes),
   async () => {
     const off = {};
-    for (const faction of ['Horde', 'Alliance']) {
+    for (const faction of ["Horde", "Alliance"]) {
       const { route } = await readGlobals(
-        `local ns = {}; assert(load(${JSON.stringify(readFileSync(join(addonRoot, `Tauracle_Route${faction}`, 'Route.lua'), 'utf8'))}))("x", ns); route = ns.GeneratedRoute`,
-        ['route'],
+        `local ns = {}; assert(load(${JSON.stringify(readFileSync(join(addonRoot, `Tauracle_Route${faction}`, "Route.lua"), "utf8"))}))("x", ns); route = ns.GeneratedRoute`,
+        ["route"],
       );
       for (const g of route.guides)
         for (const s of g.steps)
           for (const p of [s.point, ...(s.points ?? [])]) {
-            if (p?.space !== 'world' || p.zx == null) continue;
+            if (p?.space !== "world" || p.zx == null) continue;
             const w = frames.toWorld(p.uiMapId, p.zx, p.zy);
             if (!(w && w.inst === p.instance && Math.hypot(w.x - p.x, w.y - p.y) <= 1))
               off[p.uiMapId] = (off[p.uiMapId] ?? 0) + 1;
@@ -489,15 +490,15 @@ const KNOWN_CEILING = { Horde: 0, Alliance: 0 };
 const knownKeys = (faction) =>
   JSON.parse(
     readFileSync(
-      join(repoRoot, 'tests', 'fixtures', 'route-audit', `${faction}.known.json`),
-      'utf8',
+      join(repoRoot, "tests", "fixtures", "route-audit", `${faction}.known.json`),
+      "utf8",
     ),
   ).known;
 
-for (const faction of ['Horde', 'Alliance']) {
+for (const faction of ["Horde", "Alliance"]) {
   test(`the ${faction} known misdirections other than held accepts only shrink: at most ${KNOWN_CEILING[faction]}`, () => {
     const known = knownKeys(faction);
-    assert.equal(new Set(known).size, known.length, 'each known misdirection is listed once');
+    assert.equal(new Set(known).size, known.length, "each known misdirection is listed once");
     const misdirections = known.filter((k) => !isHeldAccept(k));
     assert.ok(
       misdirections.length <= KNOWN_CEILING[faction],
@@ -506,12 +507,12 @@ for (const faction of ['Horde', 'Alliance']) {
   });
 }
 
-test('merging held accepts adds the new ones, drops the gone ones, and leaves every other kind as listed', () => {
+test("merging held accepts adds the new ones, drops the gone ones, and leaves every other kind as listed", () => {
   const held = (q) => `route|accept-held||5-11 Dun Morogh|${q}|accept|`;
-  const arrow = 'route|npc-far|data|5-11 Dun Morogh|7|turnin|';
+  const arrow = "route|npc-far|data|5-11 Dun Morogh|7|turnin|";
   const merged = mergeHolds(
     [held(1), held(2), arrow],
-    new Set([held(2), held(3), 'route|npc-far|data|5-11 Dun Morogh|8|turnin|']),
+    new Set([held(2), held(3), "route|npc-far|data|5-11 Dun Morogh|8|turnin|"]),
   );
   assert.deepEqual(merged, {
     known: [held(2), held(3), arrow].sort(byCodeUnit),
@@ -520,94 +521,94 @@ test('merging held accepts adds the new ones, drops the gone ones, and leaves ev
   });
 });
 
-for (const faction of ['Horde', 'Alliance']) {
+for (const faction of ["Horde", "Alliance"]) {
   test(
     `on real data, the ${faction} audit covers both RestedXP variants and the aggregate, and its misdirections, held accepts included, are the known list`,
     skipIf(noRoutes),
     async () => {
       const { findings, stats } = await auditFaction(faction, { frames });
       assert.equal(stats.errors, 0);
-      for (const k of ['route:standard', 'route:survival', 'aggregate:any'])
+      for (const k of ["route:standard", "route:survival", "aggregate:any"])
         assert.ok(stats.covered[k] > 100, `${k} steps audited: ${stats.covered[k]}`);
       assert.deepEqual(
         await staleness(faction),
         [],
-        'the compiled routes are what their compiler writes now (node tools/route.mjs [--aggregate])',
+        "the compiled routes are what their compiler writes now (node tools/route.mjs [--aggregate])",
       );
       const known = new Set(knownKeys(faction));
       const found = misdirecting(
-        settle(findings, questieIndex(join(repoRoot, 'data', 'quests', faction)), frames),
+        settle(findings, questieIndex(join(repoRoot, "data", "quests", faction)), frames),
       );
-      assert.equal(found.filter((r) => r.kind === 'quest-missing').length, 0);
+      assert.equal(found.filter((r) => r.kind === "quest-missing").length, 0);
       const keys = new Set(found.map(findingKey));
       assert.deepEqual(
         [...keys].filter((k) => !known.has(k)).sort(byCodeUnit),
         [],
-        'a new misdirection (node tools/route-audit.mjs lists them all)',
+        "a new misdirection (node tools/route-audit.mjs lists them all)",
       );
       assert.deepEqual(
-        [...known].filter((k) => k.includes('|accept-held|') && !keys.has(k)).sort(byCodeUnit),
+        [...known].filter((k) => k.includes("|accept-held|") && !keys.has(k)).sort(byCodeUnit),
         [],
-        'a held accept the threat check no longer holds: shrink the list (node tools/route-audit.mjs --known)',
+        "a held accept the threat check no longer holds: shrink the list (node tools/route-audit.mjs --known)",
       );
     },
   );
 }
 
-test('an aggregate accept of a world-event, unwitnessed or other-faction quest in the store is flagged', () => {
-  const step = (questId) => ({ elements: [{ kind: 'accept', questId }] });
-  const guides = [{ name: '30-32 X', steps: [step(1), step(2), step(3), step(4), step(5)] }];
+test("an aggregate accept of a world-event, unwitnessed or other-faction quest in the store is flagged", () => {
+  const step = (questId) => ({ elements: [{ kind: "accept", questId }] });
+  const guides = [{ name: "30-32 X", steps: [step(1), step(2), step(3), step(4), step(5)] }];
   const facts = {
     quests: new Map([
       [1, { seasonal: true }],
       [2, { absent: true }],
-      [3, { faction: 'A' }],
-      [4, { faction: 'AH' }],
+      [3, { faction: "A" }],
+      [4, { faction: "AH" }],
     ]),
   };
   assert.deepEqual(
-    questChoice(guides, 'Horde', facts).map((r) => `${r.kind}:${r.questId}`),
-    ['quest-event:1', 'quest-unwitnessed:2', 'quest-faction-store:3'],
+    questChoice(guides, "Horde", facts).map((r) => `${r.kind}:${r.questId}`),
+    ["quest-event:1", "quest-unwitnessed:2", "quest-faction-store:3"],
   );
 });
 
-test('an aggregate step of a quest in an earlier band than its accept, or before it in one guide, is flagged', () => {
+test("an aggregate step of a quest in an earlier band than its accept, or before it in one guide, is flagged", () => {
   const step = (kind, questId) => ({ elements: [{ kind, questId }] });
   const guides = [
     {
-      name: '1-9 A',
+      name: "1-9 A",
       from: 1,
       steps: [
-        step('turnin', 1),
-        step('turnin', 2),
-        step('accept', 2),
-        step('accept', 3),
-        step('complete', 3),
-        step('turnin', 3),
+        step("turnin", 1),
+        step("turnin", 2),
+        step("accept", 2),
+        step("accept", 3),
+        step("complete", 3),
+        step("turnin", 3),
       ],
     },
-    { name: '10-17 B', from: 10, steps: [step('accept', 1), step('complete', 2)] },
+    { name: "10-17 B", from: 10, steps: [step("accept", 1), step("complete", 2)] },
   ];
   assert.deepEqual(
     questOrder(guides).map(
       (r) => `${r.kind}:${r.questId}:${r.element}@${r.guide}#${r.step}<${r.after.element}`,
     ),
     [
-      'quest-order:1:turnin@1-9 A#1<accept',
-      'quest-order:2:turnin@1-9 A#2<accept',
-      'quest-order:2:turnin@1-9 A#2<complete',
+      "quest-order:1:turnin@1-9 A#1<accept",
+      "quest-order:2:turnin@1-9 A#2<accept",
+      "quest-order:2:turnin@1-9 A#2<complete",
     ],
   );
 });
 
-const STORE = join(repoRoot, 'data', 'forever', 'store');
-for (const faction of ['Horde', 'Alliance'])
+const STORE = join(repoRoot, "data", "forever", "store");
+for (const faction of ["Horde", "Alliance"])
   test(`on real data, no ${faction} aggregate accept is a quest the store keeps off the route`, {
     skip:
-      existsSync(join(addonRoot, `Tauracle_Route${faction}`, 'Aggregate.lua')) &&
-      existsSync(join(STORE, 'quest.jsonl'))
+      existsSync(join(addonRoot, `Tauracle_Route${faction}`, "Aggregate.lua")) &&
+      existsSync(join(STORE, "quest.jsonl"))
         ? false
-        : 'missing Aggregate.lua or the store',
+        : "missing Aggregate.lua or the store",
   }, async () => {
     const guides = await aggregateGuides(faction);
     assert.deepEqual(

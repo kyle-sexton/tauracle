@@ -16,14 +16,16 @@
 // last record without its cached copy being opened; a parser change parses every cached page again. The forever.mjs
 // pipeline hands in the list rows and tooltip hashes it already holds (`inputs`), so their files are not read again.
 // Takes the shared run lock (lib/runlock.mjs); a blocked run logs that and exits 0.
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
-import { repoRoot } from '../config.mjs';
-import { printLine } from '../print.mjs';
-import { fetchPage, liveOptions, rawBody } from '../web.mjs';
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
+import { repoRoot } from "../config.mjs";
+import { printLine } from "../print.mjs";
+import { fetchPage, liveOptions, rawBody } from "../web.mjs";
+import { withRunLock } from "./lib/runlock.mjs";
 import {
   jsonlText,
   missingOf,
@@ -32,28 +34,27 @@ import {
   readJson,
   readJsonl,
   writeAtomic,
-} from './lib/wowhead.mjs';
-import { withRunLock } from './lib/runlock.mjs';
+} from "./lib/wowhead.mjs";
 
-const SOURCE = 'wowhead-page';
-const PARSER = createHash('sha256')
-  .update(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'lib', 'wowhead.mjs')))
-  .digest('hex')
+const SOURCE = "wowhead-page";
+const PARSER = createHash("sha256")
+  .update(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "lib", "wowhead.mjs")))
+  .digest("hex")
   .slice(0, 16);
-export const PAGE_TYPES = ['npc', 'object', 'item'];
+export const PAGE_TYPES = ["npc", "object", "item"];
 const PAGE_CONCURRENCY = 8;
 /** Ids between state checkpoints and between progress lines. */
 const CHECKPOINT_EVERY = 50;
 const PROGRESS_EVERY = 500;
 /** Errors that end network reads for the run: a spent --max or credit limit (cached pages are still read). */
-const STOPS = new Set(['BUDGET', 'FLOOR', 'DAILY_CAP', 'RESEARCH_BUDGET', 'CREDIT_CHECK']);
+const STOPS = new Set(["BUDGET", "FLOOR", "DAILY_CAP", "RESEARCH_BUDGET", "CREDIT_CHECK"]);
 
 const typed = (code, message) => Object.assign(new Error(message), { code });
-const CACHED = new Set(['cache', 'shared-cache']);
+const CACHED = new Set(["cache", "shared-cache"]);
 const viaLine = (via) =>
   Object.entries(via)
     .map(([k, v]) => `${k}:${v}`)
-    .join(',');
+    .join(",");
 
 /** Whether a page's canonical link names this entity; a page without one is taken as asked. */
 export function isPageOf(type, id, html) {
@@ -71,9 +72,9 @@ const envKey = (record) =>
  * 'never-fetched' may be served by a cache; 'envChange' and 'tooltip' need a fresh read.
  */
 export function needsFetch(entry, record, tooltipHash) {
-  if (!entry) return 'never-fetched';
-  if (entry.envKey !== envKey(record)) return 'envChange';
-  if (tooltipHash && entry.tooltipHash && tooltipHash !== entry.tooltipHash) return 'tooltip';
+  if (!entry) return "never-fetched";
+  if (entry.envKey !== envKey(record)) return "envChange";
+  if (tooltipHash && entry.tooltipHash && tooltipHash !== entry.tooltipHash) return "tooltip";
   return null;
 }
 
@@ -86,7 +87,7 @@ export function pageFetcher(
   opts,
   { sharedRawRoot, max = Number.POSITIVE_INFINITY, dryRun = false } = {},
 ) {
-  if (!(max >= 0)) throw new Error('--max takes the number of network fetches allowed');
+  if (!(max >= 0)) throw new Error("--max takes the number of network fetches allowed");
   const spent = { network: 0, firecrawl: 0 };
   const fromCache = async (url, rawCacheRoot) => {
     try {
@@ -98,22 +99,22 @@ export function pageFetcher(
         maxAgeDays: Number.POSITIVE_INFINITY,
       });
     } catch (error) {
-      if (error.code === 'CACHE_MISS') return null;
+      if (error.code === "CACHE_MISS") return null;
       throw error;
     }
   };
   const fetchEntity = async (url, { fresh = false } = {}) => {
     if (!fresh) {
       const own = await fromCache(url, opts.rawCacheRoot);
-      if (own) return { html: rawBody(own.text), via: 'cache', hash: own.hash };
+      if (own) return { html: rawBody(own.text), via: "cache", hash: own.hash };
       const shared = sharedRawRoot && (await fromCache(url, sharedRawRoot));
-      if (shared) return { html: rawBody(shared.text), via: 'shared-cache', hash: shared.hash };
+      if (shared) return { html: rawBody(shared.text), via: "shared-cache", hash: shared.hash };
     }
-    if (dryRun) throw typed('CACHE_MISS', `${url} is not cached (dry run)`);
-    if (spent.network >= max) throw typed('BUDGET', `--max ${max} network fetches spent`);
+    if (dryRun) throw typed("CACHE_MISS", `${url} is not cached (dry run)`);
+    if (spent.network >= max) throw typed("BUDGET", `--max ${max} network fetches spent`);
     spent.network += 1;
     const page = await fetchPage(url, { ...opts, raw: true, maxAgeDays: -1 });
-    if (page.via === 'firecrawl') spent.firecrawl += 1;
+    if (page.via === "firecrawl") spent.firecrawl += 1;
     return { html: rawBody(page.text), via: page.via, hash: page.hash };
   };
   return Object.assign(fetchEntity, { spent });
@@ -137,9 +138,9 @@ export async function runPages({
   log = printLine,
   concurrency = PAGE_CONCURRENCY,
 }) {
-  const outPath = join(outDir, 'out', SOURCE);
-  const statePath = join(outDir, 'state', `${SOURCE}.json`);
-  const manifestPath = join(outPath, 'manifest.json');
+  const outPath = join(outDir, "out", SOURCE);
+  const statePath = join(outDir, "state", `${SOURCE}.json`);
+  const manifestPath = join(outPath, "manifest.json");
   const state = readJson(statePath, { types: {} });
   const manifest = readJson(manifestPath, { source: SOURCE, build: null, ranAt: null, types: {} });
   const saveState = () => {
@@ -149,7 +150,7 @@ export async function runPages({
   const summary = {};
   for (const type of types) {
     const list =
-      inputs.lists?.[type] ?? readJsonl(join(outDir, 'out', 'wowhead-list', `${type}.jsonl`));
+      inputs.lists?.[type] ?? readJsonl(join(outDir, "out", "wowhead-list", `${type}.jsonl`));
     if (!list.size) {
       log(
         `skip ${type} no list records in out/wowhead-list/${type}.jsonl (run tools/forever/lists.mjs first)`,
@@ -159,7 +160,7 @@ export async function runPages({
     const tooltipHashes =
       inputs.tooltips?.[type] ??
       new Map(
-        [...readJsonl(join(outDir, 'out', 'wowhead-tooltip', `${type}.jsonl`))].map(([id, r]) => [
+        [...readJsonl(join(outDir, "out", "wowhead-tooltip", `${type}.jsonl`))].map(([id, r]) => [
           id,
           r.hash,
         ]),
@@ -189,13 +190,13 @@ export async function runPages({
         return;
       }
       try {
-        const fresh = reason === 'envChange' || reason === 'tooltip';
+        const fresh = reason === "envChange" || reason === "tooltip";
         let page = await fetchEntity(pageUrl(type, id), { fresh });
         if (!isPageOf(type, id, page.html) && !fresh && CACHED.has(page.via))
           page = await fetchEntity(pageUrl(type, id), { fresh: true });
         if (!isPageOf(type, id, page.html)) {
           const other = pageIdentity(page.html);
-          throw typed('MISMATCH', `the page read for ${type}=${id} is ${other.type}=${other.id}`);
+          throw typed("MISMATCH", `the page read for ${type}=${id} is ${other.type}=${other.id}`);
         }
         via[page.via] = (via[page.via] ?? 0) + 1;
         records.set(id, {
@@ -222,11 +223,11 @@ export async function runPages({
             `stopped ${type} code=${error.code} reason="${error.message}" (cached pages are still read)`,
           );
         }
-        if (stop || error.code === 'CACHE_MISS') {
+        if (stop || error.code === "CACHE_MISS") {
           if (!records.has(id)) missing.push(id);
         } else {
-          failed.push({ id, code: error.code ?? 'PARSE' });
-          log(`failed ${type} id=${id} code=${error.code ?? 'PARSE'} reason="${error.message}"`);
+          failed.push({ id, code: error.code ?? "PARSE" });
+          log(`failed ${type} id=${id} code=${error.code ?? "PARSE"} reason="${error.message}"`);
         }
       }
       done += 1;
@@ -270,39 +271,39 @@ if (import.meta.main) {
   await withRunLock(async () => {
     const { values } = parseArgs({
       options: {
-        type: { type: 'string' },
-        ids: { type: 'string' },
-        'dry-run': { type: 'boolean', default: false },
-        max: { type: 'string' },
-        config: { type: 'string' },
-        out: { type: 'string' },
+        type: { type: "string" },
+        ids: { type: "string" },
+        "dry-run": { type: "boolean", default: false },
+        max: { type: "string" },
+        config: { type: "string" },
+        out: { type: "string" },
       },
     });
-    const config = readJson(values.config ?? join(repoRoot, 'tauracle.config.json'), {});
-    const outDir = values.out ?? join(repoRoot, 'data', 'forever');
+    const config = readJson(values.config ?? join(repoRoot, "tauracle.config.json"), {});
+    const outDir = values.out ?? join(repoRoot, "data", "forever");
     const types = values.type ? [values.type] : PAGE_TYPES;
     for (const t of types)
       if (!PAGE_TYPES.includes(t))
-        throw new Error(`--type must be one of ${PAGE_TYPES.join(', ')}`);
+        throw new Error(`--type must be one of ${PAGE_TYPES.join(", ")}`);
     const range = values.ids && /^(\d+)-(\d+)$/.exec(values.ids);
-    if (values.ids && !range) throw new Error('--ids must be a-b');
+    if (values.ids && !range) throw new Error("--ids must be a-b");
     const ids = range ? { lo: Number(range[1]), hi: Number(range[2]) + 1 } : null;
     const live = liveOptions(config);
-    const opts = { ...live, rawCacheRoot: join(outDir, 'raw', SOURCE), budget: 'daily' };
+    const opts = { ...live, rawCacheRoot: join(outDir, "raw", SOURCE), budget: "daily" };
     const fetchEntity = pageFetcher(opts, {
       sharedRawRoot: live.rawCacheRoot,
       max: values.max === undefined ? Number.POSITIVE_INFINITY : Number(values.max),
-      dryRun: values['dry-run'],
+      dryRun: values["dry-run"],
     });
     const { stopped } = await runPages({
       types,
       fetchEntity,
       outDir,
       ids,
-      dryRun: values['dry-run'],
+      dryRun: values["dry-run"],
     });
     printLine(
-      `done ${SOURCE} types=${types.length} stopped=${stopped ?? 'no'} network=${fetchEntity.spent.network} credits=${fetchEntity.spent.firecrawl}`,
+      `done ${SOURCE} types=${types.length} stopped=${stopped ?? "no"} network=${fetchEntity.spent.network} credits=${fetchEntity.spent.firecrawl}`,
     );
   });
 }

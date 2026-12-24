@@ -1,8 +1,9 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { repoRoot } from '../tools/config.mjs';
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { repoRoot } from "../tools/config.mjs";
 import {
   compileGuideText,
   EXTRA_GUIDES,
@@ -10,54 +11,54 @@ import {
   installedAddons,
   uncomment,
   zoneIds,
-} from '../tools/route.mjs';
-import { skipIf } from './skip-if.mjs';
+} from "../tools/route.mjs";
+import { skipIf } from "./skip-if.mjs";
 
 const addons = installedAddons();
-const rxp = addons && join(addons, 'RXPGuides');
-const installed = rxp && existsSync(join(rxp, 'Guides', 'GuideList-forever.xml'));
+const rxp = addons && join(addons, "RXPGuides");
+const installed = rxp && existsSync(join(rxp, "Guides", "GuideList-forever.xml"));
 
 const GUARD_KINDS = new Set([
-  'isOnQuest',
-  'isNotOnQuest',
-  'isQuestComplete',
-  'isQuestNotComplete',
-  'isQuestTurnedIn',
-  'isQuestAvailable',
-  'maxlevel',
-  'money',
-  'itemcount',
-  'dungeon',
-  'group',
-  'solo',
-  'zoneskip',
-  'subzoneskip',
+  "isOnQuest",
+  "isNotOnQuest",
+  "isQuestComplete",
+  "isQuestNotComplete",
+  "isQuestTurnedIn",
+  "isQuestAvailable",
+  "maxlevel",
+  "money",
+  "itemcount",
+  "dungeon",
+  "group",
+  "solo",
+  "zoneskip",
+  "subzoneskip",
 ]);
 const NO_FOREVER_MAP = /^(Eversong Woods|Ghostlands|Silvermoon City)(,|$)/;
-const ANY_ID = new Set(['isOnQuest', 'isNotOnQuest', 'isQuestTurnedIn', 'isQuestAvailable']);
-const TYPOS = { Palsadin: 'Paladin', Dawrf: 'Dwarf', Rogues: 'Rogue' };
+const ANY_ID = new Set(["isOnQuest", "isNotOnQuest", "isQuestTurnedIn", "isQuestAvailable"]);
+const TYPOS = { Palsadin: "Paladin", Dawrf: "Dwarf", Rogues: "Rogue" };
 const SKIP_DIRECTIVES = [
-  'itemStat',
-  'zoneskip',
-  'subzoneskip',
-  'money',
-  'itemcount',
-  'skill',
-  'dungeon',
-  'group',
-  'solo',
+  "itemStat",
+  "zoneskip",
+  "subzoneskip",
+  "money",
+  "itemcount",
+  "skill",
+  "dungeon",
+  "group",
+  "solo",
 ];
 
 function guideFiles() {
-  const list = readFileSync(join(rxp, 'Guides', 'GuideList-forever.xml'), 'utf8');
+  const list = readFileSync(join(rxp, "Guides", "GuideList-forever.xml"), "utf8");
   const listed = [...list.matchAll(/<Script file="([^"]+)"/g)]
     .map((m) => m[1])
     .filter(
       (f) =>
-        (f.startsWith('Guides/forever/') && !f.includes('/dungeon/')) ||
-        f.startsWith('Guides/SurvivalGuide/'),
+        (f.startsWith("Guides/forever/") && !f.includes("/dungeon/")) ||
+        f.startsWith("Guides/SurvivalGuide/"),
     );
-  return [...listed, ...EXTRA_GUIDES].filter((f) => existsSync(join(rxp, ...f.split('/'))));
+  return [...listed, ...EXTRA_GUIDES].filter((f) => existsSync(join(rxp, ...f.split("/"))));
 }
 
 function rawConditions(chunk) {
@@ -72,7 +73,7 @@ function rawConditions(chunk) {
     const m = /^\.(\w+)\s*(.*)$/.exec(code);
     if (!m) continue;
     const [, directive, rest] = m;
-    const filterAt = ` ${rest}`.lastIndexOf(' << ');
+    const filterAt = ` ${rest}`.lastIndexOf(" << ");
     const filter =
       filterAt < 0
         ? undefined
@@ -83,35 +84,35 @@ function rawConditions(chunk) {
     const arg = (filterAt < 0 ? rest : ` ${rest}`.slice(1, Math.max(filterAt, 1))).split(
       /\s*>>\s*/,
     )[0];
-    if (directive === 'zoneskip' && NO_FOREVER_MAP.test(arg.trim())) continue;
+    if (directive === "zoneskip" && NO_FOREVER_MAP.test(arg.trim())) continue;
     if (GUARD_KINDS.has(directive)) {
       const ids = arg
-        .split(',')
+        .split(",")
         .map((s) => Number(s.trim()))
         .filter((n) => Number.isFinite(n) && n !== 0);
       out.guards.push({ kind: directive, filter, ...(ANY_ID.has(directive) ? { ids } : {}) });
-    } else if ((directive === 'complete' || directive === 'turnin') && /^\s*-\d/.test(arg)) {
-      out.negative.push(-Number(arg.split(',')[0]));
+    } else if ((directive === "complete" || directive === "turnin") && /^\s*-\d/.test(arg)) {
+      out.negative.push(-Number(arg.split(",")[0]));
     }
   }
   return out;
 }
 
 test(
-  'every RestedXP step condition compiles with its filter and quest ids',
-  skipIf(installed ? false : 'no installed RXPGuides'),
+  "every RestedXP step condition compiles with its filter and quest ids",
+  skipIf(installed ? false : "no installed RXPGuides"),
   () => {
     const problems = [];
     let checked = 0;
     const zones = zoneIds(
       readFileSync(
-        join(rxp, '..', 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'),
-        'utf8',
+        join(rxp, "..", "QuestieDB", "support", "Forever", "Zones", "areaIdToUiMapId.lua"),
+        "utf8",
       ),
     );
     for (const file of guideFiles()) {
-      const variant = file.startsWith('Guides/SurvivalGuide/') ? 'survival' : 'standard';
-      const source = readFileSync(join(rxp, ...file.split('/')), 'utf8');
+      const variant = file.startsWith("Guides/SurvivalGuide/") ? "survival" : "standard";
+      const source = readFileSync(join(rxp, ...file.split("/")), "utf8");
       for (const guide of source.matchAll(
         /RXPGuides\.RegisterGuide\(\s*\[\[([\s\S]*?)\]\]\s*\)/g,
       )) {
@@ -155,7 +156,7 @@ test(
           if (want.optional.length) {
             const unfiltered = want.optional.some((f) => !f);
             const ok = unfiltered
-              ? typeof step.optional === 'boolean' && step.optional
+              ? typeof step.optional === "boolean" && step.optional
               : !step.optional &&
                 JSON.stringify(step.optionalIf) ===
                   JSON.stringify(want.optional.map((filter) => ({ filter })));
@@ -171,11 +172,11 @@ test(
   },
 );
 
-test('the step-skipping directives the compiler leaves out are the ones the parity ledger accounts for', () => {
+test("the step-skipping directives the compiler leaves out are the ones the parity ledger accounts for", () => {
   const left = SKIP_DIRECTIVES.filter((d) => IGNORED.has(d));
-  assert.deepEqual(left, ['itemStat']);
+  assert.deepEqual(left, ["itemStat"]);
   const ledger = JSON.parse(
-    readFileSync(join(repoRoot, 'data', 'parity', 'RXPGuides.json'), 'utf8'),
+    readFileSync(join(repoRoot, "data", "parity", "RXPGuides.json"), "utf8"),
   );
   const rows = JSON.stringify(ledger);
   assert.match(rows, /"Gear gates on vendor steps \(itemStat\)"[^}]*"status": ?"waived"/);

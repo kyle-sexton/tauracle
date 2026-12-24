@@ -1,38 +1,39 @@
 // data/research/bar-roles.json: the bar layout preview's roles (Features/BarLayout/Service.lua) are complete and cited.
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
 
 const data = JSON.parse(
-  readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'bar-roles.json'), 'utf8'),
+  readFileSync(join(import.meta.dirname, "..", "data", "research", "bar-roles.json"), "utf8"),
 );
 const ROLES = [
-  'attack',
-  'finisher',
-  'opener',
-  'area',
-  'control',
-  'situational',
-  'cooldown',
-  'buff',
-  'utility',
-  'travel',
-  'profession',
-  'shared',
-  'skip',
+  "attack",
+  "finisher",
+  "opener",
+  "area",
+  "control",
+  "situational",
+  "cooldown",
+  "buff",
+  "utility",
+  "travel",
+  "profession",
+  "shared",
+  "skip",
 ];
 const ids = new Set(data.sources.map((s) => s.id));
 const refs = (basis) => basis.match(/\b(S\d+|R)\b/g) ?? [];
 const cited = (basis) =>
-  refs(basis).some((id) => id !== 'R') && refs(basis).every((id) => ids.has(id));
+  refs(basis).some((id) => id !== "R") && refs(basis).every((id) => ids.has(id));
 const { classes: specClasses } = JSON.parse(
-  readFileSync(join(import.meta.dirname, '..', 'data', 'specs.json'), 'utf8'),
+  readFileSync(join(import.meta.dirname, "..", "data", "specs.json"), "utf8"),
 );
 const tabsOf = Object.fromEntries(Object.values(specClasses).map((c) => [c.file, c.tabs]));
-const nameOf = (e) => (typeof e === 'string' ? e : e.name);
+const nameOf = (e) => (typeof e === "string" ? e : e.name);
 
-test('every class names its pages, page 1 or a stance page each, with the forms that bring them', () => {
+test("every class names its pages, page 1 or a stance page each, with the forms that bring them", () => {
   for (const [cls, c] of Object.entries(data.classes)) {
     assert.ok(c.pages.length > 0, cls);
     for (const p of c.pages) {
@@ -48,28 +49,28 @@ test('every class names its pages, page 1 or a stance page each, with the forms 
 });
 
 test("every role group is a known role, cites its basis, and its spells name only the class's pages", () => {
-  const groups = [['shared', data.shared], ...Object.entries(data.classes)];
+  const groups = [["shared", data.shared], ...Object.entries(data.classes)];
   for (const [cls, c] of groups) {
-    const pages = new Set([...(c.pages ?? []).map((p) => p.key), 'all']);
+    const pages = new Set([...(c.pages ?? []).map((p) => p.key), "all"]);
     for (const [role, g] of Object.entries(c.roles)) {
       assert.ok(ROLES.includes(role), `${cls} ${role}`);
       assert.ok(cited(g.basis), `${cls} ${role} basis "${g.basis}"`);
       for (const e of g.spells) {
-        for (const p of typeof e === 'string' ? [] : (e.pages ?? []))
-          assert.ok(cls === 'shared' ? p === 'all' : pages.has(p), `${cls} ${nameOf(e)} page ${p}`);
-        for (const r of Object.values(typeof e === 'string' ? {} : (e.spec ?? {})))
+        for (const p of typeof e === "string" ? [] : (e.pages ?? []))
+          assert.ok(cls === "shared" ? p === "all" : pages.has(p), `${cls} ${nameOf(e)} page ${p}`);
+        for (const r of Object.values(typeof e === "string" ? {} : (e.spec ?? {})))
           assert.ok(ROLES.includes(r), `${cls} ${nameOf(e)} spec role ${r}`);
         for (const [tab, list] of Object.entries(
-          typeof e === 'string' ? {} : (e.specPages ?? {}),
+          typeof e === "string" ? {} : (e.specPages ?? {}),
         )) {
-          assert.ok(cls !== 'shared' && list.length > 0, `${cls} ${nameOf(e)} specPages ${tab}`);
+          assert.ok(cls !== "shared" && list.length > 0, `${cls} ${nameOf(e)} specPages ${tab}`);
           for (const p of list)
             assert.ok(
-              pages.has(p) && p !== 'all',
+              pages.has(p) && p !== "all",
               `${cls} ${nameOf(e)} specPages ${tab} page ${p}`,
             );
         }
-        for (const tab of Object.keys(typeof e === 'string' ? {} : { ...e.spec, ...e.specPages }))
+        for (const tab of Object.keys(typeof e === "string" ? {} : { ...e.spec, ...e.specPages }))
           assert.ok(tabsOf[cls]?.includes(tab), `${cls} ${nameOf(e)} names talent tab ${tab}`);
       }
     }
@@ -77,7 +78,7 @@ test("every role group is a known role, cites its basis, and its spells name onl
   for (const g of Object.values(data.items)) assert.ok(cited(g.basis));
 });
 
-test('no spell has two roles in one class, nor a class role and a shared one', () => {
+test("no spell has two roles in one class, nor a class role and a shared one", () => {
   const shared = new Set(Object.values(data.shared.roles).flatMap((g) => g.spells.map(nameOf)));
   for (const [cls, c] of Object.entries(data.classes)) {
     const seen = new Set();
@@ -91,23 +92,23 @@ test('no spell has two roles in one class, nor a class role and a shared one', (
   }
 });
 
-test('the bar layout table spec reads every class file in data/research', () => {
-  const dir = join(import.meta.dirname, '..', 'data', 'research');
-  const spec = readFileSync(join(import.meta.dirname, 'lua', 'bar-layout.spec.lua'), 'utf8');
+test("the bar layout table spec reads every class file in data/research", () => {
+  const dir = join(import.meta.dirname, "..", "data", "research");
+  const spec = readFileSync(join(import.meta.dirname, "lua", "bar-layout.spec.lua"), "utf8");
   const classFiles = readdirSync(dir)
-    .filter((f) => f.endsWith('.json'))
+    .filter((f) => f.endsWith(".json"))
     .filter((file) => {
-      const j = JSON.parse(readFileSync(join(dir, file), 'utf8'));
+      const j = JSON.parse(readFileSync(join(dir, file), "utf8"));
       return Boolean(j.class && j.spec);
     });
   assert.ok(classFiles.length > 0);
   for (const file of classFiles) {
-    assert.match(spec, new RegExp(`^-- json: data/research/${file} __class_\\w+$`, 'm'), file);
+    assert.match(spec, new RegExp(`^-- json: data/research/${file} __class_\\w+$`, "m"), file);
   }
 });
 
-test('no basis rests on Classic judgment: the file has no J source and no basis names one', () => {
-  assert.equal(ids.has('J'), false);
+test("no basis rests on Classic judgment: the file has no J source and no basis names one", () => {
+  assert.equal(ids.has("J"), false);
   const bases = [
     data.zones.basis,
     ...Object.values(data.items).map((g) => g.basis),
@@ -118,7 +119,7 @@ test('no basis rests on Classic judgment: the file has no J source and no basis 
   for (const b of bases) assert.doesNotMatch(b, /\bJ\b/, b);
 });
 
-test('each side-bar item group is cited, names an items list that exists, side-bar slots only, and a macro the plan makes', () => {
+test("each side-bar item group is cited, names an items list that exists, side-bar slots only, and a macro the plan makes", () => {
   const side = data.sideItems;
   assert.ok(cited(side.basis), side.basis);
   for (const [key, b] of Object.entries(side.bars))
@@ -126,8 +127,8 @@ test('each side-bar item group is cited, names an items list that exists, side-b
   const macros = new Set(
     JSON.parse(
       readFileSync(
-        join(import.meta.dirname, '..', 'data', 'research', 'shared-macros.json'),
-        'utf8',
+        join(import.meta.dirname, "..", "data", "research", "shared-macros.json"),
+        "utf8",
       ),
     ).macros.map((m) => m.name),
   );
@@ -137,7 +138,7 @@ test('each side-bar item group is cited, names an items list that exists, side-b
       `${g.key} picks one way`,
     );
     if (g.list) {
-      const [k, sub = 'ids'] = g.list.split('.');
+      const [k, sub = "ids"] = g.list.split(".");
       assert.ok(data.items[k]?.[sub]?.length > 0, `${g.key} list ${g.list}`);
     }
     for (const bar of g.bars) assert.ok(side.bars[bar], `${g.key} bar ${bar}`);
@@ -145,14 +146,14 @@ test('each side-bar item group is cited, names an items list that exists, side-b
   }
 });
 
-test('the group contexts map each context key to the solo or group macros, for known classes and talent tabs', () => {
+test("the group contexts map each context key to the solo or group macros, for known classes and talent tabs", () => {
   const ctx = data.modes.contexts;
   assert.ok(cited(ctx.basis), ctx.basis);
-  const auto = new Set(data.modes.list.filter((m) => m.select === 'auto').map((m) => m.key));
+  const auto = new Set(data.modes.list.filter((m) => m.select === "auto").map((m) => m.key));
   const keys = new Set([
-    'solo',
+    "solo",
     ...Object.keys(ctx.kinds)
-      .filter((k) => k !== 'solo')
+      .filter((k) => k !== "solo")
       .flatMap((k) => [k, ...Object.keys(ctx.tanks).map((t) => `${k}-${t}`)]),
   ]);
   const check = (where, map) => {
@@ -161,7 +162,7 @@ test('the group contexts map each context key to the solo or group macros, for k
       assert.ok(auto.has(mode), `${where} ${key} plays ${mode}`);
     }
   };
-  check('default', ctx.default);
+  check("default", ctx.default);
   for (const t of Object.keys(ctx.tanks))
     assert.ok(ctx.default[`group-${t}`], `the default covers group-${t}`);
   for (const [cls, c] of Object.entries(data.classes)) {

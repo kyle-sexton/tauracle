@@ -1,9 +1,10 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { readGatherNodes, readGatherObjects } from '../../vendor.mjs';
-import { luaList, spotOf, tocVersion } from './lib.mjs';
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
-export const SOURCE = 'gatherlite';
+import { readGatherNodes, readGatherObjects } from "../../vendor.mjs";
+import { luaList, spotOf, tocVersion } from "./lib.mjs";
+
+export const SOURCE = "gatherlite";
 
 /**
  * GatherLite's gatherable objects ({ <objectId>: { kind, label, minSkill?, levels? } }) and Forever node positions
@@ -40,10 +41,10 @@ export function objectRecords(objects, nodes) {
 
 /** { build, byType } for GatherLite under the AddOns folder; a missing addon adds nothing. */
 export async function extract(addonsDir) {
-  const root = join(addonsDir, 'GatherLite');
-  if (!existsSync(join(root, 'scripts', 'nodes.lua'))) return { build: null, byType: {} };
-  const build = tocVersion(join(root, 'GatherLite.toc'));
-  const nodes = existsSync(join(root, 'plugins', 'database', 'data', 'forever.lua'))
+  const root = join(addonsDir, "GatherLite");
+  if (!existsSync(join(root, "scripts", "nodes.lua"))) return { build: null, byType: {} };
+  const build = tocVersion(join(root, "GatherLite.toc"));
+  const nodes = existsSync(join(root, "plugins", "database", "data", "forever.lua"))
     ? await readGatherNodes(root)
     : {};
   return { build, byType: { object: objectRecords(await readGatherObjects(root), nodes) } };

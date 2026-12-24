@@ -1,35 +1,36 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { cpSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { checkSources, disableRefusal, disableSources, restoreSources } from '../tools/sources.mjs';
-import { tempDir } from './temp-dir.mjs';
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cpSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
 
-const REPLACED = ['Questie', 'GatherLite', 'WhatsTraining', 'Pawn', 'RXPGuides'];
-const fixture = join(import.meta.dirname, 'fixtures', 'wtf');
+import { checkSources, disableRefusal, disableSources, restoreSources } from "../tools/sources.mjs";
+import { tempDir } from "./temp-dir.mjs";
+
+const REPLACED = ["Questie", "GatherLite", "WhatsTraining", "Pawn", "RXPGuides"];
+const fixture = join(import.meta.dirname, "fixtures", "wtf");
 
 function sandbox(t) {
-  const wtf = tempDir(t, 'tauracle-wtf-');
+  const wtf = tempDir(t, "tauracle-wtf-");
   cpSync(fixture, wtf, { recursive: true });
   return wtf;
 }
 
-const turok = (wtf) => join(wtf, 'Account', '1', 'Realm', 'Turok-Realm');
-const addonsTxt = (wtf) => join(turok(wtf), 'AddOns.txt');
+const turok = (wtf) => join(wtf, "Account", "1", "Realm", "Turok-Realm");
+const addonsTxt = (wtf) => join(turok(wtf), "AddOns.txt");
 
-test('check counts replaced originals still enabled, a missing entry counting as enabled', (t) => {
+test("check counts replaced originals still enabled, a missing entry counting as enabled", (t) => {
   const wtf = sandbox(t);
   const rows = checkSources(wtf, REPLACED);
   const byName = Object.fromEntries(rows.map((r) => [r.character, r]));
-  assert.deepEqual(byName['Turok-Realm'].enabled, ['GatherLite', 'Pawn', 'Questie', 'RXPGuides']);
-  assert.deepEqual(byName['Alicechar-Realm'].enabled, []);
+  assert.deepEqual(byName["Turok-Realm"].enabled, ["GatherLite", "Pawn", "Questie", "RXPGuides"]);
+  assert.deepEqual(byName["Alicechar-Realm"].enabled, []);
 });
 
-test('disable turns off only the replaced originals and leaves every other line as it was', (t) => {
+test("disable turns off only the replaced originals and leaves every other line as it was", (t) => {
   const wtf = sandbox(t);
-  disableSources(wtf, REPLACED, '2026-11-18T22-00-00Z');
-  const text = readFileSync(addonsTxt(wtf), 'utf8');
+  disableSources(wtf, REPLACED, "2026-11-18T22-00-00Z");
+  const text = readFileSync(addonsTxt(wtf), "utf8");
   assert.match(text, /^Baganator: enabled\r$/m);
   assert.match(text, /^QuestieDB: enabled\r$/m);
   assert.match(text, /^Questie: disabled\r$/m);
@@ -40,28 +41,28 @@ test('disable turns off only the replaced originals and leaves every other line 
   );
 });
 
-test('running disable twice keeps the first backup, and restore brings the original back byte for byte', (t) => {
+test("running disable twice keeps the first backup, and restore brings the original back byte for byte", (t) => {
   const wtf = sandbox(t);
   const original = readFileSync(addonsTxt(wtf));
-  disableSources(wtf, REPLACED, '2026-11-18T22-00-00Z');
-  disableSources(wtf, REPLACED, '2026-11-19T08-00-00Z');
+  disableSources(wtf, REPLACED, "2026-11-18T22-00-00Z");
+  disableSources(wtf, REPLACED, "2026-11-19T08-00-00Z");
   const backups = readdirSync(turok(wtf)).filter((f) =>
-    f.startsWith('AddOns.txt.tauracle-backup-'),
+    f.startsWith("AddOns.txt.tauracle-backup-"),
   );
-  assert.deepEqual(backups, ['AddOns.txt.tauracle-backup-2026-11-18T22-00-00Z']);
+  assert.deepEqual(backups, ["AddOns.txt.tauracle-backup-2026-11-18T22-00-00Z"]);
   restoreSources(wtf);
   assert.deepEqual(readFileSync(addonsTxt(wtf)), original);
 });
 
-const tool = join(import.meta.dirname, '..', 'tools', 'sources.mjs');
-const run = (...args) => spawnSync(process.execPath, [tool, ...args], { encoding: 'utf8' });
-const parityFixtures = join(import.meta.dirname, 'fixtures', 'parity');
+const tool = join(import.meta.dirname, "..", "tools", "sources.mjs");
+const run = (...args) => spawnSync(process.execPath, [tool, ...args], { encoding: "utf8" });
+const parityFixtures = join(import.meta.dirname, "fixtures", "parity");
 
-test('--disable --addon Pawn against a fixture WTF folder is refused by a failing parity check and changes nothing', (t) => {
+test("--disable --addon Pawn against a fixture WTF folder is refused by a failing parity check and changes nothing", (t) => {
   const wtf = sandbox(t);
   const before = readFileSync(addonsTxt(wtf));
-  const parity = join(import.meta.dirname, 'fixtures', 'parity-open');
-  const result = run('--disable', '--addon', 'Pawn', '--wtf', wtf, '--parity', parity);
+  const parity = join(import.meta.dirname, "fixtures", "parity-open");
+  const result = run("--disable", "--addon", "Pawn", "--wtf", wtf, "--parity", parity);
   assert.equal(result.status, 1);
   assert.match(
     result.stderr,
@@ -69,53 +70,53 @@ test('--disable --addon Pawn against a fixture WTF folder is refused by a failin
   );
   assert.deepEqual(readFileSync(addonsTxt(wtf)), before);
   assert.deepEqual(
-    readdirSync(turok(wtf)).filter((f) => f.includes('backup')),
+    readdirSync(turok(wtf)).filter((f) => f.includes("backup")),
     [],
   );
 });
 
-test('--disable without --addon is refused; addons go off one at a time', (t) => {
+test("--disable without --addon is refused; addons go off one at a time", (t) => {
   const wtf = sandbox(t);
-  const result = run('--disable', '--wtf', wtf);
+  const result = run("--disable", "--wtf", wtf);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /--disable needs --addon <name>/);
 });
 
-test('an addon may be turned off only when it is replaced and its ledger exists and passes', () => {
-  const replaced = ['Done', 'Open', 'Backlog', 'NoLedger'];
-  assert.equal(disableRefusal('Done', replaced, parityFixtures), null);
+test("an addon may be turned off only when it is replaced and its ledger exists and passes", () => {
+  const replaced = ["Done", "Open", "Backlog", "NoLedger"];
+  assert.equal(disableRefusal("Done", replaced, parityFixtures), null);
   assert.equal(
-    disableRefusal('Backlog', replaced, parityFixtures),
+    disableRefusal("Backlog", replaced, parityFixtures),
     null,
-    'a backlog ledger never blocks',
+    "a backlog ledger never blocks",
   );
   assert.match(
-    disableRefusal('Open', replaced, parityFixtures),
+    disableRefusal("Open", replaced, parityFixtures),
     /parity\.mjs --check Open fails: 2 high or medium rows/,
   );
-  assert.match(disableRefusal('NoLedger', replaced, parityFixtures), /has no parity ledger/);
+  assert.match(disableRefusal("NoLedger", replaced, parityFixtures), /has no parity ledger/);
   assert.match(
-    disableRefusal('Baganator', replaced, parityFixtures),
+    disableRefusal("Baganator", replaced, parityFixtures),
     /not in data\/sources\.json replaced/,
   );
 });
 
-test('disabling one addon leaves the other replaced addons as they were', (t) => {
+test("disabling one addon leaves the other replaced addons as they were", (t) => {
   const wtf = sandbox(t);
-  disableSources(wtf, ['GatherLite'], '2026-11-19T10-00-00Z');
-  const text = readFileSync(addonsTxt(wtf), 'utf8');
+  disableSources(wtf, ["GatherLite"], "2026-11-19T10-00-00Z");
+  const text = readFileSync(addonsTxt(wtf), "utf8");
   assert.match(text, /^GatherLite: disabled\r$/m);
   assert.match(text, /^Questie: enabled\r$/m);
 });
 
-test('--check lists Questie, QuestieDB and QuestieTrace as replaced, so a re-enabled one shows as a duplicate', (t) => {
+test("--check lists Questie, QuestieDB and QuestieTrace as replaced, so a re-enabled one shows as a duplicate", (t) => {
   const wtf = sandbox(t);
   const { replaced } = JSON.parse(
-    readFileSync(join(import.meta.dirname, '..', 'data', 'sources.json'), 'utf8'),
+    readFileSync(join(import.meta.dirname, "..", "data", "sources.json"), "utf8"),
   );
-  for (const name of ['Questie', 'QuestieDB', 'QuestieTrace'])
+  for (const name of ["Questie", "QuestieDB", "QuestieTrace"])
     assert.ok(replaced.includes(name), name);
-  const result = run('--check', '--wtf', wtf);
+  const result = run("--check", "--wtf", wtf);
   assert.equal(result.status, 0);
   assert.match(
     result.stdout,

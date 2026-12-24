@@ -1,39 +1,40 @@
-import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { parseArgs } from 'node:util';
-import { byCodeUnit } from '../order.mjs';
-import { printLine } from '../print.mjs';
-import { writeAtomic } from '../web.mjs';
-import { foreverRoot } from './build.mjs';
-import { badLines, readJsonl } from './lib/jsonl.mjs';
-import { loadAuthority, orderOf, ruleFor } from './vet.mjs';
-import { textKey } from './values.mjs';
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+
+import { byCodeUnit } from "../order.mjs";
+import { printLine } from "../print.mjs";
+import { writeAtomic } from "../web.mjs";
+import { foreverRoot } from "./build.mjs";
+import { badLines, readJsonl } from "./lib/jsonl.mjs";
+import { textKey } from "./values.mjs";
+import { loadAuthority, orderOf, ruleFor } from "./vet.mjs";
 
 const RADIUS = 3;
 const EVIDENCE_BEST_FIRST = Object.freeze({
-  client: ['client-cache', 'db2'],
-  game: ['saves', 'eglink'],
+  client: ["client-cache", "db2"],
+  game: ["saves", "eglink"],
 });
 const SHARED_ORIGIN_GROUPS = Object.freeze({
-  'wowhead-list': 'wowhead',
-  'wowhead-tooltip': 'wowhead',
-  'wowhead-page': 'wowhead',
-  spoken: 'eglink',
-  'dungeon-journal': 'wowhead',
-  saves: 'game',
-  'client-cache': 'client',
-  db2: 'client',
+  "wowhead-list": "wowhead",
+  "wowhead-tooltip": "wowhead",
+  "wowhead-page": "wowhead",
+  spoken: "eglink",
+  "dungeon-journal": "wowhead",
+  saves: "game",
+  "client-cache": "client",
+  db2: "client",
 });
 /** ForeverDB's places are the quest database's: where that one and a page differ, it repeats the first. */
-const PLACE_GROUPS = Object.freeze({ foreverdb: 'questie' });
+const PLACE_GROUPS = Object.freeze({ foreverdb: "questie" });
 const groupOf = (source, field) =>
-  (field.endsWith('.place') && PLACE_GROUPS[source]) || SHARED_ORIGIN_GROUPS[source] || source;
+  (field.endsWith(".place") && PLACE_GROUPS[source]) || SHARED_ORIGIN_GROUPS[source] || source;
 const EXAMPLES = 5;
 
 const key = (e) => `${e.kind}:${e.id}`;
 const people = (list) => {
   const found = (list ?? [])
-    .filter((e) => (e.kind === 'npc' || e.kind === 'object') && e.id > 0)
+    .filter((e) => (e.kind === "npc" || e.kind === "object") && e.id > 0)
     .map(key);
   return found.length ? found : undefined;
 };
@@ -49,47 +50,47 @@ const span = (f) => {
 const NAME = {
   of: (f) => f.name || undefined,
   same: (a, b) => textKey(a) === textKey(b),
-  pattern: () => 'another name',
+  pattern: () => "another name",
 };
 const levelIn = (field) => ({
   of: (f) => (f[field] > 0 ? f[field] : undefined),
   same: (a, b) => a === b,
-  pattern: (a, b) => (a > b ? 'too high' : 'too low'),
+  pattern: (a, b) => (a > b ? "too high" : "too low"),
 });
 const peopleIn = (field) => ({
   of: (f) => people(f[field] ?? f.extra?.seen?.[field]),
   same: anyOf,
-  pattern: (a, b) => `${a[0].split(':')[0]} for ${b[0].split(':')[0]}`,
+  pattern: (a, b) => `${a[0].split(":")[0]} for ${b[0].split(":")[0]}`,
 });
 const PLACE = {
   of: (f) => (f.spawns?.length ? f.spawns : f.extra?.seen?.at),
   same: anyNear,
   pattern: (a, b) =>
     a.some((p) => b.some((q) => q.uiMapId === p.uiMapId))
-      ? 'elsewhere on the map'
-      : 'on another map',
+      ? "elsewhere on the map"
+      : "on another map",
 };
 
 const FIELDS = Object.freeze({
-  'quest.name': NAME,
-  'quest.level': levelIn('level'),
-  'quest.minLevel': levelIn('minLevel'),
-  'quest.side': {
+  "quest.name": NAME,
+  "quest.level": levelIn("level"),
+  "quest.minLevel": levelIn("minLevel"),
+  "quest.side": {
     of: (f) => f.faction,
     same: (a, b) => a === b,
     pattern: (a, b) => `${a} for ${b}`,
   },
-  'quest.giver': peopleIn('starts'),
-  'quest.ender': peopleIn('ends'),
-  'npc.name': NAME,
-  'npc.level': {
+  "quest.giver": peopleIn("starts"),
+  "quest.ender": peopleIn("ends"),
+  "npc.name": NAME,
+  "npc.level": {
     of: span,
     same: (a, b) => a[0] <= b[0] && a[1] >= b[1],
-    pattern: (a, b) => (a[1] < b[1] ? 'too low' : 'too high'),
+    pattern: (a, b) => (a[1] < b[1] ? "too low" : "too high"),
   },
-  'npc.place': PLACE,
-  'object.name': NAME,
-  'object.place': PLACE,
+  "npc.place": PLACE,
+  "object.name": NAME,
+  "object.place": PLACE,
 });
 
 /** Claims: { <field>: Map id -> { <source>: claim } }. `records`: async iterables of { source, type, id, fields }. */
@@ -99,7 +100,7 @@ export async function claimsOf(records) {
     if (claim === undefined || claim === null) return;
     const at = claims[field].get(id) ?? claims[field].set(id, {}).get(id);
     at[source] =
-      Array.isArray(at[source]) && field.startsWith('quest.')
+      Array.isArray(at[source]) && field.startsWith("quest.")
         ? [...new Set([...at[source], ...claim])]
         : claim;
   };
@@ -107,14 +108,14 @@ export async function claimsOf(records) {
     for (const [field, spec] of Object.entries(FIELDS))
       if (field.startsWith(`${type}.`)) put(field, id, source, spec.of(fields));
     for (const quest of fields.extra?.questStarts ?? [])
-      put('quest.giver', quest, source, [`${type}:${id}`]);
+      put("quest.giver", quest, source, [`${type}:${id}`]);
     for (const quest of fields.extra?.questEnds ?? [])
-      put('quest.ender', quest, source, [`${type}:${id}`]);
+      put("quest.ender", quest, source, [`${type}:${id}`]);
   }
   return claims;
 }
 
-const PEOPLE = new Set(['quest.giver', 'quest.ender']);
+const PEOPLE = new Set(["quest.giver", "quest.ender"]);
 /** Whether a source of another group lists the claimed giver beside the seen one: players saw one of several. */
 const bothListed = (field, source, given, claim, seen) =>
   Object.entries(given).some(
@@ -138,7 +139,7 @@ function truthFor(field, source, given, same) {
           same(given[b], given[a]),
       )
     )
-      return { tier: 'agreement', value: given[a] };
+      return { tier: "agreement", value: given[a] };
   }
   return null;
 }
@@ -163,7 +164,7 @@ export function measure(claims) {
         row.claims += 1;
         const truth = truthFor(field, source, given, same);
         const sawOnlyPart = EVIDENCE_BEST_FIRST.game.includes(source);
-        const bothPartial = sawOnlyPart && field === 'npc.level' && truth?.tier === 'game';
+        const bothPartial = sawOnlyPart && field === "npc.level" && truth?.tier === "game";
         if (!truth || bothPartial) continue;
         const right = sawOnlyPart ? same(truth.value, claim) : same(claim, truth.value);
         if (!right && PEOPLE.has(field) && bothListed(field, source, given, claim, truth.value))
@@ -172,7 +173,7 @@ export function measure(claims) {
         const score = row[truth.tier];
         score[0] += right ? 1 : 0;
         score[1] += 1;
-        if (truth.tier !== 'agreement') verdicts[source] = right;
+        if (truth.tier !== "agreement") verdicts[source] = right;
         if (!right) {
           const wrongKey = pattern(claim, truth.value);
           row.wrong[wrongKey] ??= { count: 0, ids: [] };
@@ -187,7 +188,7 @@ export function measure(claims) {
           if (a >= b || verdicts[a] === verdicts[b]) continue;
           const at = `${field}|${a}|${b}`;
           const d = duels.get(at) ?? duels.set(at, { field, a, b, aRight: 0, bRight: 0 }).get(at);
-          d[verdicts[a] ? 'aRight' : 'bRight'] += 1;
+          d[verdicts[a] ? "aRight" : "bRight"] += 1;
         }
       }
     }
@@ -200,18 +201,18 @@ export function measure(claims) {
 
 /** [right, judged] of one source over its fields and tiers; `direct` leaves agreement out. */
 export function totals(entry, { direct = false } = {}) {
-  const tiers = direct ? ['client', 'game'] : ['client', 'game', 'agreement'];
+  const tiers = direct ? ["client", "game"] : ["client", "game", "agreement"];
   return Object.values(entry?.fields ?? {})
     .flatMap((f) => tiers.map((t) => f[t]).filter(Boolean))
     .reduce(([r, n], [a, b]) => [r + a, n + b], [0, 0]);
 }
 
 const RANK_FIELD = {
-  'quest.side': ['quest', 'faction'],
-  'quest.giver': ['quest', 'starts'],
-  'quest.ender': ['quest', 'ends'],
-  'npc.place': ['npc', 'spawns'],
-  'object.place': ['object', 'spawns'],
+  "quest.side": ["quest", "faction"],
+  "quest.giver": ["quest", "starts"],
+  "quest.ender": ["quest", "ends"],
+  "npc.place": ["npc", "spawns"],
+  "object.place": ["object", "spawns"],
 };
 /** A duel speaks against the ranking once the lower source won this many and this share of them. */
 export const CLEAR = Object.freeze({ wins: 20, share: 0.67 });
@@ -219,7 +220,7 @@ export const CLEAR = Object.freeze({ wins: 20, share: 0.67 });
 /** The duels a lower ranked source clearly wins under the authority table. */
 export function againstRanking(duels, authority = loadAuthority()) {
   return duels.flatMap((d) => {
-    const [type, field] = RANK_FIELD[d.field] ?? d.field.split('.');
+    const [type, field] = RANK_FIELD[d.field] ?? d.field.split(".");
     const rule = ruleFor(authority, type, field);
     const listed = orderOf(rule);
     const tier = (s) => rule.tiers.findIndex((t) => t.includes(s));
@@ -235,7 +236,7 @@ export function againstRanking(duels, authority = loadAuthority()) {
 /** Every source's records; `unread` ({ <source>: [text] }) gets what of a source could not be read. */
 async function* recordsUnder(outDir, unread) {
   for (const source of existsSync(outDir) ? readdirSync(outDir).sort() : []) {
-    for (const type of ['quest', 'npc', 'object']) {
+    for (const type of ["quest", "npc", "object"]) {
       const path = join(outDir, source, `${type}.jsonl`);
       if (!existsSync(path)) continue;
       const bad = [];
@@ -258,9 +259,9 @@ async function* recordsUnder(outDir, unread) {
 /** Measures the sources under `root` and writes <root>/state/accuracy.json; `unread` names what of a source was left out. */
 export async function runAccuracy({ root = foreverRoot, now = () => new Date() } = {}) {
   const unread = {};
-  const measured = measure(await claimsOf(recordsUnder(join(root, 'out'), unread)));
+  const measured = measure(await claimsOf(recordsUnder(join(root, "out"), unread)));
   const result = { measuredAt: now().toISOString(), ...measured, unread };
-  writeAtomic(join(root, 'state', 'accuracy.json'), `${JSON.stringify(result, null, 1)}\n`);
+  writeAtomic(join(root, "state", "accuracy.json"), `${JSON.stringify(result, null, 1)}\n`);
   return result;
 }
 
@@ -270,42 +271,42 @@ const rate = ([right, n]) => `${right}/${n} ${((100 * right) / n).toFixed(1)}%`;
 export function formatAgainst(duels, authority) {
   const against = againstRanking(duels, authority);
   return [
-    'against the ranking (data/authority.json):',
+    "against the ranking (data/authority.json):",
     ...(against.length
       ? against.map(
           (d) =>
             `  ${d.field}: ${d.lower} is right in ${d.wins} of ${d.of} disagreements with ${d.upper}, which ranks above it`,
         )
-      : ['  nothing']),
+      : ["  nothing"]),
   ];
 }
 
 /** The measurement as text lines. */
 export function formatAccuracy({ sources, duels, unread = {} }, authority) {
   const lines = Object.entries(unread).map(
-    ([source, what]) => `${source} could not be read in full: ${what.join('; ')}`,
+    ([source, what]) => `${source} could not be read in full: ${what.join("; ")}`,
   );
   for (const [source, s] of Object.entries(sources).sort(([a], [b]) => (a < b ? -1 : 1))) {
     lines.push(`${source} facts=${s.facts}`);
     for (const [field, f] of Object.entries(s.fields)) {
       const tiers =
-        ['client', 'game', 'agreement']
+        ["client", "game", "agreement"]
           .filter((t) => f[t])
           .map((t) => `${t} ${rate(f[t])}`)
-          .join(', ') || 'nothing to judge it by';
+          .join(", ") || "nothing to judge it by";
       const wrong = Object.entries(f.wrong)
         .sort(([, a], [, b]) => b.count - a.count)
         .slice(0, 3)
-        .map(([p, w]) => `${p} x${w.count} (${w.ids.join(',')})`)
-        .join('; ');
-      lines.push(`  ${field} claims=${f.claims}: ${tiers}${wrong ? ` | wrong: ${wrong}` : ''}`);
+        .map(([p, w]) => `${p} x${w.count} (${w.ids.join(",")})`)
+        .join("; ");
+      lines.push(`  ${field} claims=${f.claims}: ${tiers}${wrong ? ` | wrong: ${wrong}` : ""}`);
     }
   }
   return [...lines, ...formatAgainst(duels, authority)];
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { out: { type: 'string' }, json: { type: 'boolean' } } });
+  const { values } = parseArgs({ options: { out: { type: "string" }, json: { type: "boolean" } } });
   const result = await runAccuracy({ root: values.out });
-  printLine(values.json ? JSON.stringify(result, null, 1) : formatAccuracy(result).join('\n'));
+  printLine(values.json ? JSON.stringify(result, null, 1) : formatAccuracy(result).join("\n"));
 }

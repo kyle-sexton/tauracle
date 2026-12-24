@@ -1,16 +1,17 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { harness, missing } from './route-stops/harness.mjs';
-import { globalAsJson } from '../tools/lua.mjs';
-import { skipIf } from './skip-if.mjs';
+import assert from "node:assert/strict";
+import { test } from "node:test";
 
-const skip = missing.length ? `missing ${missing.join(', ')}` : false;
-const TN = '26-30 Ashenvale / Thousand Needles#';
+import { globalAsJson } from "../tools/lua.mjs";
+import { harness, missing } from "./route-stops/harness.mjs";
+import { skipIf } from "./skip-if.mjs";
+
+const skip = missing.length ? `missing ${missing.join(", ")}` : false;
+const TN = "26-30 Ashenvale / Thousand Needles#";
 const ARNAK = { id: 5147, complete: false, objectives: [{ have: 0, need: 1, done: false }] };
 const CHAIN = [4542, 1149, 4841, 5064, 4767, 4904, 4821, 4865, 5062, 5088, 4770, 4881, 4966];
 
 test(
-  'at level 30, when Wanted: Arnak Grimtotem is safe again, the route leads to Arnak and not to the turn-in',
+  "at level 30, when Wanted: Arnak Grimtotem is safe again, the route leads to Arnak and not to the turn-in",
   skipIf(skip),
   async () => {
     const h = await harness();
@@ -36,10 +37,10 @@ test(
         assert.ok(r.ok, r.err);
         await h.lua.doString(`local r = __addon_ns.Facade.Route local c = r.current
 __o = { id = c.value.id, mark = r:Mark("standard").id, text = r:View(c.value, nil, nil, c.waiting, c.note, true).text, aim = r:Aim(c.value), plan = r.plan and r.plan.kind }`);
-        const o = await globalAsJson(h.lua, '__o');
+        const o = await globalAsJson(h.lua, "__o");
         assert.deepEqual(
           [o.id, o.mark, o.plan, o.aim?.name],
-          [`${TN}178`, `${TN}178`, 'step', 'Arnak Grimtotem'],
+          [`${TN}178`, `${TN}178`, "step", "Arnak Grimtotem"],
         );
         assert.ok(
           Math.hypot(o.aim.point.x - 0.386, o.aim.point.y - 0.274) < 0.02 &&

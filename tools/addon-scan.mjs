@@ -1,27 +1,27 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 
-const actingList = JSON.parse(readFileSync(join(import.meta.dirname, 'acting-apis.json'), 'utf8'));
+const actingList = JSON.parse(readFileSync(join(import.meta.dirname, "acting-apis.json"), "utf8"));
 export const ACTING_APIS = actingList.apis;
 /** { call: file }: each acting call the player allowed (AC10) and the one ClientApi file allowed to make it. */
 export const AUTOMATION = actingList.automation;
 /** The folder whose files alone may call game APIs, as a path relative to the AddOns root. */
-export const CLIENT_API_DIR = 'Tauracle/Core/ClientApi/';
+export const CLIENT_API_DIR = "Tauracle/Core/ClientApi/";
 
-const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const named = (api) => [
-  { name: api, match: api, re: new RegExp(`(?<![.:]\\s*)(?<!\\w)${escapeRegex(api)}(?!\\w)`, 'g') },
+  { name: api, match: api, re: new RegExp(`(?<![.:]\\s*)(?<!\\w)${escapeRegex(api)}(?!\\w)`, "g") },
   {
     name: api,
     match: `_G.${api}`,
-    re: new RegExp(`(?<![\\w.:])_G\\s*\\.\\s*${escapeRegex(api)}(?!\\w)`, 'g'),
+    re: new RegExp(`(?<![\\w.:])_G\\s*\\.\\s*${escapeRegex(api)}(?!\\w)`, "g"),
   },
 ];
 const ACTING = ACTING_APIS.flatMap(named);
-const QUOTED = new Set(ACTING_APIS.flatMap((api) => [api, api.split('.').at(-1)]));
+const QUOTED = new Set(ACTING_APIS.flatMap((api) => [api, api.split(".").at(-1)]));
 const MEMBER = new RegExp(
-  `[.:]\\s*(${[...new Set(ACTING_APIS.map((api) => api.split('.').at(-1)))].map(escapeRegex).join('|')})(?!\\w)`,
-  'g',
+  `[.:]\\s*(${[...new Set(ACTING_APIS.map((api) => api.split(".").at(-1)))].map(escapeRegex).join("|")})(?!\\w)`,
+  "g",
 );
 
 /**
@@ -30,64 +30,64 @@ const MEMBER = new RegExp(
  */
 function memberHits(code) {
   const wrappers = new Set([
-    'ns.ClientApi',
+    "ns.ClientApi",
     ...[...code.matchAll(/(?<![\w.])(\w+)\s*=\s*ns\.ClientApi(?!\w|[ \t]*[.:([])/g)].map(
       (m) => m[1],
     ),
   ]);
-  return code.split('\n').flatMap((text, idx) =>
+  return code.split("\n").flatMap((text, idx) =>
     [...text.matchAll(MEMBER)].flatMap((m) => {
-      const table = (/(?:\w+\s*\.\s*)*\w+\s*$/.exec(text.slice(0, m.index))?.[0] ?? '').replace(
+      const table = (/(?:\w+\s*\.\s*)*\w+\s*$/.exec(text.slice(0, m.index))?.[0] ?? "").replace(
         /\s/g,
-        '',
+        "",
       );
       const full = `${table}.${m[1]}`;
       if (
         wrappers.has(table) ||
-        (m[0][0] === '.' && ACTING_APIS.includes(full.replace(/^_G\./, '')))
+        (m[0][0] === "." && ACTING_APIS.includes(full.replace(/^_G\./, "")))
       )
         return [];
-      return [{ line: idx + 1, match: full, name: m[1], shape: 'member' }];
+      return [{ line: idx + 1, match: full, name: m[1], shape: "member" }];
     }),
   );
 }
 
 export const SETUP_APIS = [
-  'CreateMacro',
-  'EditMacro',
-  'DeleteMacro',
-  'PickupMacro',
-  'PickupAction',
-  'PlaceAction',
-  'ClearCursor',
-  'SetBinding',
-  'SetBindingClick',
-  'SetBindingMacro',
-  'SetBindingSpell',
-  'SaveBindings',
-  'SetCVar',
-  'C_CVar.SetCVar',
-  'GetComboPoints',
-  'C_SpellBook.IsSpellKnown',
+  "CreateMacro",
+  "EditMacro",
+  "DeleteMacro",
+  "PickupMacro",
+  "PickupAction",
+  "PlaceAction",
+  "ClearCursor",
+  "SetBinding",
+  "SetBindingClick",
+  "SetBindingMacro",
+  "SetBindingSpell",
+  "SaveBindings",
+  "SetCVar",
+  "C_CVar.SetCVar",
+  "GetComboPoints",
+  "C_SpellBook.IsSpellKnown",
 ];
 const SETUP = SETUP_APIS.flatMap(named);
 
 const LUA52 = [
-  { name: '//', re: /\/\//g },
-  { name: 'goto', re: /(?<![\w.:])goto(?!\w)/g },
-  { name: '::label::', re: /::\w+::/g },
-  { name: 'bitwise operator', re: /&|\||<<|>>|~(?!=)/g },
-  { name: 'utf8 library', re: /(?<![\w.:])utf8\./g },
-  { name: 'table.unpack', re: /(?<![\w.:])table\.unpack(?!\w)/g },
-  { name: 'attribute', re: /<\s*(const|close)\s*>/g },
+  { name: "//", re: /\/\//g },
+  { name: "goto", re: /(?<![\w.:])goto(?!\w)/g },
+  { name: "::label::", re: /::\w+::/g },
+  { name: "bitwise operator", re: /&|\||<<|>>|~(?!=)/g },
+  { name: "utf8 library", re: /(?<![\w.:])utf8\./g },
+  { name: "table.unpack", re: /(?<![\w.:])table\.unpack(?!\w)/g },
+  { name: "attribute", re: /<\s*(const|close)\s*>/g },
 ].map((p) => ({ ...p, match: p.name }));
 
 function stripXmlComments(xml) {
   let out = xml;
-  let start = out.indexOf('<!--');
+  let start = out.indexOf("<!--");
   while (start !== -1) {
-    const close = out.indexOf('-->', start + 4);
-    const bangClose = out.indexOf('--!>', start + 4);
+    const close = out.indexOf("-->", start + 4);
+    const bangClose = out.indexOf("--!>", start + 4);
     const hasBang = bangClose !== -1 && (close === -1 || bangClose < close);
     const end = hasBang ? bangClose : close;
     if (end === -1) {
@@ -95,7 +95,7 @@ function stripXmlComments(xml) {
       break;
     }
     out = `${out.slice(0, start)}${out.slice(end + (hasBang ? 4 : 3))}`;
-    start = out.indexOf('<!--');
+    start = out.indexOf("<!--");
   }
   return out;
 }
@@ -109,27 +109,27 @@ export function loadedFiles(addonDir) {
     if (seen.has(full) || !existsSync(full)) return;
     seen.add(full);
     out.push(full);
-    if (full.toLowerCase().endsWith('.xml')) {
-      const xml = stripXmlComments(readFileSync(full, 'utf8'));
+    if (full.toLowerCase().endsWith(".xml")) {
+      const xml = stripXmlComments(readFileSync(full, "utf8"));
       for (const m of xml.matchAll(/<(?:Script|Include)\s+file\s*=\s*"([^"]+)"/gi)) {
-        add(join(dirname(full), m[1].replaceAll('\\', '/')));
+        add(join(dirname(full), m[1].replaceAll("\\", "/")));
       }
     }
   };
   for (const toc of readdirSync(addonDir)
-    .filter((f) => f.toLowerCase().endsWith('.toc'))
+    .filter((f) => f.toLowerCase().endsWith(".toc"))
     .sort()) {
-    for (const raw of readFileSync(join(addonDir, toc), 'utf8').split(/\r?\n/)) {
+    for (const raw of readFileSync(join(addonDir, toc), "utf8").split(/\r?\n/)) {
       const line = raw.trim();
-      if (!line || line.startsWith('#')) continue;
-      add(join(addonDir, line.replace(/\s*\[.*\]\s*$/, '').replaceAll('\\', '/')));
+      if (!line || line.startsWith("#")) continue;
+      add(join(addonDir, line.replace(/\s*\[.*\]\s*$/, "").replaceAll("\\", "/")));
     }
   }
   return out;
 }
 
 function tokenizeLua(src) {
-  let code = '';
+  let code = "";
   const strings = [];
   let i = 0;
   let line = 1;
@@ -137,18 +137,18 @@ function tokenizeLua(src) {
     const m = /^\[(=*)\[/.exec(src.slice(at));
     return m ? { open: m[0].length, close: `]${m[1]}]` } : null;
   };
-  const blank = (s) => s.replace(/[^\n]/g, ' ');
-  const lines = (s) => s.split('\n').length - 1;
+  const blank = (s) => s.replace(/[^\n]/g, " ");
+  const lines = (s) => s.split("\n").length - 1;
   while (i < src.length) {
     const c = src[i];
-    if (c === '-' && src[i + 1] === '-') {
+    if (c === "-" && src[i + 1] === "-") {
       const long = longClose(i + 2);
       let end;
       if (long) {
         const close = src.indexOf(long.close, i + 2 + long.open);
         end = close === -1 ? src.length : close + long.close.length;
       } else {
-        end = src.indexOf('\n', i);
+        end = src.indexOf("\n", i);
         if (end === -1) end = src.length;
       }
       code += blank(src.slice(i, end));
@@ -156,11 +156,11 @@ function tokenizeLua(src) {
       i = end;
     } else if (c === '"' || c === "'") {
       let j = i + 1;
-      while (j < src.length && src[j] !== c && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1;
+      while (j < src.length && src[j] !== c && src[j] !== "\n") j += src[j] === "\\" ? 2 : 1;
       strings.push({ line, text: src.slice(i + 1, j) });
-      code += c + blank(src.slice(i + 1, j)) + (src[j] === c ? c : '');
+      code += c + blank(src.slice(i + 1, j)) + (src[j] === c ? c : "");
       i = src[j] === c ? j + 1 : j;
-    } else if (c === '[' && longClose(i)) {
+    } else if (c === "[" && longClose(i)) {
       const long = longClose(i);
       const close = src.indexOf(long.close, i + long.open);
       const end = close === -1 ? src.length : close + long.close.length;
@@ -170,7 +170,7 @@ function tokenizeLua(src) {
       i = end;
     } else {
       code += c;
-      if (c === '\n') line += 1;
+      if (c === "\n") line += 1;
       i += 1;
     }
   }
@@ -182,17 +182,17 @@ function addonDirs(root) {
     .map((d) => join(root, d))
     .filter(
       (d) =>
-        statSync(d).isDirectory() && readdirSync(d).some((f) => f.toLowerCase().endsWith('.toc')),
+        statSync(d).isDirectory() && readdirSync(d).some((f) => f.toLowerCase().endsWith(".toc")),
     );
 }
 
 function scan(root, patterns, quoted) {
   const hits = [];
   for (const dir of addonDirs(root)) {
-    for (const file of loadedFiles(dir).filter((f) => f.toLowerCase().endsWith('.lua'))) {
-      const rel = relative(root, file).replaceAll('\\', '/');
-      const { code, strings } = tokenizeLua(readFileSync(file, 'utf8'));
-      code.split('\n').forEach((text, idx) => {
+    for (const file of loadedFiles(dir).filter((f) => f.toLowerCase().endsWith(".lua"))) {
+      const rel = relative(root, file).replaceAll("\\", "/");
+      const { code, strings } = tokenizeLua(readFileSync(file, "utf8"));
+      code.split("\n").forEach((text, idx) => {
         for (const { name, match, re } of patterns) {
           re.lastIndex = 0;
           if (re.test(text))
@@ -201,7 +201,7 @@ function scan(root, patterns, quoted) {
               line: idx + 1,
               match,
               name,
-              shape: match === name ? 'call' : '_G',
+              shape: match === name ? "call" : "_G",
             });
         }
       });
@@ -214,7 +214,7 @@ function scan(root, patterns, quoted) {
             line: s.line,
             match: `"${s.text}"`,
             name: s.text,
-            shape: 'quoted',
+            shape: "quoted",
           });
       }
     }
@@ -229,7 +229,7 @@ export const scanActingCalls = (root) => scan(root, ACTING, QUOTED);
 
 /** The hits AC10 forbids: every acting hit except an allowed automation called bare from its own ClientApi file. */
 export const forbiddenActingCalls = (hits) =>
-  hits.filter((h) => !(h.shape === 'call' && AUTOMATION[h.name] === h.file));
+  hits.filter((h) => !(h.shape === "call" && AUTOMATION[h.name] === h.file));
 
 /** Syntax and libraries that exist only in Lua 5.2 or later; the game runs Lua 5.1. */
 export const scanLua52Features = (root) => scan(root, LUA52);

@@ -4,40 +4,41 @@
 //   node tools/forever/build.mjs [--config <path>] [--product <name>]
 // prints `build product=.. version=.. key=.. wago=latest|older|missing changed=true|false previous=..` and saves the
 // build to data/forever/state/build.json.
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { repoRoot } from '../config.mjs';
-import { printLine } from '../print.mjs';
-import { fetchPage, liveOptions, rawBody, writeAtomic } from '../web.mjs';
-import { readJson, typed } from './lib/jsonl.mjs';
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
-export const PRODUCT = 'wowf';
-const BUILDS_URL = 'https://wago.tools/api/builds';
-export const foreverRoot = join(repoRoot, 'data', 'forever');
+import { repoRoot } from "../config.mjs";
+import { printLine } from "../print.mjs";
+import { fetchPage, liveOptions, rawBody, writeAtomic } from "../web.mjs";
+import { readJson, typed } from "./lib/jsonl.mjs";
+
+export const PRODUCT = "wowf";
+const BUILDS_URL = "https://wago.tools/api/builds";
+export const foreverRoot = join(repoRoot, "data", "forever");
 
 /** The rows of a `.build.info` file, each keyed by column name with the `!TYPE:size` suffix removed. */
 export function parseBuildInfo(text) {
   const [head, ...lines] = text
-    .replace(/^\uFEFF/, '')
+    .replace(/^\uFEFF/, "")
     .split(/\r?\n/)
     .filter(Boolean);
-  const names = head.split('|').map((h) => h.replace(/!.*$/, ''));
-  return lines.map((line) => Object.fromEntries(line.split('|').map((v, i) => [names[i], v])));
+  const names = head.split("|").map((h) => h.replace(/!.*$/, ""));
+  return lines.map((line) => Object.fromEntries(line.split("|").map((v, i) => [names[i], v])));
 }
 
 /** { product, version, buildKey } of the product's row (the active one first) in the `.build.info` above wowRoot. */
 export function localBuild({ wowRoot, product = PRODUCT }) {
-  const path = join(wowRoot, '..', '.build.info');
-  if (!existsSync(path)) throw typed('BUILD_INFO_MISSING', `no .build.info at ${path}`);
-  const rows = parseBuildInfo(readFileSync(path, 'utf8')).filter((r) => r.Product === product);
-  const row = rows.find((r) => r.Active === '1') ?? rows[0];
-  if (!row) throw typed('BUILD_INFO_PRODUCT', `${path} has no row for product ${product}`);
-  return { product, version: row.Version, buildKey: row['Build Key'] };
+  const path = join(wowRoot, "..", ".build.info");
+  if (!existsSync(path)) throw typed("BUILD_INFO_MISSING", `no .build.info at ${path}`);
+  const rows = parseBuildInfo(readFileSync(path, "utf8")).filter((r) => r.Product === product);
+  const row = rows.find((r) => r.Active === "1") ?? rows[0];
+  if (!row) throw typed("BUILD_INFO_PRODUCT", `${path} has no row for product ${product}`);
+  return { product, version: row.Version, buildKey: row["Build Key"] };
 }
 
 /** The TOC interface number of a client version. */
 export function interfaceOf(version) {
-  const [major, minor, patch] = version.split('.').map(Number);
+  const [major, minor, patch] = version.split(".").map(Number);
   return major * 10000 + minor * 100 + patch;
 }
 
@@ -113,7 +114,7 @@ export const writeJsonAtomic = (path, value) =>
 
 /** { current, previous, changed } against statePath, then saves current there. */
 export async function buildStatus({
-  statePath = join(foreverRoot, 'state', 'build.json'),
+  statePath = join(foreverRoot, "state", "build.json"),
   ...opts
 }) {
   const current = await currentBuild(opts);
@@ -131,33 +132,33 @@ export async function buildStatus({
 
 /** Reads --config <path> (default tauracle.config.json) and returns its contents. */
 export function readConfig(argv) {
-  const i = argv.indexOf('--config');
-  const path = i >= 0 ? argv[i + 1] : join(repoRoot, 'tauracle.config.json');
+  const i = argv.indexOf("--config");
+  const path = i >= 0 ? argv[i + 1] : join(repoRoot, "tauracle.config.json");
   if (!existsSync(path))
     throw typed(
-      'CONFIG_MISSING',
+      "CONFIG_MISSING",
       `missing ${path}: copy tauracle.config.example.json and set wowRoot`,
     );
-  return JSON.parse(readFileSync(path, 'utf8'));
+  return JSON.parse(readFileSync(path, "utf8"));
 }
 
 if (import.meta.main) {
   const argv = process.argv.slice(2);
   try {
     const config = readConfig(argv);
-    const p = argv.indexOf('--product');
+    const p = argv.indexOf("--product");
     const product = p >= 0 ? argv[p + 1] : (config.foreverProduct ?? PRODUCT);
     const { current, previous, changed } = await buildStatus({
       wowRoot: config.wowRoot,
       product,
       web: liveOptions(config),
     });
-    const wago = current.wago ? (current.wago.latest ? 'latest' : 'older') : 'missing';
+    const wago = current.wago ? (current.wago.latest ? "latest" : "older") : "missing";
     printLine(
-      `build product=${current.product} version=${current.version} key=${current.buildKey} wago=${wago} changed=${changed} previous=${previous?.version ?? 'none'}`,
+      `build product=${current.product} version=${current.version} key=${current.buildKey} wago=${wago} changed=${changed} previous=${previous?.version ?? "none"}`,
     );
   } catch (error) {
-    console.error(`build failed code=${error.code ?? 'UNKNOWN'} reason="${error.message}"`);
+    console.error(`build failed code=${error.code ?? "UNKNOWN"} reason="${error.message}"`);
     process.exitCode = 1;
   }
 }

@@ -6,22 +6,24 @@
 // over QuestieDB's Forever QuestXP table. For Realign, 6562 Trouble in the Deeps is put back in the log ready to hand
 // in and the mark at 26-30 #123, from where Realign sends him back for its 440 xp. The compiled route, quest dump and
 // QuestieDB copy are machine-local (git-ignored): the test is skipped without them.
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { createEngine, globalAsJson } from '../tools/lua.mjs';
-import { toLua } from '../tools/route-audit.mjs';
-import { classicXp, loadAddon, loadRoute, questsById, XP_FILE } from './route-lua.mjs';
-import { skipIf } from './skip-if.mjs';
 
-const root = join(import.meta.dirname, '..');
-const routeFile = join(root, 'addon/Tauracle_RouteHorde/Route.lua');
-const questDir = join(root, 'data/quests/Horde');
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { createEngine, globalAsJson } from "../tools/lua.mjs";
+import { toLua } from "../tools/route-audit.mjs";
+import { classicXp, loadAddon, loadRoute, questsById, XP_FILE } from "./route-lua.mjs";
+import { skipIf } from "./skip-if.mjs";
+
+const root = join(import.meta.dirname, "..");
+const routeFile = join(root, "addon/Tauracle_RouteHorde/Route.lua");
+const questDir = join(root, "data/quests/Horde");
 const missing = [routeFile, questDir, XP_FILE].filter((f) => !existsSync(f));
 
-const MARK = '17-22 Stonetalon/Barrens/Ashenvale#268';
-const BEFORE = '26-30 Ashenvale / Thousand Needles#123';
+const MARK = "17-22 Stonetalon/Barrens/Ashenvale#268";
+const BEFORE = "26-30 Ashenvale / Thousand Needles#123";
 
 const WALK = String.raw`
 local P, R = __addon_ns.RoutePort, __addon_ns.QuestRules
@@ -68,14 +70,14 @@ __out.realign = { from = from, old = old, oldId = steps[old].id, new = new, newI
 `;
 
 test(
-  'route: Turok (27) at Muglash, the overnight audit case',
-  skipIf(missing.length ? `missing ${missing.join(', ')}` : false),
+  "route: Turok (27) at Muglash, the overnight audit case",
+  skipIf(missing.length ? `missing ${missing.join(", ")}` : false),
   async (t) => {
-    t.diagnostic(`real data: ${[routeFile, questDir, XP_FILE].join(', ')}`);
-    const Q = questsById('Horde');
+    t.diagnostic(`real data: ${[routeFile, questDir, XP_FILE].join(", ")}`);
+    const Q = questsById("Horde");
     const XP = classicXp();
     const log = JSON.parse(
-      readFileSync(join(root, 'tests/fixtures/route/turok-27-questlog.json'), 'utf8'),
+      readFileSync(join(root, "tests/fixtures/route/turok-27-questlog.json"), "utf8"),
     ).quests;
     const lua = await createEngine();
     let out;
@@ -83,16 +85,16 @@ test(
       await loadAddon(
         lua,
         [
-          'Core/Boot.lua',
-          'Features/Route/Filter.lua',
-          'Features/Route/Port.lua',
-          'Features/Route/Walk.lua',
-          'Features/Route/StopRules.lua',
-          'Features/Quests/Rules.lua',
+          "Core/Boot.lua",
+          "Features/Route/Filter.lua",
+          "Features/Route/Port.lua",
+          "Features/Route/Walk.lua",
+          "Features/Route/StopRules.lua",
+          "Features/Quests/Rules.lua",
         ],
-        '{ ClientApi = { QuestGreenRange = function() return 7 end } }',
+        "{ ClientApi = { QuestGreenRange = function() return 7 end } }",
       );
-      await loadRoute(lua, readFileSync(routeFile, 'utf8'));
+      await loadRoute(lua, readFileSync(routeFile, "utf8"));
       await lua.doString(
         `__levels = ${toLua(Object.fromEntries(Object.entries(Q).map(([k, q]) => [k, q.level])))}`,
       );
@@ -101,20 +103,20 @@ test(
       await lua.doString(`__flags = { flags = ${Q[6641].flags}, special = ${Q[6641].special} }`);
       await lua.doString(`__mark, __before = ${JSON.stringify(MARK)}, ${JSON.stringify(BEFORE)}`);
       await lua.doString(WALK);
-      out = await globalAsJson(lua, '__out');
+      out = await globalAsJson(lua, "__out");
     } finally {
       lua.global.close();
     }
     const steps = out.upcoming;
     const show = (s) =>
-      `${s.id} ${s.open.map((e) => `${e.kind}:${e.questId}[${e.level}]`).join(',')}`;
-    t.diagnostic(`walk: ${steps.map(show).join(' | ')}`);
+      `${s.id} ${s.open.map((e) => `${e.kind}:${e.questId}[${e.level}]`).join(",")}`;
+    t.diagnostic(`walk: ${steps.map(show).join(" | ")}`);
     t.diagnostic(
       `realign: mark at ${out.realign.from}; before D48 ${out.realign.oldId}; now ${out.realign.newId} (${out.realign.why})`,
     );
     t.diagnostic(`frame: ${out.meanwhile}`);
 
-    assert.equal(out.absent, 'escort', 'Vorsha the Lasher is an escort by its QuestieDB flags');
+    assert.equal(out.absent, "escort", "Vorsha the Lasher is an escort by its QuestieDB flags");
     assert.match(
       out.meanwhile,
       /^Muglash is not here \(escort under way or respawning\)\. Meanwhile: /,
@@ -126,7 +128,7 @@ test(
     for (const q of [878, 899, 6563]) {
       assert.ok(logged.has(q), `${q} is in his log`);
       assert.ok(
-        steps.some((s) => s.open.some((e) => e.questId === q && e.kind !== 'accept')),
+        steps.some((s) => s.open.some((e) => e.questId === q && e.kind !== "accept")),
         `the walk keeps ${q} from his log`,
       );
     }
@@ -143,25 +145,25 @@ test(
       out.realign.new >= out.realign.from,
       `Realign stays at or after the mark (${out.realign.newId})`,
     );
-    assert.equal(out.realign.why, 'log');
+    assert.equal(out.realign.why, "log");
 
     await t.test(
-      'after Muglash the walk passes red 17-22 #335 and goes on in RestedXP order (D51)',
+      "after Muglash the walk passes red 17-22 #335 and goes on in RestedXP order (D51)",
       () => {
-        assert.equal(steps[1].id, '20-23 Stonetalon / The Barrens#119');
+        assert.equal(steps[1].id, "20-23 Stonetalon / The Barrens#119");
         assert.ok(
-          !steps.some((s) => s.id === '17-22 Stonetalon/Barrens/Ashenvale#335'),
+          !steps.some((s) => s.id === "17-22 Stonetalon/Barrens/Ashenvale#335"),
           "Sovik's step is passed",
         );
         for (const s of steps)
           for (const e of s.open)
-            if (e.kind === 'accept')
+            if (e.kind === "accept")
               assert.ok(e.level <= 30, `${s.id}: red accept of ${e.questId} [${e.level}]`);
         assert.ok(
           steps.some((s) =>
-            s.open.some((e) => e.kind === 'accept' && e.level >= 20 && e.level <= 26),
+            s.open.some((e) => e.kind === "accept" && e.level >= 20 && e.level <= 26),
           ),
-          'green accepts stay',
+          "green accepts stay",
         );
       },
     );

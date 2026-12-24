@@ -1,64 +1,65 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import { parseArgs } from 'node:util';
-import { loadConfig, repoRoot } from '../config.mjs';
-import { printLine } from '../print.mjs';
-import { liveOptions, writeAtomic } from '../web.mjs';
-import { formatAgainst, totals } from './accuracy.mjs';
-import { tocMetadata } from './extract/lib.mjs';
-import { badLines } from './lib/jsonl.mjs';
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+
+import { loadConfig, repoRoot } from "../config.mjs";
+import { printLine } from "../print.mjs";
+import { liveOptions, writeAtomic } from "../web.mjs";
+import { formatAgainst, totals } from "./accuracy.mjs";
+import { tocMetadata } from "./extract/lib.mjs";
+import { badLines } from "./lib/jsonl.mjs";
 
 /** What each source tag gives; `addon` the installed folder it is read from. */
 export const SOURCES = Object.freeze({
-  db2: { gives: 'client tables: spells, items, zones, flights, talents' },
-  'client-cache': { gives: 'quests, NPCs and objects the server sent this client' },
-  saves: { gives: 'givers, turn-ins and places this account saw' },
+  db2: { gives: "client tables: spells, items, zones, flights, talents" },
+  "client-cache": { gives: "quests, NPCs and objects the server sent this client" },
+  saves: { gives: "givers, turn-ins and places this account saw" },
   eglink: { gives: "what other players' clients saw: quests, givers, places" },
-  foreverdb: { gives: 'quests, NPCs, items, loot, recipes' },
-  'wowhead-list': { gives: 'names, levels, sides of everything listed' },
-  'wowhead-tooltip': { gives: 'item and spell text, NPC levels, places' },
-  'wowhead-page': { gives: "every map's places, drops, sales, training" },
-  questie: { gives: 'quests, NPC and object places, drops', addon: 'QuestieDB' },
-  rxp: { gives: 'guide givers, places and order, flight times, trainers', addon: 'RXPGuides' },
-  whatstraining: { gives: 'trainer spells, levels and prices', addon: 'WhatsTraining' },
-  gatherlite: { gives: 'herb and ore places', addon: 'GatherLite' },
-  pawn: { gives: 'stat weights', addon: 'Pawn' },
-  nextstep: { gives: 'quest spots and cave entrances', addon: 'NextStep' },
-  spoken: { gives: 'quest sides, classes, chains', addon: 'Spoken_Quests' },
-  'dungeon-journal': { gives: 'dungeon quests', addon: 'ForeverDungeonJournal' },
-  leatrix: { gives: 'flight times', addon: 'Leatrix_Plus' },
+  foreverdb: { gives: "quests, NPCs, items, loot, recipes" },
+  "wowhead-list": { gives: "names, levels, sides of everything listed" },
+  "wowhead-tooltip": { gives: "item and spell text, NPC levels, places" },
+  "wowhead-page": { gives: "every map's places, drops, sales, training" },
+  questie: { gives: "quests, NPC and object places, drops", addon: "QuestieDB" },
+  rxp: { gives: "guide givers, places and order, flight times, trainers", addon: "RXPGuides" },
+  whatstraining: { gives: "trainer spells, levels and prices", addon: "WhatsTraining" },
+  gatherlite: { gives: "herb and ore places", addon: "GatherLite" },
+  pawn: { gives: "stat weights", addon: "Pawn" },
+  nextstep: { gives: "quest spots and cave entrances", addon: "NextStep" },
+  spoken: { gives: "quest sides, classes, chains", addon: "Spoken_Quests" },
+  "dungeon-journal": { gives: "dungeon quests", addon: "ForeverDungeonJournal" },
+  leatrix: { gives: "flight times", addon: "Leatrix_Plus" },
   ellesmere: {
-    gives: 'flown lengths, docks, zone exits, dungeon doors',
-    addon: 'EllesmereUIForeverEssentials',
+    gives: "flown lengths, docks, zone exits, dungeon doors",
+    addon: "EllesmereUIForeverEssentials",
   },
 });
 
 /** Installed addons read for no facts, by folder name, with why. An addon in neither list is reported as new to look at. */
 export const NO_FACTS = Object.freeze([
-  [/^Tauracle/, 'this addon'],
+  [/^Tauracle/, "this addon"],
   [
     /^(Auctionator|Baganator|Chattynator|Syndicator|DialogueUI|DialogKey_Numy|ForeverLootSparkles|ForeverAuras.*|Details.*)$/,
-    'interface only',
+    "interface only",
   ],
-  [/^EUIStandaloneForeverEssentials$/, 'the same tables as EllesmereUIForeverEssentials'],
+  [/^EUIStandaloneForeverEssentials$/, "the same tables as EllesmereUIForeverEssentials"],
   [
     /^(EllesmereUI(?!ForeverEssentials$).*|EnhanceQoL.*)$/,
-    'interface, with copies of client tables read through db2',
+    "interface, with copies of client tables read through db2",
   ],
   [
     /^(Questie|QuestieTrace)$/,
-    'interface over QuestieDB; its saved sessions are read through saves',
+    "interface over QuestieDB; its saved sessions are read through saves",
   ],
   [
     /^(Spoken|SpokenContributions|Spoken_(Bosses|Places|Readables))$/,
-    'spoken text; its saved contributions are read through saves',
+    "spoken text; its saved contributions are read through saves",
   ],
-  [/^SpokenQuestsAudio/, 'sound files with Classic lookups'],
-  [/^ForeverQuestTint$/, 'colors by Classic quest id ranges'],
+  [/^SpokenQuestsAudio/, "sound files with Classic lookups"],
+  [/^ForeverQuestTint$/, "colors by Classic quest id ranges"],
 ]);
 
 const readJson = (path, fallback) =>
-  existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
+  existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : fallback;
 
 /** { <folder>: { version, curse } } of every addon under `addonsDir` by its TOC (the Forever one first). */
 export function installedAddons(addonsDir) {
@@ -66,16 +67,16 @@ export function installedAddons(addonsDir) {
   for (const folder of readdirSync(addonsDir).sort()) {
     const dir = join(addonsDir, folder);
     if (!existsSync(dir) || !statSync(dir).isDirectory()) continue;
-    const tocs = readdirSync(dir).filter((f) => f.endsWith('.toc'));
+    const tocs = readdirSync(dir).filter((f) => f.endsWith(".toc"));
     const toc =
       tocs.find((f) => /_(Forever|Camelot)\.toc$/i.test(f)) ??
       tocs.find((f) => f === `${folder}.toc`) ??
       tocs[0];
     if (!toc) continue;
-    const meta = tocMetadata(readFileSync(join(dir, toc), 'utf8'));
-    const project = Number(meta.get('X-Curse-Project-ID'));
+    const meta = tocMetadata(readFileSync(join(dir, toc), "utf8"));
+    const project = Number(meta.get("X-Curse-Project-ID"));
     out[folder] = {
-      version: meta.get('Version')?.trim() || 'unknown',
+      version: meta.get("Version")?.trim() || "unknown",
       ...(project > 0 && { curse: project }),
     };
   }
@@ -101,15 +102,15 @@ export function addonChanges(was, now) {
 
 const versionOf = (manifest) => {
   const b = manifest?.build;
-  return typeof b === 'object' && b ? b.version : b ? String(b) : null;
+  return typeof b === "object" && b ? b.version : b ? String(b) : null;
 };
 
 /** { hashes: record id -> hash prefix of one contract file (each line ends with the record's `hash`), bad: the lines that hold none }. */
 function hashesIn(path) {
   const hashes = new Map();
   const bad = [];
-  readFileSync(path, 'utf8')
-    .split('\n')
+  readFileSync(path, "utf8")
+    .split("\n")
     .forEach((line, i) => {
       if (!line) return;
       try {
@@ -140,16 +141,16 @@ function diffHashes(old, hashes) {
 }
 
 function sourceChanges({ root, failed = {}, now = () => new Date() }) {
-  const statePath = join(root, 'state', 'sources.json');
+  const statePath = join(root, "state", "sources.json");
   const state = readJson(statePath, {});
   const out = {};
-  const dir = join(root, 'out');
+  const dir = join(root, "out");
   const readSource = (source, was) => {
     const files = readdirSync(join(dir, source))
-      .filter((f) => f.endsWith('.jsonl'))
+      .filter((f) => f.endsWith(".jsonl"))
       .sort();
     if (!files.length) return;
-    const manifest = readJson(join(dir, source, 'manifest.json'), null);
+    const manifest = readJson(join(dir, source, "manifest.json"), null);
     const entry = {
       version: versionOf(manifest),
       readAt: manifest?.ranAt ?? null,
@@ -174,14 +175,14 @@ function sourceChanges({ root, failed = {}, now = () => new Date() }) {
         entry.files[type] = before ?? { records: hashes.size };
         continue;
       }
-      const hashPath = join(root, 'state', 'source-hashes', `${source}.${type}.txt`);
+      const hashPath = join(root, "state", "source-hashes", `${source}.${type}.txt`);
       const old =
         before && existsSync(hashPath)
           ? new Map(
-              readFileSync(hashPath, 'utf8')
-                .split('\n')
+              readFileSync(hashPath, "utf8")
+                .split("\n")
                 .filter(Boolean)
-                .map((l) => l.split(' ')),
+                .map((l) => l.split(" ")),
             )
           : null;
       entry.files[type] = { size, mtimeMs, records: hashes.size };
@@ -189,7 +190,7 @@ function sourceChanges({ root, failed = {}, now = () => new Date() }) {
         const diff = diffHashes(old, hashes);
         if (diff) change[type] = diff;
       } else if (was) change[type] = { added: hashes.size, removed: 0, changed: 0, ids: [] };
-      writeAtomic(hashPath, [...hashes].map(([id, h]) => `${id} ${h}\n`).join(''));
+      writeAtomic(hashPath, [...hashes].map(([id, h]) => `${id} ${h}\n`).join(""));
     }
     for (const type of Object.keys(was?.files ?? {}))
       if (!entry.files[type])
@@ -199,7 +200,7 @@ function sourceChanges({ root, failed = {}, now = () => new Date() }) {
     if (was?.version && was.version !== entry.version) entry.was = was.version;
     if (entry.change || entry.was) entry.changedAt = now().toISOString();
     entry.records = Object.values(entry.files).reduce((n, f) => n + f.records, 0);
-    if (damaged.length) entry.unread = damaged.join('; ');
+    if (damaged.length) entry.unread = damaged.join("; ");
     out[source] = entry;
   };
   const unread = (was, reason) => ({
@@ -223,7 +224,7 @@ function sourceChanges({ root, failed = {}, now = () => new Date() }) {
   }
   for (const [source, reason] of Object.entries(failed)) {
     out[source] ??= unread(state.sources?.[source]);
-    out[source].unread = [reason, out[source].unread].filter(Boolean).join('; ');
+    out[source].unread = [reason, out[source].unread].filter(Boolean).join("; ");
   }
   const gone = Object.keys(state.sources ?? {}).filter((s) => !out[s]);
   writeAtomic(statePath, `${JSON.stringify({ ...state, sources: out }, null, 1)}\n`);
@@ -234,8 +235,8 @@ const RELEASES = (project) =>
   `https://www.curseforge.com/api/v1/mods/${project}/files?pageIndex=0&pageSize=20&sort=dateCreated&sortDescending=true&removeAlphas=true`;
 const wholeVersion = (version) =>
   new RegExp(
-    `(?<!\\d|\\d\\.)${RegExp.escape(String(version).replace(/^[v#]/i, ''))}(?![\\da-z]|\\.\\d)`,
-    'i',
+    `(?<!\\d|\\d\\.)${RegExp.escape(String(version).replace(/^[v#]/i, ""))}(?![\\da-z]|\\.\\d)`,
+    "i",
   );
 
 /**
@@ -243,14 +244,14 @@ const wholeVersion = (version) =>
  * newer } } (`newer` null when no listed release carries the installed version), or { error } when the list could not
  * be read. `game`: the client version a release must name, such as 1.60. One request per project, no account.
  */
-export async function newestReleases({ plain, addons, game = '1.60' }) {
+export async function newestReleases({ plain, addons, game = "1.60" }) {
   const out = {};
   const byProject = new Map();
   for (const [folder, { curse, version }] of Object.entries(addons))
     if (curse && !byProject.has(curse)) byProject.set(curse, { folder, version });
   for (const [project, { folder, version }] of byProject) {
     try {
-      const res = await plain(RELEASES(project), { headers: { Accept: 'application/json' } });
+      const res = await plain(RELEASES(project), { headers: { Accept: "application/json" } });
       if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
       const files = JSON.parse(res.text).data.filter(
         (f) => f.releaseType === 1 && f.gameVersions?.some((v) => v.startsWith(game)),
@@ -272,21 +273,21 @@ export async function newestReleases({ plain, addons, game = '1.60' }) {
 }
 
 const changeText = (e) => {
-  const unread = e.unread ? `could not be read (${e.unread})` : '';
+  const unread = e.unread ? `could not be read (${e.unread})` : "";
   if (unread) return e.change ? `${unread}; ${changeText({ ...e, unread: undefined })}` : unread;
-  if (!e.change) return e.was ? `version ${e.was} -> ${e.version}, same data` : 'no change';
-  if (e.change.first) return 'first read';
+  if (!e.change) return e.was ? `version ${e.was} -> ${e.version}, same data` : "no change";
+  if (e.change.first) return "first read";
   const types = Object.entries(e.change).map(
     ([type, c]) =>
-      `${type} +${c.added} -${c.removed} ~${c.changed}${c.ids.length ? ` (${c.ids.join(',')}${c.added + c.removed + c.changed > c.ids.length ? ',..' : ''})` : ''}`,
+      `${type} +${c.added} -${c.removed} ~${c.changed}${c.ids.length ? ` (${c.ids.join(",")}${c.added + c.removed + c.changed > c.ids.length ? ",.." : ""})` : ""}`,
   );
-  return `${e.was ? `${e.was} -> ${e.version}: ` : ''}${types.join('; ')}`;
+  return `${e.was ? `${e.was} -> ${e.version}: ` : ""}${types.join("; ")}`;
 };
 
 function formatChanges({ sources, gone = [], addons, releases = {} }) {
-  const lines = ['what changed since the last run'];
+  const lines = ["what changed since the last run"];
   for (const [source, e] of Object.entries(sources))
-    lines.push(`  ${source} ${e.version ?? e.readAt?.slice(0, 10) ?? '-'}: ${changeText(e)}`);
+    lines.push(`  ${source} ${e.version ?? e.readAt?.slice(0, 10) ?? "-"}: ${changeText(e)}`);
   for (const source of gone) lines.push(`  ${source}: gone`);
   for (const f of addons?.added ?? []) lines.push(`  addon ${f}: installed`);
   for (const f of addons?.removed ?? []) lines.push(`  addon ${f}: removed`);
@@ -317,21 +318,21 @@ export function formatTable({ state, accuracy }) {
       return [
         s,
         gives,
-        e.version ?? e.readAt?.slice(0, 10) ?? '-',
+        e.version ?? e.readAt?.slice(0, 10) ?? "-",
         String(e.records),
-        judged ? `${((100 * right) / judged).toFixed(1)}% of ${judged}` : '-',
+        judged ? `${((100 * right) / judged).toFixed(1)}% of ${judged}` : "-",
       ];
     });
-  if (!rows.length) return ['sources: none measured yet (node tools/forever/sources.mjs)'];
-  const head = ['source', 'gives', 'version', 'records', 'right'];
+  if (!rows.length) return ["sources: none measured yet (node tools/forever/sources.mjs)"];
+  const head = ["source", "gives", "version", "records", "right"];
   const width = head.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)));
   return [
-    'sources',
+    "sources",
     ...[head, ...rows].map(
       (r) =>
         `  ${r
           .map((c, i) => c.padEnd(width[i]))
-          .join('  ')
+          .join("  ")
           .trimEnd()}`,
     ),
   ];
@@ -339,8 +340,8 @@ export function formatTable({ state, accuracy }) {
 
 /** The report's source table, the ranking the measurement contradicts and the last run's changes, from the files under `root`. */
 export function sourceReport(root) {
-  const state = readJson(join(root, 'state', 'sources.json'), null);
-  const accuracy = readJson(join(root, 'state', 'accuracy.json'), null);
+  const state = readJson(join(root, "state", "sources.json"), null);
+  const accuracy = readJson(join(root, "state", "accuracy.json"), null);
   const lines = [
     ...formatTable({ state, accuracy }),
     ...(accuracy ? formatAgainst(accuracy.duels) : []),
@@ -363,13 +364,13 @@ export function sourceReport(root) {
  * `failed`: { <source>: reason } the sources today's run could not read.
  */
 export async function runSources({
-  root = join(repoRoot, 'data', 'forever'),
+  root = join(repoRoot, "data", "forever"),
   addonsDir = null,
   plain = null,
   failed = {},
   now = () => new Date(),
 } = {}) {
-  const statePath = join(root, 'state', 'sources.json');
+  const statePath = join(root, "state", "sources.json");
   const before = readJson(statePath, {});
   const { sources, gone } = sourceChanges({ root, failed, now });
   const installed = addonsDir && existsSync(addonsDir) ? installedAddons(addonsDir) : null;
@@ -391,9 +392,9 @@ export async function runSources({
 
 if (import.meta.main) {
   const { values } = parseArgs({
-    options: { out: { type: 'string' }, addons: { type: 'string' }, releases: { type: 'boolean' } },
+    options: { out: { type: "string" }, addons: { type: "string" }, releases: { type: "boolean" } },
   });
-  const addonsDir = values.addons ?? join(loadConfig().wowRoot, 'Interface', 'AddOns');
+  const addonsDir = values.addons ?? join(loadConfig().wowRoot, "Interface", "AddOns");
   for (const line of await runSources({
     ...(values.out && { root: values.out }),
     addonsDir,

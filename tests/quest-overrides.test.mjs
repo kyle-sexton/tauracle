@@ -1,67 +1,69 @@
 // The aggregated quest data (data/overrides/quests.json, tools/consensus.mjs) compiled into Generated/Plan.lua by
 // tools/plan.mjs: winner values only, grouped by field kind, and read by the QuestieDB port in the game.
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { compileQuestOverrides, renderPlanLua, writePlan } from '../tools/plan.mjs';
-import { readGlobals } from '../tools/lua.mjs';
-import { runSpec } from '../tools/lua-spec.mjs';
+
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { readGlobals } from "../tools/lua.mjs";
+import { runSpec } from "../tools/lua-spec.mjs";
+import { compileQuestOverrides, renderPlanLua, writePlan } from "../tools/plan.mjs";
 
 const fixture = JSON.parse(
   readFileSync(
-    join(import.meta.dirname, 'fixtures', 'consensus', 'overrides-quest-30.json'),
-    'utf8',
+    join(import.meta.dirname, "fixtures", "consensus", "overrides-quest-30.json"),
+    "utf8",
   ),
 ).overrides;
 
 const cite = {
-  source: 'wowhead',
-  url: 'https://www.wowhead.com/forever/quest=9',
-  checkedAt: '2026-12-04T00:00:00.000Z',
+  source: "wowhead",
+  url: "https://www.wowhead.com/forever/quest=9",
+  checkedAt: "2026-12-04T00:00:00.000Z",
   others: { questie: [] },
 };
-const objective = { kind: 'item', id: 500, name: 'Shiny Thing', count: 2 };
+const objective = { kind: "item", id: 500, name: "Shiny Thing", count: 2 };
 const point = { uiMapId: 1421, x: 0.296, y: 0.294 };
-const ender = { kind: 'npc', id: 77, name: 'Bob', points: [point] };
+const ender = { kind: "npc", id: 77, name: "Bob", points: [point] };
 
 const KINDS = [
-  { field: 'objectives', value: [objective], group: 'objectives', key: null, want: [objective] },
-  { field: 'location:item:500', value: [point], group: 'location', key: 'item:500', want: [point] },
+  { field: "objectives", value: [objective], group: "objectives", key: null, want: [objective] },
+  { field: "location:item:500", value: [point], group: "location", key: "item:500", want: [point] },
   {
-    field: 'itemSource:500',
-    value: [{ kind: 'object', id: 177844, name: 'Strange Lockbox' }],
-    group: 'itemSource',
-    key: '500',
-    want: [{ kind: 'object', id: 177844, name: 'Strange Lockbox' }],
+    field: "itemSource:500",
+    value: [{ kind: "object", id: 177844, name: "Strange Lockbox" }],
+    group: "itemSource",
+    key: "500",
+    want: [{ kind: "object", id: 177844, name: "Strange Lockbox" }],
   },
-  { field: 'start', value: ender, group: 'start', key: null, want: ender },
+  { field: "start", value: ender, group: "start", key: null, want: ender },
   {
-    field: 'start',
+    field: "start",
     value: {
-      kind: 'item',
+      kind: "item",
       id: 1307,
-      name: 'Gold Pickup Schedule',
-      from: [{ kind: 'npc', id: 97, name: 'Riverpaw Runt' }],
+      name: "Gold Pickup Schedule",
+      from: [{ kind: "npc", id: 97, name: "Riverpaw Runt" }],
       points: [point],
     },
-    group: 'start',
+    group: "start",
     key: null,
     want: {
-      kind: 'item',
+      kind: "item",
       id: 1307,
-      name: 'Gold Pickup Schedule',
-      from: [{ kind: 'npc', id: 97, name: 'Riverpaw Runt' }],
+      name: "Gold Pickup Schedule",
+      from: [{ kind: "npc", id: 97, name: "Riverpaw Runt" }],
       points: [point],
     },
   },
   {
-    field: 'end',
-    value: { kind: 'object', id: 88, name: 'Box', points: [] },
-    group: 'end',
+    field: "end",
+    value: { kind: "object", id: 88, name: "Box", points: [] },
+    group: "end",
     key: null,
-    want: { kind: 'object', id: 88, name: 'Box', points: [] },
+    want: { kind: "object", id: 88, name: "Box", points: [] },
   },
 ];
 
@@ -77,20 +79,20 @@ for (const row of KINDS) {
   });
 }
 
-test('a quest with no overrides compiles to nothing, and every kind counts 0', () => {
+test("a quest with no overrides compiles to nothing, and every kind counts 0", () => {
   const { quests, counts } = compileQuestOverrides({});
   assert.deepEqual(quests, {});
   assert.deepEqual(counts, { objectives: 0, location: 0, itemSource: 0, start: 0, end: 0 });
 });
 
-test('an override field of no known kind fails the compile instead of being dropped', () => {
+test("an override field of no known kind fails the compile instead of being dropped", () => {
   assert.throws(
     () => compileQuestOverrides({ 9: { prereqs: { value: [1], ...cite } } }),
     /unknown override field: quest 9 prereqs/,
   );
 });
 
-test('an unresolved field compiles to nothing while a settled field of the same quest compiles', () => {
+test("an unresolved field compiles to nothing while a settled field of the same quest compiles", () => {
   const { quests, counts } = compileQuestOverrides({
     9: {
       end: {
@@ -100,11 +102,11 @@ test('an unresolved field compiles to nothing while a settled field of the same 
       start: { value: ender, ...cite },
     },
   });
-  assert.deepEqual(quests, { 9: { start: { kind: 'npc', id: 77, name: 'Bob', points: [point] } } });
+  assert.deepEqual(quests, { 9: { start: { kind: "npc", id: 77, name: "Bob", points: [point] } } });
   assert.deepEqual(counts, { objectives: 0, location: 0, itemSource: 0, start: 1, end: 0 });
 });
 
-test('quest 30 compiles to the two pendant halves and the pendant, the Silverpine lockbox spot and the lockbox sources', () => {
+test("quest 30 compiles to the two pendant halves and the pendant, the Silverpine lockbox spot and the lockbox sources", () => {
   const { quests, counts } = compileQuestOverrides(fixture);
   assert.deepEqual(
     quests[30].objectives.map((o) => [o.id, o.count]),
@@ -114,7 +116,7 @@ test('quest 30 compiles to the two pendant halves and the pendant, the Silverpin
       [15885, 1],
     ],
   );
-  assert.deepEqual(quests[30].location['item:15882'][0], { uiMapId: 1421, x: 0.296, y: 0.294 });
+  assert.deepEqual(quests[30].location["item:15882"][0], { uiMapId: 1421, x: 0.296, y: 0.294 });
   assert.deepEqual(
     quests[30].itemSource[15882].map((s) => s.id),
     [177790, 177844],
@@ -122,15 +124,15 @@ test('quest 30 compiles to the two pendant halves and the pendant, the Silverpin
   assert.deepEqual(counts, { objectives: 1, location: 2, itemSource: 2, start: 0, end: 0 });
 });
 
-test('the compiled Lua carries no source, url, file, checkedAt or others, and no web address', () => {
+test("the compiled Lua carries no source, url, file, checkedAt or others, and no web address", () => {
   const lua = renderPlanLua([], { quests: compileQuestOverrides(fixture).quests });
-  assert.ok(lua.includes('ns.GeneratedQuests'), 'the quests table is in the file');
-  for (const word of ['source', 'url', 'file', 'checkedAt', 'others', 'wowhead', 'http']) {
+  assert.ok(lua.includes("ns.GeneratedQuests"), "the quests table is in the file");
+  for (const word of ["source", "url", "file", "checkedAt", "others", "wowhead", "http"]) {
     assert.equal(new RegExp(`\\b${word}\\b`).test(lua), false, `no "${word}" in the compiled Lua`);
   }
 });
 
-test('the compiled Lua loads in Lua with numeric quest and item ids and an `end` key', async () => {
+test("the compiled Lua loads in Lua with numeric quest and item ids and an `end` key", async () => {
   const quests = compileQuestOverrides({
     ...fixture,
     9: { end: { value: ender, ...cite } },
@@ -139,38 +141,38 @@ test('the compiled Lua loads in Lua with numeric quest and item ids and an `end`
   const { got } = await readGlobals(
     `ns = {}\nassert(load([==[${lua}]==]))("Tauracle", ns)\nlocal q = ns.GeneratedQuests
 got = { q[30].itemSource[15883][1].id, q[30].location["item:15882"][1].uiMapId, q[30].objectives[1].name, q[9]["end"].id }`,
-    ['got'],
+    ["got"],
   );
-  assert.deepEqual(got, [177792, 1421, 'Half Pendant of Aquatic Endurance', 77]);
+  assert.deepEqual(got, [177792, 1421, "Half Pendant of Aquatic Endurance", 77]);
 });
 
-test('without overrides the plan file has no quests table', () => {
-  assert.equal(renderPlanLua([]).includes('GeneratedQuests'), false);
+test("without overrides the plan file has no quests table", () => {
+  assert.equal(renderPlanLua([]).includes("GeneratedQuests"), false);
 });
 
 const ADDON_FILES = [
-  'Core/Boot.lua',
-  'Core/Facade.lua',
-  'Core/ClientApi/Base.lua',
-  'Core/ClientApi/Map.lua',
-  'Core/ClientApi/Quests.lua',
-  'Core/ClientApi/Frames.lua',
-  'Core/Events.lua',
-  'Core/CombatQueue.lua',
-  'Kernel/Provenance.lua',
-  'Kernel/Journal.lua',
-  'Kernel/Plan.lua',
-  'Kernel/Settings.lua',
-  'Kernel/Features.lua',
-  'Kernel/SourceRegistry.lua',
-  'Adapters/Settings/Memory.lua',
-  'Display/MapPins.lua',
-  'Sources/Quests/Port.lua',
-  'Sources/QuestieDB/Adapter.lua',
-  'Sources/TauracleData/Adapter.lua',
-  'Features/Quests/Options.lua',
-  'Features/Quests/Rules.lua',
-  'Features/Quests/Objectives.lua',
+  "Core/Boot.lua",
+  "Core/Facade.lua",
+  "Core/ClientApi/Base.lua",
+  "Core/ClientApi/Map.lua",
+  "Core/ClientApi/Quests.lua",
+  "Core/ClientApi/Frames.lua",
+  "Core/Events.lua",
+  "Core/CombatQueue.lua",
+  "Kernel/Provenance.lua",
+  "Kernel/Journal.lua",
+  "Kernel/Plan.lua",
+  "Kernel/Settings.lua",
+  "Kernel/Features.lua",
+  "Kernel/SourceRegistry.lua",
+  "Adapters/Settings/Memory.lua",
+  "Display/MapPins.lua",
+  "Sources/Quests/Port.lua",
+  "Sources/QuestieDB/Adapter.lua",
+  "Sources/TauracleData/Adapter.lua",
+  "Features/Quests/Options.lua",
+  "Features/Quests/Rules.lua",
+  "Features/Quests/Objectives.lua",
 ];
 const luaString = (s) => `[==[${s}]==]`;
 const load = (name, chunk) =>
@@ -233,40 +235,40 @@ describe("quest 30 through the port", function()
 end)
 `;
 
-test('quest 30 end to end: compiled Lua, then the port, then the objective list and pins', async () => {
+test("quest 30 end to end: compiled Lua, then the port, then the objective list and pins", async () => {
   const compiled = renderPlanLua([], { quests: compileQuestOverrides(fixture).quests });
-  const addon = join(import.meta.dirname, '..', 'addon', 'Tauracle');
+  const addon = join(import.meta.dirname, "..", "addon", "Tauracle");
   const setup = [
-    '__addon_ns = {}',
-    load('Generated/Plan.lua', compiled),
-    ...ADDON_FILES.map((f) => load(f, readFileSync(join(addon, f), 'utf8'))),
+    "__addon_ns = {}",
+    load("Generated/Plan.lua", compiled),
+    ...ADDON_FILES.map((f) => load(f, readFileSync(join(addon, f), "utf8"))),
     QUEST_30,
-  ].join('\n');
+  ].join("\n");
   const results = await runSpec(CHECKS_30, setup);
   assert.equal(results.length, 4);
   for (const r of results) assert.ok(r.ok, `${r.name}: ${r.message}`);
 });
 
 test("writePlan puts the overrides file's quests into Plan.lua and counts them; a missing file gives none", async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'p28c-plan-'));
+  const dir = mkdtempSync(join(tmpdir(), "p28c-plan-"));
   try {
-    const overridesPath = join(dir, 'quests.json');
+    const overridesPath = join(dir, "quests.json");
     writeFileSync(overridesPath, JSON.stringify(fixture));
-    const dest = join(dir, 'Plan.lua');
+    const dest = join(dir, "Plan.lua");
     const written = await writePlan({ dest, overridesPath });
     assert.deepEqual(written.quests, {
       count: 1,
       counts: { objectives: 1, location: 2, itemSource: 2, start: 0, end: 0 },
     });
-    const source = readFileSync(dest, 'utf8').replace(/^local _, ns = \.\.\.$/m, 'ns = {}');
+    const source = readFileSync(dest, "utf8").replace(/^local _, ns = \.\.\.$/m, "ns = {}");
     const { ids } = await readGlobals(
       `${source}\nids = {}\nfor i, o in ipairs(ns.GeneratedQuests[30].objectives) do ids[i] = o.id end`,
-      ['ids'],
+      ["ids"],
     );
     assert.deepEqual(ids, [15882, 15883, 15885]);
     const none = await writePlan({
-      dest: join(dir, 'Bare.lua'),
-      overridesPath: join(dir, 'missing.json'),
+      dest: join(dir, "Bare.lua"),
+      overridesPath: join(dir, "missing.json"),
     });
     assert.deepEqual(none.quests, {
       count: 0,

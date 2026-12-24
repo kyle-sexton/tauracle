@@ -1,12 +1,13 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { parseArgs } from 'node:util';
-import { addonRoot, defaultStoreDir, loadConfig, repoRoot } from './config.mjs';
-import { readTracking, savePath } from './journal.mjs';
-import { createEngine, readGlobals } from './lua.mjs';
-import { printLine } from './print.mjs';
-import { defaultFrames } from './route-audit.mjs';
-import { XP_TO_LEVEL } from './route-model.mjs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+
+import { addonRoot, defaultStoreDir, loadConfig, repoRoot } from "./config.mjs";
+import { readTracking, savePath } from "./journal.mjs";
+import { createEngine, readGlobals } from "./lua.mjs";
+import { printLine } from "./print.mjs";
+import { defaultFrames } from "./route-audit.mjs";
+import { XP_TO_LEVEL } from "./route-model.mjs";
 
 const MIN_YARDS = 150;
 const MAX_PAIR_SECONDS = 600;
@@ -19,7 +20,7 @@ const median = (list) => {
 export function flights(entries) {
   const rows = entries.filter(
     (e) =>
-      e.kind === 'flight' && Number.isFinite(e.data?.took) && Number.isFinite(e.data?.expected),
+      e.kind === "flight" && Number.isFinite(e.data?.took) && Number.isFinite(e.data?.expected),
   );
   return {
     n: rows.length,
@@ -36,18 +37,18 @@ export function flights(entries) {
 }
 
 function questXp(entries) {
-  const rows = entries.filter((e) => e.kind === 'quest-xp' && Number.isFinite(e.data?.actual));
+  const rows = entries.filter((e) => e.kind === "quest-xp" && Number.isFinite(e.data?.actual));
   return { n: rows.length, exact: rows.filter((e) => e.data.actual === e.data.predicted).length };
 }
 
 /** Straight-line yards a second between consecutive logged player positions, outside every logged flight. */
 export function moves(entries, frames) {
   const flown = entries
-    .filter((e) => e.kind === 'flight')
+    .filter((e) => e.kind === "flight")
     .map((e) => [e.time - (e.data?.took ?? 0) - 30, e.time]);
   const points = [];
   for (const e of entries) {
-    const m = typeof e.data?.at === 'string' && /^(\d+):([\d.]+),([\d.]+)$/.exec(e.data.at);
+    const m = typeof e.data?.at === "string" && /^(\d+):([\d.]+),([\d.]+)$/.exec(e.data.at);
     const w =
       m &&
       (Number(m[2]) || Number(m[3])) &&
@@ -69,7 +70,7 @@ export function moves(entries, frames) {
 
 /** Kill lines: experience without the rested bonus against Fill.MobXp at the store's level range, and the seconds of each chained kill as the route reads them (Pace.KillSamples). */
 export function kills(entries, { mobXp, mobLevels, killSamples }) {
-  const rows = entries.filter((e) => e.kind === 'kill-xp' && Number.isFinite(e.data?.xp));
+  const rows = entries.filter((e) => e.kind === "kill-xp" && Number.isFinite(e.data?.xp));
   const ratios = [];
   for (const e of rows) {
     const levels = mobLevels(e.subject);
@@ -139,26 +140,26 @@ export function againstRun(played, run) {
         Object.entries(run.levels ?? {})
           .filter(([l]) => Number(l) >= p.from && Number(l) <= p.to)
           .reduce((n, [, v]) => n + (v[k] ?? 0), 0);
-      return { ...p, model: sum('seconds'), overSolo: sum('overSolo'), expected: sum('deaths') };
+      return { ...p, model: sum("seconds"), overSolo: sum("overSolo"), expected: sum("deaths") };
     })
     .filter((r) => r.model > 0);
   const total = (k) => rows.reduce((n, r) => n + r[k], 0);
   return {
     rows,
-    hours: total('seconds') / 3600,
-    modelHours: total('model') / 3600,
-    ratio: total('model') ? total('seconds') / total('model') : null,
-    deaths: total('deaths'),
-    overSolo: total('overSolo'),
-    expected: total('expected'),
+    hours: total("seconds") / 3600,
+    modelHours: total("model") / 3600,
+    ratio: total("model") ? total("seconds") / total("model") : null,
+    deaths: total("deaths"),
+    overSolo: total("overSolo"),
+    expected: total("expected"),
   };
 }
 
 function mobLevelsByName(store = defaultStoreDir) {
-  const file = join(store, 'npc.jsonl');
+  const file = join(store, "npc.jsonl");
   const byName = new Map();
   if (!existsSync(file)) return () => null;
-  for (const line of readFileSync(file, 'utf8').split('\n')) {
+  for (const line of readFileSync(file, "utf8").split("\n")) {
     if (!line) continue;
     const { fields: f } = JSON.parse(line);
     if (!f?.name || !Number.isFinite(f.level)) continue;
@@ -172,27 +173,27 @@ function mobLevelsByName(store = defaultStoreDir) {
 
 export async function routeModel(addons = addonRoot) {
   const lua = await createEngine();
-  await lua.doString('__ns = { Boot = { Step = function() end } }');
-  for (const file of ['Fill.lua', 'Pace.lua']) {
+  await lua.doString("__ns = { Boot = { Step = function() end } }");
+  for (const file of ["Fill.lua", "Pace.lua"]) {
     lua.global.set(
-      '__src',
-      readFileSync(join(addons, 'Tauracle', 'Features', 'Route', file), 'utf8'),
+      "__src",
+      readFileSync(join(addons, "Tauracle", "Features", "Route", file), "utf8"),
     );
     await lua.doString('assert(load(__src))("Tauracle", __ns)');
   }
-  const mobXp = lua.global.get('__ns').RouteFill.MobXp;
+  const mobXp = lua.global.get("__ns").RouteFill.MobXp;
   const row = ({ time, data: d }) =>
-    `{ time = ${Number(time)}, data = { ${['level', 'mobLevel', 'fight', 'size']
+    `{ time = ${Number(time)}, data = { ${["level", "mobLevel", "fight", "size"]
       .filter((k) => Number.isFinite(d[k]))
       .map((k) => `${k} = ${d[k]}`)
-      .join(', ')}${d.rank ? `, rank = ${JSON.stringify(String(d.rank))}` : ''} } }`;
+      .join(", ")}${d.rank ? `, rank = ${JSON.stringify(String(d.rank))}` : ""} } }`;
   return {
     mobXp: (mobLevel, level) => mobXp(mobLevel, level),
     killSamples: (entries, grouped) => {
       const out = lua.doStringSync(
-        `return table.concat(__ns.RoutePace.KillSamples({ ${entries.map(row).join(', ')} }, ${Boolean(grouped)}), ",")`,
+        `return table.concat(__ns.RoutePace.KillSamples({ ${entries.map(row).join(", ")} }, ${Boolean(grouped)}), ",")`,
       );
-      return out ? out.split(',').map(Number) : [];
+      return out ? out.split(",").map(Number) : [];
     },
   };
 }
@@ -200,19 +201,19 @@ export async function routeModel(addons = addonRoot) {
 async function main() {
   const { values } = parseArgs({
     options: {
-      character: { type: 'string' },
-      out: { type: 'string' },
-      bench: { type: 'string' },
-      start: { type: 'string', default: '' },
-      source: { type: 'string', default: 'route' },
+      character: { type: "string" },
+      out: { type: "string" },
+      bench: { type: "string" },
+      start: { type: "string", default: "" },
+      source: { type: "string", default: "route" },
     },
   });
-  if (!values.character) throw new Error('--character is required');
-  const file = savePath(join(loadConfig().wowRoot, 'WTF'), values.character);
+  if (!values.character) throw new Error("--character is required");
+  const file = savePath(join(loadConfig().wowRoot, "WTF"), values.character);
   if (!file) throw new Error(`no Tauracle save for ${values.character}`);
   const { TauracleJournal: j, TauracleCharacter: c } = await readGlobals(
-    readFileSync(file, 'utf8'),
-    ['TauracleJournal', 'TauracleCharacter'],
+    readFileSync(file, "utf8"),
+    ["TauracleJournal", "TauracleCharacter"],
   );
   const entries = j?.entries ?? [];
   const walked = moves(entries, defaultFrames());
@@ -227,18 +228,18 @@ async function main() {
   };
   result.played = playedLevels(await readTracking(file), c?.leveling);
   if (values.bench) {
-    const [race, cls] = values.start.split(' ');
-    const run = JSON.parse(readFileSync(values.bench, 'utf8')).find(
+    const [race, cls] = values.start.split(" ");
+    const run = JSON.parse(readFileSync(values.bench, "utf8")).find(
       (r) => r.race === race && r.class === cls && r.source === values.source,
     );
     if (!run)
       throw new Error(`no ${values.source} run for --start "${values.start}" in ${values.bench}`);
     result.against = againstRun(result.played, run);
   }
-  const outDir = values.out ?? join(repoRoot, '.work', 'calibrate');
+  const outDir = values.out ?? join(repoRoot, ".work", "calibrate");
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, `${values.character}.json`), JSON.stringify(result, null, 1));
-  const f1 = (v) => (v == null ? '-' : v.toFixed(1));
+  const f1 = (v) => (v == null ? "-" : v.toFixed(1));
   printLine(`flights n=${result.flights.n} mean |took-expected|=${f1(result.flights.meanError)} s`);
   printLine(`quest xp n=${result.questXp.n} exact=${result.questXp.exact}`);
   printLine(
@@ -250,7 +251,7 @@ async function main() {
   const hours = (v) => (v / 3600).toFixed(1);
   const span = (r) => (r.from === r.to ? r.to : `${r.from}-${r.to}`);
   printLine(
-    `played levels n=${result.played.length}: ${result.played.map((p) => `${span(p)}=${hours(p.seconds)}h`).join(' ')}; deaths=${result.played.reduce((n, p) => n + p.deaths, 0)}`,
+    `played levels n=${result.played.length}: ${result.played.map((p) => `${span(p)}=${hours(p.seconds)}h`).join(" ")}; deaths=${result.played.reduce((n, p) => n + p.deaths, 0)}`,
   );
   const a = result.against;
   if (a) {

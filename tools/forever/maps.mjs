@@ -1,13 +1,14 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { rawBody, slug } from '../web.mjs';
-import { parseCsv } from './lib/csv.mjs';
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { rawBody, slug } from "../web.mjs";
+import { parseCsv } from "./lib/csv.mjs";
 
 /** The client's UiMap.Type values that span more than one zone: Cosmic, World, Continent. */
 const WIDE_TYPES = new Set([0, 1, 2]);
 
 /** The low-confidence reason of a position whose every source puts it on a wide map only. */
-export const WIDE_ONLY = 'continent or world map only';
+export const WIDE_ONLY = "continent or world map only";
 
 /**
  * The client's UiMap table (wago.tools db2 CSV) -> { type(uiMapId), wide(uiMapId), fingerprint }. A map the table lacks
@@ -18,12 +19,12 @@ export function uiMapTypes(csv) {
   for (const { values } of parseCsv(csv).rows) {
     const id = Number(values.ID);
     const type = Number(values.Type);
-    if (Number.isInteger(id) && values.Type !== '' && Number.isInteger(type)) types.set(id, type);
+    if (Number.isInteger(id) && values.Type !== "" && Number.isInteger(type)) types.set(id, type);
   }
   const fingerprint = [...types]
     .sort(([a], [b]) => a - b)
     .map(([id, type]) => `${id}:${type}`)
-    .join(',');
+    .join(",");
   return Object.freeze({
     type: (id) => types.get(id),
     wide: (id) => WIDE_TYPES.has(types.get(id)),
@@ -36,18 +37,18 @@ export function uiMapTypes(csv) {
  * from the raw web cache. Reads no network; null when the manifest or the cached CSV is missing.
  */
 export function loadUiMapTypes(where) {
-  const csv = cachedTable(where, 'UiMap');
+  const csv = cachedTable(where, "UiMap");
   return csv === null ? null : uiMapTypes(csv);
 }
 
 function cachedTable({ db2Dir, rawCacheRoot }, table) {
-  const manifestPath = join(db2Dir, 'manifest.json');
+  const manifestPath = join(db2Dir, "manifest.json");
   if (!existsSync(manifestPath)) return null;
-  const url = JSON.parse(readFileSync(manifestPath, 'utf8')).tables?.[table]?.url;
+  const url = JSON.parse(readFileSync(manifestPath, "utf8")).tables?.[table]?.url;
   if (!url) return null;
-  const { host, name } = slug(url, 'html');
+  const { host, name } = slug(url, "html");
   const path = join(rawCacheRoot, host, name);
-  return existsSync(path) ? rawBody(readFileSync(path, 'utf8')) : null;
+  return existsSync(path) ? rawBody(readFileSync(path, "utf8")) : null;
 }
 
 export function uiMapFrames(uiMapCsv, assignmentCsv) {
@@ -123,8 +124,8 @@ export function uiMapFrames(uiMapCsv, assignmentCsv) {
 }
 
 export function loadUiMapFrames(where) {
-  const maps = cachedTable(where, 'UiMap');
-  const assignments = cachedTable(where, 'UiMapAssignment');
+  const maps = cachedTable(where, "UiMap");
+  const assignments = cachedTable(where, "UiMapAssignment");
   return maps === null || assignments === null ? null : uiMapFrames(maps, assignments);
 }
 
@@ -137,7 +138,7 @@ const pointKey = (p) => `${p.uiMapId}:${p.x}:${p.y}`;
  * the sources that took them are in borrowed; with none to take it stays as given and its source is in wideOnly.
  * Returns { candidates, wideOnly: Set, borrowed: Set }.
  */
-export function zonePositions(candidates, maps, { pointsOf, withPoints, identity = () => '' }) {
+export function zonePositions(candidates, maps, { pointsOf, withPoints, identity = () => "" }) {
   const isZone = (p) => !maps.wide(p.uiMapId);
   const zoneBy = new Map();
   for (const value of Object.values(candidates)) {
