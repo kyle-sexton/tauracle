@@ -48,28 +48,12 @@ jobs:
           echo "::notice title=Skipped tests::${skipped:-unknown} tests skipped; those on real route and quest data run only on the built checkout"
           echo "Skipped tests: ${skipped:-unknown}" >> "$GITHUB_STEP_SUMMARY"
 
-  check-workflow-naming:
-    name: Check Workflow Naming
-    runs-on: ubuntu-slim
-    timeout-minutes: 10
-    cache-mode: none
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Check workflow and action naming
-        uses: melodic-software/ci-workflows/.github/actions/check-workflow-naming@main
-        with:
-          mode: advisory
-
   ci-status:
     name: CI Status
     if: ${{ !cancelled() }}
     needs:
       - run-checks
       - test-node
-      - check-workflow-naming
     runs-on: ubuntu-slim
     timeout-minutes: 3
     cache-mode: none

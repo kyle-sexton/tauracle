@@ -2,8 +2,8 @@
 
 The main commands and flags of the Node tooling under `tools/`. A tool's source lists every flag it takes.
 
-- `lefthook install`: run once per clone to install the pre-commit and pre-push hooks.
-- `npm test`: every test, including the Lua specs, the Lua 5.1 lint and compile limits (`tools/lua51-limits.mjs`), and the acting-call scan. The pre-push hook runs it.
+- `lefthook install`: run once per clone to install the shared hooks of [melodic-software/standards](https://github.com/melodic-software/standards/blob/main/components/lefthook/README.md). A commit formats and lints the staged files and scans them for secrets; a push scans again. No hook runs the tests.
+- `npm test`: every test, including the Lua specs, the Lua 5.1 lint and compile limits (`tools/lua51-limits.mjs`), and the acting-call scan. Every pull request runs it, and `main` takes a pull request only when its `CI Status` check passes; the tests that need the installed game data run only on a built checkout.
 - `gh actions-lock --no-narrow --no-interactive`: update `.github/workflows/actions.lock` after a workflow change. Add `--relock` to take newer versions of the shared actions, which no sync brings here.
 - `node tools/link.mjs [--check]`: link each `addon/*` folder into the game's `Interface/AddOns`, except the build inputs `tools/link.mjs` names (an earlier link to one is removed).
 - `node tools/vendor.mjs`: copy the quest database, the settings, options-dialog and map libraries (with the arrow texture) and the gathering icons from the install.

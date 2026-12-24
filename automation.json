@@ -4,7 +4,18 @@
   "checks": {
     "runChecks": {
       "psscriptanalyzer": true,
-      "maxFileLinesMode": "enforcing"
+      "maxFileLinesMode": "enforcing",
+      "workflowPolicies": "enforcing"
+    },
+    "staticAnalysis": {
+      "tools": {
+        "biome": {
+          "mode": "auto"
+        },
+        "ast-grep": {
+          "mode": "auto"
+        }
+      }
     }
   }
 }
