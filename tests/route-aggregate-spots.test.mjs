@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline';
 import { aggregateInputs } from '../tools/route-audit.mjs';
 import { buildAggregate, readQuestData } from '../tools/route.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
-import { guidesOf } from './aggregate-guides.mjs';
+import { AGGREGATE_INPUTS, guidesOf } from './aggregate-guides.mjs';
 import { missingFiles, skipIf } from './skip-if.mjs';
 
 const STORE_NPC = join(repoRoot, 'data', 'forever', 'store', 'npc.jsonl');
@@ -19,6 +19,7 @@ const skip = missingFiles(
     STORE_NPC,
     STORE_QUEST,
     join(repoRoot, 'data', 'quests', 'Horde'),
+    ...AGGREGATE_INPUTS,
   ],
   'node tools/route.mjs --aggregate',
 );

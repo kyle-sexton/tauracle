@@ -1,13 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../../tools/lua.mjs';
-import { toLua } from '../../tools/route-audit.mjs';
+import { defaultFrames, toLua } from '../../tools/route-audit.mjs';
+import { clientMaps, MISSING_MAPS } from '../client-maps.mjs';
 
 const root = join(import.meta.dirname, '..', '..');
 const at = (...p) => join(root, ...p);
-const CACHE = at('data/web-cache/.raw/wago.tools');
-const ASSIGN = join(CACHE, 'db2_UiMapAssignment_csv_build=1.60.1.71309.html');
-const UIMAP = join(CACHE, 'db2_UiMap_csv_build=1.60.1.71309.html');
 const FILES = [
   'Core/Boot.lua',
   'Generated/Plan.lua',
@@ -59,39 +57,20 @@ const route = (faction) => [
   `addon/Tauracle_Route${faction}/Aggregate.lua`,
 ];
 export const missing = (faction = 'Horde') =>
-  [ASSIGN, UIMAP, ...FILES, ...DATA, ...route(faction)]
-    .map((f) => (f.includes(':') ? f : at(f)))
-    .filter((f) => !existsSync(f));
-
-const rows = (file) => {
-  const lines = readFileSync(file, 'utf8').split(/\r?\n/);
-  const start = lines.findIndex((l) => /^[A-Za-z_]+[A-Za-z0-9_]*,/.test(l) && l.includes('ID'));
-  const head = lines[start].split(',');
-  return lines
-    .slice(start + 1)
-    .filter(Boolean)
-    .map((l) => Object.fromEntries(l.split(',').map((v, i) => [head[i], v])));
-};
+  [...FILES, ...DATA, ...route(faction)]
+    .map((f) => at(f))
+    .filter((f) => !existsSync(f))
+    .concat(MISSING_MAPS);
 
 function maps() {
-  const types = new Map(
-    rows(UIMAP).map((r) => [Number(r.ID), { type: Number(r.Type), name: r.Name_lang }]),
+  const { maps: sizes, names } = clientMaps();
+  const frames = defaultFrames();
+  return Object.fromEntries(
+    Object.entries(sizes).map(([id, [w, h, left, top, inst]]) => [
+      id,
+      { left, top, w, h, inst, type: frames.map(Number(id)).type, name: names[id] },
+    ]),
   );
-  const out = {};
-  for (const r of rows(ASSIGN)) {
-    const id = Number(r.UiMapID);
-    if (out[id] || Number(r.UiMin_0) !== 0 || Number(r.UiMax_0) !== 1) continue;
-    const [minX, minY, maxX, maxY] = [r.Region_0, r.Region_1, r.Region_3, r.Region_4].map(Number);
-    out[id] = {
-      left: maxY,
-      top: maxX,
-      w: maxY - minY,
-      h: maxX - minX,
-      inst: Number(r.MapID),
-      ...types.get(id),
-    };
-  }
-  return out;
 }
 
 export async function harness(faction = 'Horde', { patch } = {}) {

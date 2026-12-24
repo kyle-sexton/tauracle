@@ -17,8 +17,9 @@ const noData = frames
       [
         join(DATA, 'Quests.lua'),
         join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua'),
-        join(addonRoot, 'Tauracle_RouteHorde', 'Aggregate.lua'),
-        join(addonRoot, 'Tauracle_RouteAlliance', 'Aggregate.lua'),
+        ...['Horde', 'Alliance'].flatMap((faction) =>
+          ['Route.lua', 'Aggregate.lua'].map((f) => join(addonRoot, `Tauracle_Route${faction}`, f)),
+        ),
         join(STORE, 'quest.jsonl'),
         join(STORE, 'spell.jsonl'),
         join(repoRoot, 'data', 'quests'),

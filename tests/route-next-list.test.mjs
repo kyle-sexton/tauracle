@@ -26,8 +26,8 @@ const CASES = [
   { race: 'Troll', cls: 'HUNTER', silverpine: false },
   { race: 'Orc', cls: 'SHAMAN', silverpine: false },
   { race: 'Orc', cls: 'WARRIOR', silverpine: true },
-  { race: 'Undead', cls: 'ROGUE', silverpine: true },
-  { race: 'Undead', cls: 'PRIEST', silverpine: true },
+  { race: 'Scourge', cls: 'ROGUE', silverpine: true },
+  { race: 'Scourge', cls: 'PRIEST', silverpine: true },
 ];
 
 const WANT = [`${HILLSBRAD}#12`, `${HILLSBRAD}#14`, `${HILLSBRAD}#15`];

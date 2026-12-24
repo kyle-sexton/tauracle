@@ -9,8 +9,8 @@ import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { readJsonl } from '../tools/forever/lib/jsonl.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
 import { loadAdapter, run, stubEngine } from '../tools/questie.mjs';
-import { guidesOf } from './aggregate-guides.mjs';
-import { skipIf } from './skip-if.mjs';
+import { AGGREGATE_INPUTS, guidesOf } from './aggregate-guides.mjs';
+import { missingFiles, skipIf } from './skip-if.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
 const DATA = join(addonRoot, 'Tauracle_Data');
@@ -24,6 +24,7 @@ const noData =
   existsSync(join(DATA, 'Quests.lua')) && existsSync(join(STORE, 'npc.jsonl'))
     ? false
     : 'missing Tauracle_Data/Quests.lua or the store';
+const noInputs = noAggregate || missingFiles(AGGREGATE_INPUTS);
 
 const COARSE_THREAD = 2320;
 const TAZANS_SATCHEL = 7209;
@@ -344,7 +345,7 @@ test(
 
 test(
   "on real data, a quest whose aggregated objective list no source places keeps QuestieDB's placed targets on the aggregate route before the worth rule weighs it",
-  skipIf(noAggregate),
+  skipIf(noInputs),
   async () => {
     const guides = buildAggregate(await aggregateInputs()).factions;
     const cases = [
@@ -378,7 +379,7 @@ const LOCH_MODAN = 1432;
 
 test(
   "on real data, no aggregate step of a quest only its own faction's races take points into the other faction's capitals or starting zones, and Call of Fire (1525) collects Fire Tar outside Loch Modan",
-  skipIf(noAggregate),
+  skipIf(noInputs),
   async () => {
     const leveling = JSON.parse(
       readFileSync(join(repoRoot, 'data', 'research', 'leveling-zones.json'), 'utf8'),

@@ -913,7 +913,7 @@ local function roleOf(class, spec, name)
   end
   local role, pages = find(cls.roles, cls.defaultPages)
   if role then return role, pages end
-  return find(__shared.roles, { "all" })
+  return find(__roles.shared.roles, { "all" })
 end
 
 local function onPage(pages, key)
@@ -1260,12 +1260,7 @@ describe("bar layout: the Forever feral openers and area keys", function()
 end)
 
 local function isRole(class, spec, name)
-  if KEY_ROLE[(roleOf(class, spec, name))] then return true end
-  for role in pairs(KEY_ROLE) do
-    local g = __roles.shared.roles[role]
-    for _, e in ipairs(g and g.spells or {}) do if entryName(e) == name then return true end end
-  end
-  return false
+  return KEY_ROLE[(roleOf(class, spec, name))] == true
 end
 
 local BAG_POOL = { { id = 6948, name = "Hearthstone", minLevel = 0 }, { id = 929, name = "Healing Potion", minLevel = 12 },

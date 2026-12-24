@@ -409,11 +409,11 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
   end)
 
   it("a dropper far out of the player's reach sets no measure, however well it drops", function()
-    MOBS[20] = { id = 20, name = "Town Skunk", minLevel = 60, maxLevel = 60, rank = "normal", family = "Beast", react = { Horde = "hostile" } }
+    MOBS[50] = { id = 50, name = "Town Skunk", minLevel = 60, maxLevel = 60, rank = "normal", family = "Beast", react = { Horde = "hostile" } }
     local at = function(x) return { points = { P(x, x) } } end
-    local q = T.Quest({ { npcs = { 3, 20 }, need = 8, mobs = { at(0.2), at(0.8) }, rates = { 5, 100 } } },
-      questCtx(28, { { 3, 0.2, 0.2 }, { 20, 0.8, 0.8 } }))
-    MOBS[20] = nil
+    local q = T.Quest({ { npcs = { 3, 50 }, need = 8, mobs = { at(0.2), at(0.8) }, rates = { 5, 100 } } },
+      questCtx(28, { { 3, 0.2, 0.2 }, { 50, 0.8, 0.8 } }))
+    MOBS[50] = nil
     expect(q.pull.target.name).to_equal("Galak Mauler")
   end)
 
@@ -474,20 +474,20 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
       expect({ told({ 10, 9 }), told({ 9, 10 }) }).to_equal({ "Steelsnap", "Galak Mauler" })
     end)
     it("an arrow within reach of a mob far out of the player's league holds the quest", function()
-      MOBS[21] = { id = 21, name = "Town Guard", minLevel = 55, maxLevel = 55, rank = "normal", family = "Humanoid", react = { Horde = "hostile" } }
-      local q = judged(arrow(0.1, 0.14), POINTS, { { 21, 0.1, 0.15 } }, 33)
-      MOBS[21] = nil
+      MOBS[51] = { id = 51, name = "Town Guard", minLevel = 55, maxLevel = 55, rank = "normal", family = "Humanoid", react = { Horde = "hostile" } }
+      local q = judged(arrow(0.1, 0.14), POINTS, { { 51, 0.1, 0.15 } }, 33)
+      MOBS[51] = nil
       expect({ q.held, q.back == nil, q.pull.target.name }).to_equal({ true, true, "Town Guard" })
     end)
     it("a mob that only walks past the arrow, or whose level nobody knows, holds nothing there", function()
       local function held(level, spawns, patrols)
-        MOBS[21] = { id = 21, name = "Passer-by", minLevel = level, maxLevel = level, rank = "normal", family = "Humanoid", react = { Horde = "hostile" } }
+        MOBS[51] = { id = 51, name = "Passer-by", minLevel = level, maxLevel = level, rank = "normal", family = "Humanoid", react = { Horde = "hostile" } }
         local q = T.Quest({ { npcs = { 1 }, need = 8, mobs = { { points = POINTS } }, arrows = arrow(0.1, 0.14) } },
           questCtx(33, spawns, patrols))
-        MOBS[21] = nil
+        MOBS[51] = nil
         return q.held
       end
-      expect({ held(55, { { 21, 0.1, 0.15 } }), held(55, {}, { { 21, 0.1, 0.15, 0.2, 0.15 } }), held(T.UNKNOWN_LEVEL, { { 21, 0.1, 0.15 } }) }).to_equal({ true, false, false })
+      expect({ held(55, { { 51, 0.1, 0.15 } }), held(55, {}, { { 51, 0.1, 0.15, 0.2, 0.15 } }), held(T.UNKNOWN_LEVEL, { { 51, 0.1, 0.15 } }) }).to_equal({ true, false, false })
     end)
   end)
 

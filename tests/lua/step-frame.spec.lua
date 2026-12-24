@@ -200,7 +200,6 @@ describe("The step frame's model of a step", function()
       { text = "Talk to Gann Stonespire", aim = full, aimBrief = "Gann Stonespire walks a path, following it" }, look())
     local arrow = select(2, string.match(RouteLine.Compact(m), "^(.-)\n(.*)$"))
     expect(arrow).to_equal("|cffffd100Arrow:|r Gann Stonespire walks a path, following it")
-    expect(#"Gann Stonespire walks a path, following it" <= 64).to_equal(true)
     expect(select(2, string.match(RouteLine.Detail(m), "^(.-)\n(.*)$"))).to_equal("|cffffd100Arrow:|r " .. full)
   end)
 
