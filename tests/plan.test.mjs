@@ -13,6 +13,7 @@ import {
   itemPlacesOnFriendly,
   itemSourceForOthers,
   renderPlanLua,
+  startOffHandedItem,
   withoutRareSpawns,
 } from "../tools/plan.mjs";
 import { skipIf } from "./skip-if.mjs";
@@ -640,6 +641,34 @@ test("an item location on a friendly NPC whose own loot names the item is left o
   const there = { value: [{ uiMapId: 1451, x: 0.478, y: 0.396 }] };
   assert.equal(reject("713", "location:item:3829", there), true, "its loot names Frost Oil");
   assert.equal(reject("1", "location:item:6", there), false, "its loot leaves item 6 out");
+});
+
+test("a start on an NPC is left out where the client's item starts the quest and another quest hands that item; an item start, an item no quest hands and an end stay", (t) => {
+  const store = tempDir(t, "tauracle-start-");
+  const item = (id, startQuestId, ...sources) => ({
+    id,
+    fields: { sources, extra: { startQuestId } },
+    sources: { sources: "wowhead-page", "extra.startQuestId": "db2" },
+  });
+  writeFileSync(
+    join(store, "item.jsonl"),
+    [
+      item(6776, 1649, { id: 1793, kind: "quest" }, { id: 1794, kind: "quest" }),
+      item(17115, 6661),
+      item(281147, 79362, { id: 272291, kind: "drop" }),
+      item(900, 901, { id: 901, kind: "quest" }),
+    ]
+      .map((r) => JSON.stringify(r))
+      .join("\n"),
+  );
+  const reject = startOffHandedItem(store);
+  const npc = { value: { kind: "npc", id: 6171 } };
+  assert.equal(reject("1649", "start", npc), true, "the Tome of Valor starts 1649, not its reader");
+  assert.equal(reject("1649", "start", { value: { kind: "item", id: 6776 } }), false, "the item");
+  assert.equal(reject("1649", "end", npc), false, "only start fields");
+  assert.equal(reject("6661", "start", npc), false, "no source names where the item is had");
+  assert.equal(reject("79362", "start", npc), false, "a mob drops the item");
+  assert.equal(reject("901", "start", npc), false, "only the quest itself hands the item");
 });
 
 test("an item source that adds only a rare spawn's rare drop to an object that holds the item loses the mob and keeps the object; a common-rank mob, a likely drop or an unlikely object keeps both", (t) => {

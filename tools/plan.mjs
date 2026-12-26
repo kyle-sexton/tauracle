@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 
 import { addonRoot, repoRoot } from "./config.mjs";
 import { KEYWORDS } from "./data/literal.mjs";
+import { handedStartItem } from "./data/quests.mjs";
 import { readJson as readJsonIf } from "./forever/lib/jsonl.mjs";
 import { readGlobals } from "./lua.mjs";
 import { printLine } from "./print.mjs";
@@ -395,6 +396,17 @@ export function itemSourceForOthers(store, rows = storeRows(store)) {
   };
 }
 
+export function startOffHandedItem(store, rows = storeRows(store)) {
+  const handed = new Set(
+    rows("item")
+      .map(handedStartItem)
+      .filter((h) => h?.rewards.length)
+      .map((h) => h.questId),
+  );
+  return (questId, field, override) =>
+    field === "start" && override.value?.kind !== "item" && handed.has(Number(questId));
+}
+
 const BOSS = 3;
 
 const RARES = new Set([2, 4]);
@@ -577,7 +589,11 @@ export async function writePlan({
   });
   const rows = storeRows(store);
   const { quests, counts } = compileQuestOverrides(readJsonIf(overridesPath, {}), {
-    reject: anyOf(itemSourceForOthers(store, rows), itemPlacesOnFriendly(store, rows)),
+    reject: anyOf(
+      itemSourceForOthers(store, rows),
+      itemPlacesOnFriendly(store, rows),
+      startOffHandedItem(store, rows),
+    ),
     amend: withoutRareSpawns(store, rows),
   });
   const questSummary = { count: Object.keys(quests).length, counts };
