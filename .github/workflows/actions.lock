@@ -16,6 +16,11 @@ dependencies:
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
         owner_id: 44036562
         repo_id: 197814629
+    'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3':
+        ref: 'v9.0.0'
+        commit: 'sha1-3a2844b7e9c422d3c10d287c895573f7108da1b3'
+        owner_id: 44036562
+        repo_id: 205262760
     'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce':
         ref: 'v7.2.0'
         commit: 'sha1-8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
@@ -23,8 +28,8 @@ dependencies:
         repo_id: 189476904
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-f1a935bf4d6dcd9473074f3ca8427a300927be14'
+        commit: 'sha1-118b3349bcd167c3e844cb7dab73186153dda44a'
         owner_id: 58273638
         repo_id: 1277198087
         uses:
-            - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
+            - 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'

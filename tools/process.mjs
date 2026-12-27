@@ -4,7 +4,12 @@ import { delimiter, dirname } from "node:path";
 import { repoRoot } from "./config.mjs";
 
 const MINUTE = 60000;
-const QUIET = { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GH_PROMPT_DISABLED: "1" };
+export const GRACE_MS = 15000;
+const QUIET = {
+  GIT_TERMINAL_PROMPT: "0",
+  GCM_INTERACTIVE: "never",
+  GH_PROMPT_DISABLED: "1",
+};
 
 function startedBy(pid) {
   const { stdout } = spawnSync("ps", ["-A", "-o", "pid=,ppid="], {
@@ -21,40 +26,78 @@ function startedBy(pid) {
   return found.slice(1);
 }
 
-function kill(pid) {
+function signal(pid, name) {
   try {
-    process.kill(pid, "SIGKILL");
+    process.kill(pid, name);
   } catch (error) {
     if (error.code !== "ESRCH") throw error;
   }
 }
 
-function endTree(child) {
+function forceTree(child, tracked = []) {
   if (process.platform === "win32")
     spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
       windowsHide: true,
       timeout: MINUTE,
     });
-  else for (const pid of [...startedBy(child.pid), child.pid]) kill(pid);
-  child.stdout.destroy();
-  child.stderr.destroy();
+  else {
+    const pids = new Set([...tracked, ...startedBy(child.pid), child.pid]);
+    for (const pid of pids) signal(pid, "SIGKILL");
+  }
+  child.stdout?.destroy();
+  child.stderr?.destroy();
+}
+
+function endTree(child, grace = GRACE_MS) {
+  if (process.platform === "win32") {
+    const gentle = spawnSync("taskkill", ["/PID", String(child.pid), "/T"], {
+      windowsHide: true,
+      timeout: MINUTE,
+    });
+    if (gentle.status !== 0 || grace <= 0) {
+      forceTree(child);
+      return null;
+    }
+    return setTimeout(() => forceTree(child), grace);
+  }
+  const tracked = [...startedBy(child.pid), child.pid];
+  if (grace <= 0) {
+    forceTree(child, tracked);
+    return null;
+  }
+  for (const pid of tracked) signal(pid, "SIGTERM");
+  return setTimeout(() => forceTree(child, tracked), grace);
 }
 
 export function runProcess(
   file,
   args,
-  { cwd = repoRoot, timeout = 30 * MINUTE, shell = false, env = process.env } = {},
+  {
+    cwd = repoRoot,
+    timeout = 30 * MINUTE,
+    grace = GRACE_MS,
+    shell = false,
+    env = process.env,
+  } = {},
 ) {
   const inherited = Object.keys(env).find((k) => k.toUpperCase() === "PATH");
   const PATH = `${dirname(process.execPath)}${delimiter}${env[inherited] ?? ""}`;
   return new Promise((resolve) => {
     let late = "";
+    let killTimer = null;
     const child = execFile(
       file,
       args,
-      { cwd, shell, env: { ...env, ...QUIET, PATH }, maxBuffer: 1 << 28, windowsHide: true },
+      {
+        cwd,
+        shell,
+        env: { ...env, ...QUIET, PATH },
+        maxBuffer: 1 << 28,
+        windowsHide: true,
+      },
       (error, stdout, stderr) => {
         clearTimeout(timer);
+        clearTimeout(killTimer);
         const said = String(stderr ?? "");
         resolve({
           code: late ? 1 : error ? (typeof error.code === "number" ? error.code : 1) : 0,
@@ -67,7 +110,7 @@ export function runProcess(
     );
     const timer = setTimeout(() => {
       late = `stopped after its time limit of ${timeout < MINUTE ? `${timeout / 1000} s` : `${Math.round(timeout / MINUTE)} min`}`;
-      if (child.pid) endTree(child);
+      if (child.pid) killTimer = endTree(child, grace);
     }, timeout);
     child.stdin?.on("error", () => {});
     child.stdin?.end();

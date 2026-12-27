@@ -5,7 +5,9 @@ import { slug } from "./web.mjs";
 
 const slashes = (path) => path.replaceAll("\\", "/");
 
-const session = (promptPath, tools, allow, deny, extra) => [
+const hasEffort = (extra) => extra.some((a) => a === "--effort" || a.startsWith("--effort="));
+
+const session = ({ promptPath, tools, allow = [], deny = [], extra = [], effort }) => [
   "-p",
   `Read ${slashes(promptPath)} and follow its instructions exactly.`,
   "--permission-mode",
@@ -17,6 +19,7 @@ const session = (promptPath, tools, allow, deny, extra) => [
   "--output-format",
   "stream-json",
   "--verbose",
+  ...(effort && !hasEffort(extra) ? ["--effort", effort] : []),
   "--tools",
   tools,
   ...(allow.length ? ["--allowedTools", ...allow] : []),
@@ -30,25 +33,31 @@ const session = (promptPath, tools, allow, deny, extra) => [
   ...extra,
 ];
 
-export function claudeArgs(promptPath, extra = []) {
+export function claudeArgs(promptPath, extra = [], { startedAt, deadlineAt } = {}) {
   const hook = {
     type: "command",
     command: process.execPath,
-    args: [join(import.meta.dirname, "refresh-guard.mjs")],
+    args: [
+      join(import.meta.dirname, "refresh-guard.mjs"),
+      ...(startedAt && deadlineAt ? [startedAt, deadlineAt] : []),
+    ],
     timeout: 60,
     onFailure: "block",
   };
-  return session(
+  return session({
     promptPath,
-    "Read,Edit,Write,Glob,Grep,Bash",
-    ["Edit(/data/live/research/*.json)", ...RESEARCH_COMMANDS.map((c) => `Bash(${c})`)],
-    ["Read(/.work/**)"],
-    [
+    tools: "Read,Edit,Write,Glob,Grep,Bash",
+    allow: ["Edit(/data/live/research/*.json)", ...RESEARCH_COMMANDS.map((c) => `Bash(${c})`)],
+    deny: ["Read(/.work/**)"],
+    extra: [
       "--settings",
-      JSON.stringify({ hooks: { PreToolUse: [{ matcher: "Bash", hooks: [hook] }] } }),
+      JSON.stringify({
+        hooks: { PreToolUse: [{ matcher: "Bash", hooks: [hook] }] },
+      }),
       ...extra,
     ],
-  );
+    effort: "medium",
+  });
 }
 
 const REPAIRABLE = ["addon/", "data/", "tests/", "tools/"];
@@ -127,16 +136,16 @@ const LOCAL_GIT = [
 ];
 
 export const repairArgs = (promptPath, extra = []) =>
-  session(
+  session({
     promptPath,
-    "Read,Edit,Write,Glob,Grep,Bash",
-    [
+    tools: "Read,Edit,Write,Glob,Grep,Bash",
+    allow: [
       ...[...REPAIRABLE, ".work/"].map((d) => `Edit(/${d}**)`),
       "Bash(node *)",
       "Bash(npm test *)",
       ...LOCAL_GIT.map((c) => `Bash(git ${c} *)`),
     ],
-    [
+    deny: [
       "Bash(git push *)",
       "Bash(gh *)",
       "Bash(git commit *--no-verify*)",
@@ -146,10 +155,17 @@ export const repairArgs = (promptPath, extra = []) =>
       ...PROTECTED.map((p) => `Edit(/${p})`),
     ],
     extra,
-  );
+    effort: "high",
+  });
 
 export const reviewArgs = (promptPath, extra = []) =>
-  session(promptPath, "Read,Glob,Grep", [], ["Bash", "Edit", "Write"], extra);
+  session({
+    promptPath,
+    tools: "Read,Glob,Grep",
+    deny: ["Bash", "Edit", "Write"],
+    extra,
+    effort: "high",
+  });
 
 const SECRET = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_?KEY|PRIVATE_KEY/i;
 const CLAUDE_LOGIN = /^(ANTHROPIC|CLAUDE)_/;
@@ -220,7 +236,16 @@ export const fill = (template, given) =>
 
 export function fillPrompt(
   template,
-  { repo, date, minutes, pages, cacheRoot, failures = "none: this is the first start." },
+  {
+    repo,
+    date,
+    minutes,
+    startedAt,
+    deadlineAt,
+    pages,
+    cacheRoot,
+    failures = "none: this is the first start.",
+  },
 ) {
   const list = pages
     .map((p) => {
@@ -228,5 +253,13 @@ export function fillPrompt(
       return `- ${p.url}\n  cached: ${slashes(join(cacheRoot, host, name))}\n  research: ${p.files.map((f) => basename(f)).join(", ")}`;
     })
     .join("\n");
-  return fill(template, { repo: slashes(repo), date, minutes, pages: list, failures });
+  return fill(template, {
+    repo: slashes(repo),
+    date,
+    minutes,
+    startedAt,
+    deadlineAt,
+    pages: list,
+    failures,
+  });
 }
