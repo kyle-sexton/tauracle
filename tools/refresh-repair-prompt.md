@@ -5,7 +5,7 @@ not ask questions; when you cannot fix it, write why in your final message and s
 
 You are stopped {{minutes}} minutes after your start (started {{startedAt}}, deadline {{deadlineAt}});
 `node -p "new Date()"` shows the time. A full `npm test` takes about 12 of them, so test with single files until the fix
-holds. Leave the `timeout` of the Bash call that runs `npm test` unset: the default is long enough, and 10 minutes is not.
+holds. Leave the Bash timeout unset for the full suite.
 
 You work in a worktree of your own, on its own branch, with a copy of tonight's data (`data/forever`, `data/quests`,
 `data/live`) and of the last good build (`addon/Tauracle_*`). `AGENTS.md` says how the repository works; follow it.
@@ -46,9 +46,8 @@ Files their output names:
 8. Commit on this branch with `git add` and `git commit` (conventional subject, the cause in the body). When the
    pre-commit hook refuses, fix what it names; the runner commits your whole change again with the hook on.
 
-Leave alone: every other folder on this computer, the main checkout among them; the network; `git push` and branches;
-every file outside `addon/`, `data/`, `tests/` and `tools/`; and the files below. A branch that changes one of them is
-not landed.
+Stay in this worktree and offline. Do not push or change branches. Edit only `addon/`, `data/`, `tests/` and `tools/`.
+The runner rejects changes to these files even inside repairable folders.
 
 {{protected}}
 

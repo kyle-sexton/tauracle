@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -14,6 +15,7 @@ import {
   scanLua52Features,
   scanSetupCalls,
 } from "../tools/addon-scan.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const fixtures = join(import.meta.dirname, "fixtures", "scan");
 const addonRoot = join(import.meta.dirname, "..", "addon");
@@ -71,7 +73,13 @@ test("each allowed automation call is an acting call mapped to a ClientApi file 
 
 test("an allowed call is forbidden outside its file, and any _G, quoted or member shape is forbidden even inside it", () => {
   const own = AUTOMATION.AcceptQuest;
-  const hit = (file, shape, name = "AcceptQuest") => ({ file, line: 1, match: name, name, shape });
+  const hit = (file, shape, name = "AcceptQuest") => ({
+    file,
+    line: 1,
+    match: name,
+    name,
+    shape,
+  });
   assert.deepEqual(forbiddenActingCalls([hit(own, "call")]), []);
   for (const bad of [
     hit("Tauracle/Core/ClientApi/Quests.lua", "call"),
@@ -161,4 +169,103 @@ test("macro, bar, binding, CVar and combo-point calls appear only in the ClientA
     scanSetupCalls(addonRoot).some((h) => h.match === "CreateMacro"),
     "ClientApi wraps CreateMacro",
   );
+});
+
+function checkBoundaries(root) {
+  const script = join(import.meta.dirname, "..", "tools", "addon-scan.mjs");
+  return spawnSync(process.execPath, [script, root], { encoding: "utf8" });
+}
+
+function scanExample(t, lines) {
+  const root = tempDir(t, "tauracle-boundaries-");
+  const addon = join(root, "Tauracle");
+  const files = {
+    "Core/ClientApi/Base.lua": 'function api.Level() return UnitLevel("player") end',
+    "Sources/Example/Adapter.lua":
+      'ns.SourceAdapters.Example = { data = api.Global("TauracleData") }',
+    "Features/Example/Service.lua": lines.join("\n"),
+  };
+  for (const [path, source] of Object.entries(files)) {
+    mkdirSync(join(addon, path, ".."), { recursive: true });
+    writeFileSync(join(addon, path), source);
+  }
+  writeFileSync(join(addon, "Tauracle.toc"), Object.keys(files).join("\n"));
+  writeFileSync(join(addon, "Ignored.lua"), "UnitName('player')");
+  return checkBoundaries(root);
+}
+
+test("the boundary scan allows wrappers, source ports, member names and Lua prose", (t) => {
+  const result = scanExample(t, [
+    "local api = ns.ClientApi",
+    "local level = api.Level()",
+    "local name = ns.ClientApi.PlayerName()",
+    'local answer = ns.Sources:Ask("QuestSource", "Quest", id)',
+    'local answers = ns.Sources:Answers("QuestSource", "Quest", id)',
+    'local point = map:GetPlayerMapPosition("player")',
+    "local row = store.GetItemInfo(id)",
+    "local stamp = { time = api.Now(), date = api.Day() }",
+    "if ns.Sources.byId[id] then ns.Sources:Probe(id) end",
+    "local text = list['UnitName']",
+    'local text = "UnitName() and ns.SourceAdapters"',
+    "--[=[ UnitLevel()\n C_Map.GetBestMapForUnit() ]=]",
+    'local note = [[_G["GetTime"]()]]',
+  ]);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("raw game reads name the ClientApi fix at the loaded file and line", (t) => {
+  const result = scanExample(t, [
+    "-- a comment",
+    'local name = UnitName("player")',
+    "local map = C_Map . GetBestMapForUnit('player')",
+    "local now = _G.GetTime()",
+    'local level = _G["UnitLevel"]("player")',
+    "local item = C_Item['GetItemInfo'](id)",
+    "local health = UnitHealth",
+    "local quests = C_QuestLog",
+    'local text = "name " .. UnitName("target")',
+    "local count = quests.GetNumQuestLogEntries()",
+  ]);
+  assert.equal(result.status, 1);
+  for (const [index, name] of [
+    "UnitName",
+    "C_Map",
+    "GetTime",
+    "UnitLevel",
+    "C_Item",
+    "UnitHealth",
+    "C_QuestLog",
+    "UnitName",
+  ].entries()) {
+    const line = result.stderr
+      .split("\n")
+      .find((s) => s.includes(`Features/Example/Service.lua:${index + 2}:`));
+    assert.ok(line?.includes(name) && line.includes("Core/ClientApi/"), result.stderr);
+  }
+});
+
+test("features must ask the port instead of reading the adapter or its backing data", (t) => {
+  const result = scanExample(t, [
+    "local adapter = ns.SourceAdapters.Example",
+    'local source = ns.Sources.byId["Example"].provides.QuestSource',
+    "local quests = TauracleData.quests",
+    'local db = api.Global("TauracleQuestieDB")',
+    'local adapters = ns["SourceAdapters"]',
+    "local db = ns.SettingsAdapters.AceDB",
+    `local data = api.Global(${" ".repeat(90)}"TauracleData")`,
+  ]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Service.lua:6: .*ns.Settings:Get/);
+  for (const n of [1, 2, 3, 4, 5, 7]) {
+    const line = result.stderr
+      .split("\n")
+      .find((s) => s.includes(`Features/Example/Service.lua:${n}:`));
+    assert.ok(line?.includes("ns.Sources:Ask"), result.stderr);
+  }
+});
+
+test("all loaded addon files respect the ClientApi and source port boundaries", () => {
+  const result = checkBoundaries(addonRoot);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /checked [1-9]\d* Lua files/i);
 });
