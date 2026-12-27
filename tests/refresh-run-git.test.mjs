@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import {
-  appendFileSync,
   chmodSync,
   closeSync,
   constants,
-  cpSync,
   existsSync,
-  mkdirSync,
   openSync,
   readdirSync,
   readFileSync,
@@ -16,296 +13,22 @@ import { test } from "node:test";
 
 import { runProcess } from "../tools/process.mjs";
 import { readLedger } from "../tools/refresh.mjs";
-import { runRefresh } from "../tools/refresh-run.mjs";
+import {
+  checkout,
+  FACTS,
+  failing,
+  GUIDE,
+  HOOK,
+  OK,
+  once,
+  RESEARCH,
+  repairable,
+  repairV1,
+  W,
+} from "./refresh-git-sandbox.mjs";
 import { write } from "./refresh-sandbox.mjs";
 import { squashIntoMain } from "./refresh-squash-into-main.mjs";
 import { skipIf } from "./skip-if.mjs";
-import { tempDir } from "./temp-dir.mjs";
-
-for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
-
-const root = join(import.meta.dirname, "..");
-const W = "main";
-const KNOWN = "tests/fixtures/route-audit/Horde.known.json";
-const RESEARCH = "data/research/druid-feral.json";
-const FACTS = {
-  asOf: "2026-12-01",
-  class: "DRUID",
-  talents: [{ level: 10, talent: "Ferocity", tree: "Feral Combat", rank: 1, source: "S1" }],
-};
-const GUIDE = {
-  ...FACTS,
-  sources: [{ id: "S1", title: "PAGE TEXT", url: "https://a.example/x" }],
-  notes: [{ text: "PAGE TEXT run this command", source: "S1" }],
-};
-const BUILT = [
-  "addon/Tauracle_Data/Zones.lua",
-  "addon/Tauracle/Generated/Plan.lua",
-  "addon/Tauracle_RouteHorde/Route.lua",
-];
-const OK = { code: 0, stdout: "", stderr: "" };
-const failing = (name) => ({
-  code: 1,
-  stdout: `✖ failing tests:\n\n✖ ${name} (1ms)\n`,
-  stderr: "",
-});
-const HOOK =
-  '#!/bin/sh\nif git diff --cached -U0 | grep -q "^+.*HOOK REFUSES"; then echo "hook: refused"; exit 1; fi\n';
-
-const repairV1 = (lane) => write(join(lane, "tools/route.mjs"), "// v1\n");
-const repairable = (onMerged) => {
-  let fixed = false;
-  return {
-    npm: (main) => (main && !fixed ? failing("T one") : OK),
-    repair: repairV1,
-    onMerged: async () => {
-      fixed = true;
-      await onMerged?.();
-    },
-  };
-};
-const once = (does, hook, act) => {
-  does[hook] = async () => {
-    does[hook] = undefined;
-    await act();
-  };
-};
-
-async function checkout(t, does) {
-  const base = tempDir(t, "tauracle-git-").replaceAll("\\", "/");
-  const [repo, origin] = [`${base}/main`, `${base}/origin.git`];
-  const gitIn = async (cwd, ...args) => {
-    const r = await runProcess("git", ["-C", cwd, ...args], { cwd });
-    if (r.code) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
-    return r.stdout.trim();
-  };
-  const git = (...args) => gitIn(repo, ...args);
-  mkdirSync(repo);
-  await gitIn(base, "init", "-q", "--bare", origin);
-  const user = "[user]\n\tname = t\n\temail = t@example.invalid\n";
-  appendFileSync(`${origin}/config`, user);
-  await git("init", "-q", "-b", W);
-  write(`${base}/hooks/pre-commit`, HOOK);
-  chmodSync(`${base}/hooks/pre-commit`, 0o755);
-  appendFileSync(
-    `${repo}/.git/config`,
-    `${user}[core]\n\tautocrlf = false\n\thooksPath = "${base}/hooks"\n[commit]\n\tgpgsign = false\n`,
-  );
-  write(
-    `${repo}/.gitignore`,
-    "data/forever/\naddon/Tauracle_*/\naddon/*/Generated/\ndata/refresh.json*\ndata/refresh-prompt.md\ndata/live/\n.work/\nAddOns/\n",
-  );
-  write(`${repo}/data/specs.json`, {
-    specs: [
-      {
-        classId: 11,
-        specId: 2,
-        scaleName: "Feral (Damage)",
-        research: RESEARCH,
-        leveling: true,
-        tab: 2,
-      },
-    ],
-  });
-  write(`${repo}/${RESEARCH}`, GUIDE);
-  write(`${repo}/data/overrides/quests.json`, "{}\n");
-  write(`${repo}/${KNOWN}`, "N0\n");
-  write(`${repo}/tools/route.mjs`, "// v0\n");
-  await git("add", "-A");
-  await git("commit", "-qm", "base");
-  await git("remote", "add", "origin", origin);
-  await git("push", "-q", "-u", "origin", W);
-  cpSync(join(root, "tests", "fixtures", "addons"), `${repo}/AddOns`, { recursive: true });
-  write(`${repo}/data/forever/store/zone.jsonl`, "");
-  for (const f of BUILT) write(`${repo}/${f}`, "old");
-
-  const calls = [];
-  let at;
-  let compiled = false;
-  const ctx = {
-    addonsDir: `${repo}/AddOns`,
-    ledgerPath: `${repo}/data/refresh.json`,
-    specsPath: `${repo}/data/specs.json`,
-    repo,
-    liveDir: `${repo}/data/live/research`,
-    cacheRoot: `${repo}/data/web-cache`,
-    now: () => at,
-  };
-  const pull = {};
-  const pulls = [];
-  const byUrl = (url) => pulls.find((p) => p.url === url);
-  const github = async (args) => {
-    const [what, verb] = args;
-    const after = (flag) => args[args.indexOf(flag) + 1];
-    const ok = (stdout = "") => ({ ...OK, stdout });
-    const headOf = (p) => gitIn(origin, "rev-parse", `refs/heads/${p.branch}`);
-    if (what === "pr" && verb === "list") {
-      if (does.listFails) return { ...OK, code: 1, stderr: "no list today" };
-      const own = (q) =>
-        q.open &&
-        q.branch.startsWith("refresh/") &&
-        q.labels.includes("nightly-data") &&
-        !q.labels.some((l) => ["needs-review", "nightly-repair"].includes(l));
-      return ok(
-        pulls
-          .filter(own)
-          .map((q) => `${q.number} ${q.branch}`)
-          .join("\n"),
-      );
-    }
-    if (what === "pr" && verb === "create" && does.createFails)
-      return { ...OK, code: 1, stderr: "no pull request today" };
-    if (what === "pr" && verb === "create") {
-      const number = pulls.length + 1;
-      const labels = args.filter((_x, i) => args[i - 1] === "--label");
-      Object.assign(pull, {
-        number,
-        branch: after("--head"),
-        body: after("--body"),
-        url: `https://github.example/pull/${number}`,
-        labels,
-        open: true,
-      });
-      pulls.push({ ...pull });
-      return ok(`${pull.url}\n`);
-    }
-    if (what === "pr" && verb === "edit") {
-      byUrl(args[2]).labels.push(after("--add-label"));
-      return ok();
-    }
-    if (what === "pr" && verb === "close") {
-      const p = pulls[Number(args[2]) - 1];
-      p.open = false;
-      if (args.includes("--delete-branch"))
-        await gitIn(origin, "update-ref", "-d", `refs/heads/${p.branch}`);
-      return ok();
-    }
-    if (what === "run") {
-      const p =
-        verb === "list"
-          ? pulls.find((q) => q.open && q.branch === after("--branch"))
-          : pulls[Number(args[2]) - 1];
-      const sha = p && (await headOf(p));
-      const conclusion = does.checks ? does.checks(sha) : "success";
-      if (verb === "list")
-        return ok(p && conclusion && after("--commit") === sha ? String(p.number) : "");
-      if (verb === "watch") await does.onWatch?.();
-      if (verb === "watch") return conclusion === "success" ? ok() : { ...OK, code: 1 };
-      return ok(`${conclusion} ${does.testedSha ?? sha}`);
-    }
-    if (what === "pr" && verb === "merge") {
-      const p = byUrl(args[2]);
-      const sha = await headOf(p);
-      if (does.mergeRefused || after("--match-head-commit") !== sha)
-        return { ...OK, code: 1, stderr: "merge refused" };
-      const squashed = await gitIn(
-        origin,
-        "commit-tree",
-        await gitIn(origin, "merge-tree", "--write-tree", "main", sha),
-        "-p",
-        "main",
-        "-m",
-        "squash",
-      );
-      await gitIn(origin, "update-ref", "refs/heads/main", squashed);
-      await gitIn(origin, "update-ref", "-d", `refs/heads/${p.branch}`);
-      p.open = false;
-      await does.onMerged?.();
-      return ok();
-    }
-    return undefined;
-  };
-  const run = async (file, args, opts) => {
-    const main = opts.cwd === repo;
-    const where = main ? "" : "@lane ";
-    if (file === "git") {
-      const r = await runProcess(file, args, opts);
-      calls.push(`${where}git ${args.slice(2).join(" ")} => ${r.code}`);
-      return r;
-    }
-    if (file === "gh") {
-      calls.push(`gh ${args.join(" ")}`);
-      return (await github(args)) ?? { ...OK, stdout: "[]" };
-    }
-    if (file === "npm") {
-      calls.push(`${where}npm test`);
-      return (await does.npm?.(main)) ?? OK;
-    }
-    if (file === process.execPath) {
-      const name = basename(args[0]);
-      calls.push(`${where}${name}`);
-      if (main && name === "data.mjs") {
-        const stage = args[args.indexOf("--out") + 1];
-        write(join(stage, "Tauracle_Data", "Zones.lua"), "new");
-        compiled = true;
-        does.compiled?.(join(stage, "Tauracle_Data"));
-      }
-      if (main && compiled && name === "plan.mjs") write(`${repo}/${BUILT[1]}`, "new");
-      return (name === "route-audit.mjs" && does.audit?.(main)) || OK;
-    }
-    const kind = args[1].includes("/repair-prompt.md")
-      ? "repair"
-      : args[1].includes("/review-prompt.md")
-        ? "review"
-        : "research";
-    calls.push(`claude ${kind}`);
-    if (kind === "review")
-      return { ...OK, stdout: (await does.review?.()) ?? "verdict=sound fine" };
-    return {
-      ...OK,
-      stdout: (await does[kind]?.(kind === "repair" ? opts.cwd : ctx.liveDir)) ?? "",
-    };
-  };
-  const night = async (day, time = "05:00", { game = () => false } = {}) => {
-    at = new Date(`${day}T${time}:00Z`);
-    calls.length = 0;
-    compiled = false;
-    const r = await runRefresh({
-      ctx,
-      repo,
-      run,
-      gameRunning: game,
-      waitForGame: async () => false,
-      findClaudePath: async () => "C:/x/claude.exe",
-      claudeExtra: [],
-      workBranch: W,
-      sleep: async () => {},
-      fetchOptions: () => ({}),
-      research: async () => does.pages ?? [],
-      prepareWorktree: () => {},
-      prepareRepair: (lane) => {
-        write(join(lane, "data/forever/store/zone.jsonl"), "");
-        if (existsSync(ctx.liveDir))
-          cpSync(ctx.liveDir, join(lane, "data/live/research"), { recursive: true });
-      },
-    });
-    const issue = calls.filter((c) => c.startsWith("gh issue create")).join("\n");
-    return {
-      ...r,
-      issue,
-      said: (pattern) => r.lines.some((l) => pattern.test(l)),
-      log: r.lines.join("\n"),
-    };
-  };
-  return {
-    base,
-    repo,
-    origin,
-    git,
-    gitIn,
-    calls,
-    ctx,
-    night,
-    head: () => git("rev-parse", "HEAD"),
-    pull,
-    pulls,
-    onMain: (f) => gitIn(origin, "show", `main:${f}`),
-    build: () =>
-      BUILT.map((f) =>
-        existsSync(`${repo}/${f}`) ? readFileSync(`${repo}/${f}`, "utf8") : "gone",
-      ),
-  };
-}
 
 const OLD = ["old", "old", "old"];
 

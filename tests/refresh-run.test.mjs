@@ -84,6 +84,8 @@ function sandbox(t, options = {}) {
     [`${worktree}-2`]: "@worktree",
     [`${worktree}-repair`]: "@repair",
     [`${worktree}-repair-2`]: "@repair",
+    [`${worktree}-outputs`]: "@outputs",
+    [`${worktree}-data`]: "@data",
   };
   t.after(() => {
     for (const d of Object.keys(checkouts)) rmSync(d, { recursive: true, force: true });
@@ -156,7 +158,6 @@ function sandbox(t, options = {}) {
         cwd: opts.cwd,
         env: opts.env,
         timeout: opts.timeout,
-        head: state.out["git symbolic-ref"].trim(),
       });
       const added = step.match(/^git worktree add -b \S+ (\S+) /);
       if (added)
@@ -220,7 +221,8 @@ function sandbox(t, options = {}) {
   return { dir, ctx, deps, calls, state, worktree };
 }
 
-const HELD_LIST = "git branch --list --format=%(refname:short) refresh/*-push* refresh/*-data*";
+const HELD_LIST =
+  "git branch --list --format=%(refname:short) refresh/*-push* refresh/*-data* refresh/*-outputs*";
 const FOREVER_TAIL = [
   "forever.mjs",
   "git status --porcelain -- data/overrides data/spell-supersede.json",
@@ -281,6 +283,7 @@ const TESTED = (worktree) => [
 ];
 const COMMITTED = (worktree) => [
   ...TESTED(worktree),
+  `git@worktree add -- ${SPEC.research}`,
   `git@worktree commit -m chore(research): refresh druid-feral.json 2026-12-04 -m Co-Authored-By: Claude <noreply@anthropic.com>\nClaude-Session: headless tauracle-refresh 2026-12-04 -- ${SPEC.research}`,
 ];
 const VERIFIED = (worktree) => [...COMMITTED(worktree), ...MERGE_CHECKS];
@@ -665,8 +668,15 @@ test("a failed push keeps the local merge and cleans up; the next run pushes aga
 
 const OUTPUTS_STATUS = "git status --porcelain -- data/overrides data/spell-supersede.json";
 const CHANGED_OVERRIDES = { [OUTPUTS_STATUS]: " M data/overrides/quests.json\n" };
-const COMMIT_OVERRIDES =
-  "git commit -m chore(consensus): quest overrides 2026-12-04 -- data/overrides";
+const IN_LANE = (name, worktree) => [
+  "git symbolic-ref --short -q HEAD",
+  "git branch --list --format=%(refname:short) refresh/2026-12-04*",
+  `git worktree add -b ${BRANCH}-${name} ${worktree}-${name} main`,
+  `git@${name} add -- data/overrides`,
+  `git@${name} commit -m chore(consensus): quest overrides 2026-12-04 -- data/overrides`,
+  "git add -- data/overrides",
+  "git restore --source=HEAD --staged --worktree -- data/overrides",
+];
 const ghCalls = (calls) => calls.filter((c) => c.file === "gh");
 const argAfter = (args, flag) => args[args.indexOf(flag) + 1];
 const ghArg = (call, flag) => argAfter(call.args, flag);
@@ -685,7 +695,7 @@ const withoutRepo = (call) =>
   ghArg(call, "--repo") === "kyle-sexton/tauracle" ? call.args.slice(0, -2) : call.args;
 
 test("tests failing on changed outputs commit them only on a held refresh/<date>-data branch and open one issue", async (t) => {
-  const { dir, ctx, deps, calls, state } = sandbox(t, {
+  const { dir, ctx, deps, calls, state, worktree } = sandbox(t, {
     claude: null,
     fail: { "npm test main": 1 },
     out: CHANGED_OVERRIDES,
@@ -697,18 +707,9 @@ test("tests failing on changed outputs commit them only on a held refresh/<date>
   assert.equal(code, 1);
   assert.deepEqual(steps(calls).slice(BUILD.length), [
     "npm test main",
-    "git symbolic-ref --short -q HEAD",
-    "git switch -C refresh/2026-12-04-data",
-    "git add -- data/overrides",
-    COMMIT_OVERRIDES,
-    "git switch main",
+    ...IN_LANE("data", worktree),
+    `git worktree remove ${worktree}-data`,
   ]);
-  assert.deepEqual(
-    calls.filter((c) => c.step.startsWith("git commit")).map((c) => c.head),
-    ["refresh/2026-12-04-data"],
-    "no commit lands on the work branch",
-  );
-  assert.equal(state.out["git symbolic-ref"], "main\n", "the checkout ends on the work branch");
   assert.ok(
     lines.some((l) =>
       / hold data\/overrides committed on refresh\/2026-12-04-data; main keeps its last tested outputs$/.test(
@@ -773,24 +774,21 @@ test("no account, character or game folder name reaches an issue, in a path with
 });
 
 test("a clean run with changed outputs tests, commits them on the work branch, pushes, and closes the open issue", async (t) => {
-  const { deps, calls } = sandbox(t, {
+  const { deps, calls, worktree } = sandbox(t, {
     out: { ...CHANGED_OVERRIDES, "gh issue list": '[{"number":41}]\n' },
   });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
   assert.deepEqual(steps(calls).slice(BUILD.length), [
     "npm test main",
-    "git symbolic-ref --short -q HEAD",
-    "git add -- data/overrides",
-    COMMIT_OVERRIDES,
+    ...IN_LANE("outputs", worktree),
+    `git merge --ff-only ${BRANCH}-outputs`,
+    `git worktree remove ${worktree}-outputs`,
+    `git branch -d ${BRANCH}-outputs`,
     "git rev-parse HEAD",
     TIP,
     ...PUBLISH,
   ]);
-  assert.deepEqual(
-    calls.filter((c) => c.step.startsWith("git commit")).map((c) => c.head),
-    ["main"],
-  );
   const gh = ghCalls(calls);
   assert.deepEqual(
     gh.map((c) => c.args.slice(0, 3).join(" ")).filter((a) => a.startsWith("issue")),
@@ -1079,7 +1077,7 @@ test("a new build whose audit holds a new accept commits the known lists with th
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
   assert.ok(
-    calls.some((c) => c.step === "git add -- data/overrides tests/fixtures/route-audit"),
+    calls.some((c) => c.step === "git@outputs add -- data/overrides tests/fixtures/route-audit"),
     "the known lists are committed with the outputs",
   );
   const create = ghCalls(calls).find(
@@ -1101,9 +1099,9 @@ test("tests failing on a build whose audit holds a new accept hold the known lis
     fail: { "npm test main": 1 },
   });
   assert.equal((await runRefresh(deps)).code, 1);
-  const added = calls.find((c) => c.step.startsWith("git add --"));
-  assert.equal(added.step, "git add -- data/overrides tests/fixtures/route-audit");
-  assert.equal(added.head, "refresh/2026-12-04-data");
+  assert.ok(
+    calls.some((c) => c.step === "git@data add -- data/overrides tests/fixtures/route-audit"),
+  );
   assert.ok(!ghCalls(calls).some((c) => c.args.includes("threat-hold-review")));
 });
 
@@ -1125,7 +1123,7 @@ test("a failed audit of the new build restores the known lists, runs no test, pu
   );
   assert.ok(!calls.some((c) => c.step.startsWith("npm test")));
   assertBuilt(dir, "old");
-  assert.equal(calls.find((c) => c.step.startsWith("git add --")).head, "refresh/2026-12-04-data");
+  assert.ok(calls.some((c) => c.step === "git@data add -- data/overrides"));
 });
 
 const heldLines = (kind, n) =>
@@ -1149,10 +1147,8 @@ for (const [kind, said] of [
         ).test(l),
       ),
     );
-    const added = calls.find((c) => c.step.startsWith("git add --"));
-    assert.deepEqual(
-      [added.step, added.head],
-      ["git add -- data/overrides tests/fixtures/route-audit", "refresh/2026-12-04-data"],
+    assert.ok(
+      calls.some((c) => c.step === "git@data add -- data/overrides tests/fixtures/route-audit"),
     );
     assertBuilt(dir, "old");
     const created = ghCalls(calls).filter((c) => ghVerb(c) === "issue create");
@@ -1179,7 +1175,7 @@ test("a new hold whose commit waits (the checkout on another branch) opens no re
     out: { ...CHANGED_OVERRIDES, ...AUDIT_ADDED, "git symbolic-ref": "other\n" },
   });
   await runRefresh(deps);
-  assert.ok(!calls.some((c) => c.step.startsWith("git commit")));
+  assert.ok(!calls.some((c) => /^git(@\w+)? commit/.test(c.step)));
   assert.ok(!ghCalls(calls).some((c) => c.args.includes("threat-hold-review")));
 });
 
@@ -1334,7 +1330,7 @@ test("the run commits, merges and pushes on the work branch it is given", async 
   for (const s of [
     /^git worktree add .* feat\/next$/,
     /^git merge --ff-only /,
-    /^git commit .* -- data\/overrides$/,
+    /^git@outputs commit .* -- data\/overrides$/,
     /^git push origin abc1234:refs\/heads\/refresh\/2026-12-04-0500$/,
     /^git rev-parse -q --verify origin\/feat\/next$/,
     /^git reset --soft abc1234$/,
@@ -1693,7 +1689,8 @@ test("a build that fails its tests gets a repair on a branch of its own, tested 
   const { code, lines } = await runRefresh(deps);
   assert.equal(code, 1);
   const order = [
-    "git switch -C refresh/2026-12-04-data",
+    `git worktree add -b ${BRANCH}-data ${worktree}-data main`,
+    `git worktree remove ${worktree}-data`,
     `git worktree add -b ${BRANCH}-repair ${at} refresh/2026-12-04-data`,
     "prepare repair",
     "repair claude",
@@ -1716,7 +1713,7 @@ test("a build that fails its tests gets a repair on a branch of its own, tested 
     "nothing of the repair is tested or built here",
   );
   assert.ok(
-    !steps(calls).some((s) => /^git (merge --|reset|push origin abc)/.test(s)),
+    !steps(calls).some((s) => /^git (merge --|reset|push origin abc|switch|commit )/.test(s)),
     steps(calls).join("\n"),
   );
   assertBuilt(dir, "old");
@@ -2490,7 +2487,7 @@ test("a checkout left on another branch fails the run and the issue says to swit
     out: { ...CHANGED_OVERRIDES, "git symbolic-ref": "feat/x\n" },
   });
   assert.equal((await runRefresh(deps)).code, 1);
-  assert.ok(!steps(calls).some((s) => /^git (switch|commit|push)/.test(s)));
+  assert.ok(!steps(calls).some((s) => /^git(@\w+)? (switch|commit|push)/.test(s)));
   const body = alertOf(calls);
   assert.match(body, /\*\*Failed steps:\*\* .*branch/);
   assert.match(

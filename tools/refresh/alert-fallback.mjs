@@ -44,7 +44,17 @@ export function sendWindowsToast(
   }
 }
 
-export function alertBody({ ok = false, date, steps, tests, held, notes = [], logTail, scrub }) {
+export function alertBody({
+  ok = false,
+  date,
+  steps,
+  tests,
+  held,
+  notes = [],
+  failedLines = [],
+  logTail,
+  scrub,
+}) {
   const list = (items) => items.map((i) => `- \`${i}\``).join("\n");
   return scrub(
     [
@@ -60,6 +70,9 @@ export function alertBody({ ok = false, date, steps, tests, held, notes = [], lo
           ]
         : []),
       ...(tests.length ? ["", "**Failing tests:**", list(tests.slice(0, 30))] : []),
+      ...(failedLines.length
+        ? ["", "**Failed steps earlier in the log:**", "", "```text", ...failedLines, "```"]
+        : []),
       "",
       "**Log tail** (`data/refresh-run.log`):",
       "",
