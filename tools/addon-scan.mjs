@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
+import luaparse from "luaparse";
+
 import { stripHtmlComments } from "./guide-text.mjs";
 
 const actingList = JSON.parse(readFileSync(join(import.meta.dirname, "acting-apis.json"), "utf8"));
@@ -10,7 +12,11 @@ export const CLIENT_API_DIR = "Tauracle/Core/ClientApi/";
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const named = (api) => [
-  { name: api, match: api, re: new RegExp(`(?<![.:]\\s*)(?<!\\w)${escapeRegex(api)}(?!\\w)`, "g") },
+  {
+    name: api,
+    match: api,
+    re: new RegExp(`(?<![.:]\\s*)(?<!\\w)${escapeRegex(api)}(?!\\w)`, "g"),
+  },
   {
     name: api,
     match: `_G.${api}`,
@@ -209,3 +215,104 @@ export const forbiddenActingCalls = (hits) =>
 export const scanLua52Features = (root) => scan(root, LUA52);
 
 export const scanSetupCalls = (root) => scan(root, SETUP);
+
+const LUA_AND_TEST_NAMES = new Set([
+  "bit.band",
+  "table.unpack",
+  "describe",
+  "expect",
+  "it",
+  "__fixture",
+]);
+
+function gameFunctions() {
+  const definitions = readFileSync(join(import.meta.dirname, "..", "selene-std.yaml"), "utf8");
+  const names = [...definitions.matchAll(/^ {2}([\w.]+): .*\bargs:/gm)]
+    .map((m) => m[1])
+    .filter((name) => !LUA_AND_TEST_NAMES.has(name));
+  if (!names.includes("UnitName")) throw new Error("Restore the game functions in selene-std.yaml");
+  return new Set([...names, "GetItemInfo", "GetSpellInfo"]);
+}
+
+const CLIENT_FIX =
+  "Move the game call to Core/ClientApi/<Area>.lua and use its ns.ClientApi wrapper.";
+const PORT_FIX =
+  "Read through ns.Sources:Ask or ns.Sources:Answers and keep the data access in Sources/<source>/.";
+
+function sourceBypass(name, tail) {
+  if (/^ns\.SourceAdapters\b/.test(name)) return true;
+  if (/^ns\.Sources\.byId\b/.test(name)) return !/^\s*\[\w+\]\s*then\b/.test(tail);
+  return name.endsWith(".Global") && /^\s*\(\s*["'](TauracleData|TauracleQuestieDB)["']/.test(tail);
+}
+
+function luaReads(src) {
+  const names = [];
+  const members = new Map();
+  luaparse.parse(src, {
+    luaVersion: "5.1",
+    scope: true,
+    locations: true,
+    ranges: true,
+    comments: false,
+    onCreateNode(node) {
+      if (node.type === "Identifier") names.push(node);
+      if (node.type === "MemberExpression") members.set(node.base, [node.identifier.name, node]);
+      if (node.type === "IndexExpression" && node.index.type === "StringLiteral") {
+        members.set(node.base, [node.index.raw.slice(1, -1), node]);
+      }
+    },
+  });
+  return names
+    .filter((root) => root.isLocal !== undefined)
+    .map((root) => {
+      let name = root.name;
+      let end = root;
+      while (members.has(end)) {
+        const [key, next] = members.get(end);
+        name += "." + key;
+        end = next;
+      }
+      return { name, root, tail: src.slice(end.range[1]) };
+    });
+}
+
+function boundaryFix({ name, root, tail }, feature, globals) {
+  if (!root.isLocal) {
+    const global = name.replace(/^_G\./, "");
+    if (globals.has(global) || /^C_\w+\b/.test(global)) return CLIENT_FIX;
+    if (feature && /^(TauracleData|TauracleQuestieDB)\b/.test(global)) return PORT_FIX;
+  }
+  if (!feature) return null;
+  if (/^ns\.SettingsAdapters\b/.test(name))
+    return "Use ns.Settings:Get instead of the settings adapter.";
+  return sourceBypass(name, tail) ? PORT_FIX : null;
+}
+
+function boundaryErrors(file, src, globals) {
+  if (file.startsWith(CLIENT_API_DIR) || /^Tauracle\/(Vendor|Generated)\//.test(file)) return [];
+  const feature = file.startsWith("Tauracle/Features/");
+  const errors = [];
+  for (const read of luaReads(src)) {
+    const fix = boundaryFix(read, feature, globals);
+    if (fix) errors.push(`${file}:${read.root.loc.start.line}: ${read.name}. ${fix}`);
+  }
+  return errors;
+}
+
+if (import.meta.main) {
+  const root = resolve(process.argv[2] ?? join(import.meta.dirname, "..", "addon"));
+  const globals = gameFunctions();
+  const files = addonDirs(root)
+    .flatMap(loadedFiles)
+    .filter((file) => file.toLowerCase().endsWith(".lua"));
+  if (!files.length) throw new Error("Check the addon root and TOC. No Lua files were loaded.");
+  const errors = files.flatMap((file) =>
+    boundaryErrors(relative(root, file).replaceAll("\\", "/"), readFileSync(file, "utf8"), globals),
+  );
+  if (errors.length) {
+    process.stderr.write(`${errors.join("\n")}\n`);
+    process.exitCode = 1;
+  } else {
+    process.stdout.write(`Checked ${files.length} Lua files for game calls and source access.\n`);
+  }
+}

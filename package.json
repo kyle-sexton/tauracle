@@ -11,5 +11,8 @@
   },
   "dependencies": {
     "wasmoon": "^1.16.0"
+  },
+  "devDependencies": {
+    "luaparse": "0.3.1"
   }
 }
