@@ -31,7 +31,7 @@ jobs:
 
   test-node:
     name: Test Node
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 20
     cache-mode: none
     steps:
@@ -62,11 +62,24 @@ jobs:
       - run-checks
       - pr-run-checks-lua
       - test-node
-    runs-on: ubuntu-slim
-    timeout-minutes: 3
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
+    timeout-minutes: 5
     cache-mode: none
+    permissions:
+      contents: read
+      issues: write
     steps:
       - name: Aggregate lane results
+        id: status
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
         with:
           results: ${{ toJSON(needs) }}
+      - name: Report scheduled check failure
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        uses: melodic-software/ci-workflows/.github/actions/report-failure-issue@main
+        with:
+          key: Fix failing scheduled PR Require Checks
+          marker: pr-require-checks-schedule
+          failed: ${{ steps.status.outcome != 'success' }}
+          labels: bug
+          body: Scheduled daily PR Require Checks failed on `main`.

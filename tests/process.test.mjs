@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { pidAlive } from "../tools/forever/lib/runlock.mjs";
-import { runProcess } from "../tools/process.mjs";
+import { GRACE_MS, runProcess } from "../tools/process.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const node = (source, options) => runProcess(process.execPath, ["-e", source], options);
@@ -49,4 +49,33 @@ test("a program that is not there is a failure that never started", async () => 
   assert.equal(r.started, false);
   assert.notEqual(r.code, 0);
   assert.match(r.stderr, /ENOENT/);
+});
+
+test("on timeout, POSIX sends SIGTERM before SIGKILL so a process can flush output and exit cleanly", async () => {
+  assert.equal(GRACE_MS, 15000);
+  const started = Date.now();
+  const r = await node(
+    "process.on('SIGTERM', () => { console.log('flushed-on-term'); process.exit(0); }); console.log('ready'); setTimeout(() => {}, 60000);",
+    { timeout: 500, grace: 5000 },
+  );
+  assert.notEqual(r.code, 0);
+  assert.match(r.stderr, /stopped after its time limit/);
+  assert.ok(Date.now() - started < 4000, "graceful exit returns before the kill timer fires");
+  if (process.platform !== "win32") assert.match(r.stdout, /flushed-on-term/);
+});
+
+test("a process that ignores SIGTERM is escalated to SIGKILL after the grace window", async () => {
+  const started = Date.now();
+  const r = await node(
+    "process.on('SIGTERM', () => { console.log('saw-term'); }); console.log('ready'); setTimeout(() => {}, 60000);",
+    { timeout: 500, grace: 600 },
+  );
+  const elapsed = Date.now() - started;
+  assert.notEqual(r.code, 0);
+  assert.match(r.stderr, /stopped after its time limit/);
+  assert.ok(elapsed < 5000, `expected termination within 5s, got ${elapsed}ms`);
+  if (process.platform !== "win32") {
+    assert.ok(elapsed >= 900, `expected escalation after grace, got ${elapsed}ms`);
+    assert.match(r.stdout, /saw-term/);
+  }
 });

@@ -21,6 +21,7 @@ import { byCodeUnit } from "./order.mjs";
 import { pickResearch } from "./plan.mjs";
 import { printLine } from "./print.mjs";
 import { runProcess } from "./process.mjs";
+import { alertBody, clearAlertFallback, writeAlertFallback } from "./refresh/alert-fallback.mjs";
 import { stayAwake } from "./refresh/stay-awake.mjs";
 import {
   checkDue,
@@ -77,7 +78,7 @@ const TEST_MS = 25 * MINUTE;
 const RESEARCH_MS = HOUR;
 const RETRY_MS = 40 * MINUTE;
 const REPAIR_MS = HOUR;
-const REVIEW_MS = 10 * MINUTE;
+export const REVIEW_MS = 20 * MINUTE;
 const RESEARCH_STARTS = 3;
 export const RESEARCH_TESTS_MAX = 12;
 const REPAIRS_MAX = 2;
@@ -256,33 +257,6 @@ export function scrubPaths(text, repo) {
     .replace(/\b[A-Za-z]:[\\/][^\s'"`)]*/g, "<path>");
 }
 
-function alertBody({ ok = false, date, steps, tests, held, notes = [], logTail, repo }) {
-  const list = (items) => items.map((i) => `- \`${i}\``).join("\n");
-  return scrubPaths(
-    [
-      `The nightly refresh (\`node tools/refresh-run.mjs\`) of ${date} ${ok ? "ended well; please read the notes" : "needs attention"}.`,
-      "",
-      `**Failed steps:** ${steps.length ? steps.join(", ") : ok ? "none" : "none named"}`,
-      ...(notes.length ? ["", "**Notes:**", ...notes.map((n) => `- ${n}`)] : []),
-      ...(held.length
-        ? [
-            "",
-            `**Held local branches** (in the main checkout; the next run recomputes from scratch):`,
-            list(held),
-          ]
-        : []),
-      ...(tests.length ? ["", "**Failing tests:**", list(tests.slice(0, 30))] : []),
-      "",
-      "**Log tail** (`data/refresh-run.log`):",
-      "",
-      "```text",
-      ...logTail,
-      "```",
-    ].join("\n"),
-    repo,
-  );
-}
-
 export function cutOffRun(logText, now = Date.now()) {
   const runs = [];
   const latest = new Map();
@@ -345,25 +319,28 @@ async function openIssue({ gh, log, step, label }) {
     "--limit",
     "1",
   ]);
-  if (list.code) return { failed: true };
+  if (list.code) return { failed: true, reason: `gh issue list exit=${list.code}` };
   try {
     return { number: JSON.parse(list.stdout || "[]")[0]?.number };
   } catch {
     log(step, "failed: gh issue list printed no JSON");
-    return { failed: true };
+    return { failed: true, reason: "gh issue list printed no JSON" };
   }
 }
 
 async function postIssue({ gh, log, step, number, label, alsoLabeled = [], title, body }) {
   if (number) {
     const commented = await gh(["issue", "comment", String(number), "--body", body]);
-    if (!commented.code) log(step, `commented on #${number}`);
-    return;
+    if (commented.code) return { ok: false, reason: `gh issue comment exit=${commented.code}` };
+    log(step, `commented on #${number}`);
+    return { ok: true };
   }
   await ensureLabel(gh, label.name, label.color, label.description);
   const labels = [label.name, ...alsoLabeled].flatMap((l) => ["--label", l]);
   const created = await gh(["issue", "create", "--title", title, ...labels, "--body", body]);
-  if (!created.code) log(step, `opened ${created.stdout.trim()}`);
+  if (created.code) return { ok: false, reason: `gh issue create exit=${created.code}` };
+  log(step, `opened ${created.stdout.trim()}`);
+  return { ok: true };
 }
 
 export async function alert({
@@ -378,13 +355,19 @@ export async function alert({
   held = [],
   notes = [],
   logTail = [],
+  now = () => new Date(),
+  notifyFallback = writeAlertFallback,
+  clearFallback = clearAlertFallback,
 }) {
   const step = "alert";
+  const scrub = (text) => scrubPaths(text, repo);
+  const fallback = (reason) =>
+    notifyFallback({ repo, date, ok, steps, tests, held, notes, reason, scrub, now });
   const gh = issueGh({ run, repo, issueRepo, log, step });
-  const { failed, number } = await openIssue({ gh, log, step, label: ALERT_LABEL });
-  if (failed) return;
+  const { failed, number, reason } = await openIssue({ gh, log, step, label: ALERT_LABEL });
+  if (failed) return fallback(reason);
   if (ok && !notes.length) {
-    if (!number) return;
+    if (!number) return clearFallback(repo);
     const closed = await gh([
       "issue",
       "close",
@@ -392,11 +375,12 @@ export async function alert({
       "--comment",
       `The nightly refresh of ${date} ran clean; closing.`,
     ]);
-    if (!closed.code) log(step, `closed #${number}`);
-    return;
+    if (closed.code) return fallback(`gh issue close exit=${closed.code}`);
+    log(step, `closed #${number}`);
+    return clearFallback(repo);
   }
-  const body = alertBody({ ok, date, steps, tests, held, notes, logTail, repo });
-  await postIssue({
+  const body = alertBody({ ok, date, steps, tests, held, notes, logTail, scrub });
+  const posted = await postIssue({
     gh,
     log,
     step,
@@ -410,6 +394,7 @@ export async function alert({
     title: ALERT_TITLE,
     body,
   });
+  return posted.ok ? clearFallback(repo) : fallback(posted.reason);
 }
 
 export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date, keys }) {
@@ -470,6 +455,14 @@ export async function runRefresh(deps = {}) {
   const log = (step, detail) => say(`${now().toISOString()} ${step} ${detail}`);
   const within = (ms, reserve = 0) =>
     Math.max(MINUTE, Math.min(ms, deadline - now().getTime() - reserve));
+  const windowFor = (ms) => {
+    const at = now().getTime();
+    return {
+      minutes: wholeMinutes(ms),
+      startedAt: new Date(at).toISOString(),
+      deadlineAt: new Date(at + ms).toISOString(),
+    };
+  };
   const tool = async (cwd, step, script, args = [], { timeout = HOUR, show = 5 } = {}) => {
     const r = await run(process.execPath, [join(cwd, "tools", script), ...args], {
       cwd,
@@ -1463,7 +1456,7 @@ export async function runRefresh(deps = {}) {
           "repair-prompt.md",
           fill(promptFile("refresh-repair-prompt.md"), {
             what,
-            minutes: wholeMinutes(repairTime),
+            ...windowFor(repairTime),
             tests,
             places:
               failurePlaces(text)
@@ -1523,7 +1516,7 @@ export async function runRefresh(deps = {}) {
       "review-prompt.md",
       fill(promptFile("refresh-review-prompt.md"), {
         what,
-        minutes: wholeMinutes(reviewTime),
+        ...windowFor(reviewTime),
         tests,
         files: changed.map((f) => `- ${f}`).join("\n"),
       }),
@@ -1706,6 +1699,7 @@ export async function runRefresh(deps = {}) {
       tests: [...failingTests],
       held: heldBranches,
       logTail: lines.slice(-ALERT_TAIL),
+      now,
     });
   };
 
@@ -1789,12 +1783,13 @@ export async function runRefresh(deps = {}) {
     for (let start = 1; start <= RESEARCH_STARTS && !good.length; start += 1) {
       mkdirSync(dirname(promptPath), { recursive: true });
       const researchTime = within(last ? RETRY_MS : RESEARCH_MS, 2 * HOUR);
+      const researchWindow = windowFor(researchTime);
       writeFileSync(
         promptPath,
         fillPrompt(promptFile("refresh-research-prompt.md"), {
           repo,
           date: day(),
-          minutes: wholeMinutes(researchTime),
+          ...researchWindow,
           pages,
           cacheRoot: ctx.cacheRoot,
           failures: last?.text,
@@ -1804,10 +1799,15 @@ export async function runRefresh(deps = {}) {
         "claude",
         `pages=${pages.length}${last ? ` start=${start}, with the failing tests` : ""}`,
       );
-      const r = await session("claude", claude, claudeArgs(promptPath, claudeExtra), {
-        cwd: repo,
-        timeout: researchTime,
-      });
+      const r = await session(
+        "claude",
+        claude,
+        claudeArgs(promptPath, claudeExtra, researchWindow),
+        {
+          cwd: repo,
+          timeout: researchTime,
+        },
+      );
       const report = researchReport(r.text);
       for (const f of report.files) done.add(f);
       for (const url of report.unread) unread.add(url);
