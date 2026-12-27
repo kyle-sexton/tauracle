@@ -17,7 +17,7 @@ import {
   reviewVerdict,
   withoutPageText,
 } from "../tools/refresh-claude.mjs";
-import { RESEARCH_COMMANDS, researchCommand } from "../tools/refresh-guard.mjs";
+import { clockContext, RESEARCH_COMMANDS, researchCommand } from "../tools/refresh-guard.mjs";
 
 const root = join(import.meta.dirname, "..");
 const value = (args, flag) => args[args.indexOf(flag) + 1];
@@ -62,7 +62,10 @@ test("the research session edits JSON in data/live/research alone and runs the t
   assert.equal(onFailure, "block", "a guard that cannot start refuses the command");
   const guard = (bash) =>
     spawnSync(command, script, {
-      input: JSON.stringify({ tool_name: "Bash", tool_input: { command: bash } }),
+      input: JSON.stringify({
+        tool_name: "Bash",
+        tool_input: { command: bash },
+      }),
       encoding: "utf8",
     });
   assert.equal(guard("npm test").status, 0);
@@ -282,7 +285,13 @@ test("claudeText is what claude said, its error, and any line that is no event, 
     'one\na warning\ntwo\n{"type":"assis',
   );
   assert.equal(
-    claudeText(JSON.stringify({ type: "result", is_error: true, result: "Not logged in" })),
+    claudeText(
+      JSON.stringify({
+        type: "result",
+        is_error: true,
+        result: "Not logged in",
+      }),
+    ),
     "error: Not logged in",
   );
   assert.equal(
@@ -350,4 +359,104 @@ test("fillPrompt fills the values it knows and keeps an unknown placeholder", ()
       prompt.includes("the Read, Grep and Glob tools"),
     "the prompt sends file reads to tools the session has",
   );
+});
+
+test("each workload gets its default --effort and lets claudeExtra override it without duplicating the flag", () => {
+  assert.equal(value(claudeArgs("p.md"), "--effort"), "medium");
+  assert.equal(value(repairArgs("p.md"), "--effort"), "high");
+  assert.equal(value(reviewArgs("p.md"), "--effort"), "high");
+
+  const overridden = claudeArgs("p.md", ["--effort", "low"]);
+  assert.equal(overridden.filter((a) => a === "--effort").length, 1);
+  assert.equal(value(overridden, "--effort"), "low");
+
+  const equalsForm = repairArgs("p.md", ["--effort=medium"]);
+  assert.equal(equalsForm.filter((a) => a === "--effort").length, 0);
+  assert.ok(equalsForm.includes("--effort=medium"));
+});
+
+test("refresh-guard reports elapsed and remaining minutes on allowed Bash calls and still refuses disallowed ones", () => {
+  const startedAt = "2026-12-04T05:00:00.000Z";
+  const deadlineAt = "2026-12-04T06:00:00.000Z";
+  assert.equal(
+    clockContext(startedAt, deadlineAt, Date.parse("2026-12-04T05:15:00.000Z")),
+    `Session clock: 15 min elapsed, 45 min remaining (started ${startedAt}, deadline ${deadlineAt}).`,
+  );
+  assert.equal(clockContext(undefined, deadlineAt), null);
+
+  const args = claudeArgs("p.md", [], { startedAt, deadlineAt });
+  const [hook] = JSON.parse(value(args, "--settings")).hooks.PreToolUse;
+  const [{ command, args: script }] = hook.hooks;
+  const guard = (bash) =>
+    spawnSync(command, script, {
+      input: JSON.stringify({
+        tool_name: "Bash",
+        tool_input: { command: bash },
+      }),
+      encoding: "utf8",
+    });
+
+  const allowed = guard("node --test tests/research.test.mjs");
+  assert.equal(allowed.status, 0);
+  const payload = JSON.parse(allowed.stdout);
+  assert.equal(payload.hookSpecificOutput.hookEventName, "PreToolUse");
+  assert.match(payload.hookSpecificOutput.additionalContext, /min elapsed, \d+ min remaining/);
+  assert.ok(payload.hookSpecificOutput.additionalContext.includes(startedAt));
+  assert.ok(payload.hookSpecificOutput.additionalContext.includes(deadlineAt));
+
+  const refused = guard("date");
+  assert.equal(refused.status, 2);
+  assert.equal(refused.stdout, "");
+});
+
+test("all three prompts render startedAt and deadlineAt, and research skips duplicate in-session npm test", () => {
+  const startedAt = "2026-12-04T05:00:00.000Z";
+  const deadlineAt = "2026-12-04T06:00:00.000Z";
+  const research = fillPrompt(
+    readFileSync(join(root, "tools", "refresh-research-prompt.md"), "utf8"),
+    {
+      repo: "D:/r/tauracle",
+      date: "2026-12-04",
+      minutes: 60,
+      startedAt,
+      deadlineAt,
+      pages: [
+        {
+          url: "https://a.example/x",
+          files: ["data/research/druid-feral.json"],
+        },
+      ],
+      cacheRoot: "D:/r/tauracle/data/web-cache",
+    },
+  );
+  const repair = fill(readFileSync(join(root, "tools", "refresh-repair-prompt.md"), "utf8"), {
+    what: "npm test",
+    minutes: 60,
+    startedAt,
+    deadlineAt,
+    tests: "- a test",
+    places: "- tests/x.test.mjs",
+  });
+  const review = fill(readFileSync(join(root, "tools", "refresh-review-prompt.md"), "utf8"), {
+    what: "npm test",
+    minutes: 20,
+    startedAt,
+    deadlineAt,
+    tests: "- a test",
+    files: "- tools/route.mjs",
+  });
+  for (const [name, prompt] of [
+    ["research", research],
+    ["repair", repair],
+    ["review", review],
+  ]) {
+    assert.ok(prompt.includes(startedAt), `${name} includes startedAt`);
+    assert.ok(prompt.includes(deadlineAt), `${name} includes deadlineAt`);
+    assert.ok(!prompt.includes("{{startedAt}}") && !prompt.includes("{{deadlineAt}}"), name);
+  }
+  assert.match(research, /Do not run `npm test` in this session/);
+  assert.ok(research.includes("`node --test tests/research.test.mjs`"));
+  assert.deepEqual(protectedFiles(["tools/refresh/alert-fallback.mjs"]), [
+    "tools/refresh/alert-fallback.mjs",
+  ]);
 });
