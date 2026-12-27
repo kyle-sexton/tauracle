@@ -204,6 +204,9 @@ test("the boundary scan allows wrappers, source ports, member names and Lua pros
     'local point = map:GetPlayerMapPosition("player")',
     "local row = store.GetItemInfo(id)",
     "local stamp = { time = api.Now(), date = api.Day() }",
+    "local time = ns.ClientApi.Now(); local clock = function() return time end",
+    "local function format(date) return date end",
+    "do local UnitName = api.PlayerName; local value = UnitName() end",
     "if ns.Sources.byId[id] then ns.Sources:Probe(id) end",
     "local text = list['UnitName']",
     'local text = "UnitName() and ns.SourceAdapters"',
@@ -224,6 +227,9 @@ test("raw game reads name the ClientApi fix at the loaded file and line", (t) =>
     "local health = UnitHealth",
     "local quests = C_QuestLog",
     'local text = "name " .. UnitName("target")',
+    "do local UnitName = api.PlayerName; local value = UnitName() end",
+    "local player = UnitName('player')",
+    "local time = time()",
     "local count = quests.GetNumQuestLogEntries()",
   ]);
   assert.equal(result.status, 1);
@@ -236,11 +242,15 @@ test("raw game reads name the ClientApi fix at the loaded file and line", (t) =>
     "UnitHealth",
     "C_QuestLog",
     "UnitName",
+    null,
+    "UnitName",
+    "time",
   ].entries()) {
     const line = result.stderr
       .split("\n")
       .find((s) => s.includes(`Features/Example/Service.lua:${index + 2}:`));
-    assert.ok(line?.includes(name) && line.includes("Core/ClientApi/"), result.stderr);
+    if (name === null) assert.equal(line, undefined);
+    else assert.ok(line?.includes(name) && line.includes("Core/ClientApi/"), result.stderr);
   }
 });
 

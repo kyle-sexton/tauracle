@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
+import luaparse from "luaparse";
+
 import { stripHtmlComments } from "./guide-text.mjs";
 
 const actingList = JSON.parse(readFileSync(join(import.meta.dirname, "acting-apis.json"), "utf8"));
@@ -109,7 +111,7 @@ export function loadedFiles(addonDir) {
   return out;
 }
 
-function tokenizeLua(src, keepKeys = false) {
+function tokenizeLua(src) {
   let code = "";
   const strings = [];
   let i = 0;
@@ -120,16 +122,6 @@ function tokenizeLua(src, keepKeys = false) {
   };
   const blank = (s) => s.replace(/[^\n]/g, " ");
   const lines = (s) => s.split("\n").length - 1;
-  function readQuoted(c) {
-    let j = i + 1;
-    while (j < src.length && src[j] !== c && src[j] !== "\n") j += src[j] === "\\" ? 2 : 1;
-    const text = src.slice(i + 1, j);
-    strings.push({ line, text });
-    const key = keepKeys && /^\w+$/.test(text);
-    code += c + (key ? text : blank(text)) + (src[j] === c ? c : "");
-    line += lines(text);
-    i = src[j] === c ? j + 1 : j;
-  }
   while (i < src.length) {
     const c = src[i];
     if (c === "-" && src[i + 1] === "-") {
@@ -146,15 +138,16 @@ function tokenizeLua(src, keepKeys = false) {
       line += lines(src.slice(i, end));
       i = end;
     } else if (c === '"' || c === "'") {
-      readQuoted(c);
+      let j = i + 1;
+      while (j < src.length && src[j] !== c && src[j] !== "\n") j += src[j] === "\\" ? 2 : 1;
+      strings.push({ line, text: src.slice(i + 1, j) });
+      code += c + blank(src.slice(i + 1, j)) + (src[j] === c ? c : "");
+      i = src[j] === c ? j + 1 : j;
     } else if (c === "[" && longClose(i)) {
       const long = longClose(i);
       const close = src.indexOf(long.close, i + long.open);
       const end = close === -1 ? src.length : close + long.close.length;
-      strings.push({
-        line,
-        text: src.slice(i + long.open, close === -1 ? src.length : close),
-      });
+      strings.push({ line, text: src.slice(i + long.open, close === -1 ? src.length : close) });
       code += blank(src.slice(i, end));
       line += lines(src.slice(i, end));
       i = end;
@@ -249,32 +242,59 @@ const PORT_FIX =
 function sourceBypass(name, tail) {
   if (/^ns\.SourceAdapters\b/.test(name)) return true;
   if (/^ns\.Sources\.byId\b/.test(name)) return !/^\s*\[\w+\]\s*then\b/.test(tail);
-  if (/^(TauracleData|TauracleQuestieDB)\b/.test(name)) return true;
   return name.endsWith(".Global") && /^\s*\(\s*["'](TauracleData|TauracleQuestieDB)["']/.test(tail);
+}
+
+function luaReads(src) {
+  const names = [];
+  const members = new Map();
+  luaparse.parse(src, {
+    luaVersion: "5.1",
+    scope: true,
+    locations: true,
+    ranges: true,
+    comments: false,
+    onCreateNode(node) {
+      if (node.type === "Identifier") names.push(node);
+      if (node.type === "MemberExpression") members.set(node.base, [node.identifier.name, node]);
+      if (node.type === "IndexExpression" && node.index.type === "StringLiteral") {
+        members.set(node.base, [node.index.raw.slice(1, -1), node]);
+      }
+    },
+  });
+  return names
+    .filter((root) => root.isLocal !== undefined)
+    .map((root) => {
+      let name = root.name;
+      let end = root;
+      while (members.has(end)) {
+        const [key, next] = members.get(end);
+        name += "." + key;
+        end = next;
+      }
+      return { name, root, tail: src.slice(end.range[1]) };
+    });
+}
+
+function boundaryFix({ name, root, tail }, feature, globals) {
+  if (!root.isLocal) {
+    const global = name.replace(/^_G\./, "");
+    if (globals.has(global) || /^C_\w+\b/.test(global)) return CLIENT_FIX;
+    if (feature && /^(TauracleData|TauracleQuestieDB)\b/.test(global)) return PORT_FIX;
+  }
+  if (!feature) return null;
+  if (/^ns\.SettingsAdapters\b/.test(name))
+    return "Use ns.Settings:Get instead of the settings adapter.";
+  return sourceBypass(name, tail) ? PORT_FIX : null;
 }
 
 function boundaryErrors(file, src, globals) {
   if (file.startsWith(CLIENT_API_DIR) || /^Tauracle\/(Vendor|Generated)\//.test(file)) return [];
   const feature = file.startsWith("Tauracle/Features/");
-  function boundaryFix(name, tail) {
-    if (globals.has(name) || /^C_\w+\b/.test(name)) return CLIENT_FIX;
-    if (!feature) return null;
-    if (/^ns\.SettingsAdapters\b/.test(name))
-      return "Use ns.Settings:Get instead of the settings adapter.";
-    return sourceBypass(name, tail) ? PORT_FIX : null;
-  }
-  const { code } = tokenizeLua(src, true);
-  const normalized = code.replace(/\[[ \t]*["'](\w+)["'][ \t]*\]/g, ".$1");
   const errors = [];
-  const path = /(?<![\w"'])(?<!(?<!\.)[.:]\s*)[a-zA-Z_]\w*(?:\s*[.:]\s*[a-zA-Z_]\w*)*/g;
-  for (const m of normalized.matchAll(path)) {
-    const name = m[0].replace(/\s/g, "").replaceAll(":", ".").replace(/^_G\./, "");
-    const tail = normalized.slice(m.index + m[0].length);
-    if (/^\s*=(?!=)/.test(tail)) continue;
-    const fix = boundaryFix(name, tail);
-    if (!fix) continue;
-    const line = normalized.slice(0, m.index).split("\n").length;
-    errors.push(`${file}:${line}: ${name}. ${fix}`);
+  for (const read of luaReads(src)) {
+    const fix = boundaryFix(read, feature, globals);
+    if (fix) errors.push(`${file}:${read.root.loc.start.line}: ${read.name}. ${fix}`);
   }
   return errors;
 }
