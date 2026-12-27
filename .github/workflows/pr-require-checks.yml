@@ -37,6 +37,8 @@ jobs:
           data/**
           tools/**
           tests/**
+          selene-std.yaml
+          tauracle.config.example.json
           package.json
           package-lock.json
           .github/workflows/pr-require-checks.yml
