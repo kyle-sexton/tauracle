@@ -4,8 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
-    - cron: "37 8 * * *"
+    - cron: "37 8 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -16,6 +17,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  detect-changes:
+    name: Detect Changes
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: melodic-software/ci-workflows/.github/workflows/pr-require-checks-detect-changes.yml@main
+    with:
+      filters: |
+        lua:
+          **/*.lua
+          selene-std.yaml
+          .stylua.toml
+          .luacheckrc
+          selene.toml
+          .github/workflows/pr-require-checks.yml
+        node:
+          addon/**
+          data/**
+          tools/**
+          tests/**
+          package.json
+          package-lock.json
+          .github/workflows/pr-require-checks.yml
+
   run-checks:
     name: Run Checks
     permissions:
@@ -25,15 +50,18 @@ jobs:
 
   pr-run-checks-lua:
     name: PR Run Checks Lua
+    needs: detect-changes
+    if: ${{ !cancelled() && !contains(needs.detect-changes.outputs.results, '"lua":"false"') }}
     permissions:
       contents: read
     uses: melodic-software/ci-workflows/.github/workflows/pr-run-checks-lua.yml@main
 
   test-node:
     name: Test Node
-    runs-on: ubuntu-24.04
+    needs: detect-changes
+    if: ${{ !cancelled() && !contains(needs.detect-changes.outputs.results, '"node":"false"') }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
-    cache-mode: none
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,8 +71,9 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
+          cache: npm
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run tests
         shell: bash
         run: npm test | tee "$RUNNER_TEMP/npm-test.log"
@@ -59,14 +88,23 @@ jobs:
     name: CI Status
     if: ${{ !cancelled() }}
     needs:
+      - detect-changes
       - run-checks
       - pr-run-checks-lua
       - test-node
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 3
     cache-mode: none
     steps:
       - name: Aggregate lane results
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
         with:
-          results: ${{ toJSON(needs) }}
+          options-json: |
+            {
+              "needs-status": ${{ toJSON(needs) }},
+              "scope-job": "detect-changes",
+              "scope-map": {
+                "pr-run-checks-lua": "lua",
+                "test-node": "node"
+              }
+            }
