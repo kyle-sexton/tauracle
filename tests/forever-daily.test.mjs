@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { dailySteps, meter, runDaily, STEP_TABLE } from "../tools/forever/daily.mjs";
+import { dailySteps, meter, runDaily } from "../tools/forever/daily.mjs";
 import { fixtureText } from "./jsonl-files.mjs";
 import { tempDir } from "./temp-dir.mjs";
 import { npcBody } from "./tooltip-sandbox.mjs";
@@ -143,6 +143,11 @@ function world(t) {
       log: (l) => lines.push(l),
     });
     const s = r.steps;
+    for (const [name, step] of Object.entries(s)) {
+      const report = lines.find((line) => line.startsWith(`step ${name} gate=`));
+      assert.match(report, / gate=(build|daily|weekly) cost=(free|credits|quota|local) /, name);
+      if (step.credits) assert.match(report, / cost=credits /, name);
+    }
     return {
       code: r.code,
       tooltips: s.tooltips.requests["nether.wowhead.com"] ?? 0,
@@ -294,13 +299,6 @@ test("consensus-all runs again once its last run is a week old", async (t) => {
     ran.push((await w.day()).ran.includes("consensus-all"));
   }
   assert.deepEqual(ran, [false, false, false, false, false, false, true]);
-});
-
-test("every step names its gate and cost class", () => {
-  for (const s of STEP_TABLE) {
-    assert.ok(["build", "daily", "weekly"].includes(s.gate), s.name);
-    assert.ok(["free", "credits", "quota", "local"].includes(s.costClass), s.name);
-  }
 });
 
 test("an addon and an open data file that cannot be read fail their steps and say so; the rest of the day is told", async (t) => {

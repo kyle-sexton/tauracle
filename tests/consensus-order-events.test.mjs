@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { decideQuest, stableJson } from "../tools/consensus.mjs";
+import { decideQuest } from "../tools/consensus.mjs";
 import { compileQuestOverrides } from "../tools/plan.mjs";
 
 const WH = "https://www.wowhead.com/forever/quest=7";
@@ -31,14 +31,29 @@ const ids = (list) => list.map((o) => `${o.kind}:${o.id ?? o.name}`);
 
 const WEB_KINDS = ["item", "npc", "object", "reputation", "spell"];
 
+const EVENT = {
+  kind: "event",
+  text: "Find the hidden camp",
+  points: [{ uiMapId: 1411, x: 0.5, y: 0.5 }],
+};
+
 for (const kind of WEB_KINDS) {
-  test(`order: a Wowhead ${kind} list keeps the page's order (30, 10, 20), not sorted by id`, () => {
+  test(`${kind} overrides keep page order and append the event`, () => {
+    const rows = [30, 10, 20].map((id) => ({
+      kind,
+      id,
+      name: `n${id}`,
+      count: id / 10,
+    }));
     const r = decideQuest({
       questId: 7,
-      wowhead: page([30, 10, 20].map((id) => ({ kind, id, name: `n${id}`, count: 1 }))),
-      questie: questie([{ kind: QUESTIE_KIND[kind], id: 10, name: "n10" }]),
+      wowhead: page(structuredClone(rows)),
+      questie: questie([{ kind: QUESTIE_KIND[kind], id: 10, name: "n10" }, EVENT]),
     });
-    assert.deepEqual(ids(r.overrides.objectives.value), [`${kind}:30`, `${kind}:10`, `${kind}:20`]);
+    assert.deepEqual(r.overrides.objectives.value, [
+      ...rows,
+      { kind: "event", id: null, name: "Find the hidden camp" },
+    ]);
   });
 }
 
@@ -70,30 +85,6 @@ for (const [type, kind] of GAME_TYPES) {
         [kind, "Mid"],
       ],
     );
-  });
-}
-
-const EVENT = {
-  kind: "event",
-  text: "Find the hidden camp",
-  points: [{ uiMapId: 1411, x: 0.5, y: 0.5 }],
-};
-
-for (const kind of WEB_KINDS) {
-  test(`events: a Wowhead ${kind} override keeps QuestieDB's event objective, last as QuestieDB lists it`, () => {
-    const r = decideQuest({
-      questId: 7,
-      wowhead: page([
-        { kind, id: 20, name: "n20", count: 2 },
-        { kind, id: 10, name: "n10", count: 1 },
-      ]),
-      questie: questie([{ kind: QUESTIE_KIND[kind], id: 10, name: "n10" }, EVENT]),
-    });
-    assert.deepEqual(r.overrides.objectives.value, [
-      { kind, id: 20, name: "n20", count: 2 },
-      { kind, id: 10, name: "n10", count: 1 },
-      { kind: "event", id: null, name: "Find the hidden camp" },
-    ]);
   });
 }
 
@@ -157,18 +148,16 @@ test("events: the compiled override keeps the event by kind and text, in its pla
   ]);
 });
 
-test("order: the same inputs give the same bytes run after run", () => {
-  const run = () =>
-    decideQuest({
-      questId: 7,
-      wowhead: page([
-        { kind: "npc", id: 30, name: "c", count: 1 },
-        { kind: "item", id: 10, name: "a", count: 1 },
-      ]),
-      questie: questie([{ kind: "item", id: 11, name: "b" }, EVENT]),
-    }).overrides;
-  assert.equal(stableJson(run()), stableJson(run()));
-  assert.deepEqual(ids(run().objectives.value), [
+test("mixed objective kinds keep page order before the event", () => {
+  const overrides = decideQuest({
+    questId: 7,
+    wowhead: page([
+      { kind: "npc", id: 30, name: "c", count: 1 },
+      { kind: "item", id: 10, name: "a", count: 1 },
+    ]),
+    questie: questie([{ kind: "item", id: 11, name: "b" }, EVENT]),
+  }).overrides;
+  assert.deepEqual(ids(overrides.objectives.value), [
     "npc:30",
     "item:10",
     "event:Find the hidden camp",

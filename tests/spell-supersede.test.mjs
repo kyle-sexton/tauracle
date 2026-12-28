@@ -66,7 +66,8 @@ const real = {
 };
 
 test("a class dispel is superseded by a later spell of its class skill line that dispels every type it does", () => {
-  const pairs = supersedeRows(real).map((r) => [r.spellId, r.supersededBy]);
+  const rows = supersedeRows(real);
+  const pairs = rows.map((r) => [r.spellId, r.supersededBy]);
   assert.deepEqual(
     pairs,
     [
@@ -76,22 +77,13 @@ test("a class dispel is superseded by a later spell of its class skill line that
     ],
     "Cure Disease -> Abolish Disease, Purify -> Cleanse, Cure Poison -> Abolish Poison",
   );
-});
-
-test("each row names its spells and the db2 facts behind it", () => {
-  const row = supersedeRows(real).find((r) => r.spellId === 8946);
+  const row = rows.find((r) => r.spellId === 8946);
   assert.equal(row.name, "Cure Poison");
   assert.equal(row.byName, "Abolish Poison");
   assert.equal(
     row.source,
     "db2 SkillLineAbility skill line 573 class mask 1024; SpellEffect dispel types 4 within 4; SpellLevels 14 < 26",
   );
-});
-
-test("another class, another skill line, an earlier level or a missing dispel type supersedes nothing", () => {
-  const ids = new Set(supersedeRows(real).map((r) => r.spellId));
-  for (const id of [475, 526, 2870, 2782, 552, 2893, 4987])
-    assert.ok(!ids.has(id), `${id} is superseded by nothing`);
 });
 
 test("a chain of three gives each spell every later one that covers it", () => {

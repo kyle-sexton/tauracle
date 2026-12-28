@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { test } from "node:test";
 
 import { addonRoot, loadConfig } from "../tools/config.mjs";
@@ -48,13 +48,26 @@ test("a QuestieDB that does not load leaves no temporary folder behind", async (
   const root = tempDir(t, "parity-load-");
   const temp = join(root, "temp");
   mkdirSync(temp);
-  writeFileSync(join(root, "Zones.lua"), "");
-  const before = { ...process.env };
-  t.after(() => Object.assign(process.env, { TMPDIR: "", TEMP: "", ...before }));
-  Object.assign(process.env, { TMPDIR: temp, TEMP: temp });
-  await assert.rejects(
-    questParity({ addonsDir: join(root, "AddOns"), zones: join(root, "Zones.lua") }),
-    { code: "ENOENT" },
-  );
-  assert.deepEqual(readdirSync(temp), []);
+  mkdirSync(join(temp, "fixture-keep"));
+  for (const key of ["TMPDIR", "TEMP", "TMP"]) {
+    const before = process.env[key];
+    t.after(() => {
+      if (before === undefined) delete process.env[key];
+      else process.env[key] = before;
+    });
+    process.env[key] = temp;
+  }
+  await t.test("the failed load leaves the input fixture intact", async (child) => {
+    const fixture = tempDir(child, "fixture-");
+    writeFileSync(join(fixture, "Zones.lua"), "");
+    await assert.rejects(
+      questParity({
+        addonsDir: join(fixture, "AddOns"),
+        zones: join(fixture, "Zones.lua"),
+      }),
+      { code: "ENOENT" },
+    );
+    assert.deepEqual(new Set(readdirSync(temp)), new Set(["fixture-keep", basename(fixture)]));
+  });
+  assert.deepEqual(readdirSync(temp), ["fixture-keep"]);
 });

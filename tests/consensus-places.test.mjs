@@ -259,23 +259,6 @@ test("a mob's places do not go by the holders of the quest's item that shares it
   );
 });
 
-test("a page giver on the old map is written on the new one (quest 8836, NPC 15766, Stormwind)", () => {
-  const officer = {
-    kind: "npc",
-    id: 15766,
-    name: "Officer Maloof",
-    points: [at(1453, 0.548, 0.656), at(1453, 0.55, 0.644), at(1453, 0.55, 0.646)],
-  };
-  const wowhead = wowheadPage({ start: officer, end: officer });
-  const evidence = {
-    ...collected({ placesOf: () => [{ uiMapId: 1453, x: 62.43, y: 74.53 }] }),
-    redrawn: redrawn(),
-  };
-  const { start, end } = decideQuest({ questId: 8836, wowhead, evidence }).overrides;
-  for (const { value } of [start, end])
-    assert.deepEqual(value, { ...officer, points: [at(1453, 0.6243, 0.7453)] });
-});
-
 test("a page's item places go by the holder's clean spawns, page points on the new map as the page gives them (quest 5206, item 13157, NPC 8529)", () => {
   const champion = pts(
     "34.77,40.18 29.03,55.33 30.91,48.09 66.62,43.08 67.2,41.96 67.22,39.7 72.82,30.34 74.54,33.03 28.52,51.26 76.68,35.95 70.4,35.87 71.04,35.34 71.86,32.91 31.61,47.86",

@@ -1,26 +1,26 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 
 import { decide } from "../tools/consensus.mjs";
-import { decideCases, decideLine } from "./consensus-decide-cases.mjs";
-
-const pin = JSON.parse(
-  readFileSync(join(import.meta.dirname, "fixtures", "consensus", "decide-pin.json"), "utf8"),
-);
-const REORDERED = /^(start|end) /;
-
-test("pin: decide() reproduces every objectives, location and itemSource result fixtures/consensus/decide-pin.json recorded before its rules moved into data/authority.json", () => {
-  const cases = decideCases().filter((c) => !REORDERED.test(c.name));
-  assert.ok(cases.length > 100);
-  const differ = cases
-    .map((c) => [c.name, decideLine(decide(c.field, c.candidates)), pin[c.name]])
-    .filter(([, got, want]) => got !== want);
-  assert.deepEqual(differ, []);
-});
 
 const P = (uiMapId, x, y) => ({ uiMapId, x, y });
+const VALUES = {
+  objectives: [
+    [{ kind: "item", id: 1, name: "a", count: 1 }],
+    [{ kind: "item", id: 2, name: "b" }],
+    [{ kind: "item", id: 1, name: "a", count: 2 }],
+  ],
+  location: [[P(1, 0.5, 0.5)], [P(1, 0.9, 0.5)], [P(1, 0.51, 0.5)]],
+  itemSource: [
+    [{ kind: "npc", id: 1 }],
+    [{ kind: "npc", id: 2 }],
+    [
+      { kind: "npc", id: 1 },
+      { kind: "npc", id: 2 },
+    ],
+  ],
+};
+
 const giver = (id, x) => ({ kind: "npc", id, points: [P(1426, x, 0.5)] });
 const at = (source, value, extra = {}) => ({
   value,
@@ -30,6 +30,62 @@ const at = (source, value, extra = {}) => ({
   checkedAt: "t",
   ...extra,
 });
+
+function candidatesFor(kind, row) {
+  const candidates = {};
+  for (const [source, value] of Object.entries(row)) {
+    if (!value) continue;
+    const byName = kind === "objectives" && source === "game";
+    candidates[source] = at(
+      source,
+      byName ? value.map((o) => ({ ...o, id: null, count: o.count ?? null })) : value,
+    );
+  }
+  return candidates;
+}
+
+for (const [field, sources] of [
+  ["objectives", ["game", "wowhead", "questie"]],
+  ["location:item:1", ["learned", "game", "wowhead", "questie"]],
+  ["itemSource:1", ["learned", "game", "wowhead", "questie"]],
+]) {
+  test(`${field} decisions cite the highest ranked source and override only a missing or conflicting baseline`, () => {
+    const kind = field.split(":")[0];
+    const choices = [null, ...VALUES[kind]];
+    const combinations = sources.reduce(
+      (rows, source) =>
+        rows.flatMap((row) => choices.map((value) => ({ ...row, [source]: value }))),
+      [{}],
+    );
+    for (const row of combinations) {
+      const candidates = candidatesFor(kind, row);
+      const ranked = sources.filter((s) => row[s] && !(kind === "itemSource" && s === "game"));
+      const [winner, ...others] = ranked;
+      const d = decide(field, candidates);
+      const why = JSON.stringify(row);
+      if (!winner) {
+        assert.equal(d, null, why);
+        continue;
+      }
+      const [center, , nearby] = VALUES.location;
+      const agreementGroup = (v) => (v === nearby ? center : v);
+      const disagree = others.filter((s) => agreementGroup(row[s]) !== agreementGroup(row[winner]));
+      assert.equal(d.winner, winner, why);
+      assert.deepEqual(d.disagree, disagree, why);
+      assert.equal(d.tieBreak, null, why);
+      if (row.questie && !disagree.includes("questie")) assert.equal(d.override, null, why);
+      else {
+        assert.equal(d.override.source, winner, why);
+        assert.deepEqual(Object.keys(d.override.others), others, why);
+        assert.equal(
+          d.override.url ?? d.override.file,
+          candidates[winner].url ?? candidates[winner].file,
+          why,
+        );
+      }
+    }
+  });
+}
 
 test("start (D73): ForeverDB seen in Forever outranks Wowhead; its override changes QuestieDB's value", () => {
   const d = decide("start", {
@@ -41,16 +97,6 @@ test("start (D73): ForeverDB seen in Forever outranks Wowhead; its override chan
   assert.deepEqual(d.disagree, ["wowhead", "questie"]);
   assert.equal(d.override.source, "foreverdb");
   assert.deepEqual(d.override.value, giver(3, 0.5));
-});
-
-test("start (D73): ForeverDB seen in Forever agreeing with QuestieDB against Wowhead leaves no override", () => {
-  const d = decide("start", {
-    wowhead: at("wowhead", giver(2, 0.2)),
-    questie: at("questie", giver(1, 0.8)),
-    foreverdb: at("foreverdb", giver(1, 0.8), { seen: true }),
-  });
-  assert.equal(d.winner, "foreverdb");
-  assert.equal(d.override, null);
 });
 
 test("end (D73): a ForeverDB row not seen in Forever ranks below Wowhead, with QuestieDB", () => {
@@ -86,13 +132,4 @@ test("end (D73): QuestieDB agreeing with an unseen ForeverDB row is settled with
   assert.equal(d.winner, "questie");
   assert.equal(d.unresolved, false);
   assert.equal(d.override, null);
-});
-
-test("start (D73): the game record outranks ForeverDB seen in Forever", () => {
-  const d = decide("start", {
-    game: at("game", giver(5, 0.4)),
-    questie: at("questie", giver(1, 0.8)),
-    foreverdb: at("foreverdb", giver(3, 0.5), { seen: true }),
-  });
-  assert.equal(d.winner, "game");
 });

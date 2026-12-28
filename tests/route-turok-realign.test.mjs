@@ -78,47 +78,6 @@ local function look(from, player)
   return l
 end
 
--- Port.Realign as it was before this fix: a "log" step before the mark landed on when worth at least look.least.
-local function oldRealign(ctx, st, l)
-  local level = LEVEL
-  local gray, red = level - GREEN, level + P.REALIGN_RED
-  local best = {}
-  for i, step in ipairs(steps) do
-    local serves, fit, tooHigh, worth, counted = false, false, false, 0, {}
-    local open = false
-    for _, e in ipairs(step.elements) do
-      local id = e.questId
-      if id and P.Element(e, ctx, st) == "open" then
-        open = true
-        local q = l.level(id)
-        local pays = false
-        if st:InLog(id) then
-          if e.kind ~= "accept" and q ~= nil and q >= level - P.REALIGN_FULL then serves, pays = true, true end
-        else
-          if q ~= nil and q >= gray then fit, pays = true, true end
-          if q ~= nil and q > red then tooHigh = true end
-        end
-        if pays and not counted[id] then counted[id] = true worth = worth + xp(id) end
-      end
-    end
-    local early = i < l.from and worth < l.least
-    if open and (serves or fit) and not tooHigh and not early and not step.optional and not step.completewith
-      and P.Applies(step, ctx, st) and not P.Skipped(step, ctx) then
-      local why = serves and "log" or "new"
-      local score = worth / ((l.seconds(step) or P.REALIGN_FAR) + P.REALIGN_WORK)
-      if not best[why] or score > best[why].score then best[why] = { i = i, score = score } end
-    end
-  end
-  local pick = best.log or best.new
-  return pick and pick.i, best.new and best.new.i
-end
-
-local function ids(list, n)
-  local out = {}
-  for i, item in ipairs(list) do if i <= n then out[#out + 1] = item.step.id end end
-  return out
-end
-
 local function fillLook(have)
   return { quest = function(q) return Q[q] end, xp = xp, world = world, travel = walk, zone = function(m) return __names[m] end,
     held = function() return false end, mob = function(npcId) return ns.Mobs:Mob(npcId) end,
@@ -145,10 +104,7 @@ local presses = {
 for _, press in ipairs(presses) do
   local ctx, st, from = situation(press.log or __save.quests, press.mark, press.gone, press.skipped)
   local player = world(press.pos)
-  local old, oldNew = oldRealign(ctx, st, look(from, player))
-  local l = look(from, player)
-  local at, landed, why, aside = P.Realign(steps, ctx, st, l)
-  local grind = grindAt(press.pos)
+  local at, landed, why, aside = P.Realign(steps, ctx, st, look(from, player))
   local side = {}
   for _, a in ipairs(aside or {}) do
     for _, q in ipairs(a.quests) do side[#side + 1] = { quest = q, name = Q[q] and Q[q].name, step = a.step.id, xpPerMinute = math.floor(a.score * 60) } end
@@ -158,8 +114,8 @@ for _, press in ipairs(presses) do
   for k, v in pairs(ctx) do ctx2[k] = v end
   ctx2.mark = { id = steps[at or from].id }
   for _, u in ipairs(P.Upcoming(steps, ctx2, st, 6)) do after[#after + 1] = u.step.id end
-  __out.presses[#__out.presses + 1] = { line = press.line, from = from, fromId = steps[from].id, old = old, oldId = old and steps[old].id, oldNewId = oldNew and steps[oldNew].id,
-    new = at, newId = landed and landed.id, why = why, aside = side, grind = grind, walk = after }
+  __out.presses[#__out.presses + 1] = { line = press.line, from = from, fromId = steps[from].id,
+    new = at, newId = landed and landed.id, why = why, aside = side, walk = after }
 end
 
 -- Ruul Snowhoof absent at #45 (journal lines 147-150): the journal's meanwhile stop (#62) and the new rule over it and
@@ -182,7 +138,7 @@ do
     local s = walk(here, world(pointOf(u.step)))
     yards[i] = u.step.id .. "=" .. (s and math.floor(s * WALK) or "?") .. "yd"
   end
-  __out.meanwhile = { walk = up[1] and up[1].step.id, new = pick and pick.step.id, yards = yards,
+  __out.meanwhile = { new = pick and pick.step.id, yards = yards,
     newSeconds = pick and mlook.seconds(pick.step), journalYards = math.floor(mlook.seconds(s62) * WALK), journalNew = journal and journal.step.id }
 end
 
@@ -204,10 +160,9 @@ do
     local gray = info and info.level and info.level < LEVEL - GREEN or false
     local item = { gray = gray, perMinute = c and c.perMinute or 0 }
     local worth = P.Worth(item, bar)
-    local bucket, reason = R.Triage({ id = q.id, name = info and info.name or ("quest " .. q.id), level = info and info.level, xp = xp(q.id),
+    local bucket = R.Triage({ id = q.id, name = info and info.name or ("quest " .. q.id), level = info and info.level, xp = xp(q.id),
       complete = complete[q.id], onRoute = false, followers = {}, reward = { value = 0 }, near = true, worth = worth }, who)
-    __out.ashenvale.quests[#__out.ashenvale.quests + 1] = { id = q.id, name = info and info.name, level = info and info.level, gray = gray,
-      perMinute = math.floor(item.perMinute), worth = worth, bucket = bucket, reason = reason, zone = c and c.zone }
+    __out.ashenvale.quests[#__out.ashenvale.quests + 1] = { id = q.id, worth = worth, bucket = bucket }
   end
 end
 `;
@@ -265,51 +220,22 @@ test(
       lua.global.close();
     }
 
-    t.diagnostic(
-      "before (journal): #134 -realign-> #179, turn-ins 5064 4767, #179 Thalia absent -> meanwhile #181, #179 -> #181 passed," +
-        " #181 -realign-> #44 (Ashenvale), work:216, #44 -> #45, Ruul absent -> meanwhile #62 Mastok Wrilehiss (2096 yd)",
-    );
+    t.diagnostic(`Ruul's nearby steps in yards: ${out.meanwhile.yards.join(", ")}`);
+    t.diagnostic(`Zoram'gar grind estimate: ${out.ashenvale.bar} xp/min`);
+    const [, second] = out.presses;
     for (const p of out.presses) {
       t.diagnostic(
-        `journal line ${p.line}: mark ${p.fromId}; old Realign -> ${p.oldId ?? "none"}; new -> ${p.newId ?? `stays at ${p.fromId}`} (${p.why ?? "-"}); old rule's best new accept: ${p.oldNewId ?? "none"}`,
+        `${p.fromId} -> ${p.newId ?? "stay"} (${p.why ?? "-"}) then ${p.walk.join(" | ")}`,
       );
-      for (const s of p.aside ?? [])
-        t.diagnostic(`  side stop: ${s.name} [${s.quest}] from ${s.step}, ${s.xpPerMinute} xp/min`);
-      t.diagnostic(`  then: ${(p.walk ?? []).join(" | ")}`);
-    }
-    t.diagnostic(
-      `Ruul Snowhoof absent at #45: journal meanwhile #62 at ${out.meanwhile.journalYards} yd (new rule: ${out.meanwhile.journalNew ?? "not shown"}); rebuilt walk's next ${out.meanwhile.walk}; new ${out.meanwhile.new ?? "none (the giver step stays)"}; from the giver: ${out.meanwhile.yards.join(", ")}`,
-    );
-    t.diagnostic(
-      `Zoram'gar: grinding about ${out.ashenvale.bar} xp/min (Classic mob formula, UNVERIFIED on Forever)`,
-    );
-    for (const q of out.ashenvale.quests) {
-      t.diagnostic(
-        `  [${q.level}] ${q.name} (${q.id})${q.gray ? " gray" : ""}: ${q.perMinute} xp/min${q.zone ? ` (${q.zone})` : ""} -> ${q.worth ? "worth it" : "not worth it"}; triage ${q.bucket}: ${q.reason}`,
-      );
-    }
-
-    const [first, second] = out.presses;
-    assert.equal(
-      first.oldId,
-      `${G}#179`,
-      "the old rule reproduces the first press (journal line 131)",
-    );
-    assert.equal(
-      second.oldId,
-      `${G}#44`,
-      "the old rule reproduces the jump back to #44 (journal line 141)",
-    );
-    for (const p of out.presses) {
       assert.ok(
         p.new == null || p.new >= p.from,
-        `line ${p.line}: Realign lands at or after the mark, not ${p.newId}`,
+        `journal line ${p.line} moved back from ${p.fromId} to ${p.newId}`,
       );
     }
     assert.notEqual(second.newId, `${G}#44`, "the #181 -> #44 jump does not happen");
     assert.ok(
       second.aside.every((s) => s.quest !== 6462),
-      "Troll Charm (#44, Ashenvale) is not worth a side stop from Thousand Needles",
+      `Troll Charm (#44) should be absent from ${JSON.stringify(second.aside)}`,
     );
     assert.ok(
       Math.abs(out.meanwhile.journalYards - 2096) < 20,

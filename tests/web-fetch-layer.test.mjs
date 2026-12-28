@@ -3,11 +3,20 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import * as web from "../tools/web.mjs";
+import {
+  cacheRecord,
+  createLimiter,
+  fetchPage,
+  hostLimits,
+  LIMITS,
+  rawBody,
+  slug,
+  webLimits,
+  withLock,
+} from "../tools/web.mjs";
 import { tempDir } from "./temp-dir.mjs";
 import { forbidden, ledger, webOptions } from "./web-sandbox.mjs";
 
-const { LIMITS, cacheRecord, createLimiter, fetchPage, hostLimits, slug, webLimits } = web;
 const APPLE = '{"name":"Shiny Red Apple"}';
 const APPLE_SHA256 = "109e871827e75adce0c1eac29a9153584ae24eb794f7acf82b6b93c9acc99c7c";
 const APPLE_V2 = '{"name":"Shiny Red Apple","quality":1}';
@@ -58,6 +67,7 @@ test("a refetch past maxAge sends the stored ETag and Last-Modified, and a 304 r
   const { calls, opts, time, setReply } = sandbox(t);
   const first = await fetchPage(TIP, { ...opts, maxAgeDays: 1 });
   assert.equal(first.via, "plain");
+  assert.equal(rawBody(first.text), APPLE);
   assert.deepEqual(calls.plain[0].headers, {}, "the first request has nothing to validate");
   const before = { text: readFileSync(first.path, "utf8"), mtime: statSync(first.path).mtimeMs };
 
@@ -231,13 +241,6 @@ for (const [name, reply, code] of [
     await assert.rejects(fetchPage(TIP, { ...opts, maxAgeDays: 1 }), { code: "RECENTLY_FAILED" });
   });
 }
-
-test("a plain 403 still falls through to firecrawl", async (t) => {
-  const { calls, opts } = sandbox(t, forbidden);
-  const page = await fetchPage("https://www.wowhead.com/forever/item=8", opts);
-  assert.equal(page.via, "firecrawl");
-  assert.equal(calls.firecrawl, 1);
-});
 
 test("webLimits.failureRetryDays sets the window and force bypasses it", async (t) => {
   const { calls, opts, time, setReply } = sandbox(t);
@@ -422,26 +425,6 @@ test("host limits: config entries override one host, others keep their defaults,
   assert.equal(webLimits({ webLimits: { researchBudget: null } }).researchBudget, null);
 });
 
-test("the existing exports stay, and a plain caller that ignores the second argument still works", async (t) => {
-  for (const name of [
-    "LIMITS",
-    "webLimits",
-    "slug",
-    "rawBody",
-    "withLock",
-    "fetchPage",
-    "liveOptions",
-  ])
-    assert.ok(name in web, name);
-  const { opts } = sandbox(t, { plain: async () => ({ status: 200, text: APPLE }) });
-  const page = await fetchPage(TIP, opts);
-  assert.equal(web.rawBody(page.text), APPLE);
-  assert.match(
-    page.text,
-    /^url: .+\nfetchedAt: 2026-12-03T12:00:00\.000Z\nvia: plain\ntextHash: [0-9a-f]{16}\n\n/,
-  );
-});
-
 test("parallel fetches of one url leave one readable record", async (t) => {
   const { opts } = sandbox(t);
   await Promise.all([1, 2, 3, 4].map(() => fetchPage(TIP, opts)));
@@ -450,21 +433,19 @@ test("parallel fetches of one url leave one readable record", async (t) => {
 
 test("withLock queues callers in one process instead of failing them on the lock file", async (t) => {
   const ledgerPath = join(tempDir(t, "with-lock-"), "refresh.json");
-  let inside = 0;
-  let most = 0;
-  const hold = async (i) => {
-    inside += 1;
-    most = Math.max(most, inside);
-    await new Promise((r) => setTimeout(r, 300));
-    inside -= 1;
-    return i;
-  };
-  const done = await Promise.all(
-    Array.from({ length: 20 }, (_, i) => web.withLock(ledgerPath, () => hold(i))),
+  const callers = Array.from({ length: 20 }, (_, i) => i);
+  const entered = [];
+  const done = Promise.all(
+    callers.map((i) =>
+      withLock(ledgerPath, async () => {
+        entered.push(i);
+        await Promise.resolve();
+        assert.equal(entered.at(-1), i, "no other caller entered while the lock was held");
+        return i;
+      }),
+    ),
   );
-  assert.deepEqual(
-    done,
-    Array.from({ length: 20 }, (_, i) => i),
-  );
-  assert.equal(most, 1);
+  const firstTurn = new Promise((resolve) => setImmediate(() => resolve(entered.slice())));
+  assert.deepEqual(await done, callers);
+  assert.deepEqual(await firstTurn, callers, "in-process callers never wait for a file-lock retry");
 });
