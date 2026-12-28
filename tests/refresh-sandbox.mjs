@@ -79,6 +79,7 @@ const QUESTS = "data/overrides/quests.json";
 const SPELLS = "data/spell-supersede.json";
 const KNOWN_DIR = "tests/fixtures/route-audit";
 const KNOWN = `${KNOWN_DIR}/Alliance.known.json`;
+const KNOWN_LISTS = `${KNOWN_DIR}/Horde.known.json ${KNOWN}`;
 const SNAPSHOT_STATUS = "git status --porcelain -z --untracked-files=all --no-renames";
 const BETWEEN = "git diff --raw -z --no-abbrev --no-renames abc1234 abc1234 --";
 const [NO_BLOB, OLD_BLOB, NEW_BLOB] = ["0", "1", "2"].map((digit) => digit.repeat(40));
@@ -91,7 +92,7 @@ const changedOutputs = (deleted, written = []) => {
   return {
     [SNAPSHOT_STATUS]: listed.map(([state, file]) => ` ${state} ${file}\0`).join(""),
     [`${SNAPSHOT_STATUS} --ignored`]: "",
-    [`${SNAPSHOT_STATUS} -- ${KNOWN_DIR}`]: "",
+    [`${SNAPSHOT_STATUS} -- ${KNOWN_LISTS}`]: "",
     [BETWEEN]: listed.map(([state, file]) => `:100644 ${raw[state]} ${state}\0${file}\0`).join(""),
     "git@outputs hash-object": hashed,
     "git@data hash-object": hashed,
@@ -118,8 +119,8 @@ const snapshotSteps = (scope) => [
   `${SNAPSHOT_STATUS} -- ${scope}`,
   `git ls-files --stage -z -- ${scope}`,
 ];
-const KNOWN_SNAPSHOT = snapshotSteps(KNOWN_DIR);
-const withKnown = (paths) => `${paths} ${KNOWN_DIR}`;
+const KNOWN_SNAPSHOT = snapshotSteps(KNOWN_LISTS);
+const withKnown = (paths) => `${paths} ${KNOWN_LISTS}`;
 export const withoutKnownSnapshot = (steps) => {
   const at = steps.findIndex((_step, i) => KNOWN_SNAPSHOT.every((s, j) => s === steps[i + j]));
   return at < 0
@@ -159,4 +160,16 @@ export const heldSteps = ({ npm = "npm test", ...lane }) => [
   ...carriedSteps(lane),
   "git read-tree -m -u abc1234 abc1234",
   `git worktree remove ${lane.worktree}`,
+];
+
+export const movedSteps = (from, to) => [
+  "git rev-parse --git-path index",
+  "git symbolic-ref --short -q HEAD",
+  "git rev-parse HEAD",
+  "git rev-parse -q --verify MERGE_HEAD",
+  "git update-index -q --refresh",
+  `git read-tree -m -u -n ${from} ${to}`,
+  `git update-ref refs/heads/main ${to} ${from}`,
+  "git symbolic-ref --short -q HEAD",
+  `git read-tree -m -u ${from} ${to}`,
 ];

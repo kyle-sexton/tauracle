@@ -62,10 +62,12 @@ export function worktreeOutputs({
   halt,
   heldBranches,
   knownDir,
+  knownLists,
 }) {
   const git = (args) => gitIn(repo, args);
   const WORK_REF = `refs/heads/${workBranch}`;
   const namesOf = (paths) => paths.join(" and ");
+  const generatedIn = (paths) => paths.flatMap((path) => (path === knownDir ? knownLists : [path]));
 
   const refuse = (step, why, r) => {
     log(step, `failed: ${why}`);
@@ -80,10 +82,12 @@ export function worktreeOutputs({
 
   const changesIn = async (cwd, paths, ...flags) => {
     const status = ["status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"];
-    return listed(await gitOrThrow(cwd, [...status, ...flags, "--", ...paths])).map((entry) => ({
-      state: entry.slice(0, 2),
-      path: entry.slice(3),
-    }));
+    return listed(await gitOrThrow(cwd, [...status, ...flags, "--", ...generatedIn(paths)])).map(
+      (entry) => ({
+        state: entry.slice(0, 2),
+        path: entry.slice(3),
+      }),
+    );
   };
 
   const contentsOf = async (paths, changes) => {
@@ -97,7 +101,8 @@ export function worktreeOutputs({
     const inPart = changes.find((c) => STAGED_IN_PART.test(c.state));
     if (inPart) throw new Error(`${inPart.path} is staged, yet differs from the file here`);
     const files = new Map(changes.map(({ path }) => [path, readPlainFile(repo, path)]));
-    const staged = listed(await gitOrThrow(repo, ["ls-files", "--stage", "-z", "--", ...paths]));
+    const list = ["ls-files", "--stage", "-z", "--", ...generatedIn(paths)];
+    const staged = listed(await gitOrThrow(repo, list));
     return { files, index: new Map(staged.map((entry) => [pathOf(entry), entry])) };
   };
 
@@ -216,7 +221,11 @@ export function worktreeOutputs({
       const why = await changedSince(start);
       if (why) return refusal(why);
       const locked = (args) => gitIn(repo, args, env);
-      const set = await locked(["restore", `--source=${tree}`, "--staged", "--", ...start.paths]);
+      const changed = [...start.files.keys()];
+      const places = start.paths.flatMap((place) =>
+        place === knownDir ? changed.filter((path) => isIn(path, place)) : [place],
+      );
+      const set = await locked(["restore", `--source=${tree}`, "--staged", "--", ...places]);
       if (set.code) return set;
       await locked(["update-index", "-q", "--refresh"]);
       return change(locked);

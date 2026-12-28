@@ -218,6 +218,13 @@ const SYSTEM_NAMES = new Set(
     "NUMBER_OF_PROCESSORS",
     "OS",
     "LANG",
+    "LC_ALL",
+    "LC_COLLATE",
+    "LC_CTYPE",
+    "LC_MESSAGES",
+    "LC_MONETARY",
+    "LC_NUMERIC",
+    "LC_TIME",
     "TZ",
     "TERM",
     "NO_COLOR",
@@ -225,12 +232,9 @@ const SYSTEM_NAMES = new Set(
     "CI",
   ].map((name) => name.toUpperCase()),
 );
-const LOCALE = /^LC_/i;
 
 export function untrustedEnv(env = process.env) {
-  const kept = Object.entries(env).filter(
-    ([k]) => SYSTEM_NAMES.has(k.toUpperCase()) || LOCALE.test(k),
-  );
+  const kept = Object.entries(env).filter(([k]) => SYSTEM_NAMES.has(k.toUpperCase()));
   return { ...Object.fromEntries(kept), ...NO_PROMPTS, ...NO_LOGIN };
 }
 

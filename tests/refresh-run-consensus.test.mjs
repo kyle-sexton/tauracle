@@ -9,6 +9,7 @@ import {
   committedSteps,
   exactly,
   INDEX,
+  movedSteps,
   pick,
   QUESTS_CHANGED,
   refreshCheckout,
@@ -24,6 +25,7 @@ function sandbox(t, { quests = true, out = {}, fail = {} } = {}) {
   const calls = [];
   const outs = {
     "git rev-parse": "abc1234\n",
+    "git rev-parse -q --verify MERGE_HEAD": "",
     "git rev-parse --git-path index": INDEX,
     "git symbolic-ref": "main\n",
     "git branch --list": "",
@@ -80,8 +82,7 @@ const PUBLISH = [
   "git rev-parse -q --verify origin/main",
   "git rev-parse -q --verify abc1234^{tree}",
   "git rev-parse -q --verify abc1234^{tree}",
-  "git reset --soft abc1234",
-  "git rev-parse HEAD",
+  ...movedSteps("abc1234", "abc1234"),
 ];
 
 test("consensus runs as plain node after the build, with no claude, and unchanged overrides commit nothing", async (t) => {

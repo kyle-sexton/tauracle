@@ -387,7 +387,7 @@ export function mergeHolds(known, found) {
   return { known: [...new Set([...keep, ...added])].sort(byCodeUnit), added, removed };
 }
 
-const knownPath = (faction) => `tests/fixtures/route-audit/${faction}.known.json`;
+export const knownPath = (faction) => `tests/fixtures/route-audit/${faction}.known.json`;
 
 export const writeKnownLists = (root, lists) =>
   replacePlainFiles(

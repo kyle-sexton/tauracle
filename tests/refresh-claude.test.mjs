@@ -282,6 +282,12 @@ test("unreviewed code gets only the named variables of the system, in any case, 
     "ProgramFiles(x86)": "C:/x86",
     HOME: "/u",
     LC_ALL: "C.UTF-8",
+    LC_COLLATE: "C",
+    LC_CTYPE: "C.UTF-8",
+    LC_MESSAGES: "C",
+    LC_MONETARY: "C",
+    LC_NUMERIC: "C",
+    LC_TIME: "C",
     CI: "true",
   };
   assert.deepEqual(untrustedEnv({ ...kept, ...SECRETS, GH_TOKEN: "canary" }), {
@@ -296,6 +302,11 @@ test("unreviewed code gets only the named variables of the system, in any case, 
     GIT_CONFIG_KEY_1: "credential.https://github.com.helper",
     GIT_CONFIG_VALUE_1: "",
   });
+});
+
+test("a variable named like a locale, yet none, is not passed to unreviewed code", () => {
+  const env = untrustedEnv({ LC_SECRET_TOKEN: "canary", LC_CUSTOM: "canary", lc_other: "canary" });
+  assert.ok(!Object.values(env).includes("canary"), JSON.stringify(env));
 });
 
 test("a process run for unreviewed code sees none of this process's secrets", async (t) => {

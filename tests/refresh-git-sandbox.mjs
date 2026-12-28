@@ -207,7 +207,7 @@ function fakePrograms({ repo, liveDir, does, calls, github }) {
       compiled = false;
     },
     run: async (file, args, opts) => {
-      does.onRun?.(file, args, opts);
+      await does.onRun?.(file, args, opts);
       return (programs[file] ?? claude)(args, opts, opts.cwd === repo ? "" : "@lane ");
     },
   };
