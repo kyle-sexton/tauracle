@@ -118,6 +118,7 @@ function sandbox(t, options = {}) {
       "git branch --list": "",
       "git diff --name-only": `${SPEC.research}\n`,
       "git diff --raw": RAW([SPEC.research]),
+      "git diff --cached": "",
       "git@repair status": "",
       "git@outputs status": "",
       "git@data status": "",
@@ -269,7 +270,6 @@ const ADOPTED = [
 ];
 const LISTED = "git diff --raw -z --no-abbrev --no-renames origin/main...abc1234";
 const PUBLISH = [
-  TIP,
   "git fetch origin main",
   "git rev-list --count origin/main..abc1234",
   "git diff --name-only --no-renames origin/main abc1234",
@@ -278,13 +278,7 @@ const PUBLISH = [
   ...ADOPTED,
 ];
 const DROPPED = `git update-ref -d refs/heads/${BRANCH} abc1234`;
-const LANDED = (worktree) => [
-  "git rev-parse HEAD",
-  TIP,
-  ...PUBLISH,
-  `git worktree remove ${worktree}`,
-  DROPPED,
-];
+const LANDED = (worktree) => [TIP, ...PUBLISH, `git worktree remove ${worktree}`, DROPPED];
 const TESTED = (worktree) => [
   "git branch --list --format=%(refname:short) refresh/2026-12-04*",
   TIP,
@@ -629,8 +623,9 @@ test("failing tests after the merge move the branch back to the head before it, 
     "git rev-parse HEAD",
     "plan.mjs",
     "npm test main",
-    "git restore --source=HEAD --staged --worktree -- tests/fixtures/route-audit",
+    "git rev-parse HEAD",
     "git update-index -q --refresh",
+    "git diff --cached --name-only -z --no-renames",
     "git reset --keep abc1234",
     "git rev-parse HEAD",
     "plan.mjs",
@@ -875,7 +870,7 @@ test("a push refused on two runs moves the unpushed commits to refresh/<date>-pu
   assert.deepEqual(steps(calls), [
     TIP,
     TIP,
-    ...PUBLISH.slice(0, 5),
+    ...PUBLISH.slice(0, 4),
     PUSHED,
     "git rev-parse HEAD",
     "git fetch origin main",

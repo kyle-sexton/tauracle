@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { runProcess } from "../tools/process.mjs";
 import {
   claudeArgs,
   claudeEnv,
@@ -15,6 +16,7 @@ import {
   researchReport,
   reviewArgs,
   reviewVerdict,
+  untrustedEnv,
   withoutPageText,
 } from "../tools/refresh-claude.mjs";
 import { clockContext, RESEARCH_COMMANDS, researchCommand } from "../tools/refresh-guard.mjs";
@@ -258,6 +260,61 @@ test("a session gets no secret of this process and no GitHub login, and keeps cl
     "the last credential helper is the empty one, which clears the others",
   );
   assert.equal(env.GH_TOKEN, "none");
+});
+
+const SECRETS = {
+  GITHUB_TOKEN: "canary",
+  ANTHROPIC_API_KEY: "canary",
+  CLAUDE_CODE_OAUTH_TOKEN: "canary",
+  AWS_SECRET_ACCESS_KEY: "canary",
+  SSH_AUTH_SOCK: "canary",
+  TAURACLE_RUN_LOCK: "canary",
+  NODE_OPTIONS: "--title=canary",
+  NPM_CONFIG_USERCONFIG: "canary",
+  npm_config__auth: "canary",
+  TAUR_TEST_PLAIN_NAME: "canary",
+};
+
+test("unreviewed code gets only the named variables of the system, in any case, and no login", () => {
+  const kept = {
+    Path: "C:/bin",
+    SYSTEMROOT: "C:/Windows",
+    "ProgramFiles(x86)": "C:/x86",
+    HOME: "/u",
+    LC_ALL: "C.UTF-8",
+    CI: "true",
+  };
+  assert.deepEqual(untrustedEnv({ ...kept, ...SECRETS, GH_TOKEN: "canary" }), {
+    ...kept,
+    GIT_TERMINAL_PROMPT: "0",
+    GCM_INTERACTIVE: "never",
+    GH_PROMPT_DISABLED: "1",
+    GH_TOKEN: "none",
+    GIT_CONFIG_COUNT: "2",
+    GIT_CONFIG_KEY_0: "credential.helper",
+    GIT_CONFIG_VALUE_0: "",
+    GIT_CONFIG_KEY_1: "credential.https://github.com.helper",
+    GIT_CONFIG_VALUE_1: "",
+  });
+});
+
+test("a process run for unreviewed code sees none of this process's secrets", async (t) => {
+  const before = { ...process.env };
+  t.after(() => {
+    for (const key of Object.keys(SECRETS))
+      if (key in before) process.env[key] = before[key];
+      else delete process.env[key];
+  });
+  Object.assign(process.env, SECRETS);
+  const print = ["-e", "console.log(JSON.stringify(process.env))"];
+  const r = await runProcess(process.execPath, print, { env: untrustedEnv() });
+  assert.equal(r.code, 0, r.stderr);
+  const seen = JSON.parse(r.stdout);
+  assert.deepEqual(
+    Object.keys(SECRETS).filter((key) => key in seen),
+    [],
+  );
+  assert.equal(seen.GH_TOKEN, "none");
 });
 
 const said = (text) =>

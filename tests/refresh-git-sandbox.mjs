@@ -206,8 +206,10 @@ function fakePrograms({ repo, liveDir, does, calls, github }) {
       calls.length = 0;
       compiled = false;
     },
-    run: async (file, args, opts) =>
-      (programs[file] ?? claude)(args, opts, opts.cwd === repo ? "" : "@lane "),
+    run: async (file, args, opts) => {
+      does.onRun?.(file, args, opts);
+      return (programs[file] ?? claude)(args, opts, opts.cwd === repo ? "" : "@lane ");
+    },
   };
 }
 
