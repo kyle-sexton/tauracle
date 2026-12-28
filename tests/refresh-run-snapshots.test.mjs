@@ -110,7 +110,7 @@ for (const [name, does, branch, step] of bothWays) {
 
   test(`${name} outputs with line ends git converts still count as the same content`, async (t) => {
     const c = await guarded(t, { ...does }, { ".gitattributes": "* text=auto eol=lf\n" });
-    write(`${c.repo}/${QUESTS}`, NEW_QUESTS.replace("\n", "\r\n"));
+    write(`${c.repo}/${QUESTS}`, NEW_QUESTS.replaceAll("\n", "\r\n"));
     const { log } = await c.night("2026-12-04");
     const [cwd, rev] = landedIn(c);
     assert.equal(await c.gitIn(cwd, "show", `${rev}:${QUESTS}`), NEW_QUESTS.trim(), log);
