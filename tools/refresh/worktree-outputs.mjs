@@ -2,7 +2,13 @@ import { basename, resolve } from "node:path";
 
 import { changeLockedIndex, refusal, withScratchIndex } from "./index-lock.mjs";
 import { holdsSinceHead } from "./known-holds.mjs";
-import { hasPlainFile, readPlainFile, removePlainFile, writePlainFile } from "./plain-files.mjs";
+import {
+  hasPlainFile,
+  readPlainFile,
+  removePlainFile,
+  sameBytes,
+  writePlainFile,
+} from "./plain-files.mjs";
 
 const UNMERGED = /^(?:U.|.U|AA|DD)$/;
 const STAGED_WHOLE = /^[^?!] $/;
@@ -18,7 +24,6 @@ export async function commitPaths(gitIn, cwd, paths, messages) {
     : gitIn(cwd, ["commit", ...messages.flatMap((m) => ["-m", m]), "--", ...paths]);
 }
 
-const sameBytes = (a, b) => (a && b ? a.equals(b) : a === b);
 const differing = (a, b, isSame) =>
   [...new Set([...a.keys(), ...b.keys()])].filter((path) => !isSame(a.get(path), b.get(path)));
 const changedPaths = (a, b) => [
@@ -342,12 +347,16 @@ export function worktreeOutputs({
     }
   };
 
-  const whyKnownStays = async () => {
+  const knownBefore = async () => {
+    let dirty;
     try {
-      const [changed] = await changesIn(repo, [knownDir]);
-      return changed ? `${changed.path} was changed here before the audit` : null;
-    } catch (error) {
-      return error.message;
+      const changes = await changesIn(repo, [knownDir]);
+      if (!changes.length) return {};
+      dirty = `${changes[0].path} was changed here before the audit`;
+      await contentsOf([knownDir], changes);
+      return { dirty };
+    } catch ({ message }) {
+      return { dirty: dirty ?? message, unsafe: message };
     }
   };
   const putKnownBack = async (why) => {
@@ -359,6 +368,10 @@ export function worktreeOutputs({
     log("audit", `failed: restore exit=${restored.code} puts back ${knownDir}`);
   };
 
+  const notCompared = (why) => ({
+    ...NO_HOLDS,
+    unread: `the known lists are not compared: ${why}`,
+  });
   const holdsIn = async ({ why, head, changes, files }) => {
     const known = changes?.filter(({ path }) => isIn(path, knownDir));
     if (known?.length === 0) return NO_HOLDS;
@@ -370,19 +383,25 @@ export function worktreeOutputs({
         fileHere: (path) => files.get(path),
       });
     } catch (error) {
-      return { ...NO_HOLDS, unread: `the known lists are not compared: ${error.message}` };
+      return notCompared(error.message);
     }
   };
 
   const withKnownHolds = async (paths, audit) => {
-    const why = audit ? await whyKnownStays() : null;
+    const { dirty, unsafe } = audit ? await knownBefore() : {};
+    const withKnown = [...new Set([...paths, knownDir])];
+    if (unsafe) {
+      await putKnownBack(dirty);
+      const holds = notCompared(`${unsafe}; the audit does not run on them`);
+      return { start: await snapshotOutputs(withKnown), holds };
+    }
     const broke = audit ? await audit() : null;
     if (broke) {
-      await putKnownBack(why);
+      await putKnownBack(dirty);
       const start = await snapshotOutputs(paths.filter((path) => path !== knownDir));
       return { start, holds: { ...NO_HOLDS, broke } };
     }
-    const start = await snapshotOutputs([...new Set([...paths, knownDir])]);
+    const start = await snapshotOutputs(withKnown);
     return { start, holds: await holdsIn(start) };
   };
 

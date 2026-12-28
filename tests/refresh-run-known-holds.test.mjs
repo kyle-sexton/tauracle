@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { byCodeUnit } from "../tools/order.mjs";
 import { HOLD_CHANGE_MAX } from "../tools/refresh-run.mjs";
+import { writeKnownLists } from "../tools/route-audit.mjs";
+import { failRename } from "./fail-rename.mjs";
 import { failing, held, KNOWN, knownList, OK, once } from "./refresh-git-sandbox.mjs";
 import { GUARD, guarded, HELD, QUESTS, quests, REFUSE_ALL } from "./refresh-guarded-checkout.mjs";
 import { write } from "./refresh-sandbox.mjs";
 
+const ALLIANCE = KNOWN.replace("Horde", "Alliance");
 const reviewsOf = (c) =>
   c.calls.filter((s) => s.startsWith("gh issue create") && s.includes("threat-hold-review"));
 
@@ -156,3 +160,87 @@ test("a failed audit leaves the known lists alone when git could not say whether
   assert.deepEqual(await knownHere(c), [knownList([]), mine], log);
   assert.match(log, / audit failed: \S+ is not put back: git status exit=128 /);
 });
+
+const alliance = async (c) => {
+  const path = `${c.repo}/${ALLIANCE}`;
+  return [
+    existsSync(path) && readFileSync(path, "utf8"),
+    await c.git("ls-files", "--stage", "--", ALLIANCE),
+    await c.git("status", "--porcelain", "--", ALLIANCE),
+  ];
+};
+const firstWrittenOnly = (repo) => () => {
+  write(`${repo()}/${ALLIANCE}`, knownList(held(3)));
+  return failing("audit");
+};
+const IN_HEAD = { [ALLIANCE]: knownList([]) };
+
+for (const [state, files, act] of [
+  ["MM", IN_HEAD, (path) => write(path, knownList(held(2)))],
+  ["AM", {}, (path) => write(path, knownList(held(2)))],
+  ["MD", IN_HEAD, (path) => rmSync(path)],
+])
+  test(`the audit does not run on known lists when one is staged in part (${state}), so a failed second write cannot take what is not staged`, async (t) => {
+    const c = await guarded(t, { audit: firstWrittenOnly(() => c.repo) }, files);
+    write(`${c.repo}/${ALLIANCE}`, knownList(held(1)));
+    await c.git("add", ALLIANCE);
+    act(`${c.repo}/${ALLIANCE}`);
+    const left = await alliance(c);
+    assert.equal(left[2], `${state} ${ALLIANCE}`);
+    const { code, log } = await c.night("2026-12-04");
+    assert.deepEqual([code, c.calls.includes("route-audit.mjs"), c.pulls], [1, false, []], log);
+    assert.deepEqual(await alliance(c), left, log);
+    assert.match(
+      log,
+      /Alliance\.known\.json is staged, yet differs from the file here; the audit /,
+    );
+  });
+
+test("the audit does not run on known lists when one replaced a list staged as deleted", async (t) => {
+  const c = await guarded(t, { audit: firstWrittenOnly(() => c.repo) }, IN_HEAD);
+  await c.git("rm", "-q", "--cached", ALLIANCE);
+  write(`${c.repo}/${ALLIANCE}`, knownList(held(2)));
+  const left = await alliance(c);
+  const { code, log } = await c.night("2026-12-04");
+  assert.deepEqual([code, c.calls.includes("route-audit.mjs")], [1, false], log);
+  assert.deepEqual(await alliance(c), left, log);
+});
+
+test("the audit does not run while git cannot say whether the known lists changed", async (t) => {
+  const c = await guarded(t, {
+    beforeGit: (line) => (readsKnown(line) ? UNREADABLE : undefined),
+    audit: firstWrittenOnly(() => c.repo),
+  });
+  const { code, log } = await c.night("2026-12-04");
+  assert.deepEqual([code, c.calls.includes("route-audit.mjs")], [1, false], log);
+  assert.ok(!existsSync(`${c.repo}/${ALLIANCE}`));
+});
+
+for (const [state, stage] of [
+  ["M", () => {}],
+  ["M ", (c) => c.git("add", ALLIANCE)],
+])
+  test(`a changed first known list (${stage.length ? "staged" : "not staged"}) keeps its bytes when the audit cannot write the second`, async (t) => {
+    const before = [ALLIANCE, KNOWN].map(() => knownList(held(1)));
+    const audit = () => {
+      const lists = ["Alliance", "Horde"].map((faction, i) => ({
+        faction,
+        was: Buffer.from(before[i]),
+        known: held(3),
+      }));
+      assert.throws(() => writeKnownLists(c.repo, lists), /EIO/);
+      return failing("audit");
+    };
+    const c = await guarded(t, { audit }, IN_HEAD);
+    write(`${c.repo}/${ALLIANCE}`, before[0]);
+    write(`${c.repo}/${KNOWN}`, before[1]);
+    await stage(c);
+    const left = await alliance(c);
+    assert.ok(left[2].startsWith(state));
+    failRename(t, join(c.repo, KNOWN));
+    const { code, log } = await c.night("2026-12-04");
+    assert.deepEqual([code, c.calls.includes("route-audit.mjs")], [1, true], log);
+    assert.deepEqual(await alliance(c), left, log);
+    assert.equal(readFileSync(`${c.repo}/${KNOWN}`, "utf8"), before[1]);
+    assert.equal(readdirSync(dirname(`${c.repo}/${KNOWN}`)).length, 2);
+  });

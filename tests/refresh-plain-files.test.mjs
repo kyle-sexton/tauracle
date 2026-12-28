@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { changeLockedIndex } from "../tools/refresh/index-lock.mjs";
@@ -8,8 +9,10 @@ import {
   hasPlainFile,
   readPlainFile,
   removePlainFile,
+  replacePlainFiles,
   writePlainFile,
 } from "../tools/refresh/plain-files.mjs";
+import { failRename } from "./fail-rename.mjs";
 import { write } from "./refresh-sandbox.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
@@ -51,6 +54,48 @@ test("a file is written whole into folders made for it, and no part file is left
   removePlainFile(root, "a/b/c.json");
   assert.deepEqual(readdirSync(`${root}/a/b`), []);
 });
+
+const twoFiles = (t) => {
+  const root = tempDir(t, "tauracle-plain-");
+  write(`${root}/a.json`, "a here");
+  write(`${root}/b.json`, "b here");
+  const changes = ["a", "b"].map((name) => ({
+    path: `${name}.json`,
+    was: Buffer.from(`${name} here`),
+    now: Buffer.from(`${name} new`),
+  }));
+  const left = () => readdirSync(root).map((name) => `${name}: ${text(`${root}/${name}`)}`);
+  return { root, changes, left };
+};
+
+test("files replaced together all change, one that was missing is made, and no part file is left", (t) => {
+  const { root, changes, left } = twoFiles(t);
+  replacePlainFiles(root, [...changes, { path: "c.json", was: null, now: Buffer.from("c new") }]);
+  assert.deepEqual(left(), ["a.json: a new", "b.json: b new", "c.json: c new"]);
+});
+
+test("files replaced together all stay when one of them changed since it was read", (t) => {
+  const { root, changes, left } = twoFiles(t);
+  write(`${root}/b.json`, "b edited");
+  assert.throws(() => replacePlainFiles(root, changes), /b\.json changed here meanwhile/);
+  assert.deepEqual(left(), ["a.json: a here", "b.json: b edited"]);
+});
+
+for (const [name, was, meanwhile, first] of [
+  ["is as it was", "a here", undefined, ["a.json: a here"]],
+  ["is gone again when it was missing", null, undefined, []],
+  ["keeps an edit made meanwhile", "a here", "a edited", ["a.json: a edited"]],
+])
+  test(`when the second of two files is not replaced, the first ${name}`, (t) => {
+    const { root, changes, left } = twoFiles(t);
+    if (!was) {
+      rmSync(`${root}/a.json`);
+      changes[0].was = null;
+    }
+    failRename(t, join(root, "b.json"), () => meanwhile && write(`${root}/a.json`, meanwhile));
+    assert.throws(() => replacePlainFiles(root, changes), /EIO/);
+    assert.deepEqual(left(), [...first, "b.json: b here"]);
+  });
 
 test("the index takes a change whole or not at all, and the lock is gone after both", async (t) => {
   const index = `${tempDir(t, "tauracle-index-")}/index`;
