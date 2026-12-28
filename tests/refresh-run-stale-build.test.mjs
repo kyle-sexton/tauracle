@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { readLedger } from "../tools/refresh.mjs";
 import { checkout, OK } from "./refresh-git-sandbox.mjs";
 import { before, commitOnMain, NEW_QUESTS, QUESTS, quests } from "./refresh-guarded-checkout.mjs";
-import { write } from "./refresh-sandbox.mjs";
+import { INSTALLS, write } from "./refresh-sandbox.mjs";
 
 const OLD = ["old", "old", "old"];
 const NOT_RELEASED = /, so the new build is not released; the last good build is back$/;
@@ -60,7 +60,6 @@ test("a commit made here as the tested outputs are committed refuses the build, 
   assert.equal(ledger(c).pendingPush, undefined);
 });
 
-const INSTALLS = ["vendor.mjs", "route.mjs", "plan.mjs", "route.mjs"];
 const installs = (c) => c.calls.filter((call) => INSTALLS.includes(call));
 
 test("a run on another branch installs nothing and records nothing installed, and the next one on main does", async (t) => {
