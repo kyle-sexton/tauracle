@@ -1,5 +1,6 @@
 import { basename, join } from "node:path";
 
+import { NO_PROMPTS } from "./process.mjs";
 import { RESEARCH_COMMANDS } from "./refresh-guard.mjs";
 import { slug } from "./web.mjs";
 
@@ -170,6 +171,14 @@ export const reviewArgs = (promptPath, extra = []) =>
 const SECRET = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_?KEY|PRIVATE_KEY/i;
 const CLAUDE_LOGIN = /^(ANTHROPIC|CLAUDE)_/;
 const SHELL_LIMIT_MS = String(25 * 60000);
+const NO_LOGIN = {
+  GH_TOKEN: "none",
+  GIT_CONFIG_COUNT: "2",
+  GIT_CONFIG_KEY_0: "credential.helper",
+  GIT_CONFIG_VALUE_0: "",
+  GIT_CONFIG_KEY_1: "credential.https://github.com.helper",
+  GIT_CONFIG_VALUE_1: "",
+};
 
 export function claudeEnv(env = process.env) {
   const kept = Object.entries(env).filter(
@@ -181,13 +190,52 @@ export function claudeEnv(env = process.env) {
     CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
     BASH_DEFAULT_TIMEOUT_MS: SHELL_LIMIT_MS,
     BASH_MAX_TIMEOUT_MS: SHELL_LIMIT_MS,
-    GH_TOKEN: "none",
-    GIT_CONFIG_COUNT: "2",
-    GIT_CONFIG_KEY_0: "credential.helper",
-    GIT_CONFIG_VALUE_0: "",
-    GIT_CONFIG_KEY_1: "credential.https://github.com.helper",
-    GIT_CONFIG_VALUE_1: "",
+    ...NO_LOGIN,
   };
+}
+
+const SYSTEM_NAMES = new Set(
+  [
+    "PATH",
+    "PATHEXT",
+    "SystemRoot",
+    "ComSpec",
+    "WINDIR",
+    "TEMP",
+    "TMP",
+    "TMPDIR",
+    "HOME",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "ProgramData",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "CommonProgramFiles",
+    "CommonProgramFiles(x86)",
+    "NUMBER_OF_PROCESSORS",
+    "OS",
+    "LANG",
+    "LC_ALL",
+    "LC_COLLATE",
+    "LC_CTYPE",
+    "LC_MESSAGES",
+    "LC_MONETARY",
+    "LC_NUMERIC",
+    "LC_TIME",
+    "TZ",
+    "TERM",
+    "NO_COLOR",
+    "FORCE_COLOR",
+    "CI",
+  ].map((name) => name.toUpperCase()),
+);
+
+export function untrustedEnv(env = process.env) {
+  const kept = Object.entries(env).filter(([k]) => SYSTEM_NAMES.has(k.toUpperCase()));
+  return { ...Object.fromEntries(kept), ...NO_PROMPTS, ...NO_LOGIN };
 }
 
 export function claudeText(stdout) {

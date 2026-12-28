@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 
+import { untrustedEnv } from "../refresh-claude.mjs";
 import { outputLines } from "../refresh-main.mjs";
 
 export function freeName(base, taken) {
@@ -36,7 +37,9 @@ function whyNotMine(listed, { branch, worktree, base }) {
     : null;
 }
 
-export function refreshLanes({ git, commitOf, laneRoot, day, log, failTail }) {
+export function refreshLanes({ git: gitHere, commitOf, laneRoot, day, log, failTail }) {
+  // Invariant: making or removing a worktree runs hooks and settings a repair may have changed.
+  const git = (args) => gitHere(args, untrustedEnv());
   const stillInWorktree = new Set();
 
   const dropWorktree = async ({ branch, worktree }, { force = false } = {}) => {

@@ -54,7 +54,12 @@ test("a clean compile and test release the new build, keep the files the compile
     "--out",
     join(dir, "data", "forever", "release"),
   ]);
-  assert.equal(calls.indexOf(data), calls.findIndex((c) => c.step === "forever.mjs") + 2);
+  const at = calls.indexOf(data);
+  assert.deepEqual(
+    calls.slice(calls.findIndex((c) => c.step === "forever.mjs") + 1, at).map((c) => c.args[2]),
+    ["status", "rev-parse", "symbolic-ref"],
+    "the commit the build is made on is read before it, and the branch last",
+  );
   const aggregate = calls.findIndex(
     (c, i) => i > calls.indexOf(data) && c.step === "route.mjs" && c.args.includes("--aggregate"),
   );

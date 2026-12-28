@@ -5,7 +5,7 @@ import { repoRoot } from "./config.mjs";
 
 const MINUTE = 60000;
 export const GRACE_MS = 15000;
-const QUIET = {
+export const NO_PROMPTS = {
   GIT_TERMINAL_PROMPT: "0",
   GCM_INTERACTIVE: "never",
   GH_PROMPT_DISABLED: "1",
@@ -91,7 +91,7 @@ export function runProcess(
       {
         cwd,
         shell,
-        env: { ...env, ...QUIET, PATH },
+        env: { ...env, ...NO_PROMPTS, PATH },
         maxBuffer: 1 << 28,
         windowsHide: true,
       },

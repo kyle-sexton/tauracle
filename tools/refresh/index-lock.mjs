@@ -5,6 +5,8 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,11 +20,15 @@ export const refusal = (why) => ({ code: 1, stdout: "", stderr: why });
 const withIndex = (path) => ({ ...process.env, GIT_INDEX_FILE: path });
 
 function fillLock(opened, index) {
+  let was;
   try {
+    was = statSync(index);
     writeFileSync(opened, readFileSync(index));
   } finally {
     closeSync(opened);
   }
+  // Invariant: no newer than the index, else git misses an edit made as the index was written.
+  utimesSync(`${index}.lock`, was.atime, Math.floor(was.mtimeMs) / 1000);
 }
 
 export async function changeLockedIndex(index, change, undo = async () => {}) {
@@ -43,7 +49,7 @@ export async function changeLockedIndex(index, change, undo = async () => {}) {
   }
   if (!changed.code) return changed;
   try {
-    await undo();
+    await undo(withIndex(lock));
     return changed;
   } finally {
     rmSync(lock, { force: true });

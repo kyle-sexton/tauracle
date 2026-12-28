@@ -131,11 +131,15 @@ test("a commit made here while no output changed is not recorded as tested", asy
   const c = await guarded(t, given);
   await c.git("checkout", "-q", "--", QUESTS, GONE);
   await c.git("clean", "-qf", "data/overrides");
-  const tested = await c.head();
+  const start = await c.head();
   once(given, "npm", () => commitOnMain(c));
   const { log } = await c.night("2026-12-04");
-  assert.notEqual(await c.head(), tested);
-  assert.equal(readLedger(c.ctx.ledgerPath).tested, tested, log);
+  assert.notEqual(await c.head(), start);
+  assert.match(
+    log,
+    / data failed: main here has another commit now, so the new build is not released; the last good build is back/,
+  );
+  assert.equal(readLedger(c.ctx.ledgerPath).tested, undefined, "it is not known what was tested");
 });
 
 const LANDING = "update-ref refs/heads/main";
