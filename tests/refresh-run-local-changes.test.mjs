@@ -13,7 +13,10 @@ import { test } from "node:test";
 import { readLedger } from "../tools/refresh.mjs";
 import { once, person, repairable } from "./refresh-git-sandbox.mjs";
 import {
+  before,
   bothWays,
+  commitOnMain,
+  editsHere,
   filesAt,
   GONE,
   guarded,
@@ -23,21 +26,11 @@ import {
   NEW_QUESTS,
   OUTPUTS,
   QUESTS,
+  quests,
 } from "./refresh-guarded-checkout.mjs";
 import { write } from "./refresh-sandbox.mjs";
 
 const MOBS = "data/overrides/mobs.json";
-const PERSON = ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "person"];
-const quests = (c) => readFileSync(`${c.repo}/${QUESTS}`, "utf8");
-const commitOnMain = async (c) => c.git("update-ref", "refs/heads/main", await c.git(...PERSON));
-const before = (does, command, act) => {
-  let left = 1;
-  does.beforeGit = async (line) => {
-    if (!line.startsWith(command) || !left) return;
-    left -= 1;
-    await act();
-  };
-};
 
 for (const [name, does, branch, step] of bothWays) {
   test(`a file only this checkout ignores is never read as ${name} outputs when it replaced one staged as deleted`, async (t) => {
@@ -117,16 +110,7 @@ for (const [name, does, branch, step] of bothWays) {
   });
 }
 
-for (const [name, act, why] of [
-  [
-    "an edit",
-    (c) => write(`${c.repo}/${QUESTS}`, HERE_ONLY),
-    /data\/overrides changed here meanwhile/,
-  ],
-  ["a staged file", (c) => c.git("add", QUESTS), /data\/overrides changed here meanwhile/],
-  ["a commit", commitOnMain, /main here has another commit now/],
-  ["a branch switch", (c) => c.git("switch", "-q", "-c", "mine"), /on mine, not main/],
-])
+for (const [name, act, why] of editsHere)
   test(`${name} made here while npm test runs is not committed as tested`, async (t) => {
     const given = {};
     const c = await guarded(t, given);

@@ -1,26 +1,60 @@
-import { constants, copyFileSync, renameSync, rmSync } from "node:fs";
+import {
+  closeSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { retryBusy } from "../web.mjs";
 import { BUSY_MS } from "./files.mjs";
 
 export const refusal = (why) => ({ code: 1, stdout: "", stderr: why });
 
-export async function changeLockedIndex(index, change) {
-  const lock = `${index}.lock`;
+const withIndex = (path) => ({ ...process.env, GIT_INDEX_FILE: path });
+
+function fillLock(opened, index) {
   try {
-    copyFileSync(index, lock, constants.COPYFILE_EXCL);
+    writeFileSync(opened, readFileSync(index));
+  } finally {
+    closeSync(opened);
+  }
+}
+
+export async function changeLockedIndex(index, change, undo = async () => {}) {
+  const lock = `${index}.lock`;
+  let opened;
+  try {
+    opened = openSync(lock, "wx");
   } catch (error) {
     return refusal(`the index is not locked: ${error.message}`);
   }
-  let changed = null;
+  let changed;
   try {
-    changed = await change({ ...process.env, GIT_INDEX_FILE: lock });
+    fillLock(opened, index);
+    changed = await change(withIndex(lock));
     if (!changed.code) retryBusy(() => renameSync(lock, index), BUSY_MS);
-    return changed;
   } catch (error) {
     changed = refusal(`the index is not changed: ${error.message}`);
+  }
+  if (!changed.code) return changed;
+  try {
+    await undo();
     return changed;
   } finally {
-    if (changed.code) rmSync(lock, { force: true });
+    rmSync(lock, { force: true });
+  }
+}
+
+export async function withScratchIndex(use) {
+  const dir = mkdtempSync(join(tmpdir(), "tauracle-index-"));
+  try {
+    return await use(withIndex(join(dir, "index")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 }

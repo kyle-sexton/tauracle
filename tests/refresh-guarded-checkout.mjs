@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 
 import { checkout, failing, OK } from "./refresh-git-sandbox.mjs";
 import { write } from "./refresh-sandbox.mjs";
@@ -62,4 +62,23 @@ export const inMain = (c, ...commands) =>
 export const bothWays = [
   ["tested", {}, OUTPUTS, "consensus"],
   ["failing", { npm: (main) => (main ? failing("T one") : OK) }, HELD, "hold"],
+];
+export const quests = (c) => readFileSync(`${c.repo}/${QUESTS}`, "utf8");
+const PERSON = ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "person"];
+export const commitOnMain = async (c) =>
+  c.git("update-ref", "refs/heads/main", await c.git(...PERSON));
+export const before = (does, command, ...acts) => {
+  does.beforeGit = async (line) => {
+    if (line.startsWith(command)) await acts.shift()?.();
+  };
+};
+export const editsHere = [
+  [
+    "an edit",
+    (c) => write(`${c.repo}/${QUESTS}`, HERE_ONLY),
+    /data\/overrides changed here meanwhile/,
+  ],
+  ["a staged file", (c) => c.git("add", QUESTS), /data\/overrides changed here meanwhile/],
+  ["a commit", commitOnMain, /main here has another commit now/],
+  ["a branch switch", (c) => c.git("switch", "-q", "-c", "mine"), /on mine, not main/],
 ];

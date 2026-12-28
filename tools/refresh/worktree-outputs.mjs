@@ -1,12 +1,13 @@
 import { basename, resolve } from "node:path";
 
-import { changeLockedIndex, refusal } from "./index-lock.mjs";
+import { changeLockedIndex, refusal, withScratchIndex } from "./index-lock.mjs";
 import { holdsSinceHead } from "./known-holds.mjs";
 import { hasPlainFile, readPlainFile, removePlainFile, writePlainFile } from "./plain-files.mjs";
 
 const UNMERGED = /^(?:U.|.U|AA|DD)$/;
 const STAGED_WHOLE = /^[^?!] $/;
 const STAGED_DELETION = /^D/;
+const STAGED_IN_PART = /^[^ ?!][^ ]$/;
 const NO_HOLDS = { added: [], removed: [] };
 
 export async function commitPaths(gitIn, cwd, paths, messages) {
@@ -30,6 +31,7 @@ function copyFiles(files, to) {
 
 const listed = (r) => r.stdout.split("\0").filter(Boolean);
 const literally = (paths) => paths.map((path) => `:(literal)${path}`);
+const isIn = (path, place) => path === place || path.startsWith(`${place}/`);
 
 const outputsMessage = (paths, date) =>
   paths.length === 1 && paths[0] === "data/overrides"
@@ -48,6 +50,7 @@ export function worktreeOutputs({
   log,
   fail,
   failTail,
+  halt,
   heldBranches,
   knownDir,
 }) {
@@ -60,8 +63,8 @@ export function worktreeOutputs({
     if (r) failTail(r);
     fail(step);
   };
-  const gitOrThrow = async (cwd, args) => {
-    const r = await gitIn(cwd, args);
+  const gitOrThrow = async (cwd, args, env) => {
+    const r = await gitIn(cwd, args, env);
     if (r.code) throw new Error(`git ${args[0]} exit=${r.code} ${r.stderr}`.trim());
     return r;
   };
@@ -83,49 +86,61 @@ export function worktreeOutputs({
     );
     if (replaced)
       throw new Error(`${replaced.path} is staged as deleted, yet a file is in its place`);
+    const inPart = changes.find((c) => STAGED_IN_PART.test(c.state));
+    if (inPart) throw new Error(`${inPart.path} is staged, yet differs from the file here`);
     const files = new Map(changes.map(({ path }) => [path, readPlainFile(repo, path)]));
     const { stdout: index } = await gitOrThrow(repo, ["ls-files", "--stage", "-z", "--", ...paths]);
-    return { files, index };
+    return { changes, files, index };
   };
 
-  const snapshot = async (paths) => {
-    const start = { branch: await headBranch(), head: await commitOf("HEAD") };
-    if (!paths.length) return start;
+  const snapshotOutputs = async (paths) => {
+    if (!paths.length) return { paths };
+    const start = { branch: await headBranch(), head: await commitOf("HEAD"), paths };
     try {
-      return { ...start, ...(await contentsOf(paths)) };
+      const contents = await contentsOf(paths);
+      const isChanged = (place) => contents.changes.some(({ path }) => isIn(path, place));
+      return { ...start, ...contents, paths: paths.filter(isChanged) };
     } catch (error) {
       return { ...start, why: error.message };
     }
   };
 
-  const changedSince = async (start, paths) => {
+  const changedSince = async (start) => {
+    const changed = `${namesOf(start.paths)} changed here meanwhile`;
     if (start.why) return start.why;
     const on = await headBranch();
     if (on !== workBranch) return offWork(on);
     if ((await commitOf("HEAD")) !== start.head) return `${workBranch} here has another commit now`;
     try {
-      const same = sameContents(start, await contentsOf(paths));
-      return same ? null : `${namesOf(paths)} changed here meanwhile`;
+      return sameContents(start, await contentsOf(start.paths)) ? null : changed;
     } catch (error) {
-      return error.message;
+      return `${changed}: ${error.message}`;
     }
   };
 
-  const holdsAll = async ({ worktree }, paths, { files }) => {
-    const changes = await changesIn(worktree, paths, "--ignored");
+  const filesBetween = async (base, tree, ...only) =>
+    listed(
+      await gitOrThrow(repo, [
+        ...["diff", "--name-only", "-z", "--no-renames", base, tree],
+        ...["--", ...literally(only)],
+      ]),
+    );
+  const holdsAll = async ({ worktree }, { files }) => {
+    const changes = await changesIn(worktree, literally([...files.keys()]), "--ignored");
     return (
       changes.every((c) => STAGED_WHOLE.test(c.state)) &&
       [...files].every(([path, bytes]) => sameBytes(bytes, readPlainFile(worktree, path)))
     );
   };
-  const holdsMore = async (tip, paths, { head }) => {
-    const others = paths.map((path) => `:(exclude)${path}`);
-    return (await git(["diff", "--quiet", head, tip, "--", ".", ...others])).code !== 0;
+  const holdsOnly = async (tree, { head, files }) => {
+    const changed = await filesBetween(head, tree);
+    return changed.length === files.size && changed.every((path) => files.has(path));
   };
 
-  const carry = async (step, suffix, paths, start) => {
-    const left = `${namesOf(paths)} stays uncommitted`;
-    const changed = await changedSince(start, paths);
+  const carry = async (step, suffix, start) => {
+    const names = namesOf(start.paths);
+    const left = `${names} stays uncommitted`;
+    const changed = await changedSince(start);
     if (changed) {
       refuse(step, `${changed}; ${left}`);
       return null;
@@ -142,13 +157,15 @@ export function worktreeOutputs({
     };
     try {
       copyFiles(start.files, lane.worktree);
-      const commit = await commitPaths(gitIn, lane.worktree, paths, [outputsMessage(paths, day())]);
+      const files = literally([...start.files.keys()]);
+      const message = outputsMessage(start.paths, day());
+      const commit = await commitPaths(gitIn, lane.worktree, files, [message]);
       if (!commit.code) tip = await commitOf(`refs/heads/${lane.branch}`);
-      const whole = await holdsAll(lane, paths, start);
-      if (whole && !(tip && (await holdsMore(tip, paths, start))))
-        return { lane, commit, tip, discard };
+      const tree = tip || (await gitOrThrow(lane.worktree, ["write-tree"])).stdout.trim();
+      const whole = await holdsAll(lane, start);
+      if (whole && (await holdsOnly(tree, start))) return { lane, commit, tip, tree, discard };
       await discard(
-        `${lane.branch} ${whole ? "changes more than" : "does not hold"} ${namesOf(paths)} as here`,
+        `${lane.branch} ${whole ? "does not change exactly" : "does not hold"} ${names} as here`,
         commit,
       );
     } catch (error) {
@@ -157,33 +174,39 @@ export function worktreeOutputs({
     return null;
   };
 
-  const changeIndex = async (start, paths, tree, change) => {
+  const changeIndex = async (start, tree, change, undo) => {
     const index = await git(["rev-parse", "--git-path", "index"]);
     if (index.code) return index;
-    return changeLockedIndex(resolve(repo, index.stdout.trim()), async (env) => {
-      const why = await changedSince(start, paths);
+    const changeLocked = async (env) => {
+      const why = await changedSince(start);
       if (why) return refusal(why);
       const locked = (args) => gitIn(repo, args, env);
-      const set = await locked(["restore", `--source=${tree}`, "--staged", "--", ...paths]);
+      const set = await locked(["restore", `--source=${tree}`, "--staged", "--", ...start.paths]);
       if (set.code) return set;
       await locked(["update-index", "-q", "--refresh"]);
       return change(locked);
-    });
+    };
+    return changeLockedIndex(resolve(repo, index.stdout.trim()), changeLocked, undo);
   };
-  const land = async (start, paths, tip) => {
+  const land = (start, tip) => {
     let moved = false;
-    const landed = await changeIndex(start, paths, tip, async () => {
+    const move = async () => {
       const r = await git(["update-ref", WORK_REF, tip, start.head]);
       moved = !r.code;
       if (!moved) return r;
       const on = await headBranch();
       return on === workBranch ? r : refusal(offWork(on));
-    });
-    if (landed.code && moved) {
+    };
+    const moveBack = async () => {
+      if (!moved) return;
       const back = await git(["update-ref", WORK_REF, start.head, tip]);
-      if (back.code) failTail(back);
-    }
-    return landed;
+      if (!back.code) return;
+      failTail(back);
+      halt(
+        `${workBranch} in the main checkout took in ${tip.slice(0, 7)} but its index did not, and ${workBranch} could not be moved back (exit=${back.code}); nothing more is built, merged or published in this run. If ${workBranch} is still at that commit, \`git update-ref ${WORK_REF} ${start.head} ${tip}\` there moves it back.`,
+      );
+    };
+    return changeIndex(start, tip, move, moveBack);
   };
 
   const keepBranch = async (lane) => {
@@ -191,20 +214,20 @@ export function worktreeOutputs({
     await dropWorktree(lane);
   };
 
-  const commitOutputs = async (paths, start) => {
-    const names = namesOf(paths);
+  const commitOutputs = async (start) => {
+    const names = namesOf(start.paths);
     if (start.branch !== workBranch) {
       log("consensus", `waits: ${offWork(start.branch)}; ${names} stays uncommitted`);
       return null;
     }
-    const carried = await carry("consensus", "-outputs", paths, start);
+    const carried = await carry("consensus", "-outputs", start);
     if (!carried) return null;
     const { lane, commit, tip, discard } = carried;
     if (commit.code) {
       await discard(`commit exit=${commit.code}`, commit);
       return null;
     }
-    const landed = await land(start, paths, tip);
+    const landed = await land(start, tip);
     if (landed.code) {
       refuse(
         "consensus",
@@ -219,33 +242,22 @@ export function worktreeOutputs({
     return tip;
   };
 
-  const filesBetween = async (base, tip, ...only) =>
-    listed(
-      await gitOrThrow(repo, [
-        ...["diff", "--name-only", "-z", "--no-renames", base, tip],
-        ...["--", ...literally(only)],
-      ]),
-    );
-
-  const holdOutputs = async (paths) => {
-    const names = namesOf(paths);
-    const start = await snapshot(paths);
+  const holdOutputs = async (start) => {
+    const names = namesOf(start.paths);
     if (start.branch !== workBranch) {
       log("hold", `skipped: ${offWork(start.branch)}; ${names} stays uncommitted`);
       return null;
     }
-    const carried = await carry("hold", "-data", paths, start);
+    const carried = await carry("hold", "-data", start);
     if (!carried) return null;
-    const { lane, commit, tip } = carried;
+    const { lane, commit, tip, tree } = carried;
     if (commit.code)
       refuse(
         "hold",
         `${names} not committed on ${lane.branch} (exit=${commit.code}); the change stays in ${lane.worktree}`,
         commit,
       );
-    const files = tip ? await filesBetween(start.head, tip) : [];
-    const tree = tip || (await gitIn(lane.worktree, ["write-tree"])).stdout.trim();
-    const cleared = await changeIndex(start, paths, tree, (locked) =>
+    const cleared = await changeIndex(start, tree, (locked) =>
       locked(["read-tree", "-m", "-u", tree, start.head]),
     );
     if (cleared.code)
@@ -257,22 +269,42 @@ export function worktreeOutputs({
       "hold",
       `${names} committed on ${lane.branch}; ${workBranch} keeps its last tested outputs`,
     );
-    return { branch: lane.branch, sha: tip, baseSha: start.head, files };
+    return { branch: lane.branch, sha: tip, baseSha: start.head, files: [...start.files.keys()] };
   };
 
-  const takeHeldBack = async ({ sha, baseSha, files }, paths) => {
-    const on = await headBranch();
-    if (on !== workBranch) return refusal(offWork(on));
+  const putBack = (sha, files, head) =>
+    withScratchIndex(async (env) => {
+      const scratch = (args) => gitOrThrow(repo, args, env);
+      await scratch(["read-tree", head]);
+      await scratch(["restore", `--source=${sha}`, "--staged", "--", ...literally(files)]);
+      const tree = (await scratch(["write-tree"])).stdout.trim();
+      await scratch(["read-tree", head]);
+      await gitIn(repo, ["update-index", "-q", "--refresh"], env);
+      return gitIn(repo, ["read-tree", "-m", "-u", head, tree], env);
+    });
+  const whyNotPutBack = async ({ baseSha, files }, paths, head) => {
     const changed = [
       ...(await changesIn(repo, paths)),
       ...(await changesIn(repo, literally(files), "--ignored")),
     ];
-    if (changed.length) return refusal(`${changed[0].path} changed here meanwhile`);
-    if ((await git(["merge-base", "--is-ancestor", baseSha, "HEAD"])).code)
-      return refusal(`${workBranch} here no longer holds ${baseSha.slice(0, 7)}`);
-    const both = await filesBetween(baseSha, "HEAD", ...files);
-    if (both.length) return refusal(`${namesOf(both)} changed on ${workBranch} too`);
-    return git(["restore", `--source=${sha}`, "--worktree", "--", ...literally(files)]);
+    if (changed.length) return `${changed[0].path} changed here meanwhile`;
+    if ((await git(["merge-base", "--is-ancestor", baseSha, head])).code)
+      return `${workBranch} here no longer holds ${baseSha.slice(0, 7)}`;
+    const both = await filesBetween(baseSha, head, ...files);
+    if (both.length) return `${namesOf(both)} changed on ${workBranch} too`;
+    const ignored = await git(["check-ignore", "--", ...files]);
+    return ignored.code === 1 ? null : `git ignores ${ignored.stdout.trim()} here now`;
+  };
+  const takeHeldBack = async (held, paths) => {
+    const on = await headBranch();
+    if (on !== workBranch) return refusal(offWork(on));
+    try {
+      const head = await commitOf("HEAD");
+      const why = await whyNotPutBack(held, paths, head);
+      return why ? refusal(why) : await putBack(held.sha, held.files, head);
+    } catch (error) {
+      return refusal(error.message);
+    }
   };
 
   const knownListsChanged = async () => {
@@ -281,29 +313,29 @@ export function worktreeOutputs({
     return status.stdout.includes(knownDir);
   };
 
-  const holdsHere = async (audited) => {
+  const holdsIn = async ({ why, head, changes, files }) => {
     try {
+      if (why) throw new Error(why);
       return await holdsSinceHead({
-        changes: await changesIn(repo, [knownDir]),
-        fileInHead: async (path) => (await gitOrThrow(repo, ["show", `HEAD:${path}`])).stdout,
-        fileHere: (path) => readPlainFile(repo, path),
+        changes: changes.filter(({ path }) => isIn(path, knownDir)),
+        fileInHead: async (path) => (await gitOrThrow(repo, ["show", `${head}:${path}`])).stdout,
+        fileHere: (path) => files.get(path),
       });
     } catch (error) {
-      return { ...audited, unread: `the known lists are not compared: ${error.message}` };
+      return { ...NO_HOLDS, unread: `the known lists are not compared: ${error.message}` };
     }
   };
 
   const withKnownHolds = async (paths, audit) => {
-    const stranded = audit ? await knownListsChanged() : false;
-    const audited = audit ? await audit() : NO_HOLDS;
-    if (audited.broke) return { all: paths, holds: audited };
-    const all = [...new Set([...paths, knownDir])];
-    const changed = await knownListsChanged();
-    if (changed && (await headBranch()) === workBranch)
-      return { all, holds: await holdsHere(audited) };
-    const holds = stranded && !changed ? NO_HOLDS : audited;
-    return { all: holds.added.length || holds.removed.length ? all : paths, holds };
+    const broke = audit ? await audit() : null;
+    if (broke) {
+      const start = await snapshotOutputs(paths.filter((path) => path !== knownDir));
+      return { start, holds: { ...NO_HOLDS, broke } };
+    }
+    const all = (await knownListsChanged()) ? [...new Set([...paths, knownDir])] : paths;
+    const start = await snapshotOutputs(all);
+    return { start, holds: all.includes(knownDir) ? await holdsIn(start) : NO_HOLDS };
   };
 
-  return { snapshot, commitOutputs, holdOutputs, takeHeldBack, withKnownHolds };
+  return { snapshotOutputs, commitOutputs, holdOutputs, takeHeldBack, withKnownHolds };
 }

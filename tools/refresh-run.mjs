@@ -1248,7 +1248,7 @@ export async function runRefresh(deps = {}) {
     return { state: "built" };
   };
 
-  const { snapshot, commitOutputs, holdOutputs, takeHeldBack, withKnownHolds } = worktreeOutputs({
+  const outputLanes = worktreeOutputs({
     repo,
     workBranch,
     gitIn,
@@ -1260,9 +1260,11 @@ export async function runRefresh(deps = {}) {
     log,
     fail,
     failTail,
+    halt,
     heldBranches,
     knownDir: KNOWN_DIR,
   });
+  const { snapshotOutputs, commitOutputs, holdOutputs, takeHeldBack, withKnownHolds } = outputLanes;
 
   const knownHolds = async () => {
     const r = await run(
@@ -1273,24 +1275,17 @@ export async function runRefresh(deps = {}) {
     log("audit", `known-holds exit=${r.code}`);
     if (r.code) {
       failTail(r);
-      return {
-        added: [],
-        removed: [],
-        broke: broken("node tools/route-audit.mjs --known-holds", r),
-      };
+      return broken("node tools/route-audit.mjs --known-holds", r);
     }
-    const out = r.stdout.split(/\r?\n/).filter((l) => /^held-(added|removed) /.test(l));
-    for (const l of out) say(`  ${l}`);
-    const keys = (kind) =>
-      out.filter((l) => l.startsWith(`held-${kind} `)).map((l) => l.slice(`held-${kind} `.length));
-    return { added: keys("added"), removed: keys("removed") };
+    for (const l of r.stdout.split(/\r?\n/)) if (/^held-(added|removed) /.test(l)) say(`  ${l}`);
+    return null;
   };
 
   const release = async (outputs) => {
     const build = await rebuild();
     if (build.state === "failed")
-      return { ok: false, outputs, added: [], step: "data", broke: build.broke };
-    const { all, holds } = await withKnownHolds(outputs, build.state === "built" && knownHolds);
+      return { ok: false, start: await snapshotOutputs(outputs), step: "data", broke: build.broke };
+    const { start, holds } = await withKnownHolds(outputs, build.state === "built" && knownHolds);
     const jump = Object.entries({ new: holds.added, dropped: holds.removed }).find(
       ([, keys]) => keys.length > HOLD_CHANGE_MAX,
     );
@@ -1302,7 +1297,7 @@ export async function runRefresh(deps = {}) {
           `failed: ${step === "test" ? "tests fail on the new build" : "the new build is not released"}; the last good build is back`,
         );
       }
-      return { ok: false, outputs: all, added: holds.added, step, broke };
+      return { ok: false, start, step, broke };
     };
     if (holds.broke) {
       const restored = await restoreHead(KNOWN_DIR);
@@ -1316,11 +1311,11 @@ export async function runRefresh(deps = {}) {
       return refuse("audit");
     }
     let committed = true;
-    if (build.state === "built" || all.length) {
-      const start = await snapshot(all);
+    if (build.state === "built" || start.paths.length) {
+      const head = start.head ?? (await commitOf("HEAD"));
       const tested = await npmTest("test", repo);
       if (!tested.ok) return refuse("test", { what: "npm test on the new data", ...tested });
-      const commit = all.length ? await commitOutputs(all, start) : start.head;
+      const commit = start.paths.length ? await commitOutputs(start) : head;
       committed = Boolean(commit);
       if (committed) await passed(commit);
     }
@@ -1328,7 +1323,7 @@ export async function runRefresh(deps = {}) {
       dropLastGood();
       log("data", `released ${DATA_ADDON}, plan and routes`);
     }
-    return { ok: true, outputs: all, added: holds.added, committed };
+    return { ok: true, start, added: holds.added, committed };
   };
 
   let repairs = 0;
@@ -1564,18 +1559,19 @@ export async function runRefresh(deps = {}) {
   const settle = async (outputs) => {
     const r = await release(outputs);
     const tests = r.broke?.names ?? [];
+    const { paths } = r.start;
     if (!r.ok) {
-      const held = r.outputs.length ? await holdOutputs(r.outputs) : null;
+      const held = paths.length ? await holdOutputs(r.start) : null;
       const repaired =
-        r.broke && (held || !r.outputs.length)
+        r.broke && (held || !paths.length)
           ? await repair({ from: held?.sha ?? workBranch, ...r.broke })
           : undefined;
-      if (repaired === "merged" && (await settleRepaired(held, r.outputs))?.fixed)
+      if (repaired === "merged" && (await settleRepaired(held, paths))?.fixed)
         return { tests, fixed: true };
       fail(r.step, tests);
       return { tests, fixed: false };
     }
-    if (!r.outputs.length || !r.committed) return { tests, fixed: true };
+    if (!paths.length || !r.committed) return { tests, fixed: true };
     await push();
     if (r.added.length)
       await reviewHolds({ run, repo, issueRepo, log, date: day(), keys: r.added });

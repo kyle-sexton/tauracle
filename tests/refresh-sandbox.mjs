@@ -75,31 +75,57 @@ export const pick = (map, step, cwd) => {
   return typeof found === "function" ? found(cwd) : found;
 };
 
+const QUESTS = "data/overrides/quests.json";
+const SPELLS = "data/spell-supersede.json";
+const KNOWN_DIR = "tests/fixtures/route-audit";
+const KNOWN = `${KNOWN_DIR}/Alliance.known.json`;
+const SNAPSHOT_STATUS = "git status --porcelain -z --untracked-files=all --no-renames";
+const BETWEEN = "git diff --name-only -z --no-renames abc1234 abc1234 --";
+const START = ["git symbolic-ref --short -q HEAD", "git rev-parse -q --verify HEAD"];
+
+const changedOutputs = (...files) => ({
+  [SNAPSHOT_STATUS]: files.map((file) => ` M ${file}\0`).join(""),
+  [`${SNAPSHOT_STATUS} --ignored`]: "",
+  [BETWEEN]: files.map((file) => `${file}\0`).join(""),
+});
+export const QUESTS_CHANGED = changedOutputs(QUESTS);
+export const SPELLS_CHANGED = changedOutputs(SPELLS);
+export const BOTH_CHANGED = changedOutputs(QUESTS, SPELLS);
+export const exactly = (...files) => files.map((file) => `:(literal)${file}`).join(" ");
+export const WITH_KNOWN = exactly(QUESTS, KNOWN);
+
+export const auditedHolds = ({ added = [], removed = [] }) => ({
+  ...changedOutputs(QUESTS, KNOWN),
+  [`git status --porcelain -- ${KNOWN_DIR}`]: ` M ${KNOWN}\n`,
+  [`git show abc1234:${KNOWN}`]: JSON.stringify({ known: removed }),
+  "route-audit.mjs": (repo) => {
+    write(join(repo, KNOWN), { known: added });
+    const lines = (kind, keys) => keys.map((key) => `held-${kind} Alliance ${key}\n`);
+    return [...lines("added", added), ...lines("removed", removed)].join("");
+  },
+});
+
 const snapshotSteps = (paths) => [
-  "git symbolic-ref --short -q HEAD",
-  "git rev-parse -q --verify HEAD",
-  `git status --porcelain -z --untracked-files=all --no-renames -- ${paths}`,
+  ...START,
+  `${SNAPSHOT_STATUS} -- ${paths}`,
   `git ls-files --stage -z -- ${paths}`,
 ];
 
-const carriedSteps = ({ lane = "git", branch, worktree, message, paths }) => {
-  const others = paths.split(" ").map((path) => `:(exclude)${path}`);
-  return [
-    ...snapshotSteps(paths),
-    "git branch --list --format=%(refname:short) refresh/2026-12-04*",
-    "git rev-parse -q --verify main",
-    `git worktree add -b ${branch} ${worktree} main`,
-    `${lane} add -- ${paths}`,
-    `${lane} commit -m ${message} -- ${paths}`,
-    `git rev-parse -q --verify refs/heads/${branch}`,
-    `${lane} status --porcelain -z --untracked-files=all --no-renames --ignored -- ${paths}`,
-    `git diff --quiet abc1234 abc1234 -- . ${others.join(" ")}`,
-    "git rev-parse --git-path index",
-    ...snapshotSteps(paths),
-    `git restore --source=abc1234 --staged -- ${paths}`,
-    "git update-index -q --refresh",
-  ];
-};
+const carriedSteps = ({ lane = "git", branch, worktree, message, paths, files = [QUESTS] }) => [
+  ...snapshotSteps(paths),
+  "git branch --list --format=%(refname:short) refresh/2026-12-04*",
+  "git rev-parse -q --verify main",
+  `git worktree add -b ${branch} ${worktree} main`,
+  `${lane} add -- ${exactly(...files)}`,
+  `${lane} commit -m ${message} -- ${exactly(...files)}`,
+  `git rev-parse -q --verify refs/heads/${branch}`,
+  `${SNAPSHOT_STATUS.replace("git", lane)} --ignored -- ${exactly(...files)}`,
+  BETWEEN,
+  "git rev-parse --git-path index",
+  ...snapshotSteps(paths),
+  `git restore --source=abc1234 --staged -- ${paths}`,
+  "git update-index -q --refresh",
+];
 
 export const committedSteps = ({ npm = "npm test", ...lane }) => [
   ...snapshotSteps(lane.paths),
@@ -111,17 +137,10 @@ export const committedSteps = ({ npm = "npm test", ...lane }) => [
   `git update-ref -d refs/heads/${lane.branch} abc1234`,
 ];
 
-export const heldSteps = ({ npm = "npm test", ...lane }) => {
-  const carried = carriedSteps(lane);
-  const cleared = carried.indexOf("git rev-parse --git-path index");
-  return [
-    ...snapshotSteps(lane.paths),
-    npm,
-    ...snapshotSteps(lane.paths),
-    ...carried.slice(0, cleared),
-    "git diff --name-only -z --no-renames abc1234 abc1234 --",
-    ...carried.slice(cleared),
-    "git read-tree -m -u abc1234 abc1234",
-    `git worktree remove ${lane.worktree}`,
-  ];
-};
+export const heldSteps = ({ npm = "npm test", ...lane }) => [
+  ...snapshotSteps(lane.paths),
+  npm,
+  ...carriedSteps(lane),
+  "git read-tree -m -u abc1234 abc1234",
+  `git worktree remove ${lane.worktree}`,
+];

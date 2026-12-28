@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { test } from "node:test";
 
 import { changeLockedIndex } from "../tools/refresh/index-lock.mjs";
@@ -68,4 +69,37 @@ test("the index takes a change whole or not at all, and the lock is gone after b
     assert.equal((await change(code)).code, Math.abs(code));
     assert.deepEqual([text(index), existsSync(`${index}.lock`)], [left, false]);
   }
+});
+
+test("a change that is not taken in is undone while the index is still locked", async (t) => {
+  const index = `${tempDir(t, "tauracle-index-")}/index`;
+  const lock = `${index}.lock`;
+  const failedRename = () => {
+    rmSync(index);
+    mkdirSync(`${index}/in-the-way`, { recursive: true });
+    return { code: 0 };
+  };
+  const cutOff = () => {
+    throw new Error("cut off");
+  };
+  const seen = [];
+  for (const change of [() => ({ code: 1 }), cutOff, failedRename]) {
+    write(index, "old");
+    const { code } = await changeLockedIndex(index, change, () => seen.push(existsSync(lock)));
+    assert.deepEqual([code, existsSync(lock)], [1, false]);
+  }
+  assert.deepEqual(seen, [true, true, true]);
+});
+
+const WHEN_LOCKED = `for _ in 1 2 3 4 5 6 7 8 9 10; do [ -e "$1.lock" ] && break; sleep 0.1; done
+if [ -e "$1.lock" ]; then printf locked > "$1"; else printf early > "$1"; fi`;
+
+test("the index is read only once it is locked", {
+  skip: process.platform === "win32" && "no named pipes",
+}, async (t) => {
+  const index = `${tempDir(t, "tauracle-index-")}/index`;
+  execFileSync("mkfifo", [index]);
+  spawn("sh", ["-c", WHEN_LOCKED, "sh", index], { stdio: "ignore" });
+  const { code } = await changeLockedIndex(index, () => ({ code: 0 }));
+  assert.deepEqual([code, text(index)], [0, "locked"]);
 });

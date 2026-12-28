@@ -32,6 +32,7 @@ import {
 } from "../tools/refresh-run.mjs";
 import { hasExactUrl } from "./refresh-exact-url.mjs";
 import {
+  auditedHolds,
   baseDeps,
   committedSteps,
   feral,
@@ -39,8 +40,10 @@ import {
   INDEX,
   liveFeral,
   pick,
+  QUESTS_CHANGED,
   refreshCheckout,
   SPEC,
+  WITH_KNOWN,
   write,
 } from "./refresh-sandbox.mjs";
 import { tempDir } from "./temp-dir.mjs";
@@ -676,7 +679,7 @@ test("a failed push keeps the local merge and cleans up; the next run pushes aga
 });
 
 const OUTPUTS_STATUS = "git status --porcelain -- data/overrides data/spell-supersede.json";
-const CHANGED_OVERRIDES = { [OUTPUTS_STATUS]: " M data/overrides/quests.json\n" };
+const CHANGED_OVERRIDES = { [OUTPUTS_STATUS]: " M data/overrides/x.json\n", ...QUESTS_CHANGED };
 const LANE = (name, worktree) => ({
   npm: "npm test main",
   lane: `git@${name}`,
@@ -1038,9 +1041,7 @@ test("a store change rebuilds data, plan, routes and aggregate before the one np
 });
 
 const HELD = "route|accept-held||5-11 Dun Morogh|96390|accept|";
-const AUDIT_ADDED = {
-  "route-audit.mjs": `held-added Alliance ${HELD}\nheld-removed Horde route|accept-held||6-10 Durotar|826|accept|\n`,
-};
+const AUDIT_ADDED = auditedHolds({ added: [HELD], removed: [HELD.replace("96390", "826")] });
 
 test("a new build whose audit holds a new accept commits the known lists with the outputs and lists the hold on a review issue", async (t) => {
   const { deps, calls } = sandbox(t, {
@@ -1050,7 +1051,7 @@ test("a new build whose audit holds a new accept commits the known lists with th
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
   assert.ok(
-    calls.some((c) => c.step === "git@outputs add -- data/overrides tests/fixtures/route-audit"),
+    calls.some((c) => c.step === `git@outputs add -- ${WITH_KNOWN}`),
     "the known lists are committed with the outputs",
   );
   const create = ghCalls(calls).find(
@@ -1072,9 +1073,7 @@ test("tests failing on a build whose audit holds a new accept hold the known lis
     fail: { "npm test main": 1 },
   });
   assert.equal((await runRefresh(deps)).code, 1);
-  assert.ok(
-    calls.some((c) => c.step === "git@data add -- data/overrides tests/fixtures/route-audit"),
-  );
+  assert.ok(calls.some((c) => c.step === `git@data add -- ${WITH_KNOWN}`));
   assert.ok(!ghCalls(calls).some((c) => c.args.includes("threat-hold-review")));
 });
 
@@ -1096,11 +1095,11 @@ test("a failed audit of the new build restores the known lists, runs no test, pu
   );
   assert.ok(!calls.some((c) => c.step.startsWith("npm test")));
   assertBuilt(dir, "old");
-  assert.ok(calls.some((c) => c.step === "git@data add -- data/overrides"));
+  assert.ok(calls.some((c) => c.step.startsWith("git@data add -- ")));
 });
 
-const heldLines = (kind, n) =>
-  `${Array.from({ length: n }, (_, i) => `held-${kind} Alliance route|accept-held||5-11 Dun Morogh|${i + 1}|accept|`).join("\n")}\n`;
+const auditOf = (kind, n) =>
+  auditedHolds({ [kind]: Array.from({ length: n }, (_, i) => HELD.replace("96390", i + 1)) });
 
 for (const [kind, said] of [
   ["added", "new"],
@@ -1109,7 +1108,7 @@ for (const [kind, said] of [
   test(`more ${said} held accepts than HOLD_CHANGE_MAX keep the last good build, hold the outputs with the known lists and open the alert issue`, async (t) => {
     const { dir, deps, calls } = sandbox(t, {
       store: true,
-      out: { ...CHANGED_OVERRIDES, "route-audit.mjs": heldLines(kind, HOLD_CHANGE_MAX + 1) },
+      out: { ...CHANGED_OVERRIDES, ...auditOf(kind, HOLD_CHANGE_MAX + 1) },
     });
     const { lines, code } = await runRefresh(deps);
     assert.equal(code, 1);
@@ -1120,9 +1119,7 @@ for (const [kind, said] of [
         ).test(l),
       ),
     );
-    assert.ok(
-      calls.some((c) => c.step === "git@data add -- data/overrides tests/fixtures/route-audit"),
-    );
+    assert.ok(calls.some((c) => c.step === `git@data add -- ${WITH_KNOWN}`));
     assertBuilt(dir, "old");
     const created = ghCalls(calls).filter((c) => ghVerb(c) === "issue create");
     assert.deepEqual(
@@ -1135,7 +1132,7 @@ for (const [kind, said] of [
 test("HOLD_CHANGE_MAX dropped held accepts still release the build", async (t) => {
   const { deps } = sandbox(t, {
     store: true,
-    out: { "route-audit.mjs": heldLines("removed", HOLD_CHANGE_MAX) },
+    out: { ...CHANGED_OVERRIDES, ...auditOf("removed", HOLD_CHANGE_MAX) },
   });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
@@ -1303,7 +1300,7 @@ test("the run commits, merges and pushes on the work branch it is given", async 
   for (const s of [
     /^git worktree add .* feat\/next$/,
     /^git merge --ff-only /,
-    /^git@outputs commit .* -- data\/overrides$/,
+    /^git@outputs commit .* -- :\(literal\)data\/overrides\/quests\.json$/,
     /^git push origin abc1234:refs\/heads\/refresh\/2026-12-04-0500$/,
     /^git rev-parse -q --verify origin\/feat\/next$/,
     /^git reset --soft abc1234$/,
