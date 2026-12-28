@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { addonRoot, defaultStoreDir, repoRoot } from "./config.mjs";
@@ -9,6 +9,7 @@ import { createEngine, globalAsJson, readGlobals } from "./lua.mjs";
 import { byCodeUnit } from "./order.mjs";
 import { printLine } from "./print.mjs";
 import { factionRaces, RACES } from "./races.mjs";
+import { readPlainFile, replacePlainFiles } from "./refresh/plain-files.mjs";
 import {
   aggregateModel,
   aggregateTables,
@@ -386,6 +387,18 @@ export function mergeHolds(known, found) {
   return { known: [...new Set([...keep, ...added])].sort(byCodeUnit), added, removed };
 }
 
+const knownPath = (faction) => `tests/fixtures/route-audit/${faction}.known.json`;
+
+export const writeKnownLists = (root, lists) =>
+  replacePlainFiles(
+    root,
+    lists.map(({ faction, was, known }) => ({
+      path: knownPath(faction),
+      was,
+      now: Buffer.from(`${JSON.stringify({ licence: "synthetic", known }, null, 1)}\n`),
+    })),
+  );
+
 async function main() {
   const { values } = parseArgs({
     options: {
@@ -431,14 +444,14 @@ async function main() {
     }
     total += list.length;
     writeFileSync(join(outDir, `${faction}.json`), JSON.stringify(list, null, 1));
-    const knownFile = join(repoRoot, "tests", "fixtures", "route-audit", `${faction}.known.json`);
-    if (values.known) writes.push([knownFile, [...new Set(list.map(findingKey))].sort(byCodeUnit)]);
+    const found = new Set(list.map(findingKey));
+    const was = readPlainFile(repoRoot, knownPath(faction));
+    if (values.known) writes.push({ faction, was, known: [...found].sort(byCodeUnit) });
     else if (values["known-holds"]) {
-      const merged = mergeHolds(
-        JSON.parse(readFileSync(knownFile, "utf8")).known,
-        new Set(list.map(findingKey)),
-      );
-      if (merged.added.length || merged.removed.length) writes.push([knownFile, merged.known]);
+      if (!was) throw new Error(`missing ${knownPath(faction)}`);
+      const merged = mergeHolds(JSON.parse(was.toString()).known, found);
+      if (merged.added.length || merged.removed.length)
+        writes.push({ faction, was, known: merged.known });
       for (const k of merged.added) changes.push(`held-added ${faction} ${k}`);
       for (const k of merged.removed) changes.push(`held-removed ${faction} ${k}`);
     }
@@ -447,14 +460,7 @@ async function main() {
       `${faction}: steps=${stats.steps} quest elements=${stats.elements} aimed=${stats.aimed} errors=${stats.errors} misdirecting=${list.length} ${JSON.stringify(stats.byKind)} guide-only=${stats.guideOnly} -> ${join(outDir, `${faction}.json`)}`,
     );
   }
-  for (const [file, known] of writes) {
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(
-      file,
-      `${JSON.stringify({ licence: "synthetic", known }, null, 1)}
-`,
-    );
-  }
+  writeKnownLists(repoRoot, writes);
   for (const line of changes) printLine(line);
   process.exitCode = total && !values["known-holds"] ? 1 : 0;
 }

@@ -48,9 +48,9 @@ const UNREACHABLE = {
   },
 };
 
-for (const faction of ["Horde", "Alliance"]) {
+export function abilityWalkTest(faction, from, to) {
   test(
-    `on real data, every ${faction} start's aggregate walk turns in, where the quest ends, a class quest for each ability its class quests teach, 1-30 and 30-60`,
+    `on real data, every ${faction} start's aggregate walk turns in, where the quest ends, a class quest for each ability its class quests teach, ${from}-${to}`,
     skipIf(noData),
     async () => {
       const facts = await readForeverFacts(STORE);
@@ -70,41 +70,36 @@ for (const faction of ["Horde", "Alliance"]) {
       );
       const missed = [];
       const wrongPlace = [];
-      for (const [from, to] of [
-        [1, 30],
-        [30, 60],
-      ]) {
-        for (const run of await benchFaction(faction, {
-          frames,
-          starts: allStarts(faction),
-          sources: ["aggregate"],
-          from,
-          to,
-        })) {
-          const [race] = RACES.find(([, , f, token]) => f === faction && token === run.race);
-          const turnins = new Map(
-            run.trace.filter((t) => t.kind === "turnin").map((t) => [t.questId, t.zone]),
-          );
-          const lessons = new Map();
-          for (const q of taught) {
-            const level = q.level > 0 ? q.level : q.requiredLevel;
-            if (level < from || level >= to || (q.requiredLevel ?? 1) >= to) continue;
-            if (
-              !hasBit(q.classes, 2 ** (CLASS_IDS[run.class] - 1)) ||
-              (q.races && !hasBit(q.races, race))
-            )
-              continue;
-            const lesson = facts.quests.get(q.id).teaches.join(",");
-            lessons.set(lesson, [...(lessons.get(lesson) ?? []), q]);
-          }
-          for (const [lesson, list] of lessons) {
-            const done = list.find((q) => turnins.has(q.id));
-            if (!done) missed.push(`${faction} ${run.race} ${run.class} ${from}-${to} ${lesson}`);
-            else if (!(done.ends ?? []).some((p) => p.uiMapId === turnins.get(done.id)))
-              wrongPlace.push(
-                `${run.race} ${run.class} ${done.id} turned in at ${turnins.get(done.id)}`,
-              );
-          }
+      for (const run of await benchFaction(faction, {
+        frames,
+        starts: allStarts(faction),
+        sources: ["aggregate"],
+        from,
+        to,
+      })) {
+        const [race] = RACES.find(([, , f, token]) => f === faction && token === run.race);
+        const turnins = new Map(
+          run.trace.filter((t) => t.kind === "turnin").map((t) => [t.questId, t.zone]),
+        );
+        const lessons = new Map();
+        for (const q of taught) {
+          const level = q.level > 0 ? q.level : q.requiredLevel;
+          if (level < from || level >= to || (q.requiredLevel ?? 1) >= to) continue;
+          if (
+            !hasBit(q.classes, 2 ** (CLASS_IDS[run.class] - 1)) ||
+            (q.races && !hasBit(q.races, race))
+          )
+            continue;
+          const lesson = facts.quests.get(q.id).teaches.join(",");
+          lessons.set(lesson, [...(lessons.get(lesson) ?? []), q]);
+        }
+        for (const [lesson, list] of lessons) {
+          const done = list.find((q) => turnins.has(q.id));
+          if (!done) missed.push(`${faction} ${run.race} ${run.class} ${from}-${to} ${lesson}`);
+          else if (!(done.ends ?? []).some((p) => p.uiMapId === turnins.get(done.id)))
+            wrongPlace.push(
+              `${run.race} ${run.class} ${done.id} turned in at ${turnins.get(done.id)}`,
+            );
         }
       }
       assert.deepEqual(missed.sort(byCodeUnit), []);

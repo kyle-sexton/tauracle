@@ -3,7 +3,20 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { runRefresh } from "../tools/refresh-run.mjs";
-import { baseDeps, pick, refreshCheckout, stepName, write } from "./refresh-sandbox.mjs";
+import {
+  BOTH_CHANGED,
+  baseDeps,
+  committedSteps,
+  exactly,
+  INDEX,
+  pick,
+  QUESTS_CHANGED,
+  refreshCheckout,
+  SPELLS_CHANGED,
+  stepName,
+  withoutKnownSnapshot,
+  write,
+} from "./refresh-sandbox.mjs";
 
 function sandbox(t, { quests = true, out = {}, fail = {} } = {}) {
   const { dir, ctx } = refreshCheckout(t, "tauracle-runc-");
@@ -11,7 +24,9 @@ function sandbox(t, { quests = true, out = {}, fail = {} } = {}) {
   const calls = [];
   const outs = {
     "git rev-parse": "abc1234\n",
+    "git rev-parse --git-path index": INDEX,
     "git symbolic-ref": "main\n",
+    "git branch --list": "",
     "git status": "",
     "gh issue list": "[]",
     "git diff --name-only": "data/overrides/quests.json\n",
@@ -36,17 +51,21 @@ function sandbox(t, { quests = true, out = {}, fail = {} } = {}) {
 }
 
 const steps = (calls) =>
-  calls
-    .slice(calls.findIndex((c) => c.step === "vendor.mjs"))
-    .map((c) => c.step)
-    .filter(
-      (s) =>
-        !s.startsWith("gh ") &&
-        !s.startsWith("git branch --list --format=%(refname:short) refresh/*-push*"),
-    );
+  withoutKnownSnapshot(
+    calls.slice(calls.findIndex((c) => c.step === "vendor.mjs")).map((c) => c.step),
+  ).filter(
+    (s) =>
+      !s.startsWith("gh ") &&
+      !s.startsWith("git branch --list --format=%(refname:short) refresh/*-push*"),
+  );
 const STATUS = "git status --porcelain -- data/overrides data/spell-supersede.json";
 const CONSENSUS = ["consensus.mjs", "forever.mjs", STATUS];
 const BUILD = ["vendor.mjs", "route.mjs", "plan.mjs", "route.mjs"];
+const COMMITTED = (dir, message, paths, files) => {
+  const branch = "refresh/2026-12-04-outputs";
+  const worktree = `${dir.replaceAll("\\", "/")}-refresh-2026-12-04-outputs`;
+  return committedSteps({ branch, worktree, message, paths, files });
+};
 const PUBLISH = [
   "git rev-parse -q --verify main",
   "git rev-parse -q --verify main",
@@ -85,18 +104,17 @@ test("consensus runs as plain node after the build, with no claude, and unchange
 });
 
 test("changed overrides pass npm test, then the runner commits them on the work branch and publishes them", async (t) => {
-  const { deps, calls } = sandbox(t, {
-    out: { "git status --porcelain -- data/overrides": " M data/overrides/quests.json\n" },
+  const { dir, deps, calls } = sandbox(t, {
+    out: {
+      "git status --porcelain -- data/overrides": " M data/overrides/quests.json\n",
+      ...QUESTS_CHANGED,
+    },
   });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
   assert.deepEqual(steps(calls).slice(BUILD.length), [
     ...CONSENSUS,
-    "npm test",
-    "git symbolic-ref --short -q HEAD",
-    "git add -- data/overrides",
-    "git commit -m chore(consensus): quest overrides 2026-12-04 -- data/overrides",
-    "git rev-parse HEAD",
+    ...COMMITTED(dir, "chore(consensus): quest overrides 2026-12-04", "data/overrides"),
     ...PUBLISH,
   ]);
   assert.ok(lines.some((l) => / consensus committed data\/overrides on main$/.test(l)));
@@ -107,6 +125,7 @@ test("on another branch the changed overrides wait, uncommitted, with the reason
     out: {
       "git status --porcelain -- data/overrides": " M data/overrides/quests.json\n",
       "git symbolic-ref": "p28b\n",
+      ...QUESTS_CHANGED,
     },
   });
   const { lines } = await runRefresh(deps);
@@ -141,18 +160,22 @@ test("without data/quests (no QuestieDB dump yet) consensus is skipped with the 
 });
 
 test("a changed spell supersede map is committed with the overrides, and nothing under data/forever", async (t) => {
-  const { deps, calls } = sandbox(t, {
-    out: { [STATUS]: " M data/overrides/quests.json\n M data/spell-supersede.json\n" },
+  const { dir, deps, calls } = sandbox(t, {
+    out: {
+      [STATUS]: " M data/overrides/quests.json\n M data/spell-supersede.json\n",
+      ...BOTH_CHANGED,
+    },
   });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
   assert.deepEqual(steps(calls).slice(BUILD.length), [
     ...CONSENSUS,
-    "npm test",
-    "git symbolic-ref --short -q HEAD",
-    "git add -- data/overrides data/spell-supersede.json",
-    "git commit -m chore(forever): overrides and spell-supersede.json 2026-12-04 -- data/overrides data/spell-supersede.json",
-    "git rev-parse HEAD",
+    ...COMMITTED(
+      dir,
+      "chore(forever): overrides and spell-supersede.json 2026-12-04",
+      "data/overrides data/spell-supersede.json",
+      ["data/overrides/quests.json", "data/spell-supersede.json"],
+    ),
     ...PUBLISH,
   ]);
   assert.ok(
@@ -165,10 +188,10 @@ test("a changed spell supersede map is committed with the overrides, and nothing
 test("a failed forever step fails the run but its committed outputs are still committed", async (t) => {
   const { deps, calls } = sandbox(t, {
     fail: { "forever.mjs": 1 },
-    out: { [STATUS]: " M data/spell-supersede.json\n" },
+    out: { [STATUS]: " M data/spell-supersede.json\n", ...SPELLS_CHANGED },
   });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 1);
   assert.ok(lines.some((l) => / forever exit=1$/.test(l)));
-  assert.ok(steps(calls).includes("git add -- data/spell-supersede.json"));
+  assert.ok(steps(calls).includes(`git add -- ${exactly("data/spell-supersede.json")}`));
 });

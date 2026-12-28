@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -308,14 +308,44 @@ test("researchReport reads the finished files and unread pages, with or without 
       "changed=data/live/research/druid-feral.json facts=rotation",
       "- `unchanged=data/live/research/mage-frost.json`",
       "**unchanged=rogue-combat.json**",
+      "unchanged=data\\live\\research\\hunter-survival.json",
+      "changed=D:\\r\\data\\live\\research\\priest-holy.json facts=talents",
       "unread=https://a.example/x?y=1",
       "nothing changed in paladin.json",
     ].join("\n"),
   );
   assert.deepEqual(report, {
-    files: ["druid-feral.json", "mage-frost.json", "rogue-combat.json"],
+    files: [
+      "druid-feral.json",
+      "mage-frost.json",
+      "rogue-combat.json",
+      "hunter-survival.json",
+      "priest-holy.json",
+    ],
     unread: ["https://a.example/x?y=1"],
   });
+});
+
+test("researchReport counts a file only when its name ends there, bare or in quotes", () => {
+  const files = (line) => researchReport(line).files;
+  for (const line of [
+    "changed=example.json.bak",
+    "changed=example.json-old",
+    "changed=data/example.json/other",
+    'changed="example.json.bak"',
+    "changed=example.jsonl",
+  ])
+    assert.deepEqual(files(line), [], line);
+  for (const line of [
+    "changed=example.json",
+    "changed=example.json.",
+    "changed=/srv/r/example.json, done",
+    "(unchanged=x) unchanged=example.json)",
+    'changed="C:\\My Repo\\data\\example.json" facts=stats',
+    "unchanged='/srv/my repo/example.json'",
+    "changed=`example.json`",
+  ])
+    assert.deepEqual(files(line), ["example.json"], line);
 });
 
 test("only one clear verdict=sound passes a review", () => {
@@ -456,7 +486,10 @@ test("all three prompts render startedAt and deadlineAt, and research skips dupl
   }
   assert.match(research, /Do not run `npm test` in this session/);
   assert.ok(research.includes("`node --test tests/research.test.mjs`"));
-  assert.deepEqual(protectedFiles(["tools/refresh/alert-fallback.mjs"]), [
-    "tools/refresh/alert-fallback.mjs",
-  ]);
+});
+
+test("every module under tools/refresh is one no repair may change", () => {
+  const modules = readdirSync(join(root, "tools", "refresh")).map((f) => `tools/refresh/${f}`);
+  assert.ok(modules.includes("tools/refresh/worktree-outputs.mjs"));
+  assert.deepEqual(protectedFiles(modules), modules);
 });

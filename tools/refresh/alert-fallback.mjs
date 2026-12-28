@@ -5,6 +5,10 @@ import { dirname, join } from "node:path";
 import { writeAtomic } from "../web.mjs";
 
 export const ALERT_SENTINEL = "data/alert-failed.json";
+export const ALERT_BODY_MAX = 20000;
+const LOG_PART_MAX = 6000;
+const LINE_MAX = 1000;
+const TRUNCATED = "... (truncated)";
 
 const TOAST_SCRIPT = [
   "[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]",
@@ -44,30 +48,71 @@ export function sendWindowsToast(
   }
 }
 
-export function alertBody({ ok = false, date, steps, tests, held, notes = [], logTail, scrub }) {
+const withoutFences = (text) => text.replace(/`{3,}/g, "'''");
+const clipLine = (line) =>
+  line.length > LINE_MAX ? `${line.slice(0, LINE_MAX - TRUNCATED.length)}${TRUNCATED}` : line;
+
+function clipLines(lines, max) {
+  if (lines.join("\n").length <= max) return lines;
+  let room = max - TRUNCATED.length;
+  const cut = lines.findIndex((line) => {
+    room -= line.length + 1;
+    return room < 0;
+  });
+  return [...lines.slice(0, cut), TRUNCATED];
+}
+
+const clipFromEnd = (lines, max) => clipLines(lines.toReversed(), max).toReversed();
+
+export function alertBody({
+  ok = false,
+  date,
+  steps,
+  tests,
+  held,
+  notes = [],
+  failedLines = [],
+  logTail,
+  scrub,
+}) {
   const list = (items) => items.map((i) => `- \`${i}\``).join("\n");
-  return scrub(
-    [
-      `The nightly refresh (\`node tools/refresh-run.mjs\`) of ${date} ${ok ? "ended well; please read the notes" : "needs attention"}.`,
-      "",
-      `**Failed steps:** ${steps.length ? steps.join(", ") : ok ? "none" : "none named"}`,
-      ...(notes.length ? ["", "**Notes:**", ...notes.map((n) => `- ${n}`)] : []),
-      ...(held.length
-        ? [
-            "",
-            `**Held local branches** (in the main checkout; the next run recomputes from scratch):`,
-            list(held),
-          ]
-        : []),
-      ...(tests.length ? ["", "**Failing tests:**", list(tests.slice(0, 30))] : []),
-      "",
-      "**Log tail** (`data/refresh-run.log`):",
-      "",
-      "```text",
-      ...logTail,
-      "```",
-    ].join("\n"),
-  );
+  const publicLines = (lines) =>
+    withoutFences(scrub(lines.join("\n")))
+      .split("\n")
+      .map(clipLine);
+  const head = publicLines([
+    `The nightly refresh (\`node tools/refresh-run.mjs\`) of ${date} ${ok ? "ended well; please read the notes" : "needs attention"}.`,
+    "",
+    `**Failed steps:** ${steps.length ? steps.join(", ") : ok ? "none" : "none named"}`,
+    ...(notes.length ? ["", "**Notes:**", ...notes.map((n) => `- ${n}`)] : []),
+    ...(held.length
+      ? [
+          "",
+          `**Held local branches** (in the main checkout; the next run recomputes from scratch):`,
+          list(held),
+        ]
+      : []),
+    ...(tests.length ? ["", "**Failing tests:**", list(tests.slice(0, 30))] : []),
+  ]);
+  const log = [
+    ...(failedLines.length
+      ? [
+          "",
+          "**Failed steps earlier in the log:**",
+          "",
+          "```text",
+          ...clipLines(publicLines(failedLines), LOG_PART_MAX),
+          "```",
+        ]
+      : []),
+    "",
+    "**Log tail** (`data/refresh-run.log`):",
+    "",
+    "```text",
+    ...clipFromEnd(publicLines(logTail), LOG_PART_MAX),
+    "```",
+  ].join("\n");
+  return [...clipLines(head, ALERT_BODY_MAX - log.length - 1), log].join("\n");
 }
 
 export function writeAlertFallback({
