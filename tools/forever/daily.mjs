@@ -19,7 +19,7 @@ import { runSources, sourceReport } from "./sources.mjs";
 import { formatStale, staleOf } from "./stale.mjs";
 import { loadAreas, runTooltips, tooltipCache } from "./tooltips.mjs";
 
-export const STEP_TABLE = Object.freeze(
+const STEP_TABLE = Object.freeze(
   [
     { name: "build", cmd: "node tools/forever/build.mjs", gate: "daily", costClass: "free" },
     { name: "db2", cmd: "node tools/forever/db2.mjs", gate: "build", costClass: "free" },

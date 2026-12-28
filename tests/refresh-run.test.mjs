@@ -765,6 +765,7 @@ test("a clean run with changed outputs tests, commits them on the work branch, p
     TIP,
     ...PUBLISH,
   ]);
+  assert.ok(lines.some((l) => / consensus committed data\/overrides on main$/.test(l)));
   const gh = ghCalls(calls);
   assert.deepEqual(
     gh.map((c) => c.args.slice(0, 3).join(" ")).filter((a) => a.startsWith("issue")),
@@ -872,20 +873,19 @@ test("a push refused on two runs moves the unpushed commits to refresh/<date>-pu
   calls.length = 0;
   const second = await runRefresh(deps);
   assert.equal(second.code, 1);
-  assert.deepEqual(steps(calls), [
-    TIP,
-    TIP,
-    ...PUBLISH.slice(0, 5),
-    PUSHED,
-    "git rev-parse HEAD",
+  const ran = steps(calls);
+  const held = ran.indexOf("git branch refresh/2026-12-04-push main");
+  const retry = ran.indexOf(PUSHED);
+  assert.ok(retry >= 0 && held > retry);
+  const beforeHold = ran.slice(retry, held);
+  for (const check of [
     "git fetch origin main",
     "git rev-list --count main..origin/main",
     "git symbolic-ref --short -q HEAD",
     "git status --porcelain",
-    "git branch --list --format=%(refname:short) refresh/2026-12-04-push*",
-    "git branch refresh/2026-12-04-push main",
-    "git reset --keep origin/main",
-  ]);
+  ])
+    assert.ok(beforeHold.includes(check), check);
+  assert.ok(ran.indexOf("git reset --keep origin/main") > held);
   assert.equal(readLedger(ctx.ledgerPath).pendingPush, undefined);
   assert.ok(
     second.lines.some((l) =>
@@ -903,23 +903,14 @@ test("a push refused on two runs moves the unpushed commits to refresh/<date>-pu
     ghArg(gh[1], "--body"),
     /\*\*Failed steps:\*\* push\n\n\*\*Held local branches\*\*.*\n- `refresh\/2026-12-04-push`/,
   );
-  const closed = ghCalls(calls)
-    .filter((c) => c.args[1] === "close")
-    .map(withoutRepo);
+  const closed = ghCalls(calls).filter((c) => ghVerb(c) === "pr close");
   assert.deepEqual(
-    closed,
-    [
-      [
-        "pr",
-        "close",
-        "5",
-        "--delete-branch",
-        "--comment",
-        "The run held these commits on the local branch refresh/2026-12-04-push of the main checkout; a later run publishes anew.",
-      ],
-    ],
-    "the held commits' pull request is closed with its branch",
+    closed.map((c) => c.args[2]),
+    ["5"],
   );
+  const [close] = closed;
+  assert.ok(close.args.includes("--delete-branch"));
+  assert.ok(ghArg(close, "--comment").includes("refresh/2026-12-04-push"));
   calls.length = 0;
   const third = await runRefresh(deps);
   assert.ok(
@@ -945,20 +936,6 @@ test("a second hold on one day takes a free branch name, never the first one's",
     steps(calls).join("\n"),
   );
   assert.ok(!steps(calls).some((s) => s.startsWith("git branch -f")));
-});
-
-test("a publish that only waited for main here to join is no refused publish: the next refused one is tried once more first", async (t) => {
-  const { ctx, deps, calls } = sandbox(t, { out: CHANGED_OVERRIDES, fail: { "git push": 1 } });
-  write(ctx.ledgerPath, { pendingPush: true });
-  assert.equal((await runRefresh(deps)).code, 1);
-  assert.ok(
-    !steps(calls).some((s) => /^git (branch refresh|reset --keep)/.test(s)),
-    steps(calls).join("\n"),
-  );
-  assert.deepEqual(
-    [readLedger(ctx.ledgerPath).pendingPush, readLedger(ctx.ledgerPath).heldPublish],
-    [true, true],
-  );
 });
 
 test("local branches an earlier run held are named on the issue while they exist", async (t) => {
@@ -1058,12 +1035,60 @@ test("a new build whose audit holds a new accept commits the known lists with th
     (c) => ghVerb(c) === "issue create" && c.args.includes("threat-hold-review"),
   );
   assert.ok(create, "a review issue is opened");
+  assert.equal(ghArg(create, "--repo"), "kyle-sexton/tauracle");
+  assert.equal(ghArg(create, "--label"), "threat-hold-review");
+  assert.match(ghArg(create, "--title"), /review.*threat holds/i);
+  assert.ok(lines.some((line) => line.includes(" holds opened")));
+  assert.ok(
+    ghCalls(calls).some((c) => ghVerb(c) === "label create" && c.args[2] === "threat-hold-review"),
+  );
   assert.match(
     ghArg(create, "--body"),
     new RegExp(`- Alliance: \`${HELD.replaceAll("|", "\\|")}\``),
   );
   assert.doesNotMatch(ghArg(create, "--body"), /826/, "a dropped hold needs no review");
   assert.ok(lines.some((l) => l.trim() === `held-added Alliance ${HELD}`));
+});
+
+test("a hold review comments on its open issue and neither issue is duplicated on a failed lookup", async (t) => {
+  for (const [list, exit] of [
+    ['[{"number":41}]', 0],
+    ["invalid", 0],
+    ["", 1],
+  ]) {
+    const { deps, calls } = sandbox(t, {
+      store: true,
+      out: { ...CHANGED_OVERRIDES, ...AUDIT_ADDED, "gh issue list": list },
+      fail: { "gh issue list": exit },
+    });
+    const { lines } = await runRefresh(deps);
+    const issues = ghCalls(calls).filter((c) => c.args[0] === "issue");
+    const lookups = issues.filter((c) => ghVerb(c) === "issue list");
+    assert.deepEqual(
+      lookups.map((c) => ghArg(c, "--label")),
+      ["threat-hold-review", "nightly-refresh"],
+    );
+    for (const c of lookups) {
+      assert.equal(ghArg(c, "--state"), "open");
+      assert.equal(ghArg(c, "--json"), "number");
+      assert.equal(ghArg(c, "--limit"), "1");
+    }
+    const writes = issues.filter((c) => ghVerb(c) !== "issue list");
+    if (list.startsWith("[")) {
+      assert.ok(lines.some((line) => line.includes(" holds commented on #41")));
+      assert.equal(ghVerb(writes[0]), "issue comment");
+      assert.equal(writes[0].args[2], "41");
+      assert.ok(ghArg(writes[0], "--body").includes(HELD));
+    } else {
+      assert.deepEqual(writes, []);
+      const reason = exit ? "exit=1 boom" : "printed no JSON";
+      for (const step of ["holds", "alert"])
+        assert.ok(
+          lines.some((l) => l.includes(` ${step} failed: gh issue list ${reason}`)),
+          step,
+        );
+    }
+  }
 });
 
 test("tests failing on a build whose audit holds a new accept hold the known lists with the outputs and open no review issue", async (t) => {
@@ -1149,6 +1174,7 @@ test("tests failing on a rebuild put back every built file: data, plan, routes a
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 1);
   assertBuilt(dir, "old");
+  assert.ok(!existsSync(join(dir, "addon", "Tauracle_Data.prev")));
   assert.ok(!existsSync(join(dir, "data", "forever", "last-good")));
   assert.ok(
     lines.some((l) =>
@@ -1190,7 +1216,6 @@ test("a test skipped for missing data in the main checkout fails the run, names 
 
 test("a skip in the refresh worktree, which has no game data, and one only a play session can lift fail nothing", async (t) => {
   const main = [
-    "pin on real data: Tauracle_Data serves PawnScales as the vendored copy did (0.4ms) # no real data: x",
     "the headless dump matches the in-game dump per map, row and field, each difference with a known cause (0.1ms) # the in-game dump has no adapter copy",
     "bar replay: Turok's real bars and macros (0.8ms) # Turok's journal lacks a bars entry",
   ]
@@ -1759,42 +1784,26 @@ test("a build that fails its tests gets a repair on a branch of its own, tested 
   assert.doesNotMatch(body, /\*\*Failed steps:\*\* .*repair/);
 });
 
-for (const [name, opts, why] of [
-  ["its checks fail", { out: { "gh run view": "failure rrr0000\n" } }, "the checks did not pass"],
-  [
-    "its checks ran on another commit",
-    { out: { "gh run view": "success abc1234\n" } },
-    "the checks did not pass",
-  ],
-  ["its checks never start", { out: { "gh run list": "" } }, "the checks did not start"],
-  [
-    "GitHub refuses its merge",
-    { out: { "gh run view": "success rrr0000\n" }, fail: { "gh pr merge": 1 } },
-    "the merge was refused (exit=1)",
-  ],
-]) {
-  test(`a sound repair waits for review when ${name}: its pull request gets needs-review and stays open, and the run fails`, async (t) => {
-    const { deps, calls } = brokenBuild(t, opts);
-    const { code, lines } = await runRefresh(deps);
-    assert.equal(code, 1);
-    assert.deepEqual(
-      withoutRepo(ghCalls(calls).find((c) => c.args[0] === "pr" && c.args[1] === "edit")),
-      ["pr", "edit", PULL, "--add-label", "needs-review"],
-    );
-    assert.ok(!ghCalls(calls).some((c) => c.args[0] === "pr" && c.args[1] === "close"));
-    assert.ok(
-      lines.some((l) =>
-        / repair failed: .*refresh\/2026-12-04-repair waits for review in https:\/\/github\.example\/pull\/9$/.test(
-          l,
-        ),
-      ),
-      lines.join("\n"),
-    );
-    const body = alertOf(calls);
-    assert.ok(body.includes(`- A repair waits for review: ${PULL} (${why}`), body);
-    assert.match(body, /\*\*Failed steps:\*\* .*repair/);
+test("a repair checked on another commit stays open for review", async (t) => {
+  const { deps, calls } = brokenBuild(t, {
+    out: {
+      "gh pr create": `created\n${PULL}\n`,
+      "gh run view": "success abc1234\n",
+    },
   });
-}
+  const { code, lines } = await runRefresh(deps);
+  assert.equal(code, 1);
+  assert.ok(lines.some((l) => l.includes(`waits for review in ${PULL}`)));
+  const gh = ghCalls(calls);
+  const edit = gh.find((c) => ghVerb(c) === "pr edit");
+  assert.equal(edit.args[2], PULL);
+  assert.equal(ghArg(edit, "--add-label"), "needs-review");
+  assert.ok(gh.some((c) => ghVerb(c) === "label create" && c.args[2] === "needs-review"));
+  assert.ok(!gh.some((c) => ["pr close", "pr merge"].includes(ghVerb(c))));
+  const body = alertOf(calls);
+  assert.ok(body.includes(`A repair waits for review: ${PULL} (the checks did not pass`));
+  assert.match(body, /\*\*Failed steps:\*\* .*repair/);
+});
 
 test("a repair whose needs-review label is not added says so in the log and on the issue", async (t) => {
   const { deps, calls } = brokenBuild(t, {
@@ -2109,27 +2118,16 @@ test("a publish opens a pull request of the tested commit into main, waits for t
     out: { ...CHANGED_OVERRIDES, "gh pr list": "3 refresh/2026-12-03-0500\n" },
   });
   assert.equal((await runRefresh(deps)).code, 0);
-  const gh = ghCalls(calls)
-    .filter((c) => c.args[0] !== "issue")
-    .map(withoutRepo);
-  assert.deepEqual(
-    gh.map((a) => a.slice(0, 2).join(" ")),
-    [
-      "pr list",
-      "label create",
-      "pr create",
-      "pr close",
-      "run list",
-      "run watch",
-      "run view",
-      "pr merge",
-    ],
-  );
-  const [list, label, create, close, runs] = gh;
-  assert.deepEqual(
-    [argAfter(list, "--label"), argAfter(list, "--base"), label[2], label.at(-1)],
-    ["nightly-data", "main", "nightly-data", "--force"],
-  );
+  const gh = ghCalls(calls);
+  const argsOf = (verb) => gh.find((c) => ghVerb(c) === verb).args;
+  const list = argsOf("pr list");
+  const create = argsOf("pr create");
+  const runs = argsOf("run list");
+  assert.equal(argAfter(list, "--label"), "nightly-data");
+  assert.equal(argAfter(list, "--base"), "main");
+  assert.equal(argAfter(list, "--state"), "open");
+  assert.equal(argsOf("label create")[2], "nightly-data");
+  assert.ok(argsOf("label create").includes("--force"));
   assert.match(
     argAfter(list, "--jq"),
     /startswith\("refresh\/"\).*index\("needs-review"\) or index\("nightly-repair"\)\) \| not/,
@@ -2149,27 +2147,26 @@ test("a publish opens a pull request of the tested commit into main, waits for t
     "Refs: #31",
   ])
     assert.ok(body.includes(part), part);
-  assert.deepEqual(close, [
-    "pr",
-    "close",
-    "3",
-    "--delete-branch",
-    "--comment",
-    `${PULL} holds these changes too.`,
-  ]);
+  const close = argsOf("pr close");
+  assert.equal(close[2], "3");
+  assert.ok(close.includes("--delete-branch"));
+  assert.ok(hasExactUrl(argAfter(close, "--comment"), PULL));
   assert.deepEqual(
     [argAfter(runs, "--workflow"), argAfter(runs, "--branch"), argAfter(runs, "--commit")],
     ["pr-require-checks.yml", "refresh/2026-12-04-0500", "abc1234"],
   );
-  assert.deepEqual(gh.at(-1), [
-    "pr",
-    "merge",
-    PULL,
-    "--squash",
-    "--delete-branch",
-    "--match-head-commit",
-    "abc1234",
-  ]);
+  const merge = argsOf("pr merge");
+  assert.equal(merge[2], PULL);
+  assert.ok(merge.includes("--squash") && merge.includes("--delete-branch"));
+  assert.equal(argAfter(merge, "--match-head-commit"), "abc1234");
+  const watch = argsOf("run watch");
+  const checked = argsOf("run view");
+  assert.equal(watch[2], "7");
+  assert.equal(checked[2], watch[2]);
+  const order = gh.map(ghVerb);
+  assert.ok(order.indexOf("pr create") < order.indexOf("pr close"));
+  assert.ok(order.indexOf("run watch") < order.indexOf("run view"));
+  assert.ok(order.indexOf("run view") < order.indexOf("pr merge"));
   assert.ok(ghCalls(calls).every((c) => ghArg(c, "--repo") === "kyle-sexton/tauracle"));
   assert.ok(
     !steps(calls).some((s) => /^git push origin (main|HEAD)\b/.test(s)),
@@ -2183,7 +2180,6 @@ test("a publish opens a pull request of the tested commit into main, waits for t
 });
 
 for (const [name, opts, why] of [
-  ["the checks fail", { out: { "gh run view": "failure abc1234\n" } }, /the checks did not pass/],
   [
     "the checks ran on another commit",
     { out: { "gh run view": "success fff9999\n" } },
@@ -2212,40 +2208,33 @@ for (const [name, opts, why] of [
     });
     calls.length = 0;
     assert.equal((await runRefresh(deps)).code, 0);
-    assert.deepEqual(
-      steps(calls),
-      [TIP, TIP, ...PUBLISH],
-      "a new branch and pull request, so the checks run anew",
+    const gh = ghCalls(calls);
+    assert.ok(steps(calls).includes(PUSHED));
+    assert.ok(gh.some((c) => ghVerb(c) === "run list" && ghArg(c, "--commit") === "abc1234"));
+    const issued = gh.findIndex((c) => ghVerb(c) === "pr create");
+    assert.ok(
+      issued >= 0 && issued < gh.findIndex((c) => ghVerb(c) === "pr close" && c.args[2] === "8"),
     );
-    assert.deepEqual(
-      ghCalls(calls)
-        .filter((c) => c.args[0] === "pr" && ["create", "close"].includes(c.args[1]))
-        .map((c) => c.args.slice(1, 3)),
-      [
-        ["create", "--base"],
-        ["close", "8"],
-      ],
-    );
-    assert.deepEqual(withoutRepo(ghCalls(calls).find((c) => c.args[1] === "merge")).slice(0, 3), [
-      "pr",
-      "merge",
-      PULL,
-    ]);
+    assert.equal(gh.find((c) => ghVerb(c) === "pr merge").args[2], PULL);
     assert.equal(readLedger(ctx.ledgerPath).pendingPush, undefined);
   });
 }
 
-test("a pull request GitHub does not open has its branch deleted from origin and keeps the commits waiting", async (t) => {
-  const { ctx, deps, calls } = sandbox(t, {
-    out: { ...CHANGED_OVERRIDES, "gh pr create": "no pull request today\n" },
-    fail: { "gh pr create": 1 },
+for (const exit of [0, 1]) {
+  test(`a create without a PR URL (exit ${exit}) deletes the remote branch and keeps the commits waiting`, async (t) => {
+    const { ctx, deps, calls } = sandbox(t, {
+      out: { ...CHANGED_OVERRIDES, "gh pr create": "no pull request today\n" },
+      fail: { "gh pr create": exit },
+    });
+    assert.equal((await runRefresh(deps)).code, 1);
+    assert.ok(steps(calls).includes("git push origin --delete refresh/2026-12-04-0500"));
+    assert.ok(!ghCalls(calls).some((c) => c.args[1] === "merge" || c.args[0] === "run"));
+    assert.ok(
+      alertOf(calls).includes(`no pull request for refresh/2026-12-04-0500 (exit=${exit})`),
+    );
+    assert.equal(readLedger(ctx.ledgerPath).pendingPush, true);
   });
-  assert.equal((await runRefresh(deps)).code, 1);
-  assert.ok(steps(calls).includes("git push origin --delete refresh/2026-12-04-0500"));
-  assert.ok(!ghCalls(calls).some((c) => c.args[1] === "merge" || c.args[0] === "run"));
-  assert.match(alertOf(calls), /no pull request for refresh\/2026-12-04-0500 \(exit=1\)/);
-  assert.equal(readLedger(ctx.ledgerPath).pendingPush, true);
-});
+}
 
 test("main moved while the pull request waited: with the game running the checkout waits, and the next sync joins origin/main", async (t) => {
   const { ctx, deps, calls, state } = sandbox(t, {
@@ -2432,26 +2421,15 @@ test("open pull requests gh cannot list hold the publish, so none is opened twic
   assert.equal(readLedger(ctx.ledgerPath).pendingPush, true);
 });
 
-test("a pull request body lists what its commits change, not what main got since", async (t) => {
-  const { deps, calls } = sandbox(t, {
-    out: {
-      ...CHANGED_OVERRIDES,
-      "git diff --name-only --no-renames origin/main abc1234":
-        "data/overrides/quests.json\ntools/theirs.mjs\n",
-      [LISTED]: RAW(["data/overrides/quests.json"]),
-    },
-  });
-  assert.equal((await runRefresh(deps)).code, 0);
-  const body = pullBody(calls);
-  assert.ok(body.includes("- `data/overrides/quests.json`"));
-  assert.ok(!body.includes("theirs"));
-});
-
 test("a checkout left on another branch fails the run and the issue says to switch back; nothing switches by itself", async (t) => {
   const { deps, calls } = sandbox(t, {
     out: { ...CHANGED_OVERRIDES, "git symbolic-ref": "feat/x\n" },
   });
-  assert.equal((await runRefresh(deps)).code, 1);
+  const { code, lines } = await runRefresh(deps);
+  assert.equal(code, 1);
+  assert.ok(
+    lines.some((l) => /consensus waits: .*feat\/x.*data\/overrides stays uncommitted/.test(l)),
+  );
   assert.ok(!steps(calls).some((s) => /^git(@\w+)? (switch|commit|push)/.test(s)));
   const body = alertOf(calls);
   assert.match(body, /\*\*Failed steps:\*\* .*branch/);

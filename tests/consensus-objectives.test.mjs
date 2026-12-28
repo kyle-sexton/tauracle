@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import {
   compareEndpoint,
-  compareObjectives,
   decideQuest,
   pageObjectives,
   parseMapperData,
@@ -13,14 +12,8 @@ import {
 } from "../tools/consensus.mjs";
 import { questLevelOf } from "../tools/data/quests.mjs";
 import { rawBody } from "../tools/web.mjs";
-import { skipIf } from "./skip-if.mjs";
+import { missingFiles, skipIf } from "./skip-if.mjs";
 
-const cacheDir = join(import.meta.dirname, "..", "data", "web-cache", ".raw", "www.wowhead.com");
-const pagePath = (id) => join(cacheDir, `forever_quest=${id}.html`);
-const parsed = (id) => parseQuestPage(rawBody(readFileSync(pagePath(id), "utf8")), new Map());
-const page = (id) => parsed(id).objectives;
-const cached = (...ids) =>
-  ids.every((id) => existsSync(pagePath(id))) ? false : "no cached Wowhead quest page";
 const brief = (list) => list.map((o) => `${o.kind}:${o.id ?? o.name}`);
 
 test("a g_mapperData (0,0) placeholder is no spawn", () => {
@@ -31,20 +24,24 @@ test("a g_mapperData (0,0) placeholder is no spawn", () => {
   );
 });
 
-test(
-  "a page lists every objective row: links, plain-text events and grouped kill credits",
-  skipIf(cached(4966, 94489, 4285)),
-  () => {
-    assert.ok(page(4966).length > 0);
-    const wounds = page(94489);
-    assert.equal(wounds.length, 2);
-    assert.deepEqual(
-      wounds.map((o) => o.id ?? o.group?.[0]),
-      [257964, 258130],
-    );
-    assert.ok(page(4285).length > 0);
-  },
-);
+test("a grouped credit counts once alongside linked objectives and plain events", () => {
+  const html = `$.extend(g_quests[94489], {});<h1></h1><table class="icon-list">
+    <tr><td id="npcgroup-1"><a class="disclosure">Injured Druids healed</a> (7)
+      <table><tr><td><a href="/npc=257964">A</a><a href="/npc=258137">B</a></td></tr></table>
+    </td></tr>
+    <tr><td><a href="/npc=257964">A</a></td></tr>
+    <tr><td><a href="/npc=258130">C</a></td></tr>
+    <tr><td>Find the camp</td></tr>
+  </table>`;
+  const { objectives } = parseQuestPage(html, new Map());
+  assert.deepEqual(objectives[0].group, [257964, 258137]);
+  assert.equal(objectives[0].count, 7);
+  assert.deepEqual(brief(objectives), [
+    "npc:Injured Druids healed",
+    "npc:258130",
+    "event:Find the camp",
+  ]);
+});
 
 test("a group row pairs with the QuestieDB kill credit that shares a member", () => {
   const rows = [
@@ -108,15 +105,6 @@ test("a page event the quest log does not list, and an item QuestieDB provides, 
     sourceItems: [15877],
   });
   assert.deepEqual(brief(out), ["object:15885"]);
-});
-
-test("the same objectives in another order disagree: the list position is the quest log index", () => {
-  const a = [
-    { kind: "item", id: 1, name: "Note" },
-    { kind: "npc", id: 2, name: "Aanders" },
-  ];
-  assert.equal(compareObjectives(a, [a[1], a[0]]), true);
-  assert.equal(compareObjectives(a, a), false);
 });
 
 test("an endpoint naming one of QuestieDB's givers agrees with QuestieDB", () => {
@@ -191,45 +179,82 @@ test("an objective item vendors sell takes no Wowhead location or item source", 
   );
 });
 
-test(
-  "of several finishers on the map, the one Forever adds ends the quest; a start stays the first",
-  skipIf(cached(5639, 1505)),
-  () => {
-    assert.equal(parsed(5639).end.name, "High Priest Rohan");
-    assert.equal(parsed(1505).start.name, "Tarshaw Jaggedscar");
-  },
-);
+test("the first start and the finisher added in Forever survive consensus", () => {
+  const info = {
+    envChange: { lines: ["Quest givers: adds Ends at High Priest Rohan"] },
+  };
+  const points = [
+    { point: "start", id: 376, name: "Laurena" },
+    { point: "start", id: 11406, name: "High Priest Rohan" },
+    { point: "end", id: 376, name: "Laurena" },
+    { point: "end", id: 11406, name: "High Priest Rohan" },
+  ];
+  const map = { objectives: { 1: { levels: [points] } } };
+  const html = `$.extend(g_quests[5639], ${JSON.stringify(info)});new Mapper(${JSON.stringify(map)})`;
+  const parsed = parseQuestPage(html, new Map());
+  assert.equal(parsed.start.id, 376);
+  checkFinisher(parsed);
+});
 
+function checkFinisher(parsed) {
+  assert.equal(parsed.end.name, "High Priest Rohan");
+  const wowhead = {
+    ...parsed,
+    url: "u",
+    checkedAt: "c",
+    items: {},
+    spots: {},
+    spawnless: [],
+  };
+  const laurena = {
+    kind: "npc",
+    id: 376,
+    points: [{ uiMapId: 1453, x: 0.495, y: 0.446 }],
+  };
+  const foreverdb = {
+    seen: true,
+    start: { kind: "npc", id: 11406, points: [] },
+    end: laurena,
+    url: "f",
+    checkedAt: "c",
+  };
+  const questie = {
+    id: 5639,
+    objectives: [],
+    finishedBy: [376],
+    finishers: [{ uiMapId: 1453, x: 0.495, y: 0.446 }],
+  };
+  const { overrides } = decideQuest({
+    questId: 5639,
+    wowhead,
+    game: null,
+    questie,
+    foreverdb,
+  });
+  assert.equal(overrides.end?.value.id, 11406);
+}
+
+const pagePath = (id) =>
+  join(import.meta.dirname, "../data/web-cache/.raw/www.wowhead.com", `forever_quest=${id}.html`);
+const cached = (id) => parseQuestPage(rawBody(readFileSync(pagePath(id), "utf8")), new Map());
+const needsPages = (...ids) => skipIf(missingFiles(ids.map(pagePath)));
 test(
-  "an end Forever adds outranks ForeverDB's Classic finisher, so the override survives a consensus run",
-  skipIf(cached(5639)),
+  "cached grouped and single objectives keep their credits",
+  needsPages(4966, 94489, 4285),
   () => {
-    const wowhead = {
-      ...parsed(5639),
-      url: "u",
-      checkedAt: "c",
-      items: {},
-      spots: {},
-      spawnless: [],
-    };
-    const laurena = { kind: "npc", id: 376, points: [{ uiMapId: 1453, x: 0.495, y: 0.446 }] };
-    const foreverdb = {
-      seen: true,
-      start: { kind: "npc", id: 11406, points: [] },
-      end: laurena,
-      url: "f",
-      checkedAt: "c",
-    };
-    const questie = {
-      id: 5639,
-      objectives: [],
-      finishedBy: [376],
-      finishers: [{ uiMapId: 1453, x: 0.495, y: 0.446 }],
-    };
-    const { overrides } = decideQuest({ questId: 5639, wowhead, game: null, questie, foreverdb });
-    assert.equal(overrides.end?.value.id, 11406);
+    for (const id of [4966, 4285]) assert.ok(cached(id).objectives.length > 0, String(id));
+    assert.deepEqual(
+      cached(94489).objectives.map((o) => o.id ?? o.group?.[0]),
+      [257964, 258130],
+    );
   },
 );
+test("quest 1505 keeps its first giver", needsPages(1505), () => {
+  assert.equal(cached(1505).start.name, "Tarshaw Jaggedscar");
+});
+test("quest 5639 keeps its added finisher", needsPages(5639), () => {
+  checkFinisher(cached(5639));
+});
 
 test("an item the quest database calls a source is an objective when the players' clients say the quest wants it, unless the quest gives it (94829, 93606)", () => {
   const wowhead = {

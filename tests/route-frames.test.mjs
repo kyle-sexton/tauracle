@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -117,33 +117,32 @@ test(
   "every installed Classic-frame comment on Mulgore, Redridge and Stormwind compiles onto its world point",
   skipIf(noRxp),
   () => {
-    const files = [];
-    const walk = (d) => {
-      for (const f of readdirSync(d)) {
-        const p = join(d, f);
-        if (statSync(p).isDirectory()) walk(p);
-        else if (p.endsWith(".lua")) files.push(p);
-      }
-    };
-    walk(rxp);
+    const files = readdirSync(rxp, {
+      recursive: true,
+      withFileTypes: true,
+    }).filter((f) => f.isFile() && f.name.endsWith(".lua"));
     let checked = 0;
-    let worst = 0;
-    for (const f of files) {
-      for (const m of readFileSync(f, "utf8").matchAll(
-        /\.goto ((1412|1433|1453)\/\d+,([-\d.]+),([-\d.]+)--c:[^,\r\n]+,[\d.]+,[\d.]+)/g,
-      )) {
-        const uiMapId = Number(m[2]);
-        const { guide } = compileGuideText(`#name F\nstep\n    .goto ${m[1]}`, { zones });
-        const p = guide.steps[0].point;
-        worst = Math.max(
-          worst,
-          yards(uiMapId, [p.zx, p.zy], onMap(uiMapId, Number(m[3]), Number(m[4]))),
-        );
-        checked += 1;
-      }
+    for (const file of files) {
+      const path = join(file.parentPath, file.name);
+      const points = [
+        ...readFileSync(path, "utf8").matchAll(
+          /\.goto ((1412|1433|1453)\/\d+,([-\d.]+),([-\d.]+)--c:[^,\r\n]+,[\d.]+,[\d.]+)/g,
+        ),
+      ];
+      if (!points.length) continue;
+      const text = ["#name Frames", ...points.flatMap((m) => ["step", `    .goto ${m[1]}`])].join(
+        "\n",
+      );
+      const { guide } = compileGuideText(text, { zones });
+      assert.equal(guide.steps.length, points.length, path);
+      points.forEach(([, point, map, wy, wx], i) => {
+        const p = guide.steps[i].point;
+        assert.equal(p.uiMapId, Number(map), point);
+        assert.ok(yards(map, [p.zx, p.zy], onMap(map, Number(wy), Number(wx))) < 1, point);
+      });
+      checked += points.length;
     }
     assert.ok(checked > 800, `checked ${checked}`);
-    assert.ok(worst < 1, `worst ${worst.toFixed(1)} yd`);
   },
 );
 
@@ -196,7 +195,6 @@ test("no installed Darkshore guide compiles a point onto Felwood", skipIf(noRxp)
     join(rxp, "Guides/forever/Alliance-11-20.lua"),
     join(rxp, "Guides/forever/Alliance-Mage-12-21.lua"),
   ];
-  let felwood = 0;
   let guides = 0;
   for (const f of files) {
     for (const body of readFileSync(f, "utf8")
@@ -208,10 +206,9 @@ test("no installed Darkshore guide compiles a point onto Felwood", skipIf(noRxp)
       });
       if (!/Darkshore/.test(guide.name ?? "")) continue;
       guides += 1;
-      for (const s of guide.steps)
-        for (const p of [s.point, ...(s.points ?? [])]) if (p?.uiMapId === 1448) felwood += 1;
+      const points = guide.steps.flatMap((s) => [s.point, ...(s.points ?? [])]);
+      assert.ok(!points.some((p) => p?.uiMapId === 1448), guide.name);
     }
   }
   assert.ok(guides >= 5, `guides ${guides}`);
-  assert.equal(felwood, 0);
 });

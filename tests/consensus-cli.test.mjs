@@ -208,5 +208,10 @@ test("a run puts a page's old-map giver on the map the client's tables draw (que
   });
   const { start, end } = JSON.parse(readFileSync(join(outDir, "quests.json"), "utf8"))[8836];
   for (const e of [start, end])
-    assert.deepEqual(e.value.points, [{ uiMapId: 1453, x: 0.6243, y: 0.7453 }]);
+    assert.deepEqual(e.value, {
+      kind: "npc",
+      id: 15766,
+      name: "Officer Maloof",
+      points: [{ uiMapId: 1453, x: 0.6243, y: 0.7453 }],
+    });
 });

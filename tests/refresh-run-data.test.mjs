@@ -6,10 +6,7 @@ import { test } from "node:test";
 import { runRefresh } from "../tools/refresh-run.mjs";
 import { baseDeps, refreshCheckout, stepName, write } from "./refresh-sandbox.mjs";
 
-function sandbox(
-  t,
-  { store = true, game = false, compileFails = false, testFails = false, old = true } = {},
-) {
+function sandbox(t, { store = true, game = false, compileFails = false, old = true } = {}) {
   const { dir, ctx } = refreshCheckout(t, "tauracle-rund-");
   if (store) write(join(dir, "data", "forever", "store", "zone.jsonl"), "");
   if (old) write(join(dir, "addon", "Tauracle_Data", "Zones.lua"), "old");
@@ -25,13 +22,10 @@ function sandbox(
       if (step === "data.mjs") {
         if (compileFails) return { code: 1, stdout: "", stderr: "[data] failed boom" };
         write(join(args[args.indexOf("--out") + 1], "Tauracle_Data", "Zones.lua"), "new");
-        return { code: 0, stdout: "", stderr: "[data] done Tauracle_Data bytes=3" };
-      }
-      if (step === "npm test" && opts.cwd === dir && testFails) {
         return {
-          code: 1,
+          code: 0,
           stdout: "",
-          stderr: readFileSync(join(dir, "addon", "Tauracle_Data", "Zones.lua"), "utf8"),
+          stderr: "[data] done Tauracle_Data bytes=3",
         };
       }
       return {
@@ -74,19 +68,6 @@ test("a clean compile and test release the new build, keep the files the compile
   assert.ok(!existsSync(join(dir, "data", "forever", "last-good")));
   assert.ok(lines.some((l) => / data released Tauracle_Data, plan and routes$/.test(l)));
   assert.ok(lines.includes("  [data] done Tauracle_Data bytes=3"));
-});
-
-test("tests failing on the new build put the last good build back", async (t) => {
-  const { dir, deps } = sandbox(t, { testFails: true });
-  const { lines, code } = await runRefresh(deps);
-  assert.equal(code, 1);
-  assert.equal(zones(dir), "old");
-  assert.ok(!existsSync(join(dir, "addon", "Tauracle_Data.prev")));
-  assert.ok(
-    lines.some((l) =>
-      / data failed: tests fail on the new build; the last good build is back$/.test(l),
-    ),
-  );
 });
 
 test("a failed compile leaves the live build untouched", async (t) => {

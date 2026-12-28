@@ -45,7 +45,7 @@ const TEXT = new Set([
   "stable",
 ]);
 const ANY_ID_GUARDS = new Set(["isOnQuest", "isNotOnQuest", "isQuestTurnedIn", "isQuestAvailable"]);
-export const IGNORED = new Set([
+const IGNORED = new Set([
   "mob",
   "itemStat",
   "waypoint",
