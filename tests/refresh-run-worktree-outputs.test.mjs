@@ -1,55 +1,26 @@
 import assert from "node:assert/strict";
-import { appendFileSync, chmodSync, existsSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, readFileSync, symlinkSync } from "node:fs";
 import { test } from "node:test";
 
-import { byCodeUnit } from "../tools/order.mjs";
-import { checkout, failing, GUIDE, OK, RESEARCH, repairable } from "./refresh-git-sandbox.mjs";
+import { failing, GUIDE, OK, RESEARCH, repairable } from "./refresh-git-sandbox.mjs";
+import {
+  ADDED,
+  bothWays,
+  filesAt,
+  GONE,
+  GUARD,
+  guarded,
+  HELD,
+  HERE_ONLY,
+  inMain,
+  linksNeedNoRight,
+  NEW_QUESTS,
+  OUTPUTS,
+  QUESTS,
+  REFUSE_ALL,
+} from "./refresh-guarded-checkout.mjs";
 import { write } from "./refresh-sandbox.mjs";
 
-const GUARD = [
-  "#!/bin/sh",
-  "git rev-parse --verify --quiet HEAD >/dev/null || exit 0",
-  'if [ "$(git symbolic-ref --quiet --short HEAD)" = main ] &&',
-  '  [ "$(git rev-parse --path-format=absolute --git-dir)" = "$(git rev-parse --path-format=absolute --git-common-dir)" ]; then',
-  '  echo "guardrails: committing on default branch main in main checkout" >&2',
-  "  exit 1",
-  "fi",
-  "",
-].join("\n");
-const REFUSE_ALL = '#!/bin/sh\necho "hook: refused" >&2\nexit 1\n';
-
-const QUESTS = "data/overrides/quests.json";
-const [GONE, ADDED] = ["data/overrides/gone.json", "data/overrides/added.json"];
-const NEW_QUESTS = '{"1":{}}\n';
-const OUTPUTS = "refresh/2026-12-04-outputs";
-const HELD = "refresh/2026-12-04-data";
-
-const change = (c) => {
-  write(`${c.repo}/${QUESTS}`, NEW_QUESTS);
-  write(`${c.repo}/${ADDED}`, "{}\n");
-  rmSync(`${c.repo}/${GONE}`);
-};
-
-async function guarded(t, does = {}) {
-  const c = await checkout(t, does, { hook: GUARD, files: { [GONE]: "{}\n" } });
-  change(c);
-  await assert.rejects(c.git("commit", "-qam", "on main"), /guardrails: committing on default/);
-  await c.git("reset", "-q");
-  const status = async () => (await c.git("status", "--porcelain")).split("\n").sort();
-  const dirty = await status();
-  assert.equal(dirty.length, 3);
-  return {
-    ...c,
-    status,
-    dirty,
-    setHook: (text) => write(`${c.base}/hooks/pre-commit`, text),
-    refreshBranches: () => c.git("branch", "--list", "--format=%(refname:short)", "refresh/*"),
-    lanes: async () =>
-      (await c.git("worktree", "list", "--porcelain")).match(/^worktree .+$/gm).slice(1),
-  };
-}
-const filesAt = async (c, cwd, rev) =>
-  (await c.gitIn(cwd, "ls-tree", "-r", "--name-only", rev, "data/overrides")).split("\n");
 const assertNeverCommitsHere = (c) =>
   assert.deepEqual(
     c.calls.filter((s) => /^git (commit |switch)/.test(s)),
@@ -170,20 +141,6 @@ test("the repair of held outputs starts from their branch", async (t) => {
   assert.deepEqual(lane, [NEW_QUESTS, false]);
 });
 
-const HERE_ONLY = '{"2":{}}\n';
-const inMain = (c, ...commands) =>
-  [
-    "#!/bin/sh",
-    "unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX",
-    `cd "${c.repo}"`,
-    ...commands,
-    "",
-  ].join("\n");
-const bothWays = [
-  ["tested", {}, OUTPUTS, "consensus"],
-  ["failing", { npm: (main) => (main ? failing("T one") : OK) }, HELD, "hold"],
-];
-
 for (const [name, does, branch, step] of bothWays) {
   test(`${name} outputs whose copy breaks off midway stay whole and uncommitted here, and nothing half copied is left`, async (t) => {
     const c = await guarded(t, does);
@@ -264,7 +221,6 @@ for (const [name, does, branch, step] of bothWays) {
     assert.deepEqual([await c.status(), await c.refreshBranches()], [c.dirty, branch], log);
   });
 
-  const linksNeedNoRight = process.platform !== "win32";
   if (linksNeedNoRight)
     test(`a link among ${name} outputs is refused: nothing is copied, and it stays here`, async (t) => {
       const c = await guarded(t, does);
@@ -301,27 +257,4 @@ test("an edit made here while a repair of held outputs merged is not replaced by
   assert.match(log, /outputs are not put back \(exit=1\); they wait there/);
   assert.equal(readFileSync(`${c.repo}/${QUESTS}`, "utf8"), HERE_ONLY);
   assert.equal(await c.git("show", `${HELD}:${QUESTS}`), NEW_QUESTS.trim());
-});
-
-test("known lists a refused commit left changed here are committed the next night, though the audit reports no change", async (t) => {
-  const KNOWN = "tests/fixtures/route-audit/Horde.known.json";
-  let audits = 0;
-  const does = {
-    audit: () => {
-      audits += 1;
-      if (audits > 1) return OK;
-      write(`${c.repo}/${KNOWN}`, "N1\n");
-      return { ...OK, stdout: "held-added Horde route|1\n" };
-    },
-  };
-  const c = await guarded(t, does);
-  c.setHook(REFUSE_ALL);
-  assert.equal((await c.night("2026-12-04")).code, 1);
-  assert.deepEqual(await c.status(), [...c.dirty, ` M ${KNOWN}`].sort(byCodeUnit));
-  c.setHook(GUARD);
-  const { code, log } = await c.night("2026-12-05");
-  assert.equal(code, 0, log);
-  assert.equal(audits, 2);
-  assert.equal(await c.onMain(KNOWN), "N1");
-  assert.deepEqual(await c.status(), [""]);
 });

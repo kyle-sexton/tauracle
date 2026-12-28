@@ -33,8 +33,10 @@ import {
 import { hasExactUrl } from "./refresh-exact-url.mjs";
 import {
   baseDeps,
-  carriedSteps,
+  committedSteps,
   feral,
+  heldSteps,
+  INDEX,
   liveFeral,
   pick,
   refreshCheckout,
@@ -107,6 +109,7 @@ function sandbox(t, options = {}) {
       "git symbolic-ref": "main\n",
       "git status": "",
       "git rev-parse": "abc1234\n",
+      "git rev-parse --git-path index": INDEX,
       "gh issue list": "[]\n",
       "git branch --list": "",
       "git diff --name-only": `${SPEC.research}\n`,
@@ -674,14 +677,14 @@ test("a failed push keeps the local merge and cleans up; the next run pushes aga
 
 const OUTPUTS_STATUS = "git status --porcelain -- data/overrides data/spell-supersede.json";
 const CHANGED_OVERRIDES = { [OUTPUTS_STATUS]: " M data/overrides/quests.json\n" };
-const IN_LANE = (name, worktree) =>
-  carriedSteps({
-    lane: `git@${name}`,
-    branch: `${BRANCH}-${name}`,
-    worktree: `${worktree}-${name}`,
-    message: "chore(consensus): quest overrides 2026-12-04",
-    paths: "data/overrides",
-  });
+const LANE = (name, worktree) => ({
+  npm: "npm test main",
+  lane: `git@${name}`,
+  branch: `${BRANCH}-${name}`,
+  worktree: `${worktree}-${name}`,
+  message: "chore(consensus): quest overrides 2026-12-04",
+  paths: "data/overrides",
+});
 const ghCalls = (calls) => calls.filter((c) => c.file === "gh");
 const argAfter = (args, flag) => args[args.indexOf(flag) + 1];
 const ghArg = (call, flag) => argAfter(call.args, flag);
@@ -710,12 +713,7 @@ test("tests failing on changed outputs commit them only on a held refresh/<date>
     `✖ Desperate Prayer ends at High Priest Rohan (34.6378ms)\n    at TestContext (${fileUrl})\n✖ failing tests:\n\n✖ Desperate Prayer ends at High Priest Rohan (34.6378ms)\n`;
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 1);
-  assert.deepEqual(steps(calls).slice(BUILD.length), [
-    "npm test main",
-    ...IN_LANE("data", worktree),
-    "git read-tree -m -u abc1234 abc1234",
-    `git worktree remove ${worktree}-data`,
-  ]);
+  assert.deepEqual(steps(calls).slice(BUILD.length), heldSteps(LANE("data", worktree)));
   assert.ok(
     lines.some((l) =>
       / hold data\/overrides committed on refresh\/2026-12-04-data; main keeps its last tested outputs$/.test(
@@ -760,13 +758,7 @@ test("a clean run with changed outputs tests, commits them on the work branch, p
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
   assert.deepEqual(steps(calls).slice(BUILD.length), [
-    "npm test main",
-    ...IN_LANE("outputs", worktree),
-    "git merge --ff-only abc1234",
-    TIP.replace("main", "refs/heads/main"),
-    `git worktree remove ${worktree}-outputs`,
-    `git update-ref -d refs/heads/${BRANCH}-outputs abc1234`,
-    "git rev-parse HEAD",
+    ...committedSteps(LANE("outputs", worktree)),
     TIP,
     ...PUBLISH,
   ]);
@@ -1672,7 +1664,7 @@ test("a build that fails its tests gets a repair on a branch of its own, tested 
   const order = [
     `git worktree add -b ${BRANCH}-data ${worktree}-data main`,
     `git worktree remove ${worktree}-data`,
-    `git worktree add -b ${BRANCH}-repair ${at} refresh/2026-12-04-data`,
+    `git worktree add -b ${BRANCH}-repair ${at} abc1234`,
     "prepare repair",
     "repair claude",
     "npm test repair",

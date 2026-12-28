@@ -1,45 +1,59 @@
 const REDACTED = "<redacted>";
+const SECRET_NAME = String.raw`(?:pass(?:word|wd|phrase)|secret|token|(?:api|access|private)[ _-]?key|credential|authorization|cookie)[\w-]{0,64}`;
+const SET_TO = String.raw`\\*["'\x60]?[ \t]*[:=]+>?[ \t]*`;
+const NOT_DONE = String.raw`(?!["'\x60]?${REDACTED})`;
+const REST_OF_LINE = String.raw`${NOT_DONE}[^\s][^\r\n]*`;
 const SECRETS = [
-  [
-    /\b((?:proxy-)?authorization|x-api-key|(?:set-)?cookie)(["']?[ \t]*[:=][ \t]*)[^\r\n]+/gi,
-    `$1$2${REDACTED}`,
-  ],
-  [/\b(bearer)[ \t]+[\w.~+/=-]{6,}/gi, `$1 ${REDACTED}`],
-  [/(?<![A-Za-z0-9])(?:gh[pousr]_|github_pat_|sk-|fc-)[\w-]{6,}/g, REDACTED],
-  [/(\bhttps?:\/\/)[^\s/@:]+:[^\s/@]+@/gi, `$1${REDACTED}@`],
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, REDACTED],
+  [/(\b[a-z][a-z\d+.-]{0,30}:\/\/)(?:[^\s/?#]+|[^\s/:@]+:\S+)@/gi, `$1${REDACTED}@`],
   [
     /([?&#;][\w.-]{0,64}(?:token|key|sig|signature|auth|secret|password|credential))=[^\s&#"'`<>)]+/gi,
     `$1=${REDACTED}`,
   ],
   [
-    /\b([\w-]{0,64}(?:token|secret|password|passwd|api_?key|credential))(["'][ \t]*:[ \t]*["']|=["']?)[^\s"'&<>]+/gi,
-    `$1$2${REDACTED}`,
+    new RegExp(String.raw`(${SECRET_NAME}${SET_TO})"${NOT_DONE}(?:[^"\\\r\n]|\\.|"")*"`, "gi"),
+    `$1"${REDACTED}"`,
   ],
+  [
+    new RegExp(
+      String.raw`(${SECRET_NAME}${SET_TO})'${NOT_DONE}(?:[^'\\\r\n]|\\[^'\r\n]|'')*'`,
+      "gi",
+    ),
+    `$1'${REDACTED}'`,
+  ],
+  [new RegExp(`(${SECRET_NAME}${SET_TO})${REST_OF_LINE}`, "gi"), `$1${REDACTED}`],
+  [
+    new RegExp(String.raw`(--[\w-]{0,64}${SECRET_NAME}[ \t]+)${REST_OF_LINE}`, "gi"),
+    `$1${REDACTED}`,
+  ],
+  [/\b(bearer)[ \t]+[\w.~+/=-]{6,}/gi, `$1 ${REDACTED}`],
+  [/(?<![A-Za-z0-9])(?:gh[pousr]_|github_pat_|sk-|fc-)[\w-]{6,}/g, REDACTED],
 ];
 
-const HOME = String.raw`(?:(?<![\w.])\/(?:mnt\/[a-z]\/)?(?:home|Users)[\\/]+|(?<![\w.])\/root\/)`;
-const DRIVE = String.raw`\b[A-Za-z]:[\\/]+`;
-const FOLDERS = String.raw`(?:(?:[^\\/:'"\x60\r\n ]| (?!\.{0,2}[\\/]))*[\\/])*`;
-const LAST_NAME = String.raw`(?:[^\\/:'"\x60\r\n]*?\.\w+(?![\w.])|[^\s:'"\x60)]*)`;
-const USERS_LAST = String.raw`(?:${DRIVE}Users[\\/]+|${HOME})[^\\/:'"\x60\r\n()]+(?=$|[:'"\x60\r\n()])`;
+const AFTER_ESCAPE = String.raw`(?<=\\[nrt])`;
+const DRIVE = String.raw`(?:(?<![A-Za-z])|${AFTER_ESCAPE})[A-Za-z]:[\\/]+`;
+const HOME = String.raw`(?:(?<![\w.])|${AFTER_ESCAPE})\/(?:(?:(?:mnt\/)?[a-z]\/)?(?:home|Users)|mnt\/[a-z]|root)[\\/]+`;
+const SERVER = String.raw`[^\s\\/:'"\x60<>|]+[\\/]+`;
+const SHARE = String.raw`(?:(?:(?<![\w.\\])|${AFTER_ESCAPE})\\{2,}|(?:(?<![:\w/\\.])|(?<=\bfile:))\/\/)${SERVER}`;
+const PLACE = `(?:${DRIVE}|${HOME}|${SHARE})`;
+const NEXT_PLACE = String.raw`[,;]?[ \t]?(?:${DRIVE}|[a-z]{2,10}:\/\/)`;
+const NAME = String.raw`(?:\([^():'"\x60<>|\r\n]*\)|(?<=\w)'(?=\w)|[^):'"\x60<>|\r\n])`;
 const PRIVATE_PATHS = [
-  [new RegExp(String.raw`(["'\x60])(?:${DRIVE}|${HOME})(?:(?!\1)[^\r\n])*\1`, "g"), "$1<path>$1"],
-  [new RegExp(USERS_LAST, "g"), "<path>"],
-  [new RegExp(`(?:${DRIVE}|${HOME})${FOLDERS}${LAST_NAME}`, "g"), "<path>"],
+  [new RegExp(String.raw`(["'\x60])${PLACE}(?:(?!\1(?!\w))[^\r\n])*\1`, "g"), "$1<path>$1"],
+  [new RegExp(`${PLACE}(?:(?!${NEXT_PLACE})${NAME})*`, "g"), "<path>"],
 ];
 
 const replaceAll = (text, rules) => rules.reduce((out, [from, to]) => out.replace(from, to), text);
 
 export function scrubPaths(text, repo) {
-  let out = text;
-  for (const r of new Set([repo, repo.replaceAll("\\", "/"), repo.replaceAll("/", "\\")]))
-    out = out.split(r).join(".");
-  return replaceAll(
-    out
-      .replace(/file:\/\/\/(?=\.)/g, "")
-      .replace(/WTF[\\/]+Account[\\/]+[^'"`\r\n]*/g, "WTF/Account/<account>"),
-    PRIVATE_PATHS,
-  );
+  const checkouts = [
+    ...new Set([repo, repo.replaceAll("\\", "/"), repo.replaceAll("/", "\\")]),
+  ].map(RegExp.escape);
+  const here = new RegExp(`(?:${checkouts.join("|")})(?=[\\\\/]|-refresh-|[:'"\`)\\r\\n]|$)`, "g");
+  const out = replaceAll(text.replace(here, ".").replace(/file:\/\/\/(?=\.)/g, ""), PRIVATE_PATHS);
+  return out
+    .replace(new RegExp(checkouts.join("|"), "g"), ".")
+    .replace(/WTF[\\/]+Account[\\/]+[^'"`\r\n]*/g, "WTF/Account/<account>");
 }
 
 export const publicText = (text, repo) => scrubPaths(replaceAll(text, SECRETS), repo);

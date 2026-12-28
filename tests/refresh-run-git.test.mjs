@@ -20,6 +20,7 @@ import {
   GUIDE,
   OK,
   once,
+  person,
   RESEARCH,
   repairable,
   repairV1,
@@ -41,20 +42,6 @@ const onlyBranches = async (c) =>
     .split("\n")
     .sort();
 
-async function person(c, files) {
-  const dir = `${c.base}/person`;
-  const settings = [
-    "user.name=t",
-    "user.email=t@example.invalid",
-    "core.autocrlf=false",
-    "commit.gpgsign=false",
-  ].flatMap((s) => ["-c", s]);
-  await c.gitIn(c.base, "clone", "-q", ...settings, "-b", "main", c.origin, dir);
-  for (const [f, text] of Object.entries(files)) write(`${dir}/${f}`, text);
-  await c.gitIn(dir, "add", "-A");
-  await c.gitIn(dir, "commit", "-qm", "person");
-  await c.gitIn(dir, "push", "-q");
-}
 const theirs = (c) => person(c, { "tools/other.mjs": "// theirs\n" });
 
 test("a sound repair is squash-merged into origin's main once its checks pass; with the game started meanwhile, main here takes it at the next sync", async (t) => {

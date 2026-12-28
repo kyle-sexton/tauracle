@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { failedStepLines } from "../tools/refresh/failed-lines.mjs";
-import { checkout, OK, RESEARCH } from "./refresh-git-sandbox.mjs";
+import { checkout, held, KNOWN, knownList, OK, RESEARCH } from "./refresh-git-sandbox.mjs";
 import { write } from "./refresh-sandbox.mjs";
 
 const at = (line) => `2026-12-27T14:00:00.000Z ${line}`;
@@ -72,11 +72,9 @@ test("the issue of a night whose early claude step failed says why, without this
     claudeCode: 1,
     research: () => `usage limit reached, see ${c.repo}/data/x.log`,
     audit: () => {
-      write(`${c.repo}/tests/fixtures/route-audit/Horde.known.json`, "N1\n");
-      return {
-        ...OK,
-        stdout: Array.from({ length: 24 }, (_, i) => `held-added Horde route|${i}`).join("\n"),
-      };
+      const added = held(24);
+      write(`${c.repo}/${KNOWN}`, knownList(added));
+      return { ...OK, stdout: added.map((key) => `held-added Horde ${key}`).join("\n") };
     },
   });
   const { issue, code } = await c.night("2026-12-04");

@@ -10,7 +10,10 @@ for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete p
 
 const root = join(import.meta.dirname, "..");
 export const W = "main";
-const KNOWN = "tests/fixtures/route-audit/Horde.known.json";
+export const KNOWN = "tests/fixtures/route-audit/Horde.known.json";
+export const held = (n) =>
+  Array.from({ length: n }, (_, i) => `route|accept-held||1-9 Durotar|${i + 1}|accept|`);
+export const knownList = (known) => `${JSON.stringify({ licence: "synthetic", known })}\n`;
 export const RESEARCH = "data/research/druid-feral.json";
 export const FACTS = {
   asOf: "2026-12-01",
@@ -173,6 +176,7 @@ function fakePrograms({ repo, liveDir, does, calls, github }) {
   };
   const programs = {
     git: async (args, opts, where) => {
+      await does.beforeGit?.(args.slice(2).join(" "));
       const r = await runProcess("git", args, opts);
       calls.push(`${where}git ${args.slice(2).join(" ")} => ${r.code}`);
       return r;
@@ -245,7 +249,7 @@ export async function checkout(t, does, { hook = HOOK, files = {} } = {}) {
   });
   write(`${repo}/${RESEARCH}`, GUIDE);
   write(`${repo}/data/overrides/quests.json`, "{}\n");
-  write(`${repo}/${KNOWN}`, "N0\n");
+  write(`${repo}/${KNOWN}`, knownList([]));
   write(`${repo}/tools/route.mjs`, "// v0\n");
   for (const [path, text] of Object.entries(files)) write(`${repo}/${path}`, text);
   await git("add", "-A");
@@ -321,4 +325,19 @@ export async function checkout(t, does, { hook = HOOK, files = {} } = {}) {
         existsSync(`${repo}/${f}`) ? readFileSync(`${repo}/${f}`, "utf8") : "gone",
       ),
   };
+}
+
+export async function person(c, files) {
+  const dir = `${c.base}/person`;
+  const settings = [
+    "user.name=t",
+    "user.email=t@example.invalid",
+    "core.autocrlf=false",
+    "commit.gpgsign=false",
+  ].flatMap((s) => ["-c", s]);
+  await c.gitIn(c.base, "clone", "-q", ...settings, "-b", "main", c.origin, dir);
+  for (const [f, text] of Object.entries(files)) write(`${dir}/${f}`, text);
+  await c.gitIn(dir, "add", "-A");
+  await c.gitIn(dir, "commit", "-qm", "person");
+  await c.gitIn(dir, "push", "-q");
 }

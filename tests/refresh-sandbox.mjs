@@ -22,6 +22,8 @@ export const write = (path, text) => {
   writeFileSync(path, typeof text === "string" ? text : `${JSON.stringify(text, null, 2)}\n`);
 };
 
+export const INDEX = ".git/index";
+
 export const liveFeral = (ctx) => join(ctx.liveDir, "druid-feral.json");
 
 export function refreshCheckout(
@@ -30,6 +32,7 @@ export function refreshCheckout(
   { specs = [SPEC], asOf = "2026-11-17", now = () => new Date("2026-12-04T05:00:00Z") } = {},
 ) {
   const dir = tempDir(t, prefix);
+  write(join(dir, INDEX), "");
   cpSync(join(root, "tests", "fixtures", "addons"), join(dir, "AddOns"), { recursive: true });
   write(join(dir, "data", "specs.json"), { specs });
   for (const s of specs) write(join(dir, s.research), { ...feral, asOf });
@@ -72,24 +75,53 @@ export const pick = (map, step, cwd) => {
   return typeof found === "function" ? found(cwd) : found;
 };
 
-export const carriedSteps = ({ lane = "git", branch, worktree, message, paths }) => {
-  const status = "status --porcelain -z --untracked-files=all --no-renames";
-  const here = [
-    "git symbolic-ref --short -q HEAD",
-    "git rev-parse -q --verify HEAD",
-    `git ${status} -- ${paths}`,
-  ];
+const snapshotSteps = (paths) => [
+  "git symbolic-ref --short -q HEAD",
+  "git rev-parse -q --verify HEAD",
+  `git status --porcelain -z --untracked-files=all --no-renames -- ${paths}`,
+  `git ls-files --stage -z -- ${paths}`,
+];
+
+const carriedSteps = ({ lane = "git", branch, worktree, message, paths }) => {
+  const others = paths.split(" ").map((path) => `:(exclude)${path}`);
   return [
-    ...here,
+    ...snapshotSteps(paths),
     "git branch --list --format=%(refname:short) refresh/2026-12-04*",
     "git rev-parse -q --verify main",
     `git worktree add -b ${branch} ${worktree} main`,
     `${lane} add -- ${paths}`,
     `${lane} commit -m ${message} -- ${paths}`,
     `git rev-parse -q --verify refs/heads/${branch}`,
-    `${lane} ${status} --ignored -- ${paths}`,
-    ...here,
+    `${lane} status --porcelain -z --untracked-files=all --no-renames --ignored -- ${paths}`,
+    `git diff --quiet abc1234 abc1234 -- . ${others.join(" ")}`,
+    "git rev-parse --git-path index",
+    ...snapshotSteps(paths),
     `git restore --source=abc1234 --staged -- ${paths}`,
     "git update-index -q --refresh",
+  ];
+};
+
+export const committedSteps = ({ npm = "npm test", ...lane }) => [
+  ...snapshotSteps(lane.paths),
+  npm,
+  ...carriedSteps(lane),
+  "git update-ref refs/heads/main abc1234 abc1234",
+  "git symbolic-ref --short -q HEAD",
+  `git worktree remove ${lane.worktree}`,
+  `git update-ref -d refs/heads/${lane.branch} abc1234`,
+];
+
+export const heldSteps = ({ npm = "npm test", ...lane }) => {
+  const carried = carriedSteps(lane);
+  const cleared = carried.indexOf("git rev-parse --git-path index");
+  return [
+    ...snapshotSteps(lane.paths),
+    npm,
+    ...snapshotSteps(lane.paths),
+    ...carried.slice(0, cleared),
+    "git diff --name-only -z --no-renames abc1234 abc1234 --",
+    ...carried.slice(cleared),
+    "git read-tree -m -u abc1234 abc1234",
+    `git worktree remove ${lane.worktree}`,
   ];
 };

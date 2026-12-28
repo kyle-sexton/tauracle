@@ -473,7 +473,7 @@ export async function runRefresh(deps = {}) {
     return r;
   };
   const node = async (step, script, ...args) => (await tool(repo, step, script, args)).code === 0;
-  const gitIn = (cwd, args) => run("git", ["-C", cwd, ...args], { cwd });
+  const gitIn = (cwd, args, env) => run("git", ["-C", cwd, ...args], { cwd, env });
   const git = (args) => gitIn(repo, args);
   const upstream = `origin/${workBranch}`;
   const branchesLike = async (glob) =>
@@ -562,7 +562,7 @@ export async function runRefresh(deps = {}) {
     (await git(["symbolic-ref", "--short", "-q", "HEAD"])).stdout.trim();
   const commitOf = async (rev) => (await git(["rev-parse", "-q", "--verify", rev])).stdout.trim();
   const headCommit = async (cwd = repo) => (await gitIn(cwd, ["rev-parse", "HEAD"])).stdout.trim();
-  const passed = async () => updateLedger(ctx, { tested: await headCommit(), refused: undefined });
+  const passed = async (tested) => updateLedger(ctx, { tested, refused: undefined });
   const session = async (step, claude, args, { cwd, timeout }) => {
     log(step, `start ${claude}`);
     const r = await run(claude, args, {
@@ -951,7 +951,7 @@ export async function runRefresh(deps = {}) {
       (await node("plan", "plan.mjs")) ? npmTest("merge", repo) : null,
     );
     if (tested?.ok) {
-      await passed();
+      await passed(await headCommit());
       return { outcome: "merged", tip };
     }
     log(
@@ -1015,7 +1015,7 @@ export async function runRefresh(deps = {}) {
     const tested = (await node("plan", "plan.mjs"))
       ? await npmTest("push", repo)
       : { ok: false, names: [] };
-    if (tested.ok) await passed();
+    if (tested.ok) await passed(await headCommit());
     return tested;
   };
 
@@ -1248,7 +1248,7 @@ export async function runRefresh(deps = {}) {
     return { state: "built" };
   };
 
-  const { commitOutputs, holdOutputs, takeHeldBack, withKnownHolds } = worktreeOutputs({
+  const { snapshot, commitOutputs, holdOutputs, takeHeldBack, withKnownHolds } = worktreeOutputs({
     repo,
     workBranch,
     gitIn,
@@ -1290,12 +1290,10 @@ export async function runRefresh(deps = {}) {
     const build = await rebuild();
     if (build.state === "failed")
       return { ok: false, outputs, added: [], step: "data", broke: build.broke };
-    const holds = build.state === "built" ? await knownHolds() : { added: [], removed: [] };
-    const jump = [
-      ["new", holds.added],
-      ["dropped", holds.removed],
-    ].find(([, keys]) => keys.length > HOLD_CHANGE_MAX);
-    const all = await withKnownHolds(outputs, holds);
+    const { all, holds } = await withKnownHolds(outputs, build.state === "built" && knownHolds);
+    const jump = Object.entries({ new: holds.added, dropped: holds.removed }).find(
+      ([, keys]) => keys.length > HOLD_CHANGE_MAX,
+    );
     const refuse = (step, broke) => {
       if (build.state === "built") {
         restoreBuild();
@@ -1311,20 +1309,21 @@ export async function runRefresh(deps = {}) {
       log("audit", `failed: restore exit=${restored.code} puts back ${KNOWN_DIR}`);
       return refuse("audit", holds.broke);
     }
-    if (jump) {
-      log(
-        "audit",
-        `failed: ${jump[1].length} ${jump[0]} held accepts, more than ${HOLD_CHANGE_MAX}; the new build is not released`,
-      );
+    if (jump || holds.unread) {
+      const why =
+        holds.unread ?? `${jump[1].length} ${jump[0]} held accepts, more than ${HOLD_CHANGE_MAX}`;
+      log("audit", `failed: ${why}; the new build is not released`);
       return refuse("audit");
     }
-    const testable = build.state === "built" || all.length > 0;
-    if (testable) {
+    let committed = true;
+    if (build.state === "built" || all.length) {
+      const start = await snapshot(all);
       const tested = await npmTest("test", repo);
       if (!tested.ok) return refuse("test", { what: "npm test on the new data", ...tested });
+      const commit = all.length ? await commitOutputs(all, start) : start.head;
+      committed = Boolean(commit);
+      if (committed) await passed(commit);
     }
-    const committed = !all.length || (await commitOutputs(all));
-    if (testable && committed) await passed();
     if (build.state === "built") {
       dropLastGood();
       log("data", `released ${DATA_ADDON}, plan and routes`);
@@ -1410,7 +1409,8 @@ export async function runRefresh(deps = {}) {
       failTail(committed);
       return hold(`its change is not committed (exit=${committed.code}) and stays in ${worktree}`);
     }
-    const diff = await lane(["diff", "--name-only", "--no-renames", base, "HEAD"]);
+    const tip = await headCommit(worktree);
+    const diff = await lane(["diff", "--name-only", "--no-renames", base, tip]);
     if (diff.code) {
       failTail(diff);
       return hold(`its changes cannot be listed (exit=${diff.code})`);
@@ -1430,7 +1430,7 @@ export async function runRefresh(deps = {}) {
       }
     }
     if (!(await npmTest("repair", worktree, names)).ok) return hold("npm test fails on it");
-    const patch = await lane(["diff", base, "HEAD"]);
+    const patch = await lane(["diff", base, tip]);
     if (patch.code) return hold(`its changes cannot be shown (exit=${patch.code})`);
     brief("repair.diff", patch.stdout);
     const reviewTime = within(REVIEW_MS, HOUR);
@@ -1456,13 +1456,13 @@ export async function runRefresh(deps = {}) {
       failTail(fetched);
       return hold(`${upstream} is not fetched (exit=${fetched.code})`);
     }
-    const onto = await mergeOnto(base, await headCommit(worktree));
+    const onto = await mergeOnto(base, tip);
     if (onto.code) {
       failTail(onto);
       return hold(`it does not apply to ${upstream}`);
     }
     const message =
-      (await lane(["log", "-1", "--format=%B"])).stdout.trim() || `fix: repair ${what}`;
+      (await lane(["log", "-1", "--format=%B", tip])).stdout.trim() || `fix: repair ${what}`;
     const made = await commitOnto(onto, message);
     if (made.code) {
       failTail(made);
@@ -1509,7 +1509,6 @@ export async function runRefresh(deps = {}) {
       return hold(`${pr.why}; its branch on origin is deleted (exit=${dropped.code})`);
     }
     const judgedSound = `A second claude judged it sound: ${verdict.why}${changedTests.length ? ` It changes tests; look at them: ${changedTests.join(", ")}.` : ""}`;
-    const tip = await headCommit(worktree);
     await dropWorktree(opened);
     if (!pr.merged) {
       log("repair", `failed: ${pr.why}; ${branch} waits for review in ${pr.url}`);
@@ -1524,7 +1523,7 @@ export async function runRefresh(deps = {}) {
     }
     log("repair", `${branch} merged in ${pr.url}`);
     notes.push(`A repair merged: ${pr.url} (${changed.join(", ")}). ${judgedSound}`);
-    await dropBranch(branch, tip);
+    if (!(await dropBranch(branch, tip))) heldBranches.push(branch);
     return "merged";
   };
 
@@ -1542,21 +1541,21 @@ export async function runRefresh(deps = {}) {
       return null;
     }
     if (held) {
-      const heldAt = await commitOf(held);
       const back = await takeHeldBack(held, outputs);
       if (back.code) {
         failTail(back);
         log(
           "repair",
-          `failed: ${held}'s outputs are not put back (exit=${back.code}); they wait there`,
+          `failed: ${held.branch}'s outputs are not put back (exit=${back.code}); they wait there`,
         );
         return null;
       }
       const again = await settle(outputs);
       const landed =
-        again.fixed && !(await git(["diff", "--quiet", heldAt, "HEAD", "--", ...outputs])).code;
-      if (landed && (await dropBranch(held, heldAt)))
-        heldBranches.splice(heldBranches.indexOf(held), 1);
+        again.fixed &&
+        !(await git(["diff", "--quiet", held.sha, "HEAD", "--", ...held.files])).code;
+      if (landed && (await dropBranch(held.branch, held.sha)))
+        heldBranches.splice(heldBranches.indexOf(held.branch), 1);
       return again;
     }
     return settle([]);
@@ -1569,7 +1568,7 @@ export async function runRefresh(deps = {}) {
       const held = r.outputs.length ? await holdOutputs(r.outputs) : null;
       const repaired =
         r.broke && (held || !r.outputs.length)
-          ? await repair({ from: held ?? workBranch, ...r.broke })
+          ? await repair({ from: held?.sha ?? workBranch, ...r.broke })
           : undefined;
       if (repaired === "merged" && (await settleRepaired(held, r.outputs))?.fixed)
         return { tests, fixed: true };

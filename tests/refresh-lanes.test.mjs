@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync } from "node:fs";
+import { chmodSync, existsSync, rmSync } from "node:fs";
 import { test } from "node:test";
 
 import { runProcess } from "../tools/process.mjs";
@@ -9,12 +9,12 @@ import { write } from "./refresh-sandbox.mjs";
 
 const BRANCH = "refresh/2026-12-04-outputs";
 
-async function sandbox(t, { refuse = () => false } = {}) {
+async function sandbox(t, { refuse = () => false, pretend = () => false } = {}) {
   const c = await checkout(t, {});
   const said = [];
   const git = async (args) =>
-    refuse(args)
-      ? { code: 1, stdout: "", stderr: "refused" }
+    refuse(args) || pretend(args)
+      ? { code: refuse(args) ? 1 : 0, stdout: "", stderr: "refused" }
       : runProcess("git", ["-C", c.repo, ...args], { cwd: c.repo });
   const lanes = refreshLanes({
     git,
@@ -83,4 +83,29 @@ test("when git cannot list the branches no worktree is made and no branch of tha
   await c.git("branch", BRANCH);
   assert.equal((await c.openLane("-outputs", "main")).code, 1);
   assert.equal(await c.branches(), BRANCH);
+});
+
+for (const [name, args, line] of [
+  ["another branch", ["-b", "mine"], "branch refs/heads/mine"],
+  ["a commit without a branch", ["--detach"], "detached"],
+])
+  test(`a missing worktree registered at the same path for ${name} stays registered`, async (t) => {
+    const c = await sandbox(t);
+    const path = `${c.repo}-refresh-2026-12-04-outputs`;
+    const older = await c.git("commit-tree", "HEAD^{tree}", "-m", "older");
+    await c.git("worktree", "add", "-q", ...args, path, older);
+    rmSync(path, { recursive: true });
+    const lane = await c.openLane("-outputs", "main");
+    assert.notEqual(lane.code, 0);
+    const kept = (await c.git("worktree", "list", "--porcelain")).split("\n\n")[1];
+    assert.deepEqual(kept.split("\n").slice(0, 3), [`worktree ${path}`, `HEAD ${older}`, line]);
+    assert.ok(c.said.some((l) => l.endsWith("that worktree is registered for something else")));
+  });
+
+test("a half-made worktree git says it removed but still lists keeps its branch", async (t) => {
+  const c = await sandbox(t, { pretend: (args) => args[1] === "remove" });
+  c.postCheckout("#!/bin/sh\nexit 1\n");
+  assert.notEqual((await c.openLane("-outputs", "main")).code, 0);
+  assert.equal(await c.branches(), BRANCH);
+  assert.ok(c.said.some((l) => l.endsWith("that worktree is not seen removed")));
 });

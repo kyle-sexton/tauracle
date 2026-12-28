@@ -5,7 +5,8 @@ import { test } from "node:test";
 import { runRefresh } from "../tools/refresh-run.mjs";
 import {
   baseDeps,
-  carriedSteps,
+  committedSteps,
+  INDEX,
   pick,
   refreshCheckout,
   stepName,
@@ -18,6 +19,7 @@ function sandbox(t, { quests = true, out = {}, fail = {} } = {}) {
   const calls = [];
   const outs = {
     "git rev-parse": "abc1234\n",
+    "git rev-parse --git-path index": INDEX,
     "git symbolic-ref": "main\n",
     "git branch --list": "",
     "git status": "",
@@ -59,13 +61,7 @@ const BUILD = ["vendor.mjs", "route.mjs", "plan.mjs", "route.mjs"];
 const COMMITTED = (dir, message, paths) => {
   const branch = "refresh/2026-12-04-outputs";
   const worktree = `${dir.replaceAll("\\", "/")}-refresh-2026-12-04-outputs`;
-  return [
-    ...carriedSteps({ branch, worktree, message, paths }),
-    "git merge --ff-only abc1234",
-    "git rev-parse -q --verify refs/heads/main",
-    `git worktree remove ${worktree}`,
-    `git update-ref -d refs/heads/${branch} abc1234`,
-  ];
+  return committedSteps({ branch, worktree, message, paths });
 };
 const PUBLISH = [
   "git rev-parse -q --verify main",
@@ -112,9 +108,7 @@ test("changed overrides pass npm test, then the runner commits them on the work 
   assert.equal(code, 0);
   assert.deepEqual(steps(calls).slice(BUILD.length), [
     ...CONSENSUS,
-    "npm test",
     ...COMMITTED(dir, "chore(consensus): quest overrides 2026-12-04", "data/overrides"),
-    "git rev-parse HEAD",
     ...PUBLISH,
   ]);
   assert.ok(lines.some((l) => / consensus committed data\/overrides on main$/.test(l)));
@@ -170,13 +164,11 @@ test("a changed spell supersede map is committed with the overrides, and nothing
   assert.equal(code, 0);
   assert.deepEqual(steps(calls).slice(BUILD.length), [
     ...CONSENSUS,
-    "npm test",
     ...COMMITTED(
       dir,
       "chore(forever): overrides and spell-supersede.json 2026-12-04",
       "data/overrides data/spell-supersede.json",
     ),
-    "git rev-parse HEAD",
     ...PUBLISH,
   ]);
   assert.ok(

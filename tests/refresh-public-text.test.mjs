@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { ALERT_BODY_MAX, alertBody } from "../tools/refresh/alert-fallback.mjs";
 import { publicText, scrubPaths } from "../tools/refresh/public-text.mjs";
+import { alert } from "../tools/refresh-run.mjs";
 
 test("no account, character or game folder name reaches an issue, in a path with spaces and either slash", () => {
   const save =
@@ -121,4 +122,94 @@ test("the issue body stays under its limit, says where it is cut, and keeps its 
   assert.equal(body.match(/^```/gm).length, 4);
   assert.equal(body.match(/^\.\.\. \(truncated\)$/gm).length, 3);
   assert.doesNotMatch(issueBody({ logTail: ["short"] }), /truncated/);
+});
+
+const MARK = "REVIEW_CANARY";
+const REPO = "D:\\r\\tauracle";
+const FILE = "settings.json";
+
+async function publishedBody(text) {
+  const bodies = [];
+  await alert({
+    run: async (_file, args) => {
+      if (args.includes("--body")) bodies.push(args[args.indexOf("--body") + 1]);
+      return { code: 0, stdout: args[1] === "list" ? "[]" : "", stderr: "" };
+    },
+    repo: REPO,
+    log: () => {},
+    ok: false,
+    date: "2026-12-04",
+    steps: ["test"],
+    tests: [text],
+    notes: [text],
+    failedLines: [`  ${text}`],
+    logTail: [`  ${text}`, "  the next line"],
+    notifyFallback: () => {},
+    clearFallback: () => {},
+  });
+  assert.equal(bodies.length, 1);
+  return bodies[0];
+}
+
+for (const [given, published] of [
+  [`api_key: ${MARK}`, "api_key: <redacted>"],
+  [`token: ${MARK}`, "token: <redacted>"],
+  [`secret=${MARK}`, "secret=<redacted>"],
+  [`password: two ${MARK}`, "password: <redacted>"],
+  [`clientSecret = two, ${MARK}`, "clientSecret = <redacted>"],
+  [`aws_secret_access_key=a/${MARK}`, "aws_secret_access_key=<redacted>"],
+  [`"tokens": ["one", "${MARK}"]`, '"tokens": <redacted>'],
+  [`{"password":"two ${MARK}","port":1}`, '{"password":"<redacted>","port":1}'],
+  [`{"password":"a \\" ${MARK}","port":1}`, '{"password":"<redacted>","port":1}'],
+  [`{\\"password\\":\\"two ${MARK}\\"}`, '{\\"password\\":<redacted>'],
+  [`{ private_key: 'two ${MARK}', port: 1 }`, "{ private_key: '<redacted>', port: 1 }"],
+  [`passwd: 'it''s ${MARK}'`, "passwd: '<redacted>'"],
+  [`password: 'C:\\', token: '${MARK}'`, "password: <redacted>"],
+  [`password: "cut off ${MARK}`, "password: <redacted>"],
+  [`login --password two ${MARK}`, "login --password <redacted>"],
+  [`Cookie: a=b; c=${MARK}`, "Cookie: <redacted>"],
+  [`clone https://user:${MARK}@host.example/x`, "clone https://<redacted>@host.example/x"],
+  [`clone https://${MARK}@host.example/x`, "clone https://<redacted>@host.example/x"],
+  [`clone https://user:a/${MARK}@host.example/x`, "clone https://<redacted>@host.example/x"],
+  [`open C:\\${USERS}\\Demo\\Project ${MARK}`, "open <path>"],
+  [`open C:\\${USERS}\\Demo\\v1.2 ${MARK}`, "open <path>"],
+  [`open C:\\${USERS}\\Demo, ${MARK}\\x`, "open <path>"],
+  [`open C:\\${USERS}\\O'${MARK}\\x`, "open <path>"],
+  [`open 'C:\\${USERS}\\O'${MARK}\\x' failed`, "open '<path>' failed"],
+  [`at f (C:\\Program Files (x86)\\${MARK}\\x.mjs:1:2)`, "at f (<path>:1:2)"],
+  [`copy C:\\${USERS}\\a.log D:\\${MARK}\\b.log`, "copy <path> <path>"],
+  [`said "a\\nC:\\\\${USERS}\\\\${MARK}"`, 'said "a\\n<path>"'],
+  [`open ${REPO} ${MARK}\\x`, "open <path>"],
+  [`open ${REPO}\\tests\\a.mjs:3`, "open .\\tests\\a.mjs:3"],
+  [`open \\\\server\\Demo\\${MARK}\\${FILE}`, "open <path>"],
+  [`open \\\\server\\My Demo\\Project ${MARK}`, "open <path>"],
+  [`{"at":"\\\\\\\\server\\\\Demo\\\\${MARK}"}`, '{"at":"<path>"}'],
+  [`open \\\\?\\UNC\\server\\${MARK}\\x`, "open <path>"],
+  [`open //server/Demo/${MARK}/${FILE}`, "open <path>"],
+  [`open file://server/Demo/${MARK}/${FILE}`, "open file:<path>"],
+  [`open /c/${USERS}/Demo/Project ${MARK}`, "open <path>"],
+])
+  test(`the published issue says ${JSON.stringify(published)} for ${JSON.stringify(given)}`, async () => {
+    const body = await publishedBody(given);
+    assert.ok(!body.includes(MARK), body);
+    assert.equal(body.split(`\n  ${published}\n`).length, 3, body);
+    assert.match(body, /\n {2}the next line\n/);
+  });
+
+test("a private key block is not published", async () => {
+  const kind = ["PRIVATE", "KEY"].join(" ");
+  const body = await publishedBody(`x\n-----BEGIN ${kind}-----\n${MARK}\n-----END ${kind}-----\ny`);
+  assert.ok(!body.includes(MARK), body);
+  assert.match(body, /x\n<redacted>\ny/);
+});
+
+test("text without a secret or a private path is published as it is", () => {
+  for (const plain of [
+    "clone https://a.example:8080/home/x/y?page=2",
+    "3 tokens read; basic attention; the key point: none",
+    "at f (./tools/route.mjs:12:5)",
+    "  +   'git status --porcelain'",
+    "hold data/overrides committed on refresh/2026-12-04-data; main keeps its last tested outputs",
+  ])
+    assert.equal(publicText(plain, REPO), plain);
 });
