@@ -23,14 +23,29 @@ test("the lines of a failed step that the log tail lost are kept, with the outpu
   assert.deepEqual(failedStepLines(lines, ["branch"], 25), [], "a step the log does not name");
 });
 
-test("a step that ended with exit=0 and still failed shows the last thing it said", () => {
+test("the output of an earlier start that succeeded is not told as the failure's", () => {
   const lines = [
     at("claude exit=0"),
-    "  I could not finish mage-frost.json.",
+    "  a full report of a good start",
     at("claude failed: 1 page(s) stay pending for the next run"),
     ...quiet(25),
   ];
-  assert.deepEqual(failedStepLines(lines, ["claude"], 25), lines.slice(0, 3));
+  assert.deepEqual(failedStepLines(lines, ["claude"], 25), [lines[2]]);
+});
+
+test("no line is told twice: a block the tail starts in the middle of ends where the tail starts", () => {
+  const output = Array.from({ length: 30 }, (_, i) => `  line ${i}`);
+  const lines = [at("vendor exit=1"), ...output];
+  for (const tailLines of [1, 12, 25, 30, 31, 99]) {
+    const told = failedStepLines(lines, ["build"], tailLines);
+    const tail = lines.slice(-tailLines);
+    assert.deepEqual(
+      told.filter((l) => tail.includes(l)),
+      [],
+      `${tailLines} tail lines`,
+    );
+  }
+  assert.deepEqual(failedStepLines(lines, ["build"], 25), [lines[0], ...output.slice(0, 5)]);
 });
 
 test("a build failure shows the command that failed, and a long output only its end", () => {
@@ -54,6 +69,7 @@ test("a build failure shows the command that failed, and a long output only its 
 test("the issue of a night whose early claude step failed says why, without this machine's paths", async (t) => {
   const c = await checkout(t, {
     pages: [{ url: "https://a.example/x", files: [RESEARCH], changed: true }],
+    claudeCode: 1,
     research: () => `usage limit reached, see ${c.repo}/data/x.log`,
     audit: () => {
       write(`${c.repo}/tests/fixtures/route-audit/Horde.known.json`, "N1\n");

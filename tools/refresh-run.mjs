@@ -23,7 +23,10 @@ import { printLine } from "./print.mjs";
 import { runProcess } from "./process.mjs";
 import { alertBody, clearAlertFallback, writeAlertFallback } from "./refresh/alert-fallback.mjs";
 import { failedStepLines } from "./refresh/failed-lines.mjs";
+import { BUSY_MS, remove } from "./refresh/files.mjs";
+import { freeName, refreshLanes } from "./refresh/lanes.mjs";
 import { repairPrompt, researchPrompt, reviewPrompt } from "./refresh/prompts.mjs";
+import { publicText, scrubPaths } from "./refresh/public-text.mjs";
 import { stayAwake } from "./refresh/stay-awake.mjs";
 import { commitPaths, worktreeOutputs } from "./refresh/worktree-outputs.mjs";
 import {
@@ -84,7 +87,6 @@ const RESEARCH_STARTS = 3;
 export const RESEARCH_TESTS_MAX = 12;
 const REPAIRS_MAX = 2;
 const FAILURE_LINES = 200;
-const BUSY_MS = 5000;
 const BUILD_CHAIN = [
   ["plan", "plan.mjs"],
   ["route", "route.mjs"],
@@ -202,9 +204,6 @@ async function hideResearch(worktree, git) {
 
 const textOf = (path) => (existsSync(path) ? readFileSync(path, "utf8") : null);
 
-const remove = (path) =>
-  rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-
 function copyWhole(to, write) {
   const part = `${to}.part`;
   remove(part);
@@ -244,17 +243,6 @@ function skippedTests(text) {
     name: m[1],
     why: `${m[1]} (skipped: ${m[2] ?? "no reason given"})`,
   }));
-}
-
-export function scrubPaths(text, repo) {
-  let out = text;
-  for (const r of new Set([repo, repo.replaceAll("\\", "/"), repo.replaceAll("/", "\\")]))
-    out = out.split(r).join(".");
-  return out
-    .replace(/file:\/\/\/(?=\.)/g, "")
-    .replace(/WTF[\\/]+Account[\\/]+[^'"`\r\n]*/g, "WTF/Account/<account>")
-    .replace(/\b[A-Za-z]:[\\/][^'"`\r\n]*?[\\/]_forever_[^\s'"`)]*/g, "<path>")
-    .replace(/\b[A-Za-z]:[\\/][^\s'"`)]*/g, "<path>");
 }
 
 export function cutOffRun(logText, now = Date.now()) {
@@ -361,7 +349,7 @@ export async function alert({
   clearFallback = clearAlertFallback,
 }) {
   const step = "alert";
-  const scrub = (text) => scrubPaths(text, repo);
+  const scrub = (text) => publicText(text, repo);
   const fallback = (reason) =>
     notifyFallback({ repo, date, ok, steps, tests, held, notes, reason, scrub, now });
   const gh = issueGh({ run, repo, issueRepo, log, step });
@@ -490,11 +478,6 @@ export async function runRefresh(deps = {}) {
   const upstream = `origin/${workBranch}`;
   const branchesLike = async (glob) =>
     outputLines(await git(["branch", "--list", "--format=%(refname:short)", glob]));
-  const freeName = (base, taken) => {
-    let name = base;
-    for (let n = 2; taken(name); n += 1) name = `${base}-${n}`;
-    return name;
-  };
   const restoreHead = (...paths) =>
     git(["restore", "--source=HEAD", "--staged", "--worktree", "--", ...paths]);
   const mergeOnto = (base, tip) =>
@@ -600,27 +583,8 @@ export async function runRefresh(deps = {}) {
   };
 
   const laneRoot = `${repo.replaceAll("\\", "/")}-refresh-`;
-  const openLane = async (suffix, from) => {
-    const taken = await branchesLike(`refresh/${day()}*`);
-    const name = freeName(
-      `${day()}${suffix}`,
-      (n) => taken.includes(`refresh/${n}`) || existsSync(`${laneRoot}${n}`),
-    );
-    const [branch, worktree] = [`refresh/${name}`, `${laneRoot}${name}`];
-    const r = await git(["worktree", "add", "-b", branch, worktree, from]);
-    if (r.code) failTail(r);
-    return { branch, worktree, code: r.code };
-  };
-  const dropWorktree = async (worktree) => {
-    const removed = await git(["worktree", "remove", worktree]);
-    log("cleanup", `worktree remove ${worktree} exit=${removed.code}`);
-    if (removed.code) failTail(removed);
-  };
-  const dropBranch = async (branch) => {
-    const deleted = await git(["branch", "-d", branch]);
-    log("cleanup", `branch -d ${branch} exit=${deleted.code}`);
-    if (deleted.code) failTail(deleted);
-  };
+  const lanes = refreshLanes({ git, commitOf, laneRoot, day, log, failTail });
+  const { openLane, dropWorktree, dropBranch, removeLane } = lanes;
 
   const kept = join(dirname(ctx.liveDir), "before-claude");
   const keptFile = (f) => join(kept, "research", f);
@@ -957,7 +921,7 @@ export async function runRefresh(deps = {}) {
           "chore(refresh): unfinished work of a run that was cut off",
         ]);
       }
-      await dropWorktree(path);
+      await dropWorktree({ worktree: path });
     }
   };
 
@@ -967,6 +931,7 @@ export async function runRefresh(deps = {}) {
       log("merge", `waits: ${why}`);
       return { outcome: "waiting", why };
     }
+    const tip = await commitOf(branch);
     const diff = await git(["diff", "--name-only", `${workBranch}...${branch}`]);
     const outside = diff.stdout.split(/\r?\n/).filter((f) => f && !f.startsWith(RESEARCH_DIR));
     if (diff.code || outside.length) {
@@ -987,7 +952,7 @@ export async function runRefresh(deps = {}) {
     );
     if (tested?.ok) {
       await passed();
-      return { outcome: "merged" };
+      return { outcome: "merged", tip };
     }
     log(
       "merge",
@@ -1165,8 +1130,7 @@ export async function runRefresh(deps = {}) {
     await updateLedger(ctx, { pendingMerge: undefined });
     rmSync(kept, { recursive: true, force: true });
     await push();
-    await dropWorktree(entry.worktree);
-    await dropBranch(entry.branch);
+    await removeLane(entry, merged.tip);
     return merged;
   };
 
@@ -1284,13 +1248,12 @@ export async function runRefresh(deps = {}) {
     return { state: "built" };
   };
 
-  const { commitOutputs, holdOutputs } = worktreeOutputs({
+  const { commitOutputs, holdOutputs, takeHeldBack, withKnownHolds } = worktreeOutputs({
     repo,
     workBranch,
     gitIn,
-    openLane,
-    dropWorktree,
-    dropBranch,
+    commitOf,
+    lanes,
     headBranch,
     offWork,
     day,
@@ -1332,7 +1295,7 @@ export async function runRefresh(deps = {}) {
       ["new", holds.added],
       ["dropped", holds.removed],
     ].find(([, keys]) => keys.length > HOLD_CHANGE_MAX);
-    const all = holds.added.length || holds.removed.length ? [...outputs, KNOWN_DIR] : outputs;
+    const all = await withKnownHolds(outputs, holds);
     const refuse = (step, broke) => {
       if (build.state === "built") {
         restoreBuild();
@@ -1383,14 +1346,15 @@ export async function runRefresh(deps = {}) {
     if (!claude) return skip("no claude executable");
     repairs += 1;
     for (const n of names) triedTests.add(n);
-    const { branch, worktree, code: failed } = await openLane("-repair", from);
+    const opened = await openLane("-repair", from);
+    const { branch, worktree, code: failed } = opened;
     if (failed) return skip(`${branch} has no worktree (exit=${failed})`);
     const lane = (args) => gitIn(worktree, args);
     const base = await headCommit(worktree);
     const hold = async (why) => {
       log("repair", `failed: ${why}; ${branch} is held`);
       heldBranches.push(branch);
-      await dropWorktree(worktree);
+      await dropWorktree(opened);
     };
     try {
       await prepareRepair(worktree, repo);
@@ -1428,8 +1392,8 @@ export async function runRefresh(deps = {}) {
       { cwd: worktree, timeout: repairTime },
     );
     const said = (await lane(["log", "--format=%B", `${base}..HEAD`])).stdout.trim().slice(0, 4000);
-    const opened = await lane(["reset", "--soft", base]);
-    const added = opened.code ? opened : await lane(["add", "--all"]);
+    const reset = await lane(["reset", "--soft", base]);
+    const added = reset.code ? reset : await lane(["add", "--all"]);
     const committed =
       added.code || !(await lane(["status", "--porcelain"])).stdout.trim()
         ? added
@@ -1454,8 +1418,7 @@ export async function runRefresh(deps = {}) {
     const changed = diff.stdout.split(/\r?\n/).filter(Boolean);
     if (!changed.length) {
       log("repair", `failed: claude (exit=${worked.code}) changed nothing`);
-      await dropWorktree(worktree);
-      await git(["update-ref", "-d", `refs/heads/${branch}`, base]);
+      await removeLane(opened, base);
       return undefined;
     }
     const refused = protectedFiles(changed);
@@ -1547,7 +1510,7 @@ export async function runRefresh(deps = {}) {
     }
     const judgedSound = `A second claude judged it sound: ${verdict.why}${changedTests.length ? ` It changes tests; look at them: ${changedTests.join(", ")}.` : ""}`;
     const tip = await headCommit(worktree);
-    await dropWorktree(worktree);
+    await dropWorktree(opened);
     if (!pr.merged) {
       log("repair", `failed: ${pr.why}; ${branch} waits for review in ${pr.url}`);
       fail("repair");
@@ -1561,7 +1524,7 @@ export async function runRefresh(deps = {}) {
     }
     log("repair", `${branch} merged in ${pr.url}`);
     notes.push(`A repair merged: ${pr.url} (${changed.join(", ")}). ${judgedSound}`);
-    await git(["update-ref", "-d", `refs/heads/${branch}`, tip]);
+    await dropBranch(branch, tip);
     return "merged";
   };
 
@@ -1580,7 +1543,7 @@ export async function runRefresh(deps = {}) {
     }
     if (held) {
       const heldAt = await commitOf(held);
-      const back = await git(["restore", `--source=${held}`, "--worktree", "--", ...outputs]);
+      const back = await takeHeldBack(held, outputs);
       if (back.code) {
         failTail(back);
         log(
@@ -1592,7 +1555,7 @@ export async function runRefresh(deps = {}) {
       const again = await settle(outputs);
       const landed =
         again.fixed && !(await git(["diff", "--quiet", heldAt, "HEAD", "--", ...outputs])).code;
-      if (landed && !(await git(["update-ref", "-d", `refs/heads/${held}`, heldAt])).code)
+      if (landed && (await dropBranch(held, heldAt)))
         heldBranches.splice(heldBranches.indexOf(held), 1);
       return again;
     }
@@ -1829,8 +1792,7 @@ export async function runRefresh(deps = {}) {
           good = [];
         }
       } else {
-        await dropWorktree(lane.worktree);
-        await dropBranch(lane.branch);
+        await removeLane(lane, lane.base);
       }
     }
     const open = (f) => refused.has(f) || !(good.includes(f) || done.has(f));

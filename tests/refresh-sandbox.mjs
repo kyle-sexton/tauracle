@@ -71,3 +71,25 @@ export const pick = (map, step, cwd) => {
     .sort((a, b) => b[0].length - a[0].length)[0]?.[1];
   return typeof found === "function" ? found(cwd) : found;
 };
+
+export const carriedSteps = ({ lane = "git", branch, worktree, message, paths }) => {
+  const status = "status --porcelain -z --untracked-files=all --no-renames";
+  const here = [
+    "git symbolic-ref --short -q HEAD",
+    "git rev-parse -q --verify HEAD",
+    `git ${status} -- ${paths}`,
+  ];
+  return [
+    ...here,
+    "git branch --list --format=%(refname:short) refresh/2026-12-04*",
+    "git rev-parse -q --verify main",
+    `git worktree add -b ${branch} ${worktree} main`,
+    `${lane} add -- ${paths}`,
+    `${lane} commit -m ${message} -- ${paths}`,
+    `git rev-parse -q --verify refs/heads/${branch}`,
+    `${lane} ${status} --ignored -- ${paths}`,
+    ...here,
+    `git restore --source=abc1234 --staged -- ${paths}`,
+    "git update-index -q --refresh",
+  ];
+};

@@ -18,7 +18,6 @@ import {
   FACTS,
   failing,
   GUIDE,
-  HOOK,
   OK,
   once,
   RESEARCH,

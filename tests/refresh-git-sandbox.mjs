@@ -41,7 +41,7 @@ export const failing = (name) => ({
   stdout: `✖ failing tests:\n\n✖ ${name} (1ms)\n`,
   stderr: "",
 });
-export const HOOK =
+const HOOK =
   '#!/bin/sh\nif git diff --cached -U0 | grep -q "^+.*HOOK REFUSES"; then echo "hook: refused"; exit 1; fi\n';
 
 export const repairV1 = (lane) => write(join(lane, "tools/route.mjs"), "// v1\n");
@@ -195,7 +195,7 @@ function fakePrograms({ repo, liveDir, does, calls, github }) {
   const claude = async (args, opts) => {
     const kind = sessionKind(args[1]);
     calls.push(`claude ${kind}`);
-    return ok(await sessions[kind](opts.cwd));
+    return { ...ok(await sessions[kind](opts.cwd)), code: does.claudeCode ?? 0 };
   };
   return {
     startNight: () => {

@@ -210,10 +210,14 @@ export function claudeText(stdout) {
   return out.join("\n");
 }
 
-const values = (text, pattern) => [...new Set([...text.matchAll(pattern)].map((m) => m[1]))];
+const values = (text, pattern) => [
+  ...new Set([...text.matchAll(pattern)].map((m) => m.slice(1).find(Boolean))),
+];
+const REPORTED_FILE =
+  /(?:^|[\s`*-])(?:un)?changed=(?:"(?:[^"\r\n]*[\\/])?([\w.-]+\.json)"|'(?:[^'\r\n]*[\\/])?([\w.-]+\.json)'|`(?:[^`\r\n]*[\\/])?([\w.-]+\.json)`|(?:[^\s"'`]*[\\/])?([\w.-]+\.json)(?=$|[\s`*"',;)\]]|\.(?:\s|$)))/gm;
 
 export const researchReport = (text) => ({
-  files: values(text, /(?:^|[\s`*-])(?:un)?changed=`?(?:[^\s`]*[\\/])?([\w.-]+\.json)/gm),
+  files: values(text, REPORTED_FILE),
   unread: values(text, /(?:^|[\s`*-])unread=`?(https?:[^\s`]+)/gm),
 });
 
@@ -231,8 +235,12 @@ export function reviewVerdict(text) {
 
 const PROTECTED_LIST = PROTECTED.map((path) => `- \`${path}\``).join("\n");
 
-export const fill = (template, given) =>
-  template.replace(/\{\{(\w+)\}\}/g, (m, k) => ({ protected: PROTECTED_LIST, ...given })[k] ?? m);
+export function fill(template, given) {
+  const known = { protected: PROTECTED_LIST, ...given };
+  return template.replace(/\{\{(\w+)\}\}/g, (m, k) =>
+    Object.hasOwn(known, k) ? (known[k] ?? m) : m,
+  );
+}
 
 export function fillAll(template, given) {
   const blank = Object.fromEntries(Object.entries(given).map(([k, v]) => [k, v == null ? v : ""]));

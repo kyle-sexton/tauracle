@@ -3,7 +3,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { runRefresh } from "../tools/refresh-run.mjs";
-import { baseDeps, pick, refreshCheckout, stepName, write } from "./refresh-sandbox.mjs";
+import {
+  baseDeps,
+  carriedSteps,
+  pick,
+  refreshCheckout,
+  stepName,
+  write,
+} from "./refresh-sandbox.mjs";
 
 function sandbox(t, { quests = true, out = {}, fail = {} } = {}) {
   const { dir, ctx } = refreshCheckout(t, "tauracle-runc-");
@@ -46,24 +53,18 @@ const steps = (calls) =>
         !s.startsWith("git branch --list --format=%(refname:short) refresh/*-push*"),
     );
 const STATUS = "git status --porcelain -- data/overrides data/spell-supersede.json";
-const CONSENSUS = ["consensus.mjs", "forever.mjs", STATUS];
+const KNOWN_STATUS = "git status --porcelain -- tests/fixtures/route-audit";
+const CONSENSUS = ["consensus.mjs", "forever.mjs", STATUS, KNOWN_STATUS];
 const BUILD = ["vendor.mjs", "route.mjs", "plan.mjs", "route.mjs"];
 const COMMITTED = (dir, message, paths) => {
-  const [branch, worktree] = [
-    "refresh/2026-12-04-outputs",
-    `${dir.replaceAll("\\", "/")}-refresh-2026-12-04-outputs`,
-  ];
+  const branch = "refresh/2026-12-04-outputs";
+  const worktree = `${dir.replaceAll("\\", "/")}-refresh-2026-12-04-outputs`;
   return [
-    "git symbolic-ref --short -q HEAD",
-    "git branch --list --format=%(refname:short) refresh/2026-12-04*",
-    `git worktree add -b ${branch} ${worktree} main`,
-    `git add -- ${paths}`,
-    `git commit -m ${message} -- ${paths}`,
-    `git add -- ${paths}`,
-    `git restore --source=HEAD --staged --worktree -- ${paths}`,
-    `git merge --ff-only ${branch}`,
+    ...carriedSteps({ branch, worktree, message, paths }),
+    "git merge --ff-only abc1234",
+    "git rev-parse -q --verify refs/heads/main",
     `git worktree remove ${worktree}`,
-    `git branch -d ${branch}`,
+    `git update-ref -d refs/heads/${branch} abc1234`,
   ];
 };
 const PUBLISH = [
@@ -154,7 +155,11 @@ test("without data/quests (no QuestieDB dump yet) consensus is skipped with the 
   assert.equal(code, 0);
   assert.ok(!steps(calls).includes("consensus.mjs"));
   assert.ok(lines.some((l) => / consensus skipped: no data\/quests/.test(l)));
-  assert.deepEqual(steps(calls).slice(-2), ["forever.mjs", STATUS], "the forever step still runs");
+  assert.deepEqual(
+    steps(calls).slice(-3),
+    ["forever.mjs", STATUS, KNOWN_STATUS],
+    "the forever step still runs",
+  );
 });
 
 test("a changed spell supersede map is committed with the overrides, and nothing under data/forever", async (t) => {

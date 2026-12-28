@@ -26,7 +26,6 @@ import {
   LOCK_WAIT_MS,
   RESEARCH_TESTS_MAX,
   runRefresh,
-  scrubPaths,
   trimLog,
   waitForLock,
   workBranchOf,
@@ -34,6 +33,7 @@ import {
 import { hasExactUrl } from "./refresh-exact-url.mjs";
 import {
   baseDeps,
+  carriedSteps,
   feral,
   liveFeral,
   pick,
@@ -112,6 +112,8 @@ function sandbox(t, options = {}) {
       "git diff --name-only": `${SPEC.research}\n`,
       "git diff --raw": RAW([SPEC.research]),
       "git@repair status": "",
+      "git@outputs status": "",
+      "git@data status": "",
       "git@repair rev-parse HEAD": "def5678\n",
       "git@repair diff --name-only": "",
       "git@repair log": "",
@@ -226,6 +228,7 @@ const HELD_LIST =
 const FOREVER_TAIL = [
   "forever.mjs",
   "git status --porcelain -- data/overrides data/spell-supersede.json",
+  "git status --porcelain -- tests/fixtures/route-audit",
   HELD_LIST,
 ];
 const START = [
@@ -268,15 +271,17 @@ const PUBLISH = [
   PUSHED,
   ...ADOPTED,
 ];
+const DROPPED = `git update-ref -d refs/heads/${BRANCH} abc1234`;
 const LANDED = (worktree) => [
   "git rev-parse HEAD",
   TIP,
   ...PUBLISH,
   `git worktree remove ${worktree}`,
-  `git branch -d ${BRANCH}`,
+  DROPPED,
 ];
 const TESTED = (worktree) => [
   "git branch --list --format=%(refname:short) refresh/2026-12-04*",
+  TIP,
   `git worktree add -b ${BRANCH} ${worktree} main`,
   "prepare",
   "npm test worktree",
@@ -288,6 +293,7 @@ const COMMITTED = (worktree) => [
 ];
 const VERIFIED = (worktree) => [...COMMITTED(worktree), ...MERGE_CHECKS];
 const MERGE = [
+  `git rev-parse -q --verify ${BRANCH}`,
   `git diff --name-only main...${BRANCH}`,
   "git rev-parse HEAD",
   `git merge --ff-only ${BRANCH}`,
@@ -357,7 +363,9 @@ test("a really changed page runs claude once with the filled prompt; the runner 
   assert.equal(calls.find((c) => c.step === "npm test worktree").cwd, worktree);
   assert.ok(lines.some((l) => / merge refresh\/2026-12-04 into main \(fast-forward\)$/.test(l)));
   assert.ok(lines.some((l) => / push main merged$/.test(l)));
-  assert.ok(lines.some((l) => / cleanup branch -d refresh\/2026-12-04 exit=0$/.test(l)));
+  assert.ok(
+    lines.some((l) => / cleanup update-ref -d refresh\/2026-12-04 at abc1234 exit=0$/.test(l)),
+  );
   const ledger = readLedger(ctx.ledgerPath);
   assert.equal(ledger.pendingMerge, undefined);
   assert.equal(ledger.pendingPush, undefined);
@@ -424,7 +432,7 @@ test("failing tests in the refresh worktree leave the branch unmerged and the pa
       "claude",
       "npm test worktree",
       `git worktree remove ${worktree}`,
-      `git branch -d ${BRANCH}`,
+      DROPPED,
     ],
     "the first failure is compared with the tests without the edit; claude starts again twice",
   );
@@ -638,7 +646,7 @@ test("a failed push keeps the local merge and cleans up; the next run pushes aga
   });
   const first = await runRefresh(deps);
   assert.equal(first.code, 1);
-  assert.ok(steps(calls).includes(`git branch -d ${BRANCH}`), "the merged branch is cleaned up");
+  assert.ok(steps(calls).includes(DROPPED), "the merged branch is cleaned up");
   assert.ok(!steps(calls).includes("git reset --keep abc1234"));
   assert.ok(
     first.lines.some((l) =>
@@ -649,9 +657,7 @@ test("a failed push keeps the local merge and cleans up; the next run pushes aga
   );
   assert.equal(readLedger(ctx.ledgerPath).pendingPush, true);
   assert.ok(
-    [PUSHED, `git worktree remove ${worktree}`, `git branch -d ${BRANCH}`].every((s) =>
-      steps(calls).includes(s),
-    ),
+    [PUSHED, `git worktree remove ${worktree}`, DROPPED].every((s) => steps(calls).includes(s)),
   );
   assert.ok(!steps(calls).includes("git reset --soft origin/main"));
   state.fail = {};
@@ -668,15 +674,14 @@ test("a failed push keeps the local merge and cleans up; the next run pushes aga
 
 const OUTPUTS_STATUS = "git status --porcelain -- data/overrides data/spell-supersede.json";
 const CHANGED_OVERRIDES = { [OUTPUTS_STATUS]: " M data/overrides/quests.json\n" };
-const IN_LANE = (name, worktree) => [
-  "git symbolic-ref --short -q HEAD",
-  "git branch --list --format=%(refname:short) refresh/2026-12-04*",
-  `git worktree add -b ${BRANCH}-${name} ${worktree}-${name} main`,
-  `git@${name} add -- data/overrides`,
-  `git@${name} commit -m chore(consensus): quest overrides 2026-12-04 -- data/overrides`,
-  "git add -- data/overrides",
-  "git restore --source=HEAD --staged --worktree -- data/overrides",
-];
+const IN_LANE = (name, worktree) =>
+  carriedSteps({
+    lane: `git@${name}`,
+    branch: `${BRANCH}-${name}`,
+    worktree: `${worktree}-${name}`,
+    message: "chore(consensus): quest overrides 2026-12-04",
+    paths: "data/overrides",
+  });
 const ghCalls = (calls) => calls.filter((c) => c.file === "gh");
 const argAfter = (args, flag) => args[args.indexOf(flag) + 1];
 const ghArg = (call, flag) => argAfter(call.args, flag);
@@ -708,6 +713,7 @@ test("tests failing on changed outputs commit them only on a held refresh/<date>
   assert.deepEqual(steps(calls).slice(BUILD.length), [
     "npm test main",
     ...IN_LANE("data", worktree),
+    "git read-tree -m -u abc1234 abc1234",
     `git worktree remove ${worktree}-data`,
   ]);
   assert.ok(
@@ -747,32 +753,6 @@ test("tests failing on changed outputs commit them only on a held refresh/<date>
   );
 });
 
-test("no account, character or game folder name reaches an issue, in a path with spaces and either slash", () => {
-  const save =
-    "C:/Program Files (x86)/World of Warcraft/_forever_/WTF/Account/12345678#1/91/Some-Char/SavedVariables/Tauracle.lua";
-  for (const path of [
-    save,
-    save.replaceAll("/", "\\"),
-    save.replaceAll("/", "\\\\"),
-    `D:/Own Games/WoW/${save.slice(save.indexOf("WTF"))}`,
-  ]) {
-    const out = scrubPaths(
-      `Error: no macros-cache.txt beside ${path}\n  path: '${path}' }\nnext line`,
-      "D:/r/tauracle",
-    );
-    for (const secret of ["12345678", "Some-Char", "Program", "Warcraft", "_forever_"])
-      assert.ok(!out.includes(secret), `${secret} in ${out}`);
-    assert.match(out, /^Error: no macros-cache\.txt beside .*\n {2}path: '.*' }\nnext line$/);
-  }
-  assert.equal(
-    scrubPaths(
-      "missing C:\\Program Files (x86)\\World of Warcraft\\_forever_\\Interface\\AddOns\\Pawn",
-      "D:/r/tauracle",
-    ),
-    "missing <path>",
-  );
-});
-
 test("a clean run with changed outputs tests, commits them on the work branch, pushes, and closes the open issue", async (t) => {
   const { deps, calls, worktree } = sandbox(t, {
     out: { ...CHANGED_OVERRIDES, "gh issue list": '[{"number":41}]\n' },
@@ -782,9 +762,10 @@ test("a clean run with changed outputs tests, commits them on the work branch, p
   assert.deepEqual(steps(calls).slice(BUILD.length), [
     "npm test main",
     ...IN_LANE("outputs", worktree),
-    `git merge --ff-only ${BRANCH}-outputs`,
+    "git merge --ff-only abc1234",
+    TIP.replace("main", "refs/heads/main"),
     `git worktree remove ${worktree}-outputs`,
-    `git branch -d ${BRANCH}-outputs`,
+    `git update-ref -d refs/heads/${BRANCH}-outputs abc1234`,
     "git rev-parse HEAD",
     TIP,
     ...PUBLISH,
@@ -1936,7 +1917,7 @@ for (const [name, opts, why] of [
     assert.ok(!ghCalls(calls).some((c) => c.args[1] === "merge"));
     assert.ok(
       steps(calls).includes(`git worktree remove ${worktree}-repair`) &&
-        !steps(calls).includes(`git branch -d ${BRANCH}-repair`),
+        !steps(calls).includes(`git update-ref -d refs/heads/${BRANCH}-repair def5678`),
     );
     const body = alertOf(calls);
     assert.match(

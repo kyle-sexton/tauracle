@@ -9,11 +9,10 @@ const SECTIONS_PER_STEP = 3;
 
 function sectionsOf(lines) {
   const sections = [];
-  for (const [at, line] of lines.entries()) {
+  for (const line of lines) {
     const header = HEADER.exec(line);
     if (header)
       sections.push({
-        at,
         step: header[1],
         failed: FAILED.test(header[2]),
         header: line,
@@ -24,21 +23,17 @@ function sectionsOf(lines) {
   return sections;
 }
 
-function sectionsOfStep(sections, step) {
-  const own = sections.filter((s) => s.step === step);
-  const failed = sections.filter(
-    (s) => s.failed && (s.step === step || RELATED[step]?.includes(s.step)),
-  );
-  const told = failed.some((s) => s.body.length) ? null : own.findLast((s) => s.body.length);
-  return [...(told ? [told] : []), ...failed.slice(-SECTIONS_PER_STEP)];
-}
+const failuresOf = (sections, step) =>
+  sections
+    .filter((s) => s.failed && (s.step === step || RELATED[step]?.includes(s.step)))
+    .slice(-SECTIONS_PER_STEP);
 
 export function failedStepLines(lines, steps, tailLines) {
-  const sections = sectionsOf(lines);
-  const tailStart = lines.length - tailLines;
-  const wanted = new Set(steps.flatMap((step) => sectionsOfStep(sections, step)));
+  const tailStart = Math.max(0, lines.length - tailLines);
+  const sections = sectionsOf(lines.slice(0, tailStart));
+  const wanted = new Set(steps.flatMap((step) => failuresOf(sections, step)));
   return sections
-    .filter((s) => wanted.has(s) && s.at < tailStart)
+    .filter((s) => wanted.has(s))
     .flatMap(({ header, body }) => [
       header,
       ...(body.length > BODY_LINES ? ["  ..."] : []),

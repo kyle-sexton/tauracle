@@ -14,7 +14,10 @@ class quests that teach an ability, at any level (owner, 2026-12-11).
 ## Publishing a nightly refresh
 
 The game checkout accepts data commits only on its configured refresh branch
-(default `main`). Fail on the wrong branch. Never push `main` or land a repair directly.
+(default `main`). Commit generated outputs in a linked worktree beside the checkout
+(fast-forwarding tested data onto the refresh branch, or holding failing outputs on
+`refresh/<date>-data` without switching branches in the main checkout). Fail on the
+wrong branch. Never push `main` or land a repair directly.
 
 - After the full local tests pass, publish only plain JSON data changes on a fresh
   `refresh/<date>-<HHMM>` branch with a `nightly-data` PR. Close superseded open data PRs.

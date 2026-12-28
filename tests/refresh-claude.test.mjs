@@ -326,6 +326,28 @@ test("researchReport reads the finished files and unread pages, with or without 
   });
 });
 
+test("researchReport counts a file only when its name ends there, bare or in quotes", () => {
+  const files = (line) => researchReport(line).files;
+  for (const line of [
+    "changed=example.json.bak",
+    "changed=example.json-old",
+    "changed=data/example.json/other",
+    'changed="example.json.bak"',
+    "changed=example.jsonl",
+  ])
+    assert.deepEqual(files(line), [], line);
+  for (const line of [
+    "changed=example.json",
+    "changed=example.json.",
+    "changed=/srv/r/example.json, done",
+    "(unchanged=x) unchanged=example.json)",
+    'changed="C:\\My Repo\\data\\example.json" facts=stats',
+    "unchanged='/srv/my repo/example.json'",
+    "changed=`example.json`",
+  ])
+    assert.deepEqual(files(line), ["example.json"], line);
+});
+
 test("only one clear verdict=sound passes a review", () => {
   assert.equal(reviewVerdict("I read it.\n\n`verdict=sound the store has 6`").sound, true);
   assert.equal(reviewVerdict("verdict=weakened a check is gone").why, "a check is gone");

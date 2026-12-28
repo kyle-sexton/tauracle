@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -43,6 +43,8 @@ test("a prompt with a value missing is refused by name, and braces inside a valu
   for (const [template, name] of [
     ["{{what}} {{later}}", /\{\{later\}\}/],
     ["{{what}} {{ what }}", /\{\{ what \}\}/],
+    ["{{what}} {{constructor}}", /\{\{constructor\}\}/],
+    ["{{what}} {{toString}}", /\{\{toString\}\}/],
   ])
     assert.throws(() => fillAll(template, { what: "x" }), name);
   const said = "✖ keeps {{unknown}}";
@@ -71,6 +73,19 @@ test("a sync that brings newer prompt files in mid-run does not reach the code a
   );
   const newer = await load("?after-the-sync");
   assert.throws(() => newer.repairPrompt(given), /\{\{addedLater\}\}/);
+});
+
+test("a prompt file that is missing fails only the step that needs it, not the start of the runner", async (t) => {
+  const dir = tempDir(t, "tauracle-prompts-");
+  cpSync(join(root, "tools"), join(dir, "tools"), { recursive: true });
+  cpSync(join(root, "package.json"), join(dir, "package.json"));
+  rmSync(join(dir, "tools", "refresh-repair-prompt.md"));
+  const loaded = await import(pathToFileURL(join(dir, "tools", "refresh", "prompts.mjs")));
+  assert.throws(
+    () => loaded.repairPrompt({ ...REPAIR, ...WINDOW }),
+    /the repair prompt is not read: ENOENT/,
+  );
+  assert.doesNotMatch(loaded.reviewPrompt({ ...REVIEW, ...WINDOW }), OPEN);
 });
 
 test("the prompts the runner writes for a repair and its review have no placeholder left", async (t) => {
