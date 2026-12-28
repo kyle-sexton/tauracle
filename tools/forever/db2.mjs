@@ -33,7 +33,7 @@ const series = (row, prefix) => {
 const listOrUndefined = (list) => (list.length ? list : undefined);
 const RANK = /^Rank (\d+)$/;
 
-export const TABLE_MAP = {
+const TABLE_MAP = {
   Item: {
     type: "item",
     identity: true,

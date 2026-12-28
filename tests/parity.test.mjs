@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import {
-  checkLedger,
   formatCompare,
   formatReport,
   PARITY_DIR,
@@ -18,24 +17,6 @@ const fixtures = join(import.meta.dirname, "fixtures", "parity");
 const tool = join(import.meta.dirname, "..", "tools", "parity.mjs");
 const run = (...args) => spawnSync(process.execPath, [tool, ...args], { encoding: "utf8" });
 
-test("a ledger passes only when no high or medium row is todo; low rows never block", () => {
-  assert.equal(checkLedger(readLedger("Done", fixtures)).ok, true);
-  const open = checkLedger(readLedger("Open", fixtures));
-  assert.equal(open.ok, false);
-  assert.deepEqual(
-    open.todo.map((r) => r.feature),
-    ["Verdict", "Overlay"],
-  );
-});
-
-test("a backlog ledger (gate false) never blocks, whatever it holds", () => {
-  const result = checkLedger(readLedger("Backlog", fixtures));
-  assert.deepEqual(
-    { ok: result.ok, gate: result.gate, todo: result.todo.length },
-    { ok: true, gate: false, todo: 1 },
-  );
-});
-
 test("--check exits 1 and lists the open rows while a high or medium row is todo, 0 once none is", () => {
   const open = run("--check", "Open", "--dir", fixtures);
   assert.equal(open.status, 1);
@@ -45,7 +26,9 @@ test("--check exits 1 and lists the open rows while a high or medium row is todo
   const done = run("--check", "Done", "--dir", fixtures);
   assert.equal(done.status, 0);
   assert.match(done.stdout, /^addon=Done check=pass todo=0$/m);
-  assert.equal(run("--check", "Backlog", "--dir", fixtures).status, 0);
+  const backlog = run("--check", "Backlog", "--dir", fixtures);
+  assert.equal(backlog.status, 0);
+  assert.match(backlog.stdout, /^addon=Backlog check=pass todo=1 gate=false /m);
 });
 
 test("--check refuses an addon with no ledger", () => {

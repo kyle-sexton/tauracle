@@ -30,19 +30,23 @@ const noInputs = noAggregate || missingFiles(AGGREGATE_INPUTS);
 const COARSE_THREAD = 2320;
 const TAZANS_SATCHEL = 7209;
 
-async function storeNpcs(keep) {
-  const out = [];
-  for await (const r of readJsonl(join(STORE, "npc.jsonl"))) if (keep(r)) out.push(r);
-  return out;
+let witnesses;
+async function questNpcs() {
+  if (witnesses) return witnesses;
+  const sellers = [];
+  const droppers = [];
+  for await (const npc of readJsonl(join(STORE, "npc.jsonl"))) {
+    const fields = npc.fields;
+    if (
+      fields?.sells?.includes(COARSE_THREAD) ||
+      fields?.extra?.sells?.some((s) => s.itemId === COARSE_THREAD)
+    )
+      sellers.push(npc);
+    if (fields?.loot?.some((s) => s.itemId === TAZANS_SATCHEL)) droppers.push(npc);
+  }
+  witnesses = { sellers, droppers };
+  return witnesses;
 }
-const sellers = (itemId) =>
-  storeNpcs(
-    (r) =>
-      (r.fields?.sells ?? []).includes(itemId) ||
-      (r.fields?.extra?.sells ?? []).some((s) => s.itemId === itemId),
-  );
-const droppers = (itemId) =>
-  storeNpcs((r) => (r.fields?.loot ?? []).some((s) => s.itemId === itemId));
 const spawnNear = (npcs, p, within = 0.006) =>
   npcs.some((n) =>
     (n.fields.spawns ?? []).some(
@@ -78,28 +82,13 @@ for (const faction of ["Horde", "Alliance"]) {
 }
 
 test(
-  "on real data, an aggregate item a vendor sells is bought where a seller the store witnessed stands",
-  skipIf(noAggregate),
-  async () => {
-    const [step] = completes(await guidesOf("Horde"), 375).filter(
-      (s) => s.text === "Buy Coarse Thread",
-    );
-    assert.ok(step?.point, "The Chill of Death (375) has a step that buys its Coarse Thread");
-    assert.ok(
-      spawnNear(await sellers(COARSE_THREAD), pointOf(step)),
-      `${JSON.stringify(step.point)} is where an NPC whose store stock lists Coarse Thread stands`,
-    );
-  },
-);
-
-test(
   "on real data, an aggregate item held in a container is collected where the container's dropper stands",
   skipIf(noAggregate),
   async () => {
     const [step] = completes(await guidesOf("Horde"), 1858);
     assert.equal(step?.text, "Collect Tazan's Logbook");
     assert.ok(
-      spawnNear(await droppers(TAZANS_SATCHEL), pointOf(step)),
+      spawnNear((await questNpcs()).droppers, pointOf(step)),
       `${JSON.stringify(step.point)} is where an NPC whose store loot lists Tazan's Satchel stands`,
     );
   },
@@ -205,7 +194,7 @@ test(
   "on real data, the quest port places a sold item at the player's own faction's sellers and a contained item at its container's dropper",
   skipIf(noData),
   async () => {
-    const thread = await sellers(COARSE_THREAD);
+    const { sellers: thread, droppers: tazan } = await questNpcs();
     const side = (letter) => thread.filter((n) => n.fields?.extra?.friendlyTo === letter);
     for (const faction of ["Horde", "Alliance"]) {
       const out = await askPort(faction, ASK);
@@ -226,7 +215,6 @@ test(
         ),
         `${faction}: no point is only another faction's seller`,
       );
-      const tazan = await droppers(TAZANS_SATCHEL);
       assert.ok(
         out.logbook.npcs.some((id) => tazan.some((n) => n.id === id)),
         `${faction}: Tazan's Logbook comes from a dropper of Tazan's Satchel`,
@@ -306,7 +294,7 @@ test(
       ["Alliance", 95988, "Buy Goblin Degreaser", "npc", await itemVendors(271653)],
       ["Horde", 97186, "Buy Enriched Manna Biscuit", "npc", await itemVendors(13724)],
       ["Horde", 7625, "Buy Xorothian Stardust", "npc", await itemVendors(18687)],
-      ["Horde", 375, "Buy Coarse Thread", "npc", await itemVendors(2320)],
+      ["Horde", 375, "Buy Coarse Thread", "npc", await itemVendors(COARSE_THREAD)],
       ["Alliance", 288, "Buy Flagon of Dwarven Honeymead", "npc", await itemVendors(2594)],
     ];
     const guides = {
@@ -316,6 +304,13 @@ test(
     for (const [faction, questId, text, type, ids] of cases) {
       const step = stepOf(guides[faction], questId, text);
       assert.ok(step?.point, `${faction} ${questId} has "${text}"`);
+      if (questId === 375) {
+        assert.equal(step.text, text);
+        assert.ok(
+          spawnNear((await questNpcs()).sellers, pointOf(step)),
+          "the NPC lists Coarse Thread in stock",
+        );
+      }
       assert.ok(
         ids.length && spawnNear(await storeSpawns(type, ids), pointOf(step)),
         `${faction} ${questId} "${text}" at ${JSON.stringify(step.point)}, where the store places ${type} ${ids.join(", ")}`,

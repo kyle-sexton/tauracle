@@ -168,7 +168,16 @@ test(
   },
 );
 
-test("every model parameter names its basis and how to check it; the ones only the game settles say UNVERIFIED", () => {
+test("the model reports active rules with their basis and checks and flags unverified assumptions", () => {
+  assert.deepEqual(
+    RULES.filter((k) => !(k in AS_PLAYED)),
+    ["deathSeconds", "ahead"],
+  );
+  const text = formatRules({ ...AS_PLAYED, logLimit: 40 }, { mountLevel: 61 });
+  assert.match(text, /^logLimit 40 \[measured\]: .*GetMaxNumQuestsCanAccept/m);
+  assert.match(text, /^mountLevel 61 \[sourced\]/m);
+  assert.doesNotMatch(text, /^deathSeconds/m);
+
   for (const [name, p] of Object.entries(MODEL)) {
     assert.ok(p.basis && p.check, name);
     assert.ok(["measured", "sourced", "judged"].includes(p.label), name);
@@ -240,6 +249,10 @@ __w = { seconds = seconds, first = o.npcs[1], per = per }`);
   },
 );
 
+let starts;
+const druidStarts = () =>
+  (starts ??= benchFaction("Horde", { frames, starts: [["Tauren", "DRUID"]] }));
+
 const turok = (() => {
   try {
     return savePath(join(loadConfig().wowRoot, "WTF"), "Turok");
@@ -261,11 +274,7 @@ test(
     const seen =
       levels.reduce((n, v) => n + v.quest, 0) /
       levels.reduce((n, v) => n + v.quest + v.kill + v.other, 0);
-    const [r] = await benchFaction("Horde", {
-      frames,
-      starts: [["Tauren", "DRUID"]],
-      sources: ["route"],
-    });
+    const r = (await druidStarts()).find((run) => run.source === "route");
     const model = [24, 25, 26, 27, 28].map((l) => r.levels[l]);
     const share =
       model.reduce((n, v) => n + v.quest, 0) /
@@ -281,7 +290,7 @@ test(
   "on real data, the yardstick walks Turok's start (Tauren Druid) to 30 on both routes and reports each band",
   skipIf(noData),
   async (t) => {
-    const runs = await benchFaction("Horde", { frames, starts: [["Tauren", "DRUID"]] });
+    const runs = await druidStarts();
     for (const r of runs) {
       assert.equal(r.level, 30, `${r.source} reaches 30`);
       assert.equal(r.stuck, undefined, `${r.source} never repeats a step`);
@@ -462,24 +471,12 @@ test(
   },
 );
 
-test(
-  "the rules in use name their parameters, each with its label and check, and the store gives each form its level",
-  skipIf(noData),
-  () => {
-    assert.deepEqual(
-      RULES.filter((k) => !(k in AS_PLAYED)),
-      ["deathSeconds", "ahead"],
-    );
-    const text = formatRules({ ...AS_PLAYED, logLimit: 40 }, { mountLevel: 61 });
-    assert.match(text, /^logLimit 40 \[measured\]: .*GetMaxNumQuestsCanAccept/m);
-    assert.match(text, /^mountLevel 61 \[sourced\]/m);
-    assert.doesNotMatch(text, /^deathSeconds/m);
-    assert.deepEqual(spellLevels([768, 783, 2645, 5487, 9634]), {
-      SHAMAN: { 2645: 20 },
-      DRUID: { 768: 20, 783: 30, 5487: 10, 9634: 40 },
-    });
-  },
-);
+test("the store gives each form its level", skipIf(noData), () => {
+  assert.deepEqual(spellLevels([768, 783, 2645, 5487, 9634]), {
+    SHAMAN: { 2645: 20 },
+    DRUID: { 768: 20, 783: 30, 5487: 10, 9634: 40 },
+  });
+});
 
 const KIND_ORDER = { accept: 0, complete: 1, turnin: 2 };
 

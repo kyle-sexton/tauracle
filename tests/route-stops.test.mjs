@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 
+import { addonRoot } from "../tools/config.mjs";
+import { globalAsJson } from "../tools/lua.mjs";
+import { XP_TO_LEVEL } from "../tools/route-bench.mjs";
+import { loadRoute } from "./route-lua.mjs";
 import { harness, missing, turokLog } from "./route-stops/harness.mjs";
+import { missingFiles, skipIf } from "./skip-if.mjs";
 
 const skip = missing.length ? `missing ${missing.join(", ")}` : false;
 const G = "26-30 Ashenvale / Thousand Needles";
@@ -22,6 +29,52 @@ describe("the real route service on Turok's saved state", { skip }, () => {
     h = await harness();
   });
   after(() => h?.close());
+
+  const alliance = join(addonRoot, "Tauracle_RouteAlliance", "Aggregate.lua");
+  test(
+    "without local mobs the side-work threshold uses the median camp rate across both factions",
+    skipIf(missingFiles([alliance])),
+    async () => {
+      const { lua } = h;
+      await loadRoute(lua, readFileSync(alliance, "utf8"), "__alliance", "GeneratedAggregate");
+      await lua.doString(`
+local __need = {${XP_TO_LEVEL.join(",")}}
+local ns = __addon_ns
+local Fill, api = ns.RouteFill, ns.ClientApi
+__ratios = {}
+local sets = { Horde = ns.GeneratedAggregate.factions.Horde, Alliance = __alliance.factions.Alliance }
+for faction, guides in pairs(sets) do
+  for level = 10, 55 do
+    local seen = {}
+    for _, g in ipairs(guides) do
+      if g.uiMapId and g.from <= level and level <= g.to and not seen[g.uiMapId] then
+        seen[g.uiMapId] = true
+        local camp = Fill.GrindCamp({ source = ns.Mobs, size = api.MapSize, uiMapId = g.uiMapId, x = 0.5, y = 0.5, level = level, faction = faction,
+          toGo = __need[level + 1], risky = function() return false end })
+        local rate = camp and Fill.GrindAt({ source = ns.Mobs, size = api.MapSize, level = level, faction = faction, uiMapId = g.uiMapId, x = camp.point.x, y = camp.point.y })
+        if rate then __ratios[#__ratios + 1] = rate / Fill.EvenRate(level) end
+      end
+    end
+  end
+end
+local ctx = { level = 28, faction = "Horde" }
+local current = { value = { id = "unplaced", elements = {} } }
+local player = __harness.player
+local map = player.map
+player.map = nil
+local weighed = ns.RouteStops.Weighing(current, ctx, player)
+player.map = map
+__fallback = weighed.grind / Fill.EvenRate(ctx.level, ns.RoutePace:Kill())
+__alliance = nil`);
+      const rates = (await globalAsJson(lua, "__ratios")).sort((a, b) => a - b);
+      assert.ok(rates.length > 500, `zone-levels with a camp (${rates.length})`);
+      const mid = (rates.length - 1) / 2;
+      const median = (rates[Math.floor(mid)] + rates[Math.ceil(mid)]) / 2;
+      const expected = Math.round(median / 0.05) * 0.05;
+      const fallback = lua.global.get("__fallback");
+      assert.ok(Math.abs(fallback - expected) < 1e-9, `expected ${expected}, got ${fallback}`);
+    },
+  );
 
   const atGrind = (o = {}) =>
     h.run({

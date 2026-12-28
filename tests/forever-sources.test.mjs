@@ -42,33 +42,27 @@ test("every extractor's source is in the table", () => {
   for (const name of Object.keys(EXTRACTORS)) assert.ok(SOURCES[name], name);
 });
 
-for (const source of Object.keys(SOURCES)) {
-  test(`${source}: a quest added, one removed and one changed are reported with the new version, once`, async (t) => {
-    const root = sandbox(t);
-    put(root, source, [quest(1, 5), quest(2, 6), quest(3, 7)], "1.0");
-    assert.equal(
-      lineOf(await runSources({ root, now: () => T0 }), source),
-      `  ${source} 1.0: first read`,
-    );
-    assert.equal(
-      lineOf(await runSources({ root, now: () => T0 }), source),
-      `  ${source} 1.0: no change`,
-    );
-    put(root, source, [quest(1, 5), quest(2, 9), quest(4, 8)], "1.1");
-    assert.equal(
-      lineOf(await runSources({ root, now: () => T1 }), source),
-      `  ${source} 1.1: 1.0 -> 1.1: quest +1 -1 ~1 (4,2,3)`,
-    );
+test("each source reports added, removed and changed quests once with the new version", async (t) => {
+  const root = sandbox(t);
+  const sources = Object.keys(SOURCES);
+  const check = async (time, version, message) => {
+    const lines = await runSources({ root, now: () => time });
+    for (const source of sources)
+      assert.equal(lineOf(lines, source), `  ${source} ${version}: ${message}`);
+  };
+  for (const source of sources) put(root, source, [quest(1, 5), quest(2, 6), quest(3, 7)], "1.0");
+  await check(T0, "1.0", "first read");
+  await check(T0, "1.0", "no change");
+  for (const source of sources) put(root, source, [quest(1, 5), quest(2, 9), quest(4, 8)], "1.1");
+  await check(T1, "1.1", "1.0 -> 1.1: quest +1 -1 ~1 (4,2,3)");
+  const report = sourceReport(root);
+  for (const source of sources)
     assert.ok(
-      sourceReport(root).some((l) => l.includes(`${source} 1.1: 1.0 -> 1.1`)),
-      "the report tells it too",
+      report.some((l) => l.includes(`${source} 1.1: 1.0 -> 1.1`)),
+      source,
     );
-    assert.equal(
-      lineOf(await runSources({ root, now: () => T1 }), source),
-      `  ${source} 1.1: no change`,
-    );
-  });
-}
+  await check(T1, "1.1", "no change");
+});
 
 test("a new version with the same data says so; a source that goes is named", async (t) => {
   const root = sandbox(t);
@@ -112,8 +106,8 @@ test("an addon that came, went, changed version, or that nothing here explains i
     unread: ["QuestHelperX"],
   });
   assert.deepEqual(
-    addonChanges(undefined, now).added,
-    [],
+    addonChanges(undefined, now),
+    { added: [], removed: [], updated: [], unread: ["QuestHelperX"] },
     "the first run has nothing to compare with",
   );
 });
@@ -267,13 +261,4 @@ test("a source whose manifest or reading failed says so at its old version, and 
   );
   assert.equal(lineOf(lines, "pawn"), "  pawn 1.0: quest +0 -0 ~1 (1)");
   assert.ok(sourceReport(root).includes("  rxp 1.0: could not be read (no taxi nodes)"));
-});
-
-test("the first look at the addons compares with nothing", () => {
-  assert.deepEqual(addonChanges(undefined, { Pawn: { version: "2" } }), {
-    added: [],
-    removed: [],
-    updated: [],
-    unread: [],
-  });
 });

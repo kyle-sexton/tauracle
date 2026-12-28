@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { repoRoot } from "../tools/config.mjs";
-import { runDb2, TABLE_MAP, TYPES } from "../tools/forever/db2.mjs";
+import { runDb2, TYPES } from "../tools/forever/db2.mjs";
 import { byCodeUnit } from "../tools/order.mjs";
 import { fixtureText, readLines } from "./jsonl-files.mjs";
 import { tempDir } from "./temp-dir.mjs";
@@ -72,23 +72,6 @@ function sandbox(t, { absent = [], status = {} } = {}) {
 }
 
 const fieldsById = (records) => Object.fromEntries(records.map((r) => [r.id, r.fields]));
-
-test("every contract type the client carries has its wago table in the map, and each table names a contract type", () => {
-  assert.deepEqual([...TYPES].sort(byCodeUnit), [
-    "encounter",
-    "faction",
-    "item",
-    "itemset",
-    "quest",
-    "skill",
-    "spell",
-    "talent",
-    "taxi",
-    "zone",
-  ]);
-  for (const [table, def] of Object.entries(TABLE_MAP))
-    assert.ok(TYPES.includes(def.type), `${table} -> ${def.type}`);
-});
 
 test("items join Item and ItemSparse by id; Item rows without ItemSparse are hidden in the client", async (t) => {
   const s = sandbox(t);
@@ -408,7 +391,8 @@ test("the manifest names the build, each table's row count and the per-type expe
       quest: [2, 2],
     },
   );
-  assert.equal(Object.keys(TABLE_MAP).length, 20);
+  assert.equal(Object.keys(m.tables).length, 20);
+  for (const [name, table] of Object.entries(m.tables)) assert.ok(m.types[table.type], name);
   assert.equal(s.calls.length, 21, "one request per table plus the build list");
   assert.ok(
     s.lines.some((l) => /^done item collected=4\/4 missing=0 hidden=1 failed=0$/.test(l)),

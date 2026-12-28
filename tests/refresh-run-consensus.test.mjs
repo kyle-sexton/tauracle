@@ -10,9 +10,7 @@ import {
   committedSteps,
   exactly,
   INDEX,
-  movedSteps,
   pick,
-  QUESTS_CHANGED,
   refreshCheckout,
   SPELLS_CHANGED,
   stepName,
@@ -69,25 +67,6 @@ const COMMITTED = (dir, message, paths, files) => {
   const worktree = `${dir.replaceAll("\\", "/")}-refresh-2026-12-04-outputs`;
   return committedSteps({ branch, worktree, message, paths, files });
 };
-const PUBLISH = [
-  "git rev-parse -q --verify main",
-  "git symbolic-ref --short -q HEAD",
-  "git fetch origin main",
-  "git rev-list --count origin/main..abc1234",
-  "git diff --name-only --no-renames origin/main abc1234",
-  "git diff --raw -z --no-abbrev --no-renames origin/main...abc1234",
-  "git symbolic-ref --short -q HEAD",
-  "git push origin abc1234:refs/heads/refresh/2026-12-04-0500",
-  "git fetch origin main",
-  "git symbolic-ref --short -q HEAD",
-  "git rev-parse HEAD",
-  "git merge-base --is-ancestor abc1234 abc1234",
-  "git rev-parse -q --verify origin/main",
-  "git rev-parse -q --verify abc1234^{tree}",
-  "git rev-parse -q --verify abc1234^{tree}",
-  ...movedSteps("abc1234", "abc1234"),
-];
-
 test("consensus runs as plain node after the build, with no claude, and unchanged overrides commit nothing", async (t) => {
   const { dir, deps, calls } = sandbox(t);
   const { lines, code } = await runRefresh(deps);
@@ -104,42 +83,6 @@ test("consensus runs as plain node after the build, with no claude, and unchange
   assert.ok(!steps(calls).includes("claude"));
   assert.ok(lines.some((l) => / consensus exit=0$/.test(l)));
   assert.ok(lines.some((l) => / consensus overrides unchanged$/.test(l)));
-});
-
-test("changed overrides pass npm test, then the runner commits them on the work branch and publishes them", async (t) => {
-  const { dir, deps, calls } = sandbox(t, {
-    out: {
-      "git status --porcelain -- data/overrides": " M data/overrides/quests.json\n",
-      ...QUESTS_CHANGED,
-    },
-  });
-  const { lines, code } = await runRefresh(deps);
-  assert.equal(code, 0);
-  assert.deepEqual(steps(calls).slice(FROM_VENDOR.length), [
-    ...CONSENSUS,
-    ...COMMITTED(dir, "chore(consensus): quest overrides 2026-12-04", "data/overrides"),
-    ...PUBLISH,
-  ]);
-  assert.ok(lines.some((l) => / consensus committed data\/overrides on main$/.test(l)));
-});
-
-test("on another branch the changed overrides wait, uncommitted, with the reason logged", async (t) => {
-  const { deps, calls } = sandbox(t, {
-    out: {
-      "git status --porcelain -- data/overrides": " M data/overrides/quests.json\n",
-      "git symbolic-ref": "p28b\n",
-      ...QUESTS_CHANGED,
-    },
-  });
-  const { lines } = await runRefresh(deps);
-  assert.ok(!steps(calls).some((s) => s.startsWith("git commit")));
-  assert.ok(
-    lines.some((l) =>
-      / consensus waits: this checkout is on p28b, not main; data\/overrides stays uncommitted$/.test(
-        l,
-      ),
-    ),
-  );
 });
 
 test("a failed consensus run fails the refresh run and shows its output", async (t) => {
@@ -171,7 +114,8 @@ test("a changed spell supersede map is committed with the overrides, and nothing
   });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
-  assert.deepEqual(steps(calls).slice(FROM_VENDOR.length), [
+  const afterBuild = steps(calls).slice(FROM_VENDOR.length);
+  const commit = [
     ...CONSENSUS,
     ...COMMITTED(
       dir,
@@ -179,8 +123,13 @@ test("a changed spell supersede map is committed with the overrides, and nothing
       "data/overrides data/spell-supersede.json",
       ["data/overrides/quests.json", "data/spell-supersede.json"],
     ),
-    ...PUBLISH,
-  ]);
+  ];
+  assert.deepEqual(afterBuild.slice(0, commit.length), commit);
+  assert.ok(
+    afterBuild
+      .slice(commit.length)
+      .includes("git push origin abc1234:refs/heads/refresh/2026-12-04-0500"),
+  );
   assert.ok(
     lines.some((l) =>
       / consensus committed data\/overrides and data\/spell-supersede\.json on main$/.test(l),

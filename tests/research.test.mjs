@@ -253,17 +253,39 @@ test("the shared macros are cited and checked like a class file's, and each clas
   }
 });
 
-test("TAUR_Panic lists every Classic potion and its Forever copies by strength, a vendor-sold copy first", () => {
-  const panic = shared.macros.find((m) => m.name === "TAUR_Panic");
-  assert.match(panic.body, /\{\?hpotion:@consumable\.healing\}/);
-  assert.match(panic.body, /\{\?mpotion:@consumable\.mana\}/);
-  assert.equal(
-    barRoles.items.consumable.healing.join("|"),
-    "241650|223913|13446|247242|247241|3928|288896|247240|223914|1710|287977|929|247239|858|287967|4596|118|287966|282011",
+test("TAUR_Panic expands eligible potions in priority order in the generated plan", () => {
+  const { body } = plans[0][1].macros.find((m) => m.name === "TAUR_Panic");
+  const healing = body
+    .match(/\{\?hpotion:([\d|]+)\}/)[1]
+    .split("|")
+    .map(Number);
+  const mana = body
+    .match(/\{\?mpotion:([\d|]+)\}/)[1]
+    .split("|")
+    .map(Number);
+  const perishable = new Set([268881, 268882, 268883]);
+  const eligible = barRoles.items.consumable.potions.filter((id) => !perishable.has(id));
+  assert.deepEqual(
+    [...healing, ...mana].sort((a, b) => a - b),
+    eligible.sort((a, b) => a - b),
   );
-  assert.equal(
-    barRoles.items.consumable.mana.join("|"),
-    "13444|13443|288897|6149|3827|3385|287969|2455|287968|282013",
+
+  const assertRelativePriority = (list, ranks) => {
+    assert.deepEqual(
+      list.filter((id) => ranks.includes(id)),
+      ranks,
+    );
+  };
+  assertRelativePriority(
+    healing,
+    [
+      241650, 223913, 13446, 247242, 247241, 3928, 288896, 247240, 223914, 1710, 287977, 929,
+      247239, 858, 287967, 4596, 118, 287966, 282011,
+    ],
+  );
+  assertRelativePriority(
+    mana,
+    [13444, 13443, 288897, 6149, 3827, 3385, 287969, 2455, 287968, 282013],
   );
 });
 
@@ -274,9 +296,8 @@ test("TAUR_Panic: a press a healthstone and the strongest healing potion, shift 
     ["/use [nomod:shift] item", "/use [mod:shift] mpotion", "/use [nomod:shift] hpotion"],
   );
   assert.match(panic.body.split("\n")[0], /\{\?item:@healthstone\}$/);
-  const potions = new Set(barRoles.items.consumable.potions);
-  for (const id of [...barRoles.items.consumable.healing, ...barRoles.items.consumable.mana])
-    assert.ok(potions.has(id), `${id} is a potion of bar-roles.json`);
+  assert.match(panic.body, /\{\?hpotion:@consumable\.healing\}/);
+  assert.match(panic.body, /\{\?mpotion:@consumable\.mana\}/);
   assert.equal(panic.key, "BUTTON5");
   const done = [...sharedNames].map((n) => sharedMacros.find((m) => m.name === n).doneIcon);
   assert.equal(

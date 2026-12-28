@@ -3,11 +3,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { repoRoot } from "../tools/config.mjs";
+import { readLedger } from "../tools/parity.mjs";
 import {
   compileGuideText,
   EXTRA_GUIDES,
-  IGNORED,
   installedAddons,
   uncomment,
   zoneIds,
@@ -37,17 +36,6 @@ const GUARD_KINDS = new Set([
 const NO_FOREVER_MAP = /^(Eversong Woods|Ghostlands|Silvermoon City)(,|$)/;
 const ANY_ID = new Set(["isOnQuest", "isNotOnQuest", "isQuestTurnedIn", "isQuestAvailable"]);
 const TYPOS = { Palsadin: "Paladin", Dawrf: "Dwarf", Rogues: "Rogue" };
-const SKIP_DIRECTIVES = [
-  "itemStat",
-  "zoneskip",
-  "subzoneskip",
-  "money",
-  "itemcount",
-  "skill",
-  "dungeon",
-  "group",
-  "solo",
-];
 
 function guideFiles() {
   const list = readFileSync(join(rxp, "Guides", "GuideList-forever.xml"), "utf8");
@@ -172,13 +160,24 @@ test(
   },
 );
 
-test("the step-skipping directives the compiler leaves out are the ones the parity ledger accounts for", () => {
-  const left = SKIP_DIRECTIVES.filter((d) => IGNORED.has(d));
-  assert.deepEqual(left, ["itemStat"]);
-  const ledger = JSON.parse(
-    readFileSync(join(repoRoot, "data", "parity", "RXPGuides.json"), "utf8"),
-  );
-  const rows = JSON.stringify(ledger);
-  assert.match(rows, /"Gear gates on vendor steps \(itemStat\)"[^}]*"status": ?"waived"/);
-  assert.match(rows, /"Zone skips on steps \(zoneskip, subzoneskip\)"[^}]*"status": ?"ported"/);
+test("zone skips compile as guards while the waived gear condition flags an unchecked step", () => {
+  const { guide, report } = compileGuideText(`#name Conditions
+step
+    .zoneskip 1458,1
+    .subzoneskip 16624,1
+    .itemStat 1
+    .vendor 2`);
+  assert.deepEqual(guide.steps[0].guards, [
+    { kind: "zoneskip", maps: [1458], reverse: true },
+    { kind: "subzoneskip", areaId: 16624, reverse: true },
+  ]);
+  assert.deepEqual(report.ignored, { itemStat: 1 });
+  assert.equal(guide.steps[0].unchecked, true);
+
+  const { rows } = readLedger("RXPGuides");
+  const status = (directive) =>
+    rows.find((row) => row.feature.split(/\W+/).includes(directive))?.status;
+  assert.equal(status("itemStat"), "waived");
+  assert.equal(status("zoneskip"), "ported");
+  assert.equal(status("subzoneskip"), "ported");
 });

@@ -246,7 +246,7 @@ export const failurePlaces = (text) =>
     ),
   ].slice(0, 40);
 
-const MAY_SKIP = /^(pin on real data: |the headless dump matches the in-game dump |bar replay: )/;
+const MAY_SKIP = /^(the headless dump matches the in-game dump |bar replay: )/;
 
 function skippedTests(text) {
   return [...text.matchAll(/^\s*﹣ (.+?)(?: \([\d.]+m?s\))?(?: # (.*))?\s*$/gm)].map((m) => ({
@@ -406,7 +406,7 @@ export async function alert({
   return posted.ok ? clearFallback(repo) : fallback(posted.reason);
 }
 
-export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date, keys }) {
+async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date, keys }) {
   const step = "holds";
   const gh = issueGh({ run, repo, issueRepo, log, step });
   const body = [
