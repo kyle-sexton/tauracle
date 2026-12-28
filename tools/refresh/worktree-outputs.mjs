@@ -8,6 +8,7 @@ const UNMERGED = /^(?:U.|.U|AA|DD)$/;
 const STAGED_WHOLE = /^[^?!] $/;
 const STAGED_DELETION = /^D/;
 const STAGED_IN_PART = /^[^ ?!][^ ]$/;
+const PLAIN_MODE = /^100/;
 const NO_HOLDS = { added: [], removed: [] };
 
 export async function commitPaths(gitIn, cwd, paths, messages) {
@@ -18,10 +19,12 @@ export async function commitPaths(gitIn, cwd, paths, messages) {
 }
 
 const sameBytes = (a, b) => (a && b ? a.equals(b) : a === b);
-const sameContents = (a, b) =>
-  a.index === b.index &&
-  a.files.size === b.files.size &&
-  [...a.files].every(([path, bytes]) => sameBytes(bytes, b.files.get(path)));
+const differing = (a, b, isSame) =>
+  [...new Set([...a.keys(), ...b.keys()])].filter((path) => !isSame(a.get(path), b.get(path)));
+const changedPaths = (a, b) => [
+  ...differing(a.files, b.files, sameBytes),
+  ...differing(a.index, b.index, Object.is),
+];
 
 function copyFiles(files, to) {
   for (const [path, bytes] of files)
@@ -30,6 +33,7 @@ function copyFiles(files, to) {
 }
 
 const listed = (r) => r.stdout.split("\0").filter(Boolean);
+const pathOf = (entry) => entry.slice(entry.indexOf("\t") + 1);
 const literally = (paths) => paths.map((path) => `:(literal)${path}`);
 const isIn = (path, place) => path === place || path.startsWith(`${place}/`);
 
@@ -45,6 +49,7 @@ export function worktreeOutputs({
   commitOf,
   lanes: { openLane, dropWorktree, removeLane },
   headBranch,
+  restoreHead,
   offWork,
   day,
   log,
@@ -77,8 +82,7 @@ export function worktreeOutputs({
     }));
   };
 
-  const contentsOf = async (paths) => {
-    const changes = await changesIn(repo, paths);
+  const contentsOf = async (paths, changes) => {
     const unmerged = changes.find((c) => UNMERGED.test(c.state));
     if (unmerged) throw new Error(`${unmerged.path} is not merged`);
     const replaced = changes.find(
@@ -89,32 +93,36 @@ export function worktreeOutputs({
     const inPart = changes.find((c) => STAGED_IN_PART.test(c.state));
     if (inPart) throw new Error(`${inPart.path} is staged, yet differs from the file here`);
     const files = new Map(changes.map(({ path }) => [path, readPlainFile(repo, path)]));
-    const { stdout: index } = await gitOrThrow(repo, ["ls-files", "--stage", "-z", "--", ...paths]);
-    return { changes, files, index };
+    const staged = listed(await gitOrThrow(repo, ["ls-files", "--stage", "-z", "--", ...paths]));
+    return { files, index: new Map(staged.map((entry) => [pathOf(entry), entry])) };
   };
 
   const snapshotOutputs = async (paths) => {
     if (!paths.length) return { paths };
-    const start = { branch: await headBranch(), head: await commitOf("HEAD"), paths };
+    const start = { branch: await headBranch(), head: await commitOf("HEAD"), paths, scope: paths };
+    let changes;
     try {
-      const contents = await contentsOf(paths);
-      const isChanged = (place) => contents.changes.some(({ path }) => isIn(path, place));
-      return { ...start, ...contents, paths: paths.filter(isChanged) };
+      changes = await changesIn(repo, paths);
+      const isChanged = (place) => changes.some(({ path }) => isIn(path, place));
+      const contents = await contentsOf(paths, changes);
+      return { ...start, ...contents, changes, paths: paths.filter(isChanged) };
     } catch (error) {
-      return { ...start, why: error.message };
+      return { ...start, changes, why: error.message };
     }
   };
 
   const changedSince = async (start) => {
-    const changed = `${namesOf(start.paths)} changed here meanwhile`;
+    const { scope } = start;
     if (start.why) return start.why;
     const on = await headBranch();
     if (on !== workBranch) return offWork(on);
     if ((await commitOf("HEAD")) !== start.head) return `${workBranch} here has another commit now`;
     try {
-      return sameContents(start, await contentsOf(start.paths)) ? null : changed;
+      const changed = changedPaths(start, await contentsOf(scope, await changesIn(repo, scope)));
+      const places = scope.filter((place) => changed.some((path) => isIn(path, place)));
+      return changed.length ? `${namesOf(places)} changed here meanwhile` : null;
     } catch (error) {
-      return `${changed}: ${error.message}`;
+      return `${namesOf(start.paths)} changed here meanwhile: ${error.message}`;
     }
   };
 
@@ -132,9 +140,31 @@ export function worktreeOutputs({
       [...files].every(([path, bytes]) => sameBytes(bytes, readPlainFile(worktree, path)))
     );
   };
-  const holdsOnly = async (tree, { head, files }) => {
-    const changed = await filesBetween(head, tree);
-    return changed.length === files.size && changed.every((path) => files.has(path));
+  const blobsBetween = async (base, tree) => {
+    const flags = ["--raw", "-z", "--no-abbrev", "--no-renames"];
+    const fields = listed(await gitOrThrow(repo, ["diff", ...flags, base, tree, "--"]));
+    const blobs = new Map();
+    for (let i = 0; i + 1 < fields.length; i += 2) {
+      const [, mode, , blob, state] = fields[i].split(" ");
+      blobs.set(fields[i + 1], { blob: state === "D" ? null : blob, mode });
+    }
+    return blobs;
+  };
+  const blobsOf = async ({ worktree }, files) => {
+    const paths = [...files.keys()].filter((path) => files.get(path));
+    if (!paths.length) return new Map();
+    const { stdout } = await gitOrThrow(worktree, ["hash-object", "--", ...paths]);
+    const blobs = stdout.trim().split(/\r?\n/);
+    return new Map(paths.map((path, i) => [path, blobs[i]]));
+  };
+  const holdsOnly = async (lane, tree, { head, files }) => {
+    const committed = await blobsBetween(head, tree);
+    const blobs = await blobsOf(lane, files);
+    const isAsHere = (path) => {
+      const { blob, mode } = committed.get(path) ?? {};
+      return files.get(path) ? blob === blobs.get(path) && PLAIN_MODE.test(mode) : blob === null;
+    };
+    return committed.size === files.size && [...files.keys()].every(isAsHere);
   };
 
   const carry = async (step, suffix, start) => {
@@ -163,7 +193,8 @@ export function worktreeOutputs({
       if (!commit.code) tip = await commitOf(`refs/heads/${lane.branch}`);
       const tree = tip || (await gitOrThrow(lane.worktree, ["write-tree"])).stdout.trim();
       const whole = await holdsAll(lane, start);
-      if (whole && (await holdsOnly(tree, start))) return { lane, commit, tip, tree, discard };
+      if (whole && (await holdsOnly(lane, tree, start)))
+        return { lane, commit, tip, tree, discard };
       await discard(
         `${lane.branch} ${whole ? "does not change exactly" : "does not hold"} ${names} as here`,
         commit,
@@ -276,11 +307,15 @@ export function worktreeOutputs({
     withScratchIndex(async (env) => {
       const scratch = (args) => gitOrThrow(repo, args, env);
       await scratch(["read-tree", head]);
+      const tracked = listed(await scratch(["ls-files", "-z", "--", ...literally(files)]));
       await scratch(["restore", `--source=${sha}`, "--staged", "--", ...literally(files)]);
       const tree = (await scratch(["write-tree"])).stdout.trim();
       await scratch(["read-tree", head]);
       await gitIn(repo, ["update-index", "-q", "--refresh"], env);
-      return gitIn(repo, ["read-tree", "-m", "-u", head, tree], env);
+      const deleted = tracked.find((path) => !hasPlainFile(repo, path));
+      return deleted
+        ? refusal(`${deleted} was deleted here meanwhile`)
+        : gitIn(repo, ["read-tree", "-m", "-u", head, tree], env);
     });
   const whyNotPutBack = async ({ baseSha, files }, paths, head) => {
     const changed = [
@@ -307,17 +342,30 @@ export function worktreeOutputs({
     }
   };
 
-  const knownListsChanged = async () => {
-    const status = await git(["status", "--porcelain", "--", knownDir]);
-    if (status.code) refuse("audit", `git status exit=${status.code}`, status);
-    return status.stdout.includes(knownDir);
+  const whyKnownStays = async () => {
+    try {
+      const [changed] = await changesIn(repo, [knownDir]);
+      return changed ? `${changed.path} was changed here before the audit` : null;
+    } catch (error) {
+      return error.message;
+    }
+  };
+  const putKnownBack = async (why) => {
+    if (why) {
+      log("audit", `failed: ${knownDir} is not put back: ${why}`);
+      return;
+    }
+    const restored = await restoreHead(knownDir);
+    log("audit", `failed: restore exit=${restored.code} puts back ${knownDir}`);
   };
 
   const holdsIn = async ({ why, head, changes, files }) => {
+    const known = changes?.filter(({ path }) => isIn(path, knownDir));
+    if (known?.length === 0) return NO_HOLDS;
     try {
       if (why) throw new Error(why);
       return await holdsSinceHead({
-        changes: changes.filter(({ path }) => isIn(path, knownDir)),
+        changes: known,
         fileInHead: async (path) => (await gitOrThrow(repo, ["show", `${head}:${path}`])).stdout,
         fileHere: (path) => files.get(path),
       });
@@ -327,14 +375,15 @@ export function worktreeOutputs({
   };
 
   const withKnownHolds = async (paths, audit) => {
+    const why = audit ? await whyKnownStays() : null;
     const broke = audit ? await audit() : null;
     if (broke) {
+      await putKnownBack(why);
       const start = await snapshotOutputs(paths.filter((path) => path !== knownDir));
       return { start, holds: { ...NO_HOLDS, broke } };
     }
-    const all = (await knownListsChanged()) ? [...new Set([...paths, knownDir])] : paths;
-    const start = await snapshotOutputs(all);
-    return { start, holds: all.includes(knownDir) ? await holdsIn(start) : NO_HOLDS };
+    const start = await snapshotOutputs([...new Set([...paths, knownDir])]);
+    return { start, holds: await holdsIn(start) };
   };
 
   return { snapshotOutputs, commitOutputs, holdOutputs, takeHeldBack, withKnownHolds };

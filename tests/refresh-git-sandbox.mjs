@@ -176,8 +176,8 @@ function fakePrograms({ repo, liveDir, does, calls, github }) {
   };
   const programs = {
     git: async (args, opts, where) => {
-      await does.beforeGit?.(args.slice(2).join(" "));
-      const r = await runProcess("git", args, opts);
+      const instead = await does.beforeGit?.(args.slice(2).join(" "));
+      const r = instead ?? (await runProcess("git", args, opts));
       calls.push(`${where}git ${args.slice(2).join(" ")} => ${r.code}`);
       return r;
     },

@@ -90,6 +90,32 @@ for (const [name, does, branch, step] of bothWays) {
     assert.deepEqual([await c.status(), await c.refreshBranches()], [c.dirty, ""], log);
   });
 
+  for (const [what, entry] of [
+    ["holds other content", `100644,$(echo '{"3":{}}' | git hash-object -w --stdin)`],
+    ["holds a link", `120000,$(git rev-parse :${QUESTS})`],
+  ])
+    test(`${name} outputs are refused when a hook leaves their files alone but their commit ${what}`, async (t) => {
+      const c = await guarded(t, { ...does });
+      const head = await c.head();
+      c.setHook(`#!/bin/sh\ngit update-index --cacheinfo "${entry},${QUESTS}"\n`);
+      const { code, log } = await c.night("2026-12-04");
+      assert.deepEqual([code, c.pulls, await c.onMain(QUESTS)], [1, [], "{}"], log);
+      assert.match(log, new RegExp(` ${step} failed: ${branch} does not change exactly `));
+      assert.deepEqual(
+        [await c.head(), await c.status(), await c.refreshBranches(), quests(c)],
+        [head, c.dirty, "", NEW_QUESTS],
+        log,
+      );
+    });
+
+  test(`${name} outputs with line ends git converts still count as the same content`, async (t) => {
+    const c = await guarded(t, { ...does }, { ".gitattributes": "* text=auto eol=lf\n" });
+    write(`${c.repo}/${QUESTS}`, NEW_QUESTS.replace("\n", "\r\n"));
+    const { log } = await c.night("2026-12-04");
+    const [cwd, rev] = landedIn(c);
+    assert.equal(await c.gitIn(cwd, "show", `${rev}:${QUESTS}`), NEW_QUESTS.trim(), log);
+  });
+
   for (const [state, file, act] of [
     ["MM", QUESTS, (path) => write(path, NEW_QUESTS)],
     ["AM", ADDED, (path) => write(path, NEW_QUESTS)],
@@ -168,6 +194,24 @@ for (const [when, command] of [
         [[file === ADDED ? `?? ${file}` : `M ${file}`], HELD],
         log,
       );
+    });
+
+for (const [name, file] of [
+  ["change", QUESTS],
+  ["delete", GONE],
+])
+  for (const command of ["write-tree", "update-index -q --refresh"])
+    test(`a file held outputs ${name} stays deleted when it is deleted here as git runs ${command}, and they wait on their branch`, async (t) => {
+      const given = repairable(() => {
+        before(given, command, () => rmSync(`${c.repo}/${file}`));
+      });
+      const c = await guarded(t, given);
+      const { code, log } = await c.night("2026-12-04");
+      assert.equal(code, 1, log);
+      assert.ok(!existsSync(`${c.repo}/${file}`), log);
+      assert.match(log, /outputs are not put back \(exit=1\); they wait there/);
+      assert.ok(log.includes(`${file} was deleted here meanwhile`), log);
+      assert.deepEqual([await c.status(), await c.refreshBranches()], [[`D ${file}`], HELD], log);
     });
 
 test("held outputs wait on their branch when a sync makes git ignore one of them", async (t) => {

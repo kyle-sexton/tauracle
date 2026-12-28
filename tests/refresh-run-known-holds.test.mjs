@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { byCodeUnit } from "../tools/order.mjs";
 import { HOLD_CHANGE_MAX } from "../tools/refresh-run.mjs";
-import { held, KNOWN, knownList, OK } from "./refresh-git-sandbox.mjs";
-import { GUARD, guarded, HELD, REFUSE_ALL } from "./refresh-guarded-checkout.mjs";
+import { failing, held, KNOWN, knownList, OK, once } from "./refresh-git-sandbox.mjs";
+import { GUARD, guarded, HELD, QUESTS, quests, REFUSE_ALL } from "./refresh-guarded-checkout.mjs";
 import { write } from "./refresh-sandbox.mjs";
 
 const reviewsOf = (c) =>
@@ -80,4 +81,78 @@ test("holds left in the known lists that the audit takes back count as no change
   assert.equal(code, 0, log);
   assert.equal(`${await c.onMain(KNOWN)}\n`, knownList([]));
   assert.deepEqual([await c.status(), reviewsOf(c)], [[""], []]);
+});
+
+const UNREADABLE = { ...OK, code: 128, stderr: "fatal: the known lists are not readable" };
+const readsKnown = (line) =>
+  line.startsWith("status ") && line.includes("tests/fixtures/route-audit");
+
+test("nothing is published while git cannot say whether the known lists changed", async (t) => {
+  const c = await guarded(t, { beforeGit: (line) => (readsKnown(line) ? UNREADABLE : undefined) });
+  write(`${c.repo}/${KNOWN}`, knownList(held(HOLD_CHANGE_MAX + 1)));
+  const left = [await c.head(), await c.status(), quests(c)];
+  const { code, log } = await c.night("2026-12-04");
+  assert.deepEqual([code, c.pulls, await c.onMain(QUESTS)], [1, [], "{}"], log);
+  assert.match(log, / audit failed: the known lists are not compared: git status exit=128 fatal: /);
+  assert.deepEqual([await c.head(), await c.status(), quests(c)], left, log);
+});
+
+test("a known list staged here while npm test runs keeps the tested outputs from landing, though it was unchanged before", async (t) => {
+  const given = {};
+  const c = await guarded(t, given);
+  const staged = knownList(held(1));
+  once(given, "npm", async () => {
+    write(`${c.repo}/${KNOWN}`, staged);
+    await c.git("add", KNOWN);
+  });
+  const { code, log } = await c.night("2026-12-04");
+  assert.deepEqual([code, c.pulls], [1, []], log);
+  assert.match(log, / consensus failed: tests\/fixtures\/route-audit changed here meanwhile; /);
+  assert.equal(`${await c.git("show", `:${KNOWN}`)}\n`, staged);
+});
+
+const knownHere = async (c) => [
+  `${await c.git("show", `:${KNOWN}`)}\n`,
+  readFileSync(`${c.repo}/${KNOWN}`, "utf8"),
+];
+
+test("a failed audit leaves known lists that were staged in part before it as they were, and says why", async (t) => {
+  const c = await guarded(t, { audit: () => failing("audit") });
+  const mine = [knownList(held(1)), knownList(held(2))];
+  write(`${c.repo}/${KNOWN}`, mine[0]);
+  await c.git("add", KNOWN);
+  write(`${c.repo}/${KNOWN}`, mine[1]);
+  const { code, log } = await c.night("2026-12-04");
+  assert.equal(code, 1);
+  assert.deepEqual(await knownHere(c), mine, log);
+  assert.match(log, / audit failed: \S+ is not put back: \S+Horde\.known\.json was changed here /);
+});
+
+test("a failed audit's own changes are taken out of known lists that were clean before it", async (t) => {
+  const c = await guarded(t, {
+    audit: () => {
+      write(`${c.repo}/${KNOWN}`, knownList(held(1)));
+      return failing("audit");
+    },
+  });
+  const { code, log } = await c.night("2026-12-04");
+  assert.equal(code, 1);
+  assert.deepEqual(await knownHere(c), [knownList([]), knownList([])], log);
+});
+
+test("a failed audit leaves the known lists alone when git could not say whether they were clean before it", async (t) => {
+  let audited = false;
+  const c = await guarded(t, {
+    beforeGit: (line) => (!audited && readsKnown(line) ? UNREADABLE : undefined),
+    audit: () => {
+      audited = true;
+      return failing("audit");
+    },
+  });
+  const mine = knownList(held(1));
+  write(`${c.repo}/${KNOWN}`, mine);
+  const { code, log } = await c.night("2026-12-04");
+  assert.equal(code, 1);
+  assert.deepEqual(await knownHere(c), [knownList([]), mine], log);
+  assert.match(log, / audit failed: \S+ is not put back: git status exit=128 /);
 });

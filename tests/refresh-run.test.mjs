@@ -44,6 +44,7 @@ import {
   refreshCheckout,
   SPEC,
   WITH_KNOWN,
+  withoutKnownSnapshot,
   write,
 } from "./refresh-sandbox.mjs";
 import { tempDir } from "./temp-dir.mjs";
@@ -234,7 +235,6 @@ const HELD_LIST =
 const FOREVER_TAIL = [
   "forever.mjs",
   "git status --porcelain -- data/overrides data/spell-supersede.json",
-  "git status --porcelain -- tests/fixtures/route-audit",
   HELD_LIST,
 ];
 const START = [
@@ -245,7 +245,7 @@ const START = [
   /^git rev-list --count /,
 ];
 const steps = (calls) => {
-  const all = calls.map((c) => c.step);
+  const all = withoutKnownSnapshot(calls.map((c) => c.step));
   const started = START.every((s, i) =>
     typeof s === "string" ? s === all[i] : s.test(all[i] ?? ""),
   );

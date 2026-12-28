@@ -1255,6 +1255,7 @@ export async function runRefresh(deps = {}) {
     commitOf,
     lanes,
     headBranch,
+    restoreHead,
     offWork,
     day,
     log,
@@ -1299,11 +1300,7 @@ export async function runRefresh(deps = {}) {
       }
       return { ok: false, start, step, broke };
     };
-    if (holds.broke) {
-      const restored = await restoreHead(KNOWN_DIR);
-      log("audit", `failed: restore exit=${restored.code} puts back ${KNOWN_DIR}`);
-      return refuse("audit", holds.broke);
-    }
+    if (holds.broke) return refuse("audit", holds.broke);
     if (jump || holds.unread) {
       const why =
         holds.unread ?? `${jump[1].length} ${jump[0]} held accepts, more than ${HOLD_CHANGE_MAX}`;
