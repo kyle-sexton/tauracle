@@ -83,6 +83,14 @@ const KNOWN_LISTS = `${KNOWN_DIR}/Horde.known.json ${KNOWN}`;
 const SNAPSHOT_STATUS = "git status --porcelain -z --untracked-files=all --no-renames";
 const BETWEEN = "git diff --raw -z --no-abbrev --no-renames abc1234 abc1234 --";
 const [NO_BLOB, OLD_BLOB, NEW_BLOB] = ["0", "1", "2"].map((digit) => digit.repeat(40));
+export const BUILD = [
+  ...["vendor.mjs", "route.mjs", "plan.mjs", "route.mjs"].flatMap((script) => [
+    "git symbolic-ref --short -q HEAD",
+    script,
+  ]),
+  "git symbolic-ref --short -q HEAD",
+];
+
 const START = ["git symbolic-ref --short -q HEAD", "git rev-parse -q --verify HEAD"];
 
 const changedOutputs = (deleted, written = []) => {

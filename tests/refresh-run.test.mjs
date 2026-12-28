@@ -26,6 +26,7 @@ import {
 import { hasExactUrl } from "./refresh-exact-url.mjs";
 import {
   auditedHolds,
+  BUILD,
   baseDeps,
   committedSteps,
   feral,
@@ -307,7 +308,6 @@ const IS_IN = "git merge-base --is-ancestor abc1234";
 const MERGE_TESTED = ["plan.mjs", ...WHERE, "npm test main", ...WHERE];
 const IN_MAIN = ["git rev-parse -q --verify refs/heads/main", `${IS_IN} abc1234`];
 const MERGED = [...MERGE, ...IN_MAIN, ...MERGE_TESTED];
-const BUILD = [ON_BRANCH, "vendor.mjs", "route.mjs", "plan.mjs", "route.mjs", ON_BRANCH];
 
 test("with the game closed a due source runs vendor, route, plan and the aggregate, then research; no changed page means no claude", async (t) => {
   const { ctx, deps, calls } = sandbox(t);
@@ -344,7 +344,7 @@ test("a failed build step stops the build, leaves the versions unrecorded and fa
   const { ctx, deps, calls } = sandbox(t, { fail: { "route.mjs": 2 } });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 1);
-  assert.deepEqual(steps(calls), [ON_BRANCH, "vendor.mjs", "route.mjs"]);
+  assert.deepEqual(steps(calls), BUILD.slice(0, 4));
   assert.ok(lines.includes("  boom"));
   assert.deepEqual(checkDue(ctx).due, ["sources", "route"]);
 });

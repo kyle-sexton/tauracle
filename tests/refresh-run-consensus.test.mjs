@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { runRefresh } from "../tools/refresh-run.mjs";
 import {
   BOTH_CHANGED,
+  BUILD,
   baseDeps,
   committedSteps,
   exactly,
@@ -62,13 +63,7 @@ const steps = (calls) =>
   );
 const STATUS = "git status --porcelain -- data/overrides data/spell-supersede.json";
 const CONSENSUS = ["consensus.mjs", "forever.mjs", STATUS];
-const BUILD = [
-  "vendor.mjs",
-  "route.mjs",
-  "plan.mjs",
-  "route.mjs",
-  "git symbolic-ref --short -q HEAD",
-];
+const FROM_VENDOR = BUILD.slice(1);
 const COMMITTED = (dir, message, paths, files) => {
   const branch = "refresh/2026-12-04-outputs";
   const worktree = `${dir.replaceAll("\\", "/")}-refresh-2026-12-04-outputs`;
@@ -97,7 +92,7 @@ test("consensus runs as plain node after the build, with no claude, and unchange
   const { dir, deps, calls } = sandbox(t);
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
-  assert.deepEqual(steps(calls), [...BUILD, ...CONSENSUS]);
+  assert.deepEqual(steps(calls), [...FROM_VENDOR, ...CONSENSUS]);
   assert.deepEqual(calls.find((c) => c.step === "consensus.mjs").args, [
     join(dir, "tools", "consensus.mjs"),
   ]);
@@ -120,7 +115,7 @@ test("changed overrides pass npm test, then the runner commits them on the work 
   });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
-  assert.deepEqual(steps(calls).slice(BUILD.length), [
+  assert.deepEqual(steps(calls).slice(FROM_VENDOR.length), [
     ...CONSENSUS,
     ...COMMITTED(dir, "chore(consensus): quest overrides 2026-12-04", "data/overrides"),
     ...PUBLISH,
@@ -176,7 +171,7 @@ test("a changed spell supersede map is committed with the overrides, and nothing
   });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
-  assert.deepEqual(steps(calls).slice(BUILD.length), [
+  assert.deepEqual(steps(calls).slice(FROM_VENDOR.length), [
     ...CONSENSUS,
     ...COMMITTED(
       dir,

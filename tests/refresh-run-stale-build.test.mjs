@@ -60,7 +60,7 @@ test("a commit made here as the tested outputs are committed refuses the build, 
   assert.equal(ledger(c).pendingPush, undefined);
 });
 
-const INSTALLS = ["vendor.mjs", "route.mjs"];
+const INSTALLS = ["vendor.mjs", "route.mjs", "plan.mjs", "route.mjs"];
 const installs = (c) => c.calls.filter((call) => INSTALLS.includes(call));
 
 test("a run on another branch installs nothing and records nothing installed, and the next one on main does", async (t) => {
@@ -73,21 +73,24 @@ test("a run on another branch installs nothing and records nothing installed, an
   await c.git("switch", "-q", "main");
   const second = await c.night("2026-12-05");
   assert.ok(second.said(/ record installed=true$/), second.log);
-  assert.deepEqual(installs(c).slice(0, 2), INSTALLS);
+  assert.deepEqual(installs(c).slice(0, INSTALLS.length), INSTALLS);
 });
 
-test("a branch switch during the install records nothing installed", async (t) => {
-  const does = {};
-  const c = await checkout(t, does);
-  does.onRun = async (_file, args) => {
-    if (basename(args[0]) !== "vendor.mjs") return;
-    does.onRun = undefined;
-    await c.git("switch", "-q", "-c", "mine");
-  };
-  const { code, said, log } = await c.night("2026-12-04");
-  assert.equal(code, 1);
-  assert.ok(said(/ record installed=false$/), log);
-});
+for (const [step, name] of ["vendor", "route", "plan", "aggregate"].entries())
+  test(`a branch switch during the install's ${name} runs no later command and records nothing installed`, async (t) => {
+    const does = {};
+    const c = await checkout(t, does);
+    let started = 0;
+    does.onRun = async (_file, args) => {
+      if (!INSTALLS.includes(basename(args[0]))) return;
+      if (started === step) await c.git("switch", "-q", "-c", "mine");
+      started += 1;
+    };
+    const { code, said, log } = await c.night("2026-12-04");
+    assert.equal(code, 1);
+    assert.deepEqual(installs(c), INSTALLS.slice(0, step + 1), log);
+    assert.ok(said(/ record installed=false$/), log);
+  });
 
 test("a switch to a branch at the same commit as the build's commit is read builds nothing there", async (t) => {
   const does = {};
