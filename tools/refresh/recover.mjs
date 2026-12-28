@@ -139,10 +139,17 @@ export function cutOffWork({
   };
 
   return async function recover() {
-    dropOldLock();
-    for (const settle of [checkMove, takeMergeBack, settleRefused, switchBack, clearLanes]) {
-      await settle();
-      if (isStuck()) return;
+    try {
+      dropOldLock();
+      for (const settle of [checkMove, takeMergeBack, settleRefused, switchBack, clearLanes]) {
+        await settle();
+        if (isStuck()) return;
+      }
+    } catch (error) {
+      halt(
+        "What an earlier run may have left in the main checkout could not be looked at or settled, so nothing is built, merged or published; the `recover` step of the log says why.",
+      );
+      throw error;
     }
   };
 }

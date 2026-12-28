@@ -1,9 +1,18 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, readlinkSync, rmdirSync, rmSync } from "node:fs";
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 
 import { retryBusy } from "../web.mjs";
-import { BUSY_MS } from "./files.mjs";
+import { BUSY_MS, remove } from "./files.mjs";
 import { listed, STATUS_OF_EACH_FILE, statusPaths } from "./git-paths.mjs";
 
 const ABSENT = "absent";
@@ -73,9 +82,30 @@ export async function filesToMove({ repo, git, from, to, env }) {
 
   // Invariant: a file that is neither missing nor the moved one is an edit made here; it stays.
   const leftByGit = async (some) => {
-    const changed = changedOf(some);
+    const changed = changedOf(some).map((c) => ({ ...c, seen: stateOf(c) }));
     const blobs = await blobsOf(changed);
-    return changed.filter((c) => stateOf(c) === ABSENT || blobs.get(c.path) === c.now);
+    return changed.filter((c) => c.seen === ABSENT || blobs.get(c.path) === c.now);
+  };
+  // Invariant: the file is looked at again right before it goes; one edited since it was seen stays.
+  const ifAsSeen = (change, act) =>
+    retryBusy(() => {
+      if (stateOf(change) === change.seen) act(join(repo, change.path));
+    }, BUSY_MS);
+  const putBack = async (lost) => {
+    if (!lost.length) return;
+    const gitDir = (await gitOrThrow(git, ["rev-parse", "--absolute-git-dir"])).stdout.trim();
+    const copies = mkdtempSync(`${gitDir}/tauracle-restore-`);
+    try {
+      const paths = lost.map((c) => c.path);
+      await inBatches(paths, "checkout-index", `--prefix=${copies}/`);
+      for (const change of lost)
+        ifAsSeen(change, (file) => {
+          mkdirSync(dirname(file), { recursive: true });
+          renameSync(join(copies, change.path), file);
+        });
+    } finally {
+      remove(copies);
+    }
   };
   const isRestored = async () => {
     const changed = changedOf(changes);
@@ -91,16 +121,11 @@ export async function filesToMove({ repo, git, from, to, env }) {
       );
     },
     restore: async () => {
-      for (const { path } of await leftByGit(changes.filter(hadNoFile))) {
-        retryBusy(() => rmSync(join(repo, path), { force: true }), BUSY_MS);
-        removeEmptyFolders(repo, path);
+      for (const change of await leftByGit(changes.filter(hadNoFile))) {
+        ifAsSeen(change, (file) => rmSync(file, { force: true }));
+        removeEmptyFolders(repo, change.path);
       }
-      const lost = await leftByGit(changes.filter((c) => !hadNoFile(c)));
-      await inBatches(
-        lost.map((c) => c.path),
-        "checkout-index",
-        "-f",
-      );
+      await putBack(await leftByGit(changes.filter((c) => !hadNoFile(c))));
       return isRestored();
     },
   };

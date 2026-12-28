@@ -59,3 +59,18 @@ test("a commit made here as the tested outputs are committed refuses the build, 
   assert.equal(`${await c.onMain(QUESTS)}\n`, NEW_QUESTS);
   assert.equal(ledger(c).pendingPush, undefined);
 });
+
+test("a run that starts on another branch builds nothing there, and the next one on main does", async (t) => {
+  const c = await checkout(t, {});
+  await c.git("switch", "-q", "-c", "mine");
+  const { code, issue, said, log } = await c.night("2026-12-04");
+  assert.equal(code, 1);
+  assert.ok(said(/ data skipped: this checkout is on mine, not main$/), log);
+  assert.match(issue, /The main checkout is on mine, not main/);
+  assert.ok(!c.calls.includes("data.mjs"));
+  assert.deepEqual([c.build(), ledger(c).tested], [OLD, undefined]);
+  await c.git("switch", "-q", "main");
+  const second = await c.night("2026-12-05");
+  assert.equal(second.code, 0, second.log);
+  assert.equal(c.build()[0], "new");
+});

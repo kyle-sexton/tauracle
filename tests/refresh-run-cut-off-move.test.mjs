@@ -91,3 +91,29 @@ for (const [name, path] of [
     assert.doesNotMatch(second.issue, LEFT);
     assert.deepEqual([ledger(c).moving, ledger(c).refused], [undefined, undefined], second.log);
   });
+
+test("a recovery that breaks off stops the run: nothing is built or published, and the notes stay", async (t) => {
+  const c = await checkout(t, {});
+  const to = await c.head();
+  write(`${c.repo}/data/overrides/mine.json`, "{}\n");
+  await c.git("add", "-A");
+  await c.git("commit", "-qm", "unpublished");
+  const tested = await c.head();
+  const left = { moving: { from: tested, to }, pendingPush: true, tested };
+  write(c.ctx.ledgerPath, left);
+  const lock = `${c.repo}/.git/index.lock`;
+  write(`${lock}/not-a-file`, "");
+  const hoursAgo = new Date("2026-12-04T01:00:00Z");
+  utimesSync(lock, hoursAgo, hoursAgo);
+  const { code, issue, said, log } = await c.night("2026-12-04");
+  assert.equal(code, 1);
+  assert.match(
+    issue,
+    /could not be looked at or settled, so nothing is built, merged or published/,
+  );
+  assert.ok(said(/ recover failed: /), log);
+  const { moving, pendingPush } = ledger(c);
+  assert.deepEqual({ moving, pendingPush, tested: ledger(c).tested }, left);
+  assert.ok(!c.calls.some((s) => /^(vendor|plan|data)\.mjs|^npm|^git (push|merge)/.test(s)), log);
+  assert.deepEqual([await c.head(), c.pulls], [tested, []]);
+});

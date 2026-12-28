@@ -23,6 +23,7 @@ import { runProcess } from "./process.mjs";
 import { alertBody, clearAlertFallback, writeAlertFallback } from "./refresh/alert-fallback.mjs";
 import { failedStepLines } from "./refresh/failed-lines.mjs";
 import { BUSY_MS, remove } from "./refresh/files.mjs";
+import { listed } from "./refresh/git-paths.mjs";
 import { refusal } from "./refresh/index-lock.mjs";
 import { freeName, refreshLanes } from "./refresh/lanes.mjs";
 import { branchMerger } from "./refresh/merge-branch.mjs";
@@ -34,6 +35,7 @@ import { refusedMerges } from "./refresh/refused-merge.mjs";
 import { commitRepair, laneHead, untrustedLane } from "./refresh/repair-lane.mjs";
 import { stayAwake } from "./refresh/stay-awake.mjs";
 import { commitTester } from "./refresh/tested-commit.mjs";
+import { workBranchWatch } from "./refresh/work-branch.mjs";
 import { commitPaths, worktreeOutputs } from "./refresh/worktree-outputs.mjs";
 import {
   checkDue,
@@ -634,23 +636,13 @@ export async function runRefresh(deps = {}) {
       return null;
     }
   };
-  let offBranch = false;
-  const offWork = (head) => {
-    const on = head || "a detached HEAD";
-    if (!offBranch) {
-      offBranch = true;
-      fail("branch");
-      notes.push(
-        `The main checkout is on ${on}, not ${workBranch}: nothing is committed, merged or published until \`git switch ${workBranch}\` there.`,
-      );
-    }
-    return `this checkout is on ${on}, not ${workBranch}`;
-  };
-  const whyMoved = async (sha) => {
-    const on = await headBranch();
-    if (on !== workBranch) return offWork(on);
-    return (await headCommit()) === sha ? null : `${workBranch} here has another commit now`;
-  };
+  const { offWork, whyOffWork, whyMoved, noteAgain } = workBranchWatch({
+    workBranch,
+    headBranch,
+    headCommit,
+    fail,
+    note: (text) => notes.push(text),
+  });
   const mergeBranch = branchMerger({
     git,
     commitOf,
@@ -899,9 +891,9 @@ export async function runRefresh(deps = {}) {
     }
     const [tip, before] = [await commitOf(branch), await headCommit()];
     const diff = tip
-      ? await git(["diff", "--name-only", `${before}...${tip}`])
+      ? await git(["diff", "--name-only", "-z", "--no-renames", `${before}...${tip}`])
       : refusal(`there is no ${branch}`);
-    const outside = diff.stdout.split(/\r?\n/).filter((f) => f && !f.startsWith(RESEARCH_DIR));
+    const outside = listed(diff).filter((f) => !f.startsWith(RESEARCH_DIR));
     if (diff.code || outside.length) {
       if (diff.code) failTail(diff);
       log(
@@ -992,11 +984,11 @@ export async function runRefresh(deps = {}) {
     run("gh", [...args, "--repo", issueRepo], { cwd: repo, timeout: within(timeout) });
   let pushes = 0;
   const publishTip = async (sha) => {
-    const on = await headBranch();
-    if (on !== workBranch) return { outcome: "waiting", why: offWork(on) };
-    pushes += 1;
+    const off = await whyOffWork();
+    if (off) return { outcome: "waiting", why: off };
+    const nth = pushes + 1;
     const time = now().toISOString().slice(11, 16).replace(":", "");
-    const branch = `refresh/${day()}-${time}${pushes > 1 ? `-${pushes}` : ""}`;
+    const branch = `refresh/${day()}-${time}${nth > 1 ? `-${nth}` : ""}`;
     const r = await publish({
       git,
       gh,
@@ -1007,7 +999,10 @@ export async function runRefresh(deps = {}) {
       branch,
       date: day(),
       dataPaths: DATA_PATHS,
+      whyNotPush: whyOffWork,
     });
+    if (r.outcome === "waiting") return r;
+    pushes = nth;
     if (r.outcome === "held") return r;
     await updateLedger(ctx, { published: sha });
     const fetched = await git(["fetch", "origin", workBranch]);
@@ -1058,6 +1053,7 @@ export async function runRefresh(deps = {}) {
     log("push", `${workBranch} ${r.outcome}`);
     if (r.outcome === "held") {
       const synced = await sync();
+      if (stuck) return pushWaits("this checkout is stuck");
       if (synced) {
         const tested = await testMerge("push", synced.merged);
         if (tested.ok) {
@@ -1184,9 +1180,14 @@ export async function runRefresh(deps = {}) {
       return { state: "skipped" };
     }
     mendBuild();
-    const from = { branch: await headBranch(), head: await headCommit() };
+    const off = await whyOffWork();
+    if (off) {
+      log("data", `skipped: ${off}`);
+      return { state: "skipped" };
+    }
+    const builtAt = await headCommit();
     try {
-      return { ...(await makeBuild()), from };
+      return { ...(await makeBuild()), builtAt };
     } catch (error) {
       const swapped = existsSync(lastGood);
       if (swapped) restoreBuild();
@@ -1259,13 +1260,7 @@ export async function runRefresh(deps = {}) {
     return null;
   };
 
-  const whyNotAt = async ({ branch, head }) => {
-    const on = await headBranch();
-    if (on !== branch)
-      return on === workBranch ? `this checkout is on ${on} now, not ${branch}` : offWork(on);
-    return (await headCommit()) === head ? null : `${on} here has another commit now`;
-  };
-  const takeIn = async (start, from, whyBuildStale) => {
+  const takeIn = async (start, builtAt, whyBuildStale) => {
     const commit = start.paths.length ? await commitOutputs(start) : null;
     const stale = await whyBuildStale(commit ?? undefined);
     if (stale) {
@@ -1273,15 +1268,14 @@ export async function runRefresh(deps = {}) {
       return { stale };
     }
     const committed = Boolean(commit) || !start.paths.length;
-    const sha = commit ?? (committed && from?.branch === workBranch ? from.head : null);
+    const sha = commit ?? (committed ? builtAt : null);
     if (sha) await passed(sha);
     return { committed };
   };
   const release = async (outputs) => {
     const build = await rebuild();
     const isBuilt = build.state === "built";
-    const whyBuildStale = (head = build.from?.head) =>
-      isBuilt ? whyNotAt({ ...build.from, head }) : null;
+    const whyBuildStale = (at = build.builtAt) => (isBuilt ? whyMoved(at) : null);
     if (build.state === "failed")
       return { ok: false, start: await snapshotOutputs(outputs), step: "data", broke: build.broke };
     const { start, holds } = await withKnownHolds(outputs, isBuilt && knownHolds);
@@ -1318,7 +1312,7 @@ export async function runRefresh(deps = {}) {
       const late = await whyBuildStale();
       if (late) return refuseStale(late);
       if (!tested.ok) return refuse("test", { what: "npm test on the new data", ...tested });
-      const taken = await takeIn(start, build.from, whyBuildStale);
+      const taken = await takeIn(start, build.builtAt, whyBuildStale);
       if (taken.stale) return refuseStale(taken.stale);
       committed = taken.committed;
     }
@@ -1454,6 +1448,8 @@ export async function runRefresh(deps = {}) {
       failTail(made);
       return hold(`it is not committed onto ${upstream} (exit=${made.code})`);
     }
+    const off = await whyOffWork();
+    if (off) return hold(off);
     const pushed = await git(["push", "origin", `${made.stdout.trim()}:refs/heads/${branch}`]);
     if (pushed.code) {
       failTail(pushed);
@@ -1929,7 +1925,7 @@ export async function runRefresh(deps = {}) {
   if (gameWaits && (await part("game", () => waitForGame(deadline - HOUR - REPAIR_MS)))) {
     log("game", "Wow.exe closed; what waited for it runs now");
     notes.splice(0, notes.length, ...openingNotes);
-    offBranch = false;
+    noteAgain();
     await part("sync", sync);
     if (!installed) installed = (await part("build", install)) ?? false;
     await part("merge", landWaiting);

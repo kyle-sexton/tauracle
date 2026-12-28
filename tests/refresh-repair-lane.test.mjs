@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 
 import { byCodeUnit } from "../tools/order.mjs";
@@ -12,15 +13,15 @@ const ODD_NAMES = ["tests/é ü.test.mjs", "tests/two  spaces .mjs", "tools/ rou
 const ADDS_SETTINGS = '#!/bin/sh\necho "{}" > lefthook.yml\ngit add lefthook.yml\n';
 const REFUSES = '#!/bin/sh\necho "hook: refused" >&2\nexit 1\n';
 
-async function sandbox(t, { hook, fails = () => false } = {}) {
+const BROKEN = { code: 128, stdout: "", stderr: "fatal: broken" };
+
+async function sandbox(t, { hook, fails = () => false, answer = BROKEN } = {}) {
   const c = await checkout(t, {});
   if (hook) write(`${c.base}/hooks/pre-commit`, hook);
   const worktree = `${c.repo}-refresh-2026-12-03-repair`;
   await c.git("worktree", "add", "-q", "-b", BRANCH, worktree);
   const gitIn = async (cwd, args, env) =>
-    fails(args)
-      ? { code: 128, stdout: "", stderr: "fatal: broken" }
-      : runProcess("git", ["-C", cwd, ...args], { cwd, env });
+    fails(args) ? answer : runProcess("git", ["-C", cwd, ...args], { cwd, env });
   return {
     ...c,
     worktree,
@@ -103,4 +104,40 @@ test("unfinished work git cannot commit fails the run and keeps its worktree", a
   assert.ok(said(/^ {2}hook: refused$/), log);
   assert.match(issue, /its changes are not committed \(exit=1\); look at it/);
   assert.match(await c.status(), /tools\/route\.mjs$/);
+});
+
+for (const [name, answer] of [
+  ["fails", { code: 128, stdout: "", stderr: "fatal: broken" }],
+  ["names no commit", { code: 0, stdout: "HEAD\n", stderr: "" }],
+])
+  test(`unfinished work is not committed when the lookup of its commit ${name}`, async (t) => {
+    const c = await sandbox(t, { fails: ([command]) => command === "rev-parse", answer });
+    write(`${c.worktree}/tools/route.mjs`, "// v1\n");
+    const { failed, why } = await c.keep();
+    assert.deepEqual([failed, why], [answer, `its commit is not known (exit=${answer.code})`]);
+    assert.equal(await c.tip(), c.base);
+    assert.match(await c.status(), /tools\/route\.mjs$/);
+  });
+
+test("a refused commit that could not be taken apart is refused again by every later run", async (t) => {
+  const c = await sandbox(t, { hook: ADDS_SETTINGS, fails: ([command]) => command === "reset" });
+  write(`${c.worktree}/tools/route.mjs`, "// v1\n");
+  const kept = await c.keep();
+  assert.match(kept.why, /lefthook\.yml, which no repair may; its commit is not taken apart/);
+  const refused = await c.tip();
+  assert.notEqual(refused, c.base);
+  assert.equal(await c.status(), "", "nothing uncommitted tells of it");
+  for (const day of ["2026-12-04", "2026-12-05"]) {
+    const { code, issue, log } = await c.night(day);
+    assert.equal(code, 1);
+    assert.match(issue, /it changes lefthook\.yml, which no repair may; look at it/, log);
+    assert.equal(await c.gitIn(c.worktree, "rev-parse", "HEAD"), refused, "its worktree stays");
+  }
+});
+
+test("a clean worktree of a repair that changed nothing protected is removed", async (t) => {
+  const c = await sandbox(t);
+  const { code, log } = await c.night("2026-12-04");
+  assert.equal(code, 0, log);
+  assert.ok(!existsSync(c.worktree));
 });

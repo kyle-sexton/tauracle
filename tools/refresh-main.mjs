@@ -75,7 +75,18 @@ export async function closePulls({ gh, pulls, comment }) {
     await gh(["pr", "close", p.number, "--delete-branch", "--comment", comment]);
 }
 
-export async function publish({ git, gh, log, sleep, base, sha, branch, date, dataPaths }) {
+export async function publish({
+  git,
+  gh,
+  log,
+  sleep,
+  base,
+  sha,
+  branch,
+  date,
+  dataPaths,
+  whyNotPush,
+}) {
   const held = (why, url) => {
     log("publish", `failed: ${why}${url ? `; ${url} stays open` : ""}`);
     return { outcome: "held", why, url };
@@ -121,6 +132,8 @@ export async function publish({ git, gh, log, sleep, base, sha, branch, date, da
   if (!older) return held("the open pull requests of the run are not listed");
   if (older.some((p) => p.branch === branch))
     return held(`${branch} has an open pull request already`);
+  const waits = await whyNotPush();
+  if (waits) return { outcome: "waiting", why: waits };
   const pushed = await git(["push", "origin", `${sha}:refs/heads/${branch}`]);
   if (pushed.code) return held(`git push of ${branch} exit=${pushed.code} ${lastLine(pushed)}`);
   await ensureLabel(gh, DATA_LABEL, "0E8A16", "Data a nightly refresh run puts on main by itself");

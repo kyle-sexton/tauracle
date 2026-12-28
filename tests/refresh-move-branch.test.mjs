@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { test } from "node:test";
 
 import { runProcess } from "../tools/process.mjs";
 import { branchMover } from "../tools/refresh/move-branch.mjs";
 import { checkout } from "./refresh-git-sandbox.mjs";
+import { commitOnMain } from "./refresh-guarded-checkout.mjs";
 import { write } from "./refresh-sandbox.mjs";
 import { skipIf } from "./skip-if.mjs";
 
@@ -21,7 +22,7 @@ const PATHS = [...new Set([...Object.keys(BEFORE), ...Object.keys(AFTER)])];
 const MOVES_FILES = /^read-tree -m -u [0-9a-f]{40} /;
 const FAILED = { code: 128, stdout: "", stderr: "fatal: no space left on device" };
 
-async function sandbox(t, onMove = () => undefined) {
+async function sandbox(t, onMove = () => undefined, onGit = (_box, _args, run) => run()) {
   const c = await checkout(t, {}, { files: BEFORE });
   const from = await c.head();
   for (const [path, text] of Object.entries(AFTER)) write(`${c.repo}/${path}`, text);
@@ -33,7 +34,7 @@ async function sandbox(t, onMove = () => undefined) {
   const [halts, marks] = [[], []];
   const git = async (args, env) =>
     (MOVES_FILES.test(args.join(" ")) && (await onMove(c, args))) ||
-    runProcess("git", ["-C", c.repo, ...args], { cwd: c.repo, env });
+    onGit(c, args, () => runProcess("git", ["-C", c.repo, ...args], { cwd: c.repo, env }));
   const ofGit = async (...args) => (await git(args)).stdout.trim();
   const moveBranch = branchMover({
     repo: c.repo,
@@ -147,3 +148,86 @@ test("an edit staged here that the move does not touch outlives a failed one", a
   assert.equal(await c.git("status", "--porcelain"), "M  zz/kept.mjs");
   assert.deepEqual(c.files(), { ...BEFORE, "zz/kept.mjs": "// staged\n" });
 });
+
+const MINE = "// an edit of the owner\n";
+for (const [name, command, path] of [
+  ["a file to put back was looked at", "hash-object", EDITED],
+  ["a file to put back was copied out", "checkout-index", EDITED],
+  ["a file to remove was looked at", "hash-object", ADDED],
+])
+  test(`an edit made here right after ${name} stays, and the move is left noted`, async (t) => {
+    let isEdited = false;
+    const c = await sandbox(
+      t,
+      ({ repo }) => {
+        for (const moved of [EDITED, ADDED]) write(`${repo}/${moved}`, AFTER[moved]);
+        return FAILED;
+      },
+      async ({ repo }, args, run) => {
+        const r = await run();
+        if (!isEdited && args[0] === command && args.includes(path)) {
+          isEdited = true;
+          write(`${repo}/${path}`, MINE);
+        }
+        return r;
+      },
+    );
+    const { from, to } = c;
+    const moved = await c.moveBranch(from, to);
+    assert.deepEqual([isEdited, moved.left, await c.head()], [true, true, from]);
+    assert.deepEqual(c.files(), { ...BEFORE, [path]: MINE });
+    assert.deepEqual(c.marks, [[{ from, to }, from]]);
+    assert.equal(c.halts.length, 1);
+    assert.deepEqual(
+      readdirSync(`${c.repo}/.git`).filter((f) => f.startsWith("tauracle-restore-")),
+      [],
+    );
+  });
+
+const STOPPED = { code: 1, stdout: "", stderr: "stopped after its time limit" };
+const isMoveOfRef = (args) => args[0] === "update-ref";
+
+test("a branch that moved although its command failed is moved back", async (t) => {
+  let isStopped = false;
+  const c = await sandbox(t, undefined, async (_box, args, run) => {
+    const r = await run();
+    if (!isMoveOfRef(args) || isStopped) return r;
+    isStopped = true;
+    return STOPPED;
+  });
+  await assertBack(c, await c.moveBranch(c.from, c.to));
+  assert.ok(isStopped);
+});
+
+test("a branch that did not move when its command failed leaves nothing to undo", async (t) => {
+  let tries = 0;
+  const c = await sandbox(t, undefined, (_box, args, run) => {
+    if (!isMoveOfRef(args)) return run();
+    tries += 1;
+    return STOPPED;
+  });
+  await assertBack(c, await c.moveBranch(c.from, c.to));
+  assert.equal(tries, 1);
+});
+
+for (const [name, onFirst, at] of [
+  ["moved, and cannot be moved back,", (_box, run) => run(), (c) => c.to],
+  ["is at another commit", (box) => commitOnMain(box), (c) => c.git("rev-parse", "HEAD")],
+  ["cannot be read", () => {}, (c) => c.from],
+])
+  test(`a branch that ${name} after its command failed keeps the move noted and stops the run`, async (t) => {
+    let tries = 0;
+    const c = await sandbox(t, undefined, async (box, args, run) => {
+      if (tries === 1 && args[0] === "rev-parse" && name === "cannot be read") return FAILED;
+      if (!isMoveOfRef(args)) return run();
+      tries += 1;
+      if (tries === 1) await onFirst(box, run);
+      return STOPPED;
+    });
+    const { from, to } = c;
+    const moved = await c.moveBranch(from, to);
+    assert.deepEqual([moved.left, tries, await c.head()], [true, 2, await at(c)]);
+    assert.deepEqual(c.marks, [[{ from, to }, from]]);
+    assert.match(c.halts.join("\n"), /moved only in part from \w{7} to \w{7}/);
+    assert.deepEqual(c.files(), BEFORE);
+  });

@@ -190,7 +190,7 @@ test("a branch made at the refused merge and switched to while it is tested is n
 });
 
 for (const [name, act, why] of [
-  ["a commit", commitOnMain, UNDER_NEWER],
+  ["a commit", commitOnMain, /may have moved only in part from \w{7} to \w{7}/],
   [
     "a branch switch",
     async (c) => {
@@ -413,7 +413,7 @@ for (const isRaced of [true, false])
     const branches = await c.git("branch", "--list", "--format=%(refname:short)", "refresh/*");
     assert.deepEqual(
       [await whole(c), branches, ledger(c).pendingPush],
-      [`A  ${ADDED}`, isRaced ? "" : "refresh/2026-12-05-push", isRaced ? true : undefined],
+      [`A  ${ADDED}`, "refresh/2026-12-05-push", isRaced ? true : undefined],
       log,
     );
     assert.equal(await c.git("rev-parse", isRaced ? "HEAD^" : branches), held);

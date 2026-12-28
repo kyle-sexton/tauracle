@@ -75,6 +75,7 @@ const PUBLISH = [
   "git rev-list --count origin/main..abc1234",
   "git diff --name-only --no-renames origin/main abc1234",
   "git diff --raw -z --no-abbrev --no-renames origin/main...abc1234",
+  "git symbolic-ref --short -q HEAD",
   "git push origin abc1234:refs/heads/refresh/2026-12-04-0500",
   "git fetch origin main",
   "git symbolic-ref --short -q HEAD",

@@ -2,6 +2,7 @@ import { protectedFiles, untrustedEnv } from "../refresh-claude.mjs";
 import { listed } from "./git-paths.mjs";
 
 const REPAIR_LANE = /-repair(-\d+)?$/;
+const COMMIT = /^[0-9a-f]{40}$/;
 
 export function untrustedLane(gitIn, worktree) {
   const env = untrustedEnv();
@@ -53,21 +54,27 @@ export async function commitRepair({ lane, worktree, base, what, trailers }) {
   return made.failed ? made : { why: whyProtected(made.files), tip, changed: made.files };
 }
 
+async function vetCommitted(lane, workBranch) {
+  const made = await filesChanged(lane, "--merge-base", workBranch, "HEAD");
+  return { failed: made.failed, why: made.why ?? whyProtected(made.files) };
+}
+
 async function commitVetted(lane, workBranch) {
-  const before = await laneHead(lane);
+  const head = await lane(["rev-parse", "--verify", "HEAD"]);
+  const before = head.stdout.trim();
+  if (head.code || !COMMIT.test(before))
+    return { failed: head, why: `its commit is not known (exit=${head.code})` };
   const committed = await commitAsLeft(lane);
   if (committed.why) return committed;
-  const made = await filesChanged(lane, "--merge-base", workBranch, "HEAD");
-  const why = made.why ?? whyProtected(made.files);
+  const { failed, why } = await vetCommitted(lane, workBranch);
   if (!why) return {};
-  // Invariant: a clean worktree is removed by the next run, so what is refused goes uncommitted.
   const undone = await lane(["reset", "--soft", before]);
   return undone.code
     ? {
         failed: undone,
         why: `${why}; its commit is not taken apart (exit=${undone.code})`,
       }
-    : { failed: made.failed, why };
+    : { failed, why };
 }
 
 async function commitAsLeft(lane) {
@@ -89,10 +96,12 @@ export async function commitUnfinished({ gitIn, worktree, workBranch }) {
       failed: status,
       why: `its changes cannot be listed (exit=${status.code})`,
     };
-  if (!listed(status).length) return {};
+  const isRepair = REPAIR_LANE.test(worktree);
+  // Invariant: a refused commit that could not be undone leaves no change here, yet stays refused.
+  if (!listed(status).length) return isRepair ? vetCommitted(lane, workBranch) : {};
   const staged = await stageAll(lane, "--merge-base", workBranch);
   if (staged.failed) return staged;
-  if (!REPAIR_LANE.test(worktree)) return commitAsLeft(lane);
+  if (!isRepair) return commitAsLeft(lane);
   const early = whyProtected(staged.files);
   return early ? { why: early } : commitVetted(lane, workBranch);
 }

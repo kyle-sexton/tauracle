@@ -154,6 +154,7 @@ test("a data pull request is labeled, and its branch goes again when gh prints n
     branch: "refresh/b",
     date: "2026-12-04",
     dataPaths: ["data"],
+    whyNotPush: async () => null,
   });
   assert.equal(got.outcome, "held");
   assert.equal(

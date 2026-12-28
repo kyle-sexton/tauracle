@@ -6,7 +6,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -16,7 +15,6 @@ import { test } from "node:test";
 import { writePlan } from "../tools/plan.mjs";
 import { checkDue, readLedger } from "../tools/refresh.mjs";
 import {
-  copyBuildInputs,
   cutOffRun,
   findClaude,
   gameCloses,
@@ -120,7 +118,7 @@ function sandbox(t, options = {}) {
       "git rev-list --parents": "abc1234 abc1234 abc1234\n",
       "gh issue list": "[]\n",
       "git branch --list": "",
-      "git diff --name-only": `${SPEC.research}\n`,
+      "git diff --name-only": `${SPEC.research}\0`,
       "git diff --raw": RAW([SPEC.research]),
       "git@repair status": "",
       "git@outputs status": "",
@@ -277,6 +275,7 @@ const PUBLISH = [
   "git rev-list --count origin/main..abc1234",
   "git diff --name-only --no-renames origin/main abc1234",
   LISTED,
+  "git symbolic-ref --short -q HEAD",
   PUSHED,
   ...ADOPTED,
 ];
@@ -302,7 +301,7 @@ const NO_FF = [...WHERE, `git merge --no-edit -m Merge ${BRANCH} into main abc12
 const MERGE = [
   `git rev-parse -q --verify ${BRANCH}`,
   "git rev-parse HEAD",
-  "git diff --name-only abc1234...abc1234",
+  "git diff --name-only -z --no-renames abc1234...abc1234",
   ...WHERE,
   FF,
 ];
@@ -864,8 +863,7 @@ test("a push refused on two runs moves the unpushed commits to refresh/<date>-pu
   assert.deepEqual(steps(calls), [
     TIP,
     TIP,
-    ...PUBLISH.slice(0, 5),
-    PUSHED,
+    ...PUBLISH.slice(0, 7),
     "git fetch origin main",
     "git rev-list --count main..origin/main",
     "git symbolic-ref --short -q HEAD",
@@ -1330,7 +1328,7 @@ test("a worktree or commit that fails leaves the pages pending and tests nothing
 test("a waiting branch that changes a file outside data/research is never merged", async (t) => {
   const { ctx, deps, calls, worktree } = sandbox(t, {
     claude: null,
-    out: { "git diff --name-only": `${SPEC.research}\ntools/plan.mjs\n` },
+    out: { "git diff --name-only": `${SPEC.research}\0tools/plan.mjs\0` },
   });
   write(ctx.ledgerPath, { pendingMerge: { branch: BRANCH, worktree, pages: PENDING_A } });
   const { lines, code } = await runRefresh(deps);
@@ -1996,7 +1994,10 @@ test("tests that fail with and without the research keep its tested branch for t
 test("a run that was cut off leaves nothing in the way of the next one", async (t) => {
   const { dir, ctx, deps, calls, worktree } = sandbox(t, {
     store: true,
-    out: { "git symbolic-ref": "refresh/2026-12-03-data\n" },
+    out: {
+      "git symbolic-ref": () =>
+        steps(calls).includes("git switch main") ? "main\n" : "refresh/2026-12-03-data\n",
+    },
   });
   const mine = `${worktree.slice(0, -10)}2026-12-03-repair`;
   for (const f of BUILT_FILES)
@@ -2017,7 +2018,11 @@ test("a run that was cut off leaves nothing in the way of the next one", async (
       };
     if (file === "git" && args[1] === mine) {
       seen.push(args[2]);
-      const said = { status: " M tools/route.mjs\0", diff: "tools/route.mjs\0" };
+      const said = {
+        status: " M tools/route.mjs\0",
+        diff: "tools/route.mjs\0",
+        "rev-parse": `${"1".repeat(40)}\n`,
+      };
       return { code: 0, stdout: said[args[2]] ?? "", stderr: "" };
     }
     return run(file, args, opts);
@@ -2568,44 +2573,4 @@ test("each line reaches the log as it happens, so a killed run leaves one", asyn
   };
   const { lines } = await runRefresh(deps);
   assert.deepEqual(said, lines);
-});
-
-test("a repair gets the build, its data and the game folder, but no web page and no key", (t) => {
-  const dir = tempDir(t, "tauracle-inputs-");
-  const [from, to] = [join(dir, "main"), join(dir, "lane")];
-  const given = [
-    "addon/Tauracle_Data/Zones.lua",
-    "data/forever/store/npc.jsonl",
-    "data/quests/Horde/1.json",
-    "data/live/research/druid-feral.json",
-    "data/web-cache/.raw/wago.tools/UiMap.html",
-  ];
-  const withheld = [
-    "addon/Tauracle/Generated/Plan.lua",
-    "data/web-cache/www.icy-veins.com/a.md",
-    "data/web-cache/.raw/www.wowhead.com/b.html",
-    "data/forever/raw/wowhead-page/c.html",
-    "data/refresh.json",
-  ];
-  for (const f of [...given, ...withheld]) write(join(from, f), "x");
-  write(join(from, "tauracle.config.json"), { wowRoot: "C:/wow", foreverdb: { apiKey: "canary" } });
-  mkdirSync(to);
-  copyBuildInputs(to, from);
-  for (const f of given) assert.ok(existsSync(join(to, f)), f);
-  for (const f of withheld) assert.ok(!existsSync(join(to, f)), f);
-  assert.deepEqual(JSON.parse(readFileSync(join(to, "tauracle.config.json"), "utf8")), {
-    wowRoot: "C:/wow",
-  });
-});
-
-test("a repair gets a copy of a linked addon folder, so its edits stay in its worktree", (t) => {
-  const dir = tempDir(t, "tauracle-linked-");
-  const [from, to, source] = [join(dir, "main"), join(dir, "lane"), join(dir, "source")];
-  write(join(source, "Zones.lua"), "original");
-  mkdirSync(join(from, "addon"), { recursive: true });
-  symlinkSync(source, join(from, "addon", "Tauracle_Data"), "junction");
-  mkdirSync(to);
-  copyBuildInputs(to, from);
-  writeFileSync(join(to, "addon", "Tauracle_Data", "Zones.lua"), "edited");
-  assert.equal(readFileSync(join(source, "Zones.lua"), "utf8"), "original");
 });

@@ -17,7 +17,8 @@ export function branchMover({
   halt,
   failTail,
 }) {
-  const moveRef = (to, from) => git(["update-ref", `refs/heads/${workBranch}`, to, from]);
+  const WORK_REF = `refs/heads/${workBranch}`;
+  const moveRef = (to, from) => git(["update-ref", WORK_REF, to, from]);
   // Invariant: with two trees git keeps each local change the move does not touch, else refuses.
   const moveFiles = (from, to, env, ...flags) =>
     git(["read-tree", "-m", "-u", ...flags, from, to], env);
@@ -36,7 +37,7 @@ export function branchMover({
   };
 
   return async function moveBranch(from, to) {
-    const done = { isNoted: false, isRefMoved: false, files: NO_FILE_MOVED };
+    const done = { isNoted: false, mayHaveMoved: false, files: NO_FILE_MOVED };
     let isLeft = false;
 
     const change = async (env) => {
@@ -46,9 +47,13 @@ export function branchMover({
       // during it leaves files of one commit under the other with nothing to tell the next run.
       await noteMoving({ from, to });
       done.isNoted = true;
+      done.mayHaveMoved = true;
       const ref = await moveRef(to, from);
-      if (ref.code) return ref;
-      done.isRefMoved = true;
+      if (ref.code) {
+        // Invariant: a command that failed may still have moved the branch; only the branch tells.
+        done.mayHaveMoved = (await commitOf(WORK_REF)) !== from;
+        return ref;
+      }
       const on = await headBranch();
       if (on !== workBranch) return refusal(offWork(on));
       done.files = files;
@@ -57,7 +62,7 @@ export function branchMover({
       return refusal(`not every file here is the one of ${to.slice(0, 7)}`);
     };
     const undo = async () => {
-      if (!done.isRefMoved) return;
+      if (!done.mayHaveMoved) return;
       isLeft = true;
       const ref = await moveRef(from, to);
       if (ref.code) failTail(ref);
@@ -76,7 +81,7 @@ export function branchMover({
     }
     if (isLeft)
       halt(
-        `The main checkout moved only in part from ${from.slice(0, 7)} to ${to.slice(0, 7)}, and could not be moved back; nothing more is built, merged or published. Compare \`git log -3 ${workBranch}\` and \`git status\` there with those two commits.`,
+        `The main checkout may have moved only in part from ${from.slice(0, 7)} to ${to.slice(0, 7)}, and could not be moved back; nothing more is built, merged or published. Compare \`git log -3 ${workBranch}\` and \`git status\` there with those two commits.`,
       );
     else if (done.isNoted) await noteMoving(undefined);
     return { ...moved, left: isLeft };
