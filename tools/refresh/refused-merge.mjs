@@ -1,4 +1,4 @@
-const listed = (r) => r.stdout.split("\0").filter(Boolean);
+const NOT_AN_ANCESTOR = 1;
 
 export function refusedMerges({
   git,
@@ -12,6 +12,7 @@ export function refusedMerges({
   halt,
   failTail,
 }) {
+  const WORK_REF = `refs/heads/${workBranch}`;
   const haltUnderNewer = (at) =>
     halt(
       `${workBranch} still has the refused merge ${at.slice(0, 7)} under newer commits; take it out, or merge it into ${workBranch} through a pull request to accept it.`,
@@ -23,7 +24,7 @@ export function refusedMerges({
 
   const haltStillIn = async ({ at, back }) => {
     const on = await headBranch();
-    const tip = await commitOf(`refs/heads/${workBranch}`);
+    const tip = await commitOf(WORK_REF);
     if (tip !== at) return haltUnderNewer(at);
     if (on !== workBranch) return haltElsewhere(at, on);
     return halt(
@@ -31,10 +32,12 @@ export function refusedMerges({
     );
   };
 
-  const backTo = async (refused) => {
+  const isGone = async (at) =>
+    (await git(["merge-base", "--is-ancestor", at, WORK_REF])).code === NOT_AN_ANCESTOR;
+
+  const takeOut = async (refused) => {
     const { at, back } = refused;
     const short = back.slice(0, 7);
-    await noteRefused(refused);
     if (gameRunning()) {
       onGameWait();
       halt(
@@ -48,23 +51,19 @@ export function refusedMerges({
       return `${workBranch} is back at ${short}`;
     }
     failTail(moved);
-    if (moved.left) await noteRefused({ at, back, left: true });
-    else await haltStillIn(refused);
+    if (!moved.left) await haltStillIn(refused);
     return `${workBranch} is not moved back to ${short} (exit=${moved.code})`;
   };
 
-  const isLeftInPart = async ({ at, back, left }) => {
-    if (!left) return false;
-    const changed = await git(["diff", "--name-only", "-z", "--no-renames", back, at]);
-    const status = await git(["status", "--porcelain", "-z", "--no-renames"]);
-    if (changed.code || status.code) return true;
-    const dirty = new Set(listed(status).map((entry) => entry.slice(3)));
-    return listed(changed).some((path) => dirty.has(path));
+  const backTo = async (refused) => {
+    await noteRefused(refused);
+    if (!(await isGone(refused.at))) return { isGone: false, said: await takeOut(refused) };
+    await noteRefused(undefined);
+    return {
+      isGone: true,
+      said: `${workBranch} no longer holds ${refused.at.slice(0, 7)}`,
+    };
   };
-  const haltInPart = ({ at }) =>
-    halt(
-      `The main checkout still has files of the refused merge ${at.slice(0, 7)} that ${workBranch} does not have; look at \`git status\` there and restore or commit them.`,
-    );
 
-  return { backTo, haltStillIn, isLeftInPart, haltInPart };
+  return { backTo, haltStillIn };
 }

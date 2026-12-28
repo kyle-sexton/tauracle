@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { test } from "node:test";
 
@@ -56,6 +56,7 @@ const LANE_HOOK = [
   "if [ -e lefthook.yml ]; then sh ./lefthook.yml; fi",
   "",
 ].join("\n");
+const CHECKOUT_HOOK = '#!/bin/sh\nenv > "$(dirname "$0")/made-$(basename "$PWD")"\n';
 const hookEnvs = (c) =>
   readdirSync(`${c.base}/hooks`)
     .filter((name) => name.startsWith("env-") && name.includes("-repair"))
@@ -69,24 +70,45 @@ const assertBare = (c, log) => {
 const lanesOf = async (c) =>
   (await c.git("worktree", "list", "--porcelain")).match(/^worktree .+$/gm).slice(1);
 
-test("the hooks of a repair's commit, and every git call in its worktree, run without this process's secrets", async (t) => {
-  setSecrets(t);
-  const envs = [];
-  const does = {
-    ...repairable(),
-    onRun: (file, args, { env }) => {
-      if (file === "git" && args[1].endsWith("-repair")) envs.push([args[2], env]);
-    },
+const isLifecycle = (args) => args[2] === "worktree" && ["add", "remove"].includes(args[3]);
+const watchLane =
+  (envs) =>
+  (file, args, { env }) => {
+    if (file !== "git") return;
+    if (isLifecycle(args) && args.some((a) => a.endsWith("-repair")))
+      envs.push([`worktree ${args[3]}`, env]);
+    else if (args[1].endsWith("-repair")) envs.push([args[2], env]);
   };
-  const c = await checkout(t, does, { hook: LANE_HOOK });
-  const { log } = await c.night("2026-12-04");
-  assert.equal(await c.onMain("tools/route.mjs"), "// v1", log);
-  assertBare(c, log);
-  assert.ok(envs.some(([command]) => command === "commit"));
+const assertUntrusted = (envs, ...commands) => {
+  for (const wanted of commands)
+    assert.ok(
+      envs.some(([command]) => command === wanted),
+      `git ${wanted} ran`,
+    );
   for (const [command, env] of envs) {
     assert.ok(env, `git ${command} gets an environment of its own`);
     assert.ok(!Object.values(env).includes("canary"), command);
+    assert.equal(env.GH_TOKEN, "none", command);
   }
+};
+const watchCheckouts = (c) => {
+  write(`${c.base}/hooks/post-checkout`, CHECKOUT_HOOK);
+  chmodSync(`${c.base}/hooks/post-checkout`, 0o755);
+};
+
+test("the hooks of a repair's commit, and every git call in its worktree, run without this process's secrets", async (t) => {
+  setSecrets(t);
+  const envs = [];
+  const does = { ...repairable(), onRun: watchLane(envs) };
+  const c = await checkout(t, does, { hook: LANE_HOOK });
+  watchCheckouts(c);
+  const { log } = await c.night("2026-12-04");
+  assert.equal(await c.onMain("tools/route.mjs"), "// v1", log);
+  assertBare(c, log);
+  assertUntrusted(envs, "worktree add", "commit", "worktree remove");
+  const made = readdirSync(`${c.base}/hooks`).filter((n) => /^made-.*-repair$/.test(n));
+  assert.equal(made.length, 1, "the hook of the new worktree ran");
+  assert.doesNotMatch(readFileSync(`${c.base}/hooks/${made[0]}`, "utf8"), /canary/);
 });
 
 test("a repair that changes the hooks' settings is refused before they run, tonight and when the next run finds its worktree", async (t) => {
@@ -116,7 +138,8 @@ test("a repair that changes the hooks' settings is refused before they run, toni
 
 test("a repair a cut-off run left is committed on its branch without this process's secrets", async (t) => {
   setSecrets(t);
-  const c = await checkout(t, {}, { hook: LANE_HOOK });
+  const envs = [];
+  const c = await checkout(t, { onRun: watchLane(envs) }, { hook: LANE_HOOK });
   const branch = "refresh/2026-12-03-repair";
   const lane = `${c.repo}-refresh-2026-12-03-repair`;
   await c.git("worktree", "add", "-q", "-b", branch, lane);
@@ -125,4 +148,5 @@ test("a repair a cut-off run left is committed on its branch without this proces
   assert.equal(await c.git("show", `${branch}:tools/route.mjs`), "// v1", log);
   assert.deepEqual(await lanesOf(c), []);
   assertBare(c, log);
+  assertUntrusted(envs, "status", "commit", "worktree remove");
 });

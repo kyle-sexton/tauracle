@@ -1,5 +1,6 @@
 import { basename, resolve } from "node:path";
 
+import { listed, STATUS_OF_EACH_FILE } from "./git-paths.mjs";
 import { changeLockedIndex, refusal, withScratchIndex } from "./index-lock.mjs";
 import { holdsSinceHead } from "./known-holds.mjs";
 import {
@@ -37,7 +38,6 @@ function copyFiles(files, to) {
     else removePlainFile(to, path);
 }
 
-const listed = (r) => r.stdout.split("\0").filter(Boolean);
 const pathOf = (entry) => entry.slice(entry.indexOf("\t") + 1);
 const literally = (paths) => paths.map((path) => `:(literal)${path}`);
 const isIn = (path, place) => path === place || path.startsWith(`${place}/`);
@@ -81,13 +81,11 @@ export function worktreeOutputs({
   };
 
   const changesIn = async (cwd, paths, ...flags) => {
-    const status = ["status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"];
-    return listed(await gitOrThrow(cwd, [...status, ...flags, "--", ...generatedIn(paths)])).map(
-      (entry) => ({
-        state: entry.slice(0, 2),
-        path: entry.slice(3),
-      }),
-    );
+    const status = [...STATUS_OF_EACH_FILE, ...flags, "--", ...generatedIn(paths)];
+    return listed(await gitOrThrow(cwd, status)).map((entry) => ({
+      state: entry.slice(0, 2),
+      path: entry.slice(3),
+    }));
   };
 
   const contentsOf = async (paths, changes) => {

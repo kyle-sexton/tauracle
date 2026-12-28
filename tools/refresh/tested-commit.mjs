@@ -2,18 +2,13 @@ export function commitTester({
   workBranch,
   headBranch,
   headCommit,
-  offWork,
+  isIn,
+  whyMoved,
   plan,
   npmTest,
   passed,
   log,
 }) {
-  const whyMoved = async (sha) => {
-    const on = await headBranch();
-    if (on !== workBranch) return offWork(on);
-    return (await headCommit()) === sha ? null : `${workBranch} here has another commit now`;
-  };
-
   const testOnce = async (step, sha) => {
     const planned = await plan();
     const early = await whyMoved(sha);
@@ -24,11 +19,17 @@ export function commitTester({
     return why ? { ok: false, sha, why } : { ...tested, sha, why: "tests fail" };
   };
 
-  const testCommit = async (step, sha) => {
+  const testWith = async (step, sha, mayReplace) => {
     let tested = await testOnce(step, sha);
     if (!tested.ok && (await headBranch()) === workBranch) {
       const now = await headCommit();
       if (now !== sha) {
+        if (!(await mayReplace(now)))
+          return {
+            ok: false,
+            sha,
+            why: `${workBranch} here has another commit now, without ${sha.slice(0, 7)}`,
+          };
         log(step, `${tested.why}, so what was tested is not known; ${now.slice(0, 7)} is tested`);
         tested = await testOnce(step, now);
       }
@@ -37,5 +38,8 @@ export function commitTester({
     return tested;
   };
 
-  return { whyMoved, testCommit };
+  return {
+    testCommit: (step, sha) => testWith(step, sha, () => true),
+    testMerge: (step, merged) => testWith(step, merged, (now) => isIn(merged, now)),
+  };
 }

@@ -169,7 +169,10 @@ export const movedSteps = (from, to) => [
   "git rev-parse -q --verify MERGE_HEAD",
   "git update-index -q --refresh",
   `git read-tree -m -u -n ${from} ${to}`,
+  `git diff --raw -z --no-abbrev --no-renames ${from} ${to} --`,
+  SNAPSHOT_STATUS,
   `git update-ref refs/heads/main ${to} ${from}`,
   "git symbolic-ref --short -q HEAD",
   `git read-tree -m -u ${from} ${to}`,
+  SNAPSHOT_STATUS,
 ];

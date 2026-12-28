@@ -99,7 +99,7 @@ test("REVIEW_MS is 20 minutes and refresh sessions pass startedAt, deadlineAt, a
     "git diff --raw": `:100644 100644 ${"0".repeat(40)} ${"1".repeat(40)} M\0${SPEC.research}\0`,
     "git@repair status": "",
     "git@repair rev-parse HEAD": "def5678\n",
-    "git@repair diff --name-only": "tools/route.mjs\n",
+    "git@repair diff --name-only": "tools/route.mjs\0",
     "git@repair diff def5678": "-a\n+b\n",
     "git@repair log": "fix(route): repair\n",
     "git merge-tree": "ttt0000\n",

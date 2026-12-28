@@ -254,18 +254,22 @@ test("a refused merge taken out only in part keeps its note and stops every run 
   const back = await c.head();
   stopsMove(does, () => commitOnMain(c));
   const first = await c.night("2026-12-04");
-  const { refused } = ledger(c);
-  assert.deepEqual([refused.back, refused.left], [back, true], first.log);
+  const { refused, moving } = ledger(c);
+  assert.deepEqual([refused.back, moving], [back, { from: refused.at, to: back }], first.log);
   assert.match(first.issue, /moved only in part from \w{7} to \w{7}/);
   assert.equal(await c.git("rev-parse", "HEAD^"), back, "the commit made meanwhile stays");
   Object.assign(does, { pages: [], npm: undefined });
   const second = await c.night("2026-12-05");
   assert.equal(second.code, 1);
-  assert.match(second.issue, /still has files of the refused merge/);
-  assert.deepEqual(ledger(c).refused, refused);
+  assert.match(second.issue, /still has files of a move of main from/);
+  assert.deepEqual([ledger(c).refused, ledger(c).moving], [refused, moving]);
   await c.git("reset", "-q", "--hard");
   const third = await c.night("2026-12-06");
-  assert.deepEqual([third.code, ledger(c).refused], [0, undefined], third.log);
+  assert.deepEqual(
+    [third.code, ledger(c).refused, ledger(c).moving],
+    [0, undefined, undefined],
+    third.log,
+  );
 });
 
 const NOTE_EDITS = [

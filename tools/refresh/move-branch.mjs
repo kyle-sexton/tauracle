@@ -1,57 +1,68 @@
 import { resolve } from "node:path";
 
 import { changeLockedIndex, refusal } from "./index-lock.mjs";
+import { filesToMove } from "./moved-files.mjs";
+
+const NO_FILE_MOVED = { restore: async () => true };
 
 export function branchMover({
   repo,
   workBranch,
-  gitIn,
+  git,
   commitOf,
-  headCommit,
   headBranch,
+  whyMoved,
   offWork,
+  noteMoving,
   halt,
   failTail,
 }) {
-  const git = (args, env) => gitIn(repo, args, env);
   const moveRef = (to, from) => git(["update-ref", `refs/heads/${workBranch}`, to, from]);
   // Invariant: with two trees git keeps each local change the move does not touch, else refuses.
   const moveFiles = (from, to, env, ...flags) =>
     git(["read-tree", "-m", "-u", ...flags, from, to], env);
 
-  const whyNotAt = async (commit) => {
-    const on = await headBranch();
-    if (on !== workBranch) return offWork(on);
-    if ((await headCommit()) !== commit) return `${workBranch} here has another commit now`;
-    return (await commitOf("MERGE_HEAD")) ? "a merge here is not finished" : null;
+  const whyNotAt = async (commit) =>
+    (await whyMoved(commit)) ??
+    ((await commitOf("MERGE_HEAD")) ? "a merge here is not finished" : null);
+
+  const prepare = async (from, to, env) => {
+    const why = await whyNotAt(from);
+    if (why) return { refused: refusal(why) };
+    await git(["update-index", "-q", "--refresh"], env);
+    const possible = await moveFiles(from, to, env, "-n");
+    if (possible.code) return { refused: possible };
+    return { files: await filesToMove({ repo, git, from, to, env }) };
   };
 
   return async function moveBranch(from, to) {
-    const done = { ref: false, files: false };
+    const done = { isNoted: false, isRefMoved: false, files: NO_FILE_MOVED };
     let isLeft = false;
 
     const change = async (env) => {
-      const why = await whyNotAt(from);
-      if (why) return refusal(why);
-      await git(["update-index", "-q", "--refresh"], env);
-      const possible = await moveFiles(from, to, env, "-n");
-      if (possible.code) return possible;
+      const { refused, files } = await prepare(from, to, env);
+      if (refused) return refused;
+      // Invariant: the ledger says a move is under way before anything moves, else a run killed
+      // during it leaves files of one commit under the other with nothing to tell the next run.
+      await noteMoving({ from, to });
+      done.isNoted = true;
       const ref = await moveRef(to, from);
       if (ref.code) return ref;
-      done.ref = true;
+      done.isRefMoved = true;
       const on = await headBranch();
       if (on !== workBranch) return refusal(offWork(on));
-      const files = await moveFiles(from, to, env);
-      done.files = !files.code;
-      return files;
+      done.files = files;
+      const moved = await moveFiles(from, to, env);
+      if (moved.code || (await files.areMoved())) return moved;
+      return refusal(`not every file here is the one of ${to.slice(0, 7)}`);
     };
-    const undo = async (env) => {
-      if (!done.ref) return;
+    const undo = async () => {
+      if (!done.isRefMoved) return;
       isLeft = true;
       const ref = await moveRef(from, to);
-      const back = ref.code || !done.files ? ref : await moveFiles(to, from, env);
-      isLeft = Boolean(back.code);
-      if (isLeft) failTail(back);
+      if (ref.code) failTail(ref);
+      const areBack = await done.files.restore();
+      isLeft = Boolean(ref.code) || !areBack;
     };
 
     let moved;
@@ -67,6 +78,7 @@ export function branchMover({
       halt(
         `The main checkout moved only in part from ${from.slice(0, 7)} to ${to.slice(0, 7)}, and could not be moved back; nothing more is built, merged or published. Compare \`git log -3 ${workBranch}\` and \`git status\` there with those two commits.`,
       );
+    else if (done.isNoted) await noteMoving(undefined);
     return { ...moved, left: isLeft };
   };
 }

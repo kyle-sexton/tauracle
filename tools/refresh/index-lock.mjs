@@ -20,14 +20,15 @@ export const refusal = (why) => ({ code: 1, stdout: "", stderr: why });
 const withIndex = (path) => ({ ...process.env, GIT_INDEX_FILE: path });
 
 function fillLock(opened, index) {
-  const { atime, mtimeMs } = statSync(index);
+  let was;
   try {
+    was = statSync(index);
     writeFileSync(opened, readFileSync(index));
   } finally {
     closeSync(opened);
   }
   // Invariant: no newer than the index, else git misses an edit made as the index was written.
-  utimesSync(`${index}.lock`, atime, Math.floor(mtimeMs) / 1000);
+  utimesSync(`${index}.lock`, was.atime, Math.floor(was.mtimeMs) / 1000);
 }
 
 export async function changeLockedIndex(index, change, undo = async () => {}) {

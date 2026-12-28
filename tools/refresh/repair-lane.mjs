@@ -1,5 +1,5 @@
 import { protectedFiles, untrustedEnv } from "../refresh-claude.mjs";
-import { outputLines } from "../refresh-main.mjs";
+import { listed } from "./git-paths.mjs";
 
 const REPAIR_LANE = /-repair(-\d+)?$/;
 
@@ -15,13 +15,18 @@ function whyProtected(files) {
   return refused.length ? `it changes ${refused.join(", ")}, which no repair may` : null;
 }
 
+async function filesChanged(lane, ...range) {
+  const diff = await lane(["diff", "--name-only", "-z", "--no-renames", ...range]);
+  return diff.code
+    ? { failed: diff, why: `its changes cannot be listed (exit=${diff.code})` }
+    : { files: listed(diff) };
+}
+
 async function stageAll(lane, ...since) {
   const added = await lane(["add", "--all"]);
-  if (added.code) return { failed: added, why: `its changes are not staged (exit=${added.code})` };
-  const listed = await lane(["diff", "--name-only", "--no-renames", "--cached", ...since]);
-  return listed.code
-    ? { failed: listed, why: `its changes cannot be listed (exit=${listed.code})` }
-    : { files: outputLines(listed) };
+  return added.code
+    ? { failed: added, why: `its changes are not staged (exit=${added.code})` }
+    : filesChanged(lane, "--cached", ...since);
 }
 
 export async function commitRepair({ lane, worktree, base, what, trailers }) {
@@ -44,19 +49,50 @@ export async function commitRepair({ lane, worktree, base, what, trailers }) {
       };
   }
   const tip = await laneHead(lane);
-  const diff = await lane(["diff", "--name-only", "--no-renames", base, tip]);
-  if (diff.code) return { failed: diff, why: `its changes cannot be listed (exit=${diff.code})` };
-  const changed = outputLines(diff);
-  return { why: whyProtected(changed), tip, changed };
+  const made = await filesChanged(lane, base, tip);
+  return made.failed ? made : { why: whyProtected(made.files), tip, changed: made.files };
+}
+
+async function commitVetted(lane, workBranch) {
+  const before = await laneHead(lane);
+  const committed = await commitAsLeft(lane);
+  if (committed.why) return committed;
+  const made = await filesChanged(lane, "--merge-base", workBranch, "HEAD");
+  const why = made.why ?? whyProtected(made.files);
+  if (!why) return {};
+  // Invariant: a clean worktree is removed by the next run, so what is refused goes uncommitted.
+  const undone = await lane(["reset", "--soft", before]);
+  return undone.code
+    ? {
+        failed: undone,
+        why: `${why}; its commit is not taken apart (exit=${undone.code})`,
+      }
+    : { failed: made.failed, why };
+}
+
+async function commitAsLeft(lane) {
+  const message = "chore(refresh): unfinished work of a run that was cut off";
+  const committed = await lane(["commit", "-m", message]);
+  return committed.code
+    ? {
+        failed: committed,
+        why: `its changes are not committed (exit=${committed.code})`,
+      }
+    : {};
 }
 
 export async function commitUnfinished({ gitIn, worktree, workBranch }) {
   const { lane } = untrustedLane(gitIn, worktree);
-  if (!(await lane(["status", "--porcelain"])).stdout.trim()) return {};
+  const status = await lane(["status", "--porcelain", "-z"]);
+  if (status.code)
+    return {
+      failed: status,
+      why: `its changes cannot be listed (exit=${status.code})`,
+    };
+  if (!listed(status).length) return {};
   const staged = await stageAll(lane, "--merge-base", workBranch);
   if (staged.failed) return staged;
-  const why = REPAIR_LANE.test(worktree) ? whyProtected(staged.files) : null;
-  if (why) return { why };
-  await lane(["commit", "-m", "chore(refresh): unfinished work of a run that was cut off"]);
-  return {};
+  if (!REPAIR_LANE.test(worktree)) return commitAsLeft(lane);
+  const early = whyProtected(staged.files);
+  return early ? { why: early } : commitVetted(lane, workBranch);
 }

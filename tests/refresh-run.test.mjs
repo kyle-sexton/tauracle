@@ -272,6 +272,7 @@ const ADOPTED = [
 ];
 const LISTED = "git diff --raw -z --no-abbrev --no-renames origin/main...abc1234";
 const PUBLISH = [
+  "git symbolic-ref --short -q HEAD",
   "git fetch origin main",
   "git rev-list --count origin/main..abc1234",
   "git diff --name-only --no-renames origin/main abc1234",
@@ -295,15 +296,20 @@ const COMMITTED = (worktree) => [
   `git@worktree commit -m chore(research): refresh druid-feral.json 2026-12-04 -m Co-Authored-By: Claude <noreply@anthropic.com>\nClaude-Session: headless tauracle-refresh 2026-12-04 -- ${SPEC.research}`,
 ];
 const VERIFIED = (worktree) => [...COMMITTED(worktree), ...MERGE_CHECKS];
+const WHERE = ["git symbolic-ref --short -q HEAD", "git rev-parse HEAD"];
+const FF = "git merge --ff-only abc1234";
+const NO_FF = [...WHERE, `git merge --no-edit -m Merge ${BRANCH} into main abc1234`];
 const MERGE = [
   `git rev-parse -q --verify ${BRANCH}`,
-  `git diff --name-only main...${BRANCH}`,
-  `git rev-parse -q --verify ${BRANCH}`,
   "git rev-parse HEAD",
-  `git merge --ff-only ${BRANCH}`,
+  "git diff --name-only abc1234...abc1234",
+  ...WHERE,
+  FF,
 ];
-const WHERE = ["git symbolic-ref --short -q HEAD", "git rev-parse HEAD"];
+const IS_IN = "git merge-base --is-ancestor abc1234";
 const MERGE_TESTED = ["plan.mjs", ...WHERE, "npm test main", ...WHERE];
+const IN_MAIN = ["git rev-parse -q --verify refs/heads/main", `${IS_IN} abc1234`];
+const MERGED = [...MERGE, ...IN_MAIN, ...MERGE_TESTED];
 const BUILD = ["vendor.mjs", "route.mjs", "plan.mjs", "route.mjs"];
 
 test("with the game closed a due source runs vendor, route, plan and the aggregate, then research; no changed page means no claude", async (t) => {
@@ -354,9 +360,7 @@ test("a really changed page runs claude once with the filled prompt; the runner 
     ...BUILD,
     "claude",
     ...VERIFIED(worktree),
-    ...MERGE,
-    "git rev-parse HEAD",
-    ...MERGE_TESTED,
+    ...MERGED,
     ...LANDED(worktree),
   ]);
   assert.deepEqual(
@@ -543,13 +547,7 @@ for (const [name, opts, why, failed] of [
     calls.length = 0;
     const second = await runRefresh(deps);
     assert.equal(second.code, 0);
-    assert.deepEqual(steps(calls), [
-      ...MERGE_CHECKS,
-      ...MERGE,
-      "git rev-parse HEAD",
-      ...MERGE_TESTED,
-      ...LANDED(worktree),
-    ]);
+    assert.deepEqual(steps(calls), [...MERGE_CHECKS, ...MERGED, ...LANDED(worktree)]);
     assert.equal(readLedger(ctx.ledgerPath).pendingMerge, undefined);
   });
 }
@@ -581,8 +579,8 @@ test("a branch that does not fast-forward gets a merge commit", async (t) => {
   assert.equal(code, 0);
   assert.deepEqual(steps(calls).slice(BUILD.length + 1 + VERIFIED(worktree).length), [
     ...MERGE,
-    `git merge --no-edit ${BRANCH}`,
-    "git rev-list --parents abc1234..HEAD",
+    ...NO_FF,
+    "git rev-list --parents abc1234..refs/heads/main",
     ...MERGE_TESTED,
     ...LANDED(worktree),
   ]);
@@ -598,7 +596,7 @@ test("a conflict aborts the merge, keeps the branch and puts the pages back to p
   assert.equal(code, 1);
   assert.deepEqual(steps(calls).slice(BUILD.length + 1 + VERIFIED(worktree).length), [
     ...MERGE,
-    `git merge --no-edit ${BRANCH}`,
+    ...NO_FF,
     "git merge --abort",
     "plan.mjs",
   ]);
@@ -620,10 +618,9 @@ test("failing tests after the merge move the branch back to the head before it, 
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 1);
   assert.deepEqual(steps(calls).slice(BUILD.length + 1 + VERIFIED(worktree).length), [
-    ...MERGE,
-    "git rev-parse HEAD",
-    ...MERGE_TESTED,
+    ...MERGED,
     ...WHERE,
+    `${IS_IN} refs/heads/main`,
     ...movedSteps("abc1234", "abc1234"),
     "plan.mjs",
   ]);
@@ -867,7 +864,7 @@ test("a push refused on two runs moves the unpushed commits to refresh/<date>-pu
   assert.deepEqual(steps(calls), [
     TIP,
     TIP,
-    ...PUBLISH.slice(0, 4),
+    ...PUBLISH.slice(0, 5),
     PUSHED,
     "git fetch origin main",
     "git rev-list --count main..origin/main",
@@ -1193,7 +1190,7 @@ test("a skip in the refresh worktree, which has no game data, and one only a pla
     out: { "npm test worktree": SKIPPED, "npm test main": main },
   });
   assert.equal((await runRefresh(deps)).code, 0);
-  assert.ok(steps(calls).includes(`git merge --ff-only ${BRANCH}`));
+  assert.ok(steps(calls).includes(FF));
 });
 
 test("claude leaving the live research as the tracked file has it clears the pages and commits nothing", async (t) => {
@@ -1315,7 +1312,7 @@ test("a taken refresh branch name gets a suffix, and its worktree too", async (t
   });
   assert.equal((await runRefresh(deps)).code, 0);
   assert.ok(steps(calls).includes(`git worktree add -b ${BRANCH}-2 ${worktree}-2 main`));
-  assert.ok(steps(calls).includes(`git merge --ff-only ${BRANCH}-2`));
+  assert.ok(steps(calls).includes(`git rev-parse -q --verify ${BRANCH}-2`));
 });
 
 test("a worktree or commit that fails leaves the pages pending and tests nothing", async (t) => {
@@ -1519,7 +1516,7 @@ for (const [name, text] of [
       !isEdited(worktree, "rogue-combat.json"),
       "the branch holds the tracked text of the bad file",
     );
-    assert.ok(steps(calls).includes(`git merge --ff-only ${BRANCH}`));
+    assert.ok(steps(calls).includes(FF));
     assert.deepEqual(readLedger(ctx.ledgerPath).pendingResearch, [PAGES[2]]);
     assert.ok(!existsSync(join(ctx.liveDir, "rogue-combat.json")));
     assert.ok(
@@ -1620,7 +1617,7 @@ test("the research claude runs without this process's secrets", async (t) => {
 
 const FIXED = "git push origin rrr0000:refs/heads/refresh/2026-12-04-repair";
 const repaired = (calls) => calls.some((c) => c.step === FIXED);
-const FIX = { "git@repair diff --name-only": "tools/route.mjs\n" };
+const FIX = { "git@repair diff --name-only": "tools/route.mjs\0" };
 const ONTO = { "git merge-tree": "ttt0000\n", "git commit-tree": "rrr0000\n" };
 const BROKEN_BUILD = `${failedOutput("the Horde route has no far step")}    at TestContext (file:///D:/r/tauracle/tests/route.test.mjs:12:5)\n  note: 'a guide said so'\n`;
 const brokenBuild = (t, { out = {}, fail = {}, ...opts } = {}) =>
@@ -1812,7 +1809,7 @@ for (const [name, opts, why] of [
   ],
   [
     "it changes the runner",
-    { out: { "git@repair diff --name-only": "tools/route.mjs\ntools/refresh-claude.mjs\n" } },
+    { out: { "git@repair diff --name-only": "tools/route.mjs\0tools/refresh-claude.mjs\0" } },
     /it changes tools\/refresh-claude\.mjs, which no repair may/,
   ],
   [
@@ -1837,7 +1834,7 @@ for (const [name, opts, why] of [
   ],
   [
     "it changes the addon scan",
-    { out: { "git@repair diff --name-only": "tools/addon-scan.mjs\n" } },
+    { out: { "git@repair diff --name-only": "tools/addon-scan.mjs\0" } },
     /it changes tools\/addon-scan\.mjs, which no repair may/,
   ],
   [
@@ -1849,7 +1846,7 @@ for (const [name, opts, why] of [
     "it loosens a check in a tool",
     {
       out: {
-        "git@repair diff --name-only": "tools/route-audit.mjs\n",
+        "git@repair diff --name-only": "tools/route-audit.mjs\0",
         "review claude":
           '{"type":"assistant","message":{"content":[{"type":"text","text":"verdict=refused the far step check is gone"}]}}\n',
       },
@@ -1902,7 +1899,7 @@ for (const [name, opts, why] of [
 test("a repair lands once a second claude, shown the diff and every changed file, judges it sound, and the issue lists a changed test", async (t) => {
   const { deps, calls, worktree } = brokenBuild(t, {
     out: {
-      "git@repair diff --name-only": "tests/route.test.mjs\ntools/route.mjs\n",
+      "git@repair diff --name-only": "tests/route.test.mjs\0tools/route.mjs\0",
       "git@repair diff def5678": "-  assert.equal(x, 5);\n",
       "review claude": "verdict=sound the store has 6",
     },
@@ -1936,9 +1933,10 @@ test("what the repair claude left uncommitted is checked, committed, and checked
       at("git@repair reset --soft") < at("git@repair add --all"),
   );
   assert.ok(
-    at("git@repair add --all") < at("git@repair diff --name-only --no-renames --cached def5678") &&
-      at("git@repair diff --name-only --no-renames --cached") < at("git@repair commit") &&
-      at("git@repair commit") < at("git@repair diff --name-only --no-renames def5678"),
+    at("git@repair add --all") <
+      at("git@repair diff --name-only -z --no-renames --cached def5678") &&
+      at("git@repair diff --name-only -z --no-renames --cached") < at("git@repair commit") &&
+      at("git@repair commit") < at("git@repair diff --name-only -z --no-renames def5678"),
   );
 });
 
@@ -2019,7 +2017,7 @@ test("a run that was cut off leaves nothing in the way of the next one", async (
       };
     if (file === "git" && args[1] === mine) {
       seen.push(args[2]);
-      const said = { status: " M tools/route.mjs\n", diff: "tools/route.mjs\n" };
+      const said = { status: " M tools/route.mjs\0", diff: "tools/route.mjs\0" };
       return { code: 0, stdout: said[args[2]] ?? "", stderr: "" };
     }
     return run(file, args, opts);
@@ -2034,7 +2032,7 @@ test("a run that was cut off leaves nothing in the way of the next one", async (
   );
   assert.deepEqual(
     seen,
-    ["status", "add", "diff", "commit"],
+    ["status", "add", "diff", "rev-parse", "commit", "diff"],
     "its unfinished work is kept on its branch",
   );
   assert.ok(!existsSync(gitLock), "a git lock of last night would refuse every commit");
@@ -2050,9 +2048,7 @@ test("new commits on origin come in before the run starts", async (t) => {
   const { deps, calls } = sandbox(t, { out: { "git rev-list": "2\n" } });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
-  assert.ok(
-    steps(calls).indexOf("git merge --ff-only origin/main") < steps(calls).indexOf("vendor.mjs"),
-  );
+  assert.ok(steps(calls).indexOf(FF) < steps(calls).indexOf("vendor.mjs"));
   assert.ok(lines.some((l) => / sync 2 new commit\(s\) of origin\/main \(fast-forward\)$/.test(l)));
 });
 
@@ -2082,7 +2078,7 @@ test("a pull request held while main moved takes main in, tests, and publishes a
       "git fetch origin main",
       "git log --first-parent --format=%T main..origin/main",
       "git log --format=%H %T origin/main..main",
-      "git merge --ff-only origin/main",
+      FF,
       "plan.mjs",
       "npm test main",
       "git fetch origin main",
@@ -2090,7 +2086,7 @@ test("a pull request held while main moved takes main in, tests, and publishes a
       LISTED,
       `${PUSHED}-2`,
       "git fetch origin main",
-      ...movedSteps("abc1234", "abc1234").filter((s) => !/^git (symbolic-ref|rev)/.test(s)),
+      ...movedSteps("abc1234", "abc1234").filter((s) => !/^git (symbolic-ref|status|rev)/.test(s)),
     ],
   );
   assert.equal(ghCalls(calls).filter((c) => c.args[1] === "merge").length, 2);
@@ -2474,7 +2470,7 @@ test("the game running at the start: what waited for it runs when it closes, the
   const closed = lines.findIndex((l) => / game Wow\.exe closed/.test(l));
   assert.ok(closed > 0);
   assert.ok(lines.findIndex((l) => / vendor exit=0$/.test(l)) > closed);
-  assert.ok(steps(calls).includes(`git merge --ff-only ${BRANCH}`), "the tested research lands");
+  assert.ok(steps(calls).includes(FF), "the tested research lands");
   assertBuilt(dir, "new");
   assert.deepEqual(checkDue(ctx).due, []);
   assert.equal(ran(calls, "forever.mjs").length, 1, "the sources are read once");
@@ -2504,7 +2500,7 @@ test("changed outputs a cut-off run left uncommitted do not make the checkout wa
     out: { "git status": " M data/overrides/quests.json\n?? data/overrides/new.json\n" },
   });
   await runRefresh(deps);
-  assert.ok(steps(calls).includes(`git merge --ff-only ${BRANCH}`));
+  assert.ok(steps(calls).includes(FF));
 });
 
 test("a step that throws fails alone: the rest of the run still builds, records and alerts", async (t) => {

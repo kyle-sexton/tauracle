@@ -70,6 +70,7 @@ const COMMITTED = (dir, message, paths, files) => {
 };
 const PUBLISH = [
   "git rev-parse -q --verify main",
+  "git symbolic-ref --short -q HEAD",
   "git fetch origin main",
   "git rev-list --count origin/main..abc1234",
   "git diff --name-only --no-renames origin/main abc1234",
