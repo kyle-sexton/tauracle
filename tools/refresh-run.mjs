@@ -1255,7 +1255,6 @@ export async function runRefresh(deps = {}) {
     commitOf,
     lanes,
     headBranch,
-    restoreHead,
     offWork,
     day,
     log,

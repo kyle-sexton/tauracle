@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { test } from "node:test";
 
 import { changeLockedIndex } from "../tools/refresh/index-lock.mjs";
@@ -12,7 +12,7 @@ import {
   replacePlainFiles,
   writePlainFile,
 } from "../tools/refresh/plain-files.mjs";
-import { failRename } from "./fail-rename.mjs";
+import { failRemoves, failRename, failRenames } from "./failing-fs.mjs";
 import { write } from "./refresh-sandbox.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
@@ -96,6 +96,80 @@ for (const [name, was, meanwhile, first] of [
     assert.throws(() => replacePlainFiles(root, changes), /EIO/);
     assert.deepEqual(left(), [...first, "b.json: b here"]);
   });
+
+const DISK_FULL = "ENOSPC";
+
+for (const busy of ["a.json", "b.json"])
+  test(`an edit of the second file that arrives while the rename onto ${busy} is retried stays, and the first is as it was`, (t) => {
+    const { root, changes, left } = twoFiles(t);
+    failRenames(t, (to, attempt) => {
+      if (to !== join(root, busy) || attempt > 1) return null;
+      write(`${root}/b.json`, "b edited");
+      return "EBUSY";
+    });
+    assert.throws(() => replacePlainFiles(root, changes), /b\.json changed here meanwhile/);
+    assert.deepEqual(left(), ["a.json: a here", "b.json: b edited"]);
+  });
+
+test("an edit of the first file that arrives while its way back is retried stays", (t) => {
+  const { root, changes, left } = twoFiles(t);
+  failRenames(t, (to, attempt) => {
+    if (to === join(root, "b.json")) return DISK_FULL;
+    if (attempt !== 2) return null;
+    write(`${root}/a.json`, "a edited");
+    return "EBUSY";
+  });
+  assert.throws(() => replacePlainFiles(root, changes), /ENOSPC/);
+  assert.deepEqual(left(), ["a.json: a edited", "b.json: b here"]);
+});
+
+const failPartRemoves = (t) => failRemoves(t, (path) => (path.endsWith(".part") ? "EPERM" : null));
+
+test("the first file is put back though no part file can be removed, and the error is the one that stopped the second", (t) => {
+  const { root, changes } = twoFiles(t);
+  failRenames(t, (to) => (to === join(root, "b.json") ? DISK_FULL : null));
+  failPartRemoves(t);
+  assert.throws(() => replacePlainFiles(root, changes), { code: DISK_FULL });
+  assert.deepEqual(
+    ["a", "b"].map((name) => text(`${root}/${name}.json`)),
+    ["a here", "b here"],
+  );
+});
+
+test("files replaced together stay replaced though no part file can be removed", (t) => {
+  const { root, changes } = twoFiles(t);
+  failPartRemoves(t);
+  replacePlainFiles(root, changes);
+  assert.deepEqual(
+    ["a", "b"].map((name) => text(`${root}/${name}.json`)),
+    ["a new", "b new"],
+  );
+});
+
+test("a file that cannot be put back keeps a copy of what it held, which the error names and git ignores, and the others are put back", (t) => {
+  const { root, changes, left } = twoFiles(t);
+  write(`${root}/c.json`, "c here");
+  const third = { path: "c.json", was: Buffer.from("c here"), now: Buffer.from("c new") };
+  failRenames(t, (to, attempt) =>
+    to === join(root, "c.json") || (to === join(root, "a.json") && attempt > 1) ? DISK_FULL : null,
+  );
+  let copy;
+  assert.throws(
+    () => replacePlainFiles(root, [...changes, third]),
+    ({ message, cause }) => {
+      copy = message.match(/a\.json is not put back \(ENOSPC.*\); what it held is in (\S+)$/)?.[1];
+      return copy && cause.code === DISK_FULL;
+    },
+  );
+  assert.deepEqual(left(), [
+    "a.json: a new",
+    `${copy}: a here`,
+    "b.json: b here",
+    "c.json: c here",
+  ]);
+  const known = `tests/fixtures/route-audit/${basename(copy)}`;
+  assert.equal(execFileSync("git", ["check-ignore", known], { encoding: "utf8" }).trim(), known);
+});
 
 test("the index takes a change whole or not at all, and the lock is gone after both", async (t) => {
   const index = `${tempDir(t, "tauracle-index-")}/index`;

@@ -1077,7 +1077,7 @@ test("tests failing on a build whose audit holds a new accept hold the known lis
   assert.ok(!ghCalls(calls).some((c) => c.args.includes("threat-hold-review")));
 });
 
-test("a failed audit of the new build restores the known lists, runs no test, puts the last good build back and holds the outputs", async (t) => {
+test("a failed audit of the new build leaves the known lists alone, runs no test, puts the last good build back and holds the outputs", async (t) => {
   const { dir, deps, calls } = sandbox(t, {
     claude: null,
     store: true,
@@ -1087,12 +1087,7 @@ test("a failed audit of the new build restores the known lists, runs no test, pu
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 1);
   assert.ok(lines.some((l) => / audit known-holds exit=1$/.test(l)));
-  assert.ok(
-    calls.some(
-      (c) =>
-        c.step === "git restore --source=HEAD --staged --worktree -- tests/fixtures/route-audit",
-    ),
-  );
+  assert.ok(!calls.some((c) => c.step.startsWith("git restore --source=HEAD ")));
   assert.ok(!calls.some((c) => c.step.startsWith("npm test")));
   assertBuilt(dir, "old");
   assert.ok(calls.some((c) => c.step.startsWith("git@data add -- ")));

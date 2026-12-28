@@ -54,7 +54,6 @@ export function worktreeOutputs({
   commitOf,
   lanes: { openLane, dropWorktree, removeLane },
   headBranch,
-  restoreHead,
   offWork,
   day,
   log,
@@ -359,13 +358,16 @@ export function worktreeOutputs({
       return { dirty: dirty ?? message, unsafe: message };
     }
   };
-  const putKnownBack = async (why) => {
-    if (why) {
-      log("audit", `failed: ${knownDir} is not put back: ${why}`);
-      return;
+  const whyKnownStays = async () => {
+    try {
+      const [changed] = await changesIn(repo, [knownDir]);
+      return changed ? `${changed.path} changed here during the audit` : null;
+    } catch ({ message }) {
+      return message;
     }
-    const restored = await restoreHead(knownDir);
-    log("audit", `failed: restore exit=${restored.code} puts back ${knownDir}`);
+  };
+  const logKnownStays = (why) => {
+    if (why) log("audit", `failed: ${knownDir} is not put back: ${why}`);
   };
 
   const notCompared = (why) => ({
@@ -391,13 +393,13 @@ export function worktreeOutputs({
     const { dirty, unsafe } = audit ? await knownBefore() : {};
     const withKnown = [...new Set([...paths, knownDir])];
     if (unsafe) {
-      await putKnownBack(dirty);
+      logKnownStays(dirty);
       const holds = notCompared(`${unsafe}; the audit does not run on them`);
       return { start: await snapshotOutputs(withKnown), holds };
     }
     const broke = audit ? await audit() : null;
     if (broke) {
-      await putKnownBack(dirty);
+      logKnownStays(dirty ?? (await whyKnownStays()));
       const start = await snapshotOutputs(paths.filter((path) => path !== knownDir));
       return { start, holds: { ...NO_HOLDS, broke } };
     }

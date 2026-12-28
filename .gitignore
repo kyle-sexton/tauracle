@@ -14,3 +14,4 @@ data/live/
 data/quests/
 data/forever/
 .work/
+*.part

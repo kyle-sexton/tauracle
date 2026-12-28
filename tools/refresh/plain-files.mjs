@@ -3,7 +3,7 @@ import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync }
 import { basename, dirname, join } from "node:path";
 
 import { retryBusy } from "../web.mjs";
-import { BUSY_MS } from "./files.mjs";
+import { BUSY_MS, remove } from "./files.mjs";
 
 const partOf = (file) => `${file}.${randomBytes(4).toString("hex")}.part`;
 const move = (from, to) => retryBusy(() => renameSync(from, to), BUSY_MS);
@@ -58,38 +58,63 @@ export function writePlainFile(root, path, bytes) {
   }
 }
 
-function putBack(root, { path, file, kept, now }) {
-  if (!sameBytes(readPlainFile(root, path), now)) return;
-  if (kept) move(kept, file);
-  else removePlainFile(root, path);
+function assertUnchanged(root, { path, was }) {
+  if (!sameBytes(readPlainFile(root, path), was)) throw new Error(`${path} changed here meanwhile`);
 }
+
+const replace = (root, step) =>
+  retryBusy(() => {
+    assertUnchanged(root, step);
+    renameSync(step.part, step.file);
+  }, BUSY_MS);
+
+const putBack = (root, { path, file, kept, now }) =>
+  retryBusy(() => {
+    if (!sameBytes(readPlainFile(root, path), now)) return;
+    if (kept) renameSync(kept, file);
+    else rmSync(file);
+  }, BUSY_MS);
+
+function errorOf(action) {
+  try {
+    action();
+    return null;
+  } catch (error) {
+    return error;
+  }
+}
+
+const dropParts = (steps) => {
+  for (const { part, kept } of steps)
+    for (const path of [part, kept]) if (path) errorOf(() => remove(path));
+};
+
+const whyStuck = ({ path, kept, error }) =>
+  `${path} is not put back (${error.message}); ${kept ? `what it held is in ${basename(kept)}` : "it was missing before"}`;
 
 export function replacePlainFiles(root, changes) {
   const steps = changes.map(({ path, was, now }) => {
     const { file } = plainPlace(root, path, { make: true });
     return { path, file, was, now, part: partOf(file), kept: was && partOf(file) };
   });
-  const drop = (paths) => {
-    for (const path of paths) if (path) rmSync(path, { force: true });
-  };
   const moved = [];
   try {
     for (const { part, now, kept, was } of steps) {
       writeFileSync(part, now, { flag: "wx" });
       if (kept) writeFileSync(kept, was, { flag: "wx" });
     }
-    const changed = steps.find(({ path, was }) => !sameBytes(readPlainFile(root, path), was));
-    if (changed) throw new Error(`${changed.path} changed here meanwhile`);
+    for (const step of steps) assertUnchanged(root, step);
     for (const step of steps) {
-      move(step.part, step.file);
+      replace(root, step);
       moved.push(step);
     }
-  } catch (error) {
-    drop(steps.map(({ part }) => part));
-    drop(steps.filter((step) => !moved.includes(step)).map(({ kept }) => kept));
-    for (const step of moved) putBack(root, step);
-    drop(moved.map(({ kept }) => kept));
-    throw error;
+  } catch (cause) {
+    const stuck = moved
+      .map((step) => ({ ...step, error: errorOf(() => putBack(root, step)) }))
+      .filter(({ error }) => error);
+    dropParts(steps.filter(({ path }) => !stuck.some((step) => step.path === path)));
+    if (!stuck.length) throw cause;
+    throw new Error([cause.message, ...stuck.map(whyStuck)].join("; "), { cause });
   }
-  drop(steps.map(({ kept }) => kept));
+  dropParts(steps);
 }

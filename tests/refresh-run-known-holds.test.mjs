@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { byCodeUnit } from "../tools/order.mjs";
 import { HOLD_CHANGE_MAX } from "../tools/refresh-run.mjs";
 import { writeKnownLists } from "../tools/route-audit.mjs";
-import { failRename } from "./fail-rename.mjs";
+import { failRename, failRenames } from "./failing-fs.mjs";
 import { failing, held, KNOWN, knownList, OK, once } from "./refresh-git-sandbox.mjs";
 import { GUARD, guarded, HELD, QUESTS, quests, REFUSE_ALL } from "./refresh-guarded-checkout.mjs";
 import { write } from "./refresh-sandbox.mjs";
@@ -132,17 +132,44 @@ test("a failed audit leaves known lists that were staged in part before it as th
   assert.match(log, / audit failed: \S+ is not put back: \S+Horde\.known\.json was changed here /);
 });
 
-test("a failed audit's own changes are taken out of known lists that were clean before it", async (t) => {
-  const c = await guarded(t, {
-    audit: () => {
-      write(`${c.repo}/${KNOWN}`, knownList(held(1)));
-      return failing("audit");
-    },
-  });
+const auditWriting = (c, names, known) =>
+  writeKnownLists(
+    c.repo,
+    names.map((faction) => ({ faction, was: Buffer.from(knownList([])), known })),
+  );
+
+test("an audit that cannot write the second known list leaves both clean when they were clean before it", async (t) => {
+  const files = { [ALLIANCE]: knownList([]) };
+  const audit = () => {
+    assert.throws(() => auditWriting(c, ["Alliance", "Horde"], held(3)), /ENOSPC/);
+    return failing("audit");
+  };
+  const c = await guarded(t, { audit }, files);
+  failRenames(t, (to) => (to === join(c.repo, KNOWN) ? "ENOSPC" : null));
   const { code, log } = await c.night("2026-12-04");
   assert.equal(code, 1);
-  assert.deepEqual(await knownHere(c), [knownList([]), knownList([])], log);
+  assert.equal(await c.git("status", "--porcelain", "--", dirname(KNOWN)), "", log);
+  assert.doesNotMatch(log, /is not put back/);
 });
+
+for (const isStaged of [false, true])
+  test(`a known list that was clean before the audit keeps an edit made during it (${isStaged ? "staged" : "not staged"}) when the audit refuses it, and the log says so`, async (t) => {
+    const mine = knownList(held(1));
+    const audit = async () => {
+      write(`${c.repo}/${KNOWN}`, mine);
+      if (isStaged) await c.git("add", KNOWN);
+      assert.throws(() => auditWriting(c, ["Horde"], held(3)), /changed here meanwhile/);
+      return failing("audit");
+    };
+    const c = await guarded(t, { audit });
+    const { code, log } = await c.night("2026-12-04");
+    assert.equal(code, 1);
+    assert.deepEqual(await knownHere(c), [isStaged ? mine : knownList([]), mine], log);
+    assert.match(
+      log,
+      / audit failed: \S+ is not put back: \S+Horde\.known\.json changed here during /,
+    );
+  });
 
 test("a failed audit leaves the known lists alone when git could not say whether they were clean before it", async (t) => {
   let audited = false;
