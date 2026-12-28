@@ -25,6 +25,7 @@ import { failedStepLines } from "./refresh/failed-lines.mjs";
 import { BUSY_MS, remove } from "./refresh/files.mjs";
 import { listed } from "./refresh/git-paths.mjs";
 import { refusal } from "./refresh/index-lock.mjs";
+import { sourceInstaller } from "./refresh/install-sources.mjs";
 import { freeName, refreshLanes } from "./refresh/lanes.mjs";
 import { branchMerger } from "./refresh/merge-branch.mjs";
 import { branchMover } from "./refresh/move-branch.mjs";
@@ -1180,12 +1181,12 @@ export async function runRefresh(deps = {}) {
       return { state: "skipped" };
     }
     mendBuild();
+    const builtAt = await headCommit();
     const off = await whyOffWork();
     if (off) {
       log("data", `skipped: ${off}`);
       return { state: "skipped" };
     }
-    const builtAt = await headCommit();
     try {
       return { ...(await makeBuild()), builtAt };
     } catch (error) {
@@ -1609,22 +1610,14 @@ export async function runRefresh(deps = {}) {
     });
   };
 
-  const install = async () => {
-    if (gameRunning()) {
-      waitsForGame("build", "vendor.mjs, route.mjs, plan.mjs and route.mjs --aggregate wait for");
-      return false;
-    }
-    const done =
-      (await node("vendor", "vendor.mjs")) &&
-      (await node("route", "route.mjs")) &&
-      (await node("plan", "plan.mjs")) &&
-      (await node("aggregate", "route.mjs", "--aggregate"));
-    if (!done) {
-      log("build", "failed: the installed versions are not recorded, so the next run tries again");
-      fail("build");
-    }
-    return done;
-  };
+  const install = sourceInstaller({
+    gameRunning,
+    waitsForGame,
+    whyOffWork,
+    node,
+    log,
+    fail,
+  });
 
   const vetResearch = (named, finished, refused) => {
     const live = (f) => pickResearch({ research: `${RESEARCH_DIR}${f}` }, ctx).from === "live";

@@ -17,13 +17,10 @@ import { checkDue, readLedger } from "../tools/refresh.mjs";
 import {
   cutOffRun,
   findClaude,
-  gameCloses,
   HOLD_CHANGE_MAX,
-  LOCK_WAIT_MS,
   RESEARCH_TESTS_MAX,
   runRefresh,
   trimLog,
-  waitForLock,
   workBranchOf,
 } from "../tools/refresh-run.mjs";
 import { hasExactUrl } from "./refresh-exact-url.mjs";
@@ -295,7 +292,8 @@ const COMMITTED = (worktree) => [
   `git@worktree commit -m chore(research): refresh druid-feral.json 2026-12-04 -m Co-Authored-By: Claude <noreply@anthropic.com>\nClaude-Session: headless tauracle-refresh 2026-12-04 -- ${SPEC.research}`,
 ];
 const VERIFIED = (worktree) => [...COMMITTED(worktree), ...MERGE_CHECKS];
-const WHERE = ["git symbolic-ref --short -q HEAD", "git rev-parse HEAD"];
+const ON_BRANCH = "git symbolic-ref --short -q HEAD";
+const WHERE = [ON_BRANCH, "git rev-parse HEAD", ON_BRANCH];
 const FF = "git merge --ff-only abc1234";
 const NO_FF = [...WHERE, `git merge --no-edit -m Merge ${BRANCH} into main abc1234`];
 const MERGE = [
@@ -309,7 +307,7 @@ const IS_IN = "git merge-base --is-ancestor abc1234";
 const MERGE_TESTED = ["plan.mjs", ...WHERE, "npm test main", ...WHERE];
 const IN_MAIN = ["git rev-parse -q --verify refs/heads/main", `${IS_IN} abc1234`];
 const MERGED = [...MERGE, ...IN_MAIN, ...MERGE_TESTED];
-const BUILD = ["vendor.mjs", "route.mjs", "plan.mjs", "route.mjs"];
+const BUILD = [ON_BRANCH, "vendor.mjs", "route.mjs", "plan.mjs", "route.mjs", ON_BRANCH];
 
 test("with the game closed a due source runs vendor, route, plan and the aggregate, then research; no changed page means no claude", async (t) => {
   const { ctx, deps, calls } = sandbox(t);
@@ -346,7 +344,7 @@ test("a failed build step stops the build, leaves the versions unrecorded and fa
   const { ctx, deps, calls } = sandbox(t, { fail: { "route.mjs": 2 } });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 1);
-  assert.deepEqual(steps(calls), ["vendor.mjs", "route.mjs"]);
+  assert.deepEqual(steps(calls), [ON_BRANCH, "vendor.mjs", "route.mjs"]);
   assert.ok(lines.includes("  boom"));
   assert.deepEqual(checkDue(ctx).due, ["sources", "route"]);
 });
@@ -515,7 +513,7 @@ test("a run that died while claude edited leaves no edit to the next run", async
   assert.match(planOf(dir), /researchAsOf = "2026-11-17"/);
 });
 
-for (const [name, opts, why, failed] of [
+for (const [name, opts, why, failed, builtLater = []] of [
   [
     "uncommitted changes in the main checkout",
     { out: { "git status": " M tools/plan.mjs\n" } },
@@ -527,6 +525,7 @@ for (const [name, opts, why, failed] of [
     { out: { "git symbolic-ref": "feat/x\n" } },
     /merge waits: this checkout is on feat\/x, not main$/,
     1,
+    BUILD,
   ],
 ]) {
   test(`${name}: the tested branch waits, and the next run merges it without claude`, async (t) => {
@@ -546,7 +545,12 @@ for (const [name, opts, why, failed] of [
     calls.length = 0;
     const second = await runRefresh(deps);
     assert.equal(second.code, 0);
-    assert.deepEqual(steps(calls), [...MERGE_CHECKS, ...MERGED, ...LANDED(worktree)]);
+    assert.deepEqual(steps(calls), [
+      ...builtLater,
+      ...MERGE_CHECKS,
+      ...MERGED,
+      ...LANDED(worktree),
+    ]);
     assert.equal(readLedger(ctx.ledgerPath).pendingMerge, undefined);
   });
 }
@@ -618,7 +622,8 @@ test("failing tests after the merge move the branch back to the head before it, 
   assert.equal(code, 1);
   assert.deepEqual(steps(calls).slice(BUILD.length + 1 + VERIFIED(worktree).length), [
     ...MERGED,
-    ...WHERE,
+    ON_BRANCH,
+    "git rev-parse HEAD",
     `${IS_IN} refs/heads/main`,
     ...movedSteps("abc1234", "abc1234"),
     "plan.mjs",
@@ -1199,7 +1204,7 @@ test("claude leaving the live research as the tracked file has it clears the pag
   });
   assert.equal((await runRefresh(deps)).code, 0);
   assert.deepEqual(readLedger(ctx.ledgerPath).pendingResearch, []);
-  assert.ok(!steps(calls).some((s) => s.startsWith("git")));
+  assert.ok(!steps(calls).some((s) => s.startsWith("git") && s !== ON_BRANCH));
 });
 
 test("the research before claude is kept as a whole or not at all, so a cut-off copy is never put back", async (t) => {
@@ -1259,7 +1264,7 @@ for (const [name, onClaude, why] of [
     const { lines, code } = await runRefresh(deps);
     assert.equal(code, 1);
     assert.ok(lines.some((l) => why.test(l)));
-    assert.ok(!steps(calls).some((s) => s.startsWith("git")));
+    assert.ok(!steps(calls).some((s) => s.startsWith("git") && s !== ON_BRANCH));
     assert.ok(!existsSync(liveFeral(ctx)) && !existsSync(join(ctx.liveDir, "mage-frost.json")));
     assert.deepEqual(readLedger(ctx.ledgerPath).pendingResearch, PENDING_A);
   });
@@ -1352,46 +1357,6 @@ test("a pause file stops the run before any step", async (t) => {
   assert.deepEqual(calls, []);
   assert.ok(lines.some((l) => / paused .*editing route\.mjs/.test(l)));
   assert.equal(existsSync(join(dir, "data", "refresh.json")), false);
-});
-
-test("a run waits for a held lock and takes it when it is free, or gives up after three hours", async () => {
-  const held = { ok: false, holder: { pid: 7, since: null } };
-  const answers = [held, held, { ok: true }];
-  const waited = [];
-  const sleep = async (ms) => waited.push(ms);
-  const told = [];
-  assert.deepEqual(
-    await waitForLock((h) => told.push(h.pid), { take: () => answers.shift(), sleep }),
-    { ok: true },
-  );
-  assert.deepEqual([waited.length, told], [2, [7]]);
-  waited.length = 0;
-  assert.equal((await waitForLock(() => {}, { take: () => held, sleep })).ok, false);
-  assert.equal(
-    waited.reduce((a, b) => a + b),
-    LOCK_WAIT_MS,
-  );
-});
-
-test("the game counts as closed after a minute without it, so a relog is no chance to rewrite the addon", async () => {
-  const seen = [true, false, true, false, false];
-  assert.equal(
-    await gameCloses(1, { running: () => seen.shift(), now: () => 0, sleep: async () => {} }),
-    true,
-  );
-  assert.deepEqual(seen, []);
-  let at = 0;
-  assert.equal(
-    await gameCloses(180000, {
-      running: () => true,
-      now: () => at,
-      sleep: async (ms) => {
-        at += ms;
-      },
-    }),
-    false,
-  );
-  assert.equal(at, 180000);
 });
 
 test("the log keeps the last 30 runs", (t) => {

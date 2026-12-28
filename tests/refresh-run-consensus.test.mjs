@@ -62,7 +62,13 @@ const steps = (calls) =>
   );
 const STATUS = "git status --porcelain -- data/overrides data/spell-supersede.json";
 const CONSENSUS = ["consensus.mjs", "forever.mjs", STATUS];
-const BUILD = ["vendor.mjs", "route.mjs", "plan.mjs", "route.mjs"];
+const BUILD = [
+  "vendor.mjs",
+  "route.mjs",
+  "plan.mjs",
+  "route.mjs",
+  "git symbolic-ref --short -q HEAD",
+];
 const COMMITTED = (dir, message, paths, files) => {
   const branch = "refresh/2026-12-04-outputs";
   const worktree = `${dir.replaceAll("\\", "/")}-refresh-2026-12-04-outputs`;

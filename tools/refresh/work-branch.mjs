@@ -18,7 +18,10 @@ export function workBranchWatch({ workBranch, headBranch, headCommit, fail, note
   const whyMoved = async (sha) => {
     const off = await whyOffWork();
     if (off) return off;
-    return (await headCommit()) === sha ? null : `${workBranch} here has another commit now`;
+    const isSame = (await headCommit()) === sha;
+    // Invariant: the branch is read again after the commit, else a switch between the two reads
+    // to a branch at the same commit goes unseen.
+    return (await whyOffWork()) ?? (isSame ? null : `${workBranch} here has another commit now`);
   };
   const noteAgain = () => {
     isNoted = false;
