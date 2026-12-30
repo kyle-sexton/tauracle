@@ -335,9 +335,9 @@ local function dropItemMacros(input)
   end
 end
 
-local function promises(input, result)
-  local text = Layout.PreviewText(result, input.spec)
-  local barOf = function(slot) return math.floor((slot - 1) / 12) end
+local function barOf(slot) return math.floor((slot - 1) / 12) end
+
+local function checkBarsKept(input, result)
   for _, slot in ipairs(result.slots) do
     local a = input.actions[slot]
     if a then
@@ -349,31 +349,50 @@ local function promises(input, result)
       if not kept then return a.name .. " leaves the bar of slot " .. slot end
     end
   end
+  return nil
+end
+
+local function checkAddedItem(input, result, c)
+  local from, to = c.from, c.to
+  if not (not from and to and (to.kind == "item" or to.kind == "summonmount") and result.state.added[c.slot]) then
+    return nil
+  end
+  if c.slot < 25 or c.slot > 72 then return to.name .. " placed off the side bars at slot " .. c.slot end
+  for slot = 1, 120 do
+    local a = input.actions[slot]
+    if a and Layout.Identity(a) == Layout.Identity(to) then return to.name .. " placed again beside slot " .. slot end
+  end
+  return nil
+end
+
+local function checkChange(input, result, c)
+  local from, to = c.from, c.to
+  local role = from and from.kind == "spell" and isRole(input.class, input.spec, from.name)
+  local needed = to
+    and (
+      (to.kind == "spell" and isRole(input.class, input.spec, to.name))
+      or (to.kind == "macro" and string.sub(to.name, 1, 5) == "TAUR_")
+    )
+  if from and not role and not needed then return from.name .. " leaves slot " .. c.slot .. " for no role spell" end
+  local addedErr = checkAddedItem(input, result, c)
+  if addedErr then return addedErr end
+  local dest = result.moved[c.slot]
+  if from and dest then
+    if barOf(dest) ~= barOf(c.slot) then return from.name .. " said to move to another bar from slot " .. c.slot end
+    if Layout.Identity(result.proposed[dest]) ~= Layout.Identity(from) then
+      return from.name .. " said to move to " .. dest
+    end
+  end
+  return nil
+end
+
+local function promises(input, result)
+  local text = Layout.PreviewText(result, input.spec)
+  local keptErr = checkBarsKept(input, result)
+  if keptErr then return keptErr end
   for _, c in ipairs(result.changes) do
-    local from, to = c.from, c.to
-    local role = from and from.kind == "spell" and isRole(input.class, input.spec, from.name)
-    local needed = to
-      and (
-        (to.kind == "spell" and isRole(input.class, input.spec, to.name))
-        or (to.kind == "macro" and string.sub(to.name, 1, 5) == "TAUR_")
-      )
-    if from and not role and not needed then return from.name .. " leaves slot " .. c.slot .. " for no role spell" end
-    if not from and to and (to.kind == "item" or to.kind == "summonmount") and result.state.added[c.slot] then
-      if c.slot < 25 or c.slot > 72 then return to.name .. " placed off the side bars at slot " .. c.slot end
-      for slot = 1, 120 do
-        local a = input.actions[slot]
-        if a and Layout.Identity(a) == Layout.Identity(to) then
-          return to.name .. " placed again beside slot " .. slot
-        end
-      end
-    end
-    local dest = result.moved[c.slot]
-    if from and dest then
-      if barOf(dest) ~= barOf(c.slot) then return from.name .. " said to move to another bar from slot " .. c.slot end
-      if Layout.Identity(result.proposed[dest]) ~= Layout.Identity(from) then
-        return from.name .. " said to move to " .. dest
-      end
-    end
+    local err = checkChange(input, result, c)
+    if err then return err end
   end
   if shown(result, text) ~= "shown" then return shown(result, text) end
   local status = check(input, result)

@@ -138,16 +138,16 @@ local function held(step, e, st, ctx, zone)
   return back
 end
 
+local function guideInReach(guide, ctx, far, current)
+  if guide.from <= ctx.level then return true end
+  return guide.from <= ctx.level + ns.RoutePort.REALIGN_RED
+    and (far or (current and current.guide == guide.name) or rankOf(guide, ctx.uiMapId) <= 1)
+end
+
 local function openSteps(guides, ctx, st, hoisted, far, current)
   local open, busy, waiting = {}, {}, {}
   for _, guide in ipairs(guides) do
-    if
-      guide.from <= ctx.level
-      or (
-        guide.from <= ctx.level + ns.RoutePort.REALIGN_RED
-        and (far or (current and current.guide == guide.name) or rankOf(guide, ctx.uiMapId) <= 1)
-      )
-    then
+    if guideInReach(guide, ctx, far, current) then
       for _, step in ipairs(guide.steps) do
         local e = ns.RoutePort.Open(step, ctx, st, ctx.level)
         if e and held(step, e, st, ctx, placeOf(step, guide)) then
@@ -198,13 +198,26 @@ local function waits(o, guides, busy, st, here, level)
   return false
 end
 
-local function followUps(guides, ctx, st, byZone, busy, waiting)
-  local home, tag = {}, nil
+local function collectHome(byZone)
+  local home = {}
   for zone, z in pairs(byZone) do
     for _, o in ipairs(z) do
       home[o.element.questId or 0] = zone
     end
   end
+  return home
+end
+
+local function recordFollowUps(found, byZone, home)
+  for _, o in ipairs(found) do
+    local z = byZone[o.zone]
+    z.opens = z.opens or {}
+    z.opens[#z.opens + 1], home[o.element.questId] = o, o.zone
+  end
+end
+
+local function followUps(guides, ctx, st, byZone, busy, waiting)
+  local home, tag = collectHome(byZone), nil
   local told = setmetatable({
     Done = function(_, q)
       if st:Done(q) then return true end
@@ -231,11 +244,7 @@ local function followUps(guides, ctx, st, byZone, busy, waiting)
         end
       end
     end
-    for _, o in ipairs(found) do
-      local z = byZone[o.zone]
-      z.opens = z.opens or {}
-      z.opens[#z.opens + 1], home[o.element.questId] = o, o.zone
-    end
+    recordFollowUps(found, byZone, home)
     if #found == 0 then return end
   end
 end
@@ -272,7 +281,7 @@ local function nearlyThere(level, st)
   return st.Xp ~= nil and st.CampNear ~= nil and not longGrind(level, st) and st:CampNear()
 end
 
-local function nextZone(list, here, ctx, st, far, opens)
+local function priorityZone(list, here)
   for _, z in ipairs(list) do
     if z.current then return z end
   end
@@ -288,6 +297,12 @@ local function nextZone(list, here, ctx, st, far, opens)
   for _, z in ipairs(list) do
     if z.rank == ABILITY or z.mount then return z end
   end
+  return nil
+end
+
+local function nextZone(list, here, ctx, st, far, opens)
+  local urgent = priorityZone(list, here)
+  if urgent then return urgent end
   local rate, at = grindRate(ctx.level), world(ctx.uiMapId, ctx.x, ctx.y)
   local due = false
   for _, z in ipairs(list) do
@@ -541,21 +556,29 @@ local function logKey()
   return table.concat(log, ",")
 end
 
-function RouteSource:StepsFor(ctx)
-  local d = data()
-  local guides = d and d.factions and d.factions[ctx.faction]
+local function factionGuides(d, faction)
+  local guides = d and d.factions and d.factions[faction]
   if not guides or #guides == 0 then return nil end
-  local st = ctx.state or live
-  local planned = ctx.state and ctx.level and ctx.uiMapId
-  if ctx.preview then
-    guides = copied(guides)
-    local lists = byBand(guides, ctx, st)
-    return planned and order(guides, ctx, st, lists).steps or joined({}, lists, {})
-  end
-  local before = cached.data == d and cached.faction == ctx.faction and cached or {}
-  local closed = before.step and not ns.RoutePort.Open(before.step, ctx, st, ctx.level)
-  if before.planned and not ctx.uiMapId and before.level == ctx.level and not closed then return before.steps end
-  local key = tostring(ctx.uiMapId)
+  return guides
+end
+
+local function previewSteps(guides, ctx, st, planned)
+  local copy = copied(guides)
+  local lists = byBand(copy, ctx, st)
+  return planned and order(copy, ctx, st, lists).steps or joined({}, lists, {})
+end
+
+local function previousCache(d, faction)
+  if cached.data == d and cached.faction == faction then return cached end
+  return {}
+end
+
+local function missingMapHit(before, ctx, closed)
+  return before.planned and not ctx.uiMapId and before.level == ctx.level and not closed
+end
+
+local function cacheKey(guides, ctx, st)
+  return tostring(ctx.uiMapId)
     .. "|"
     .. tostring(ctx.level)
     .. "|"
@@ -564,20 +587,24 @@ function RouteSource:StepsFor(ctx)
     .. begunAway(guides, ctx.uiMapId, ctx.level, st)
     .. "|"
     .. tostring(ctx.level ~= nil and longGrind(ctx.level, st))
-  local log = before.stay and logKey()
-  local same = before.key == key and (not before.stay or before.log == log)
-  if same and not closed then return before.steps end
-  log = log or logKey()
-  local lists = same and before.lists or byBand(guides, ctx, st)
-  local result = { first = {}, steps = joined({}, lists, {}) }
-  if planned then
-    local lead = not before.planned and savedLead(lists, ctx.lead)
-      or (ctx.led == nil or ctx.led == "Aggregate") and (before.step or before.trip)
-      or nil
-    result = checked(st, before.first, function(s) return order(guides, ctx, s, lists, lead) end)
-    if not result then return meanwhile(before, lists, ctx, st) end
-  end
-  cached = {
+end
+
+local function sameCache(before, key, log) return before.key == key and (not before.stay or before.log == log) end
+
+local function chooseLead(before, lists, ctx)
+  local saved = not before.planned and savedLead(lists, ctx.lead)
+  if saved then return saved end
+  if ctx.led == nil or ctx.led == "Aggregate" then return before.step or before.trip end
+  return nil
+end
+
+local function planSteps(guides, ctx, st, before, lists)
+  local lead = chooseLead(before, lists, ctx)
+  return checked(st, before.first, function(s) return order(guides, ctx, s, lists, lead) end)
+end
+
+local function buildCache(d, ctx, planned, key, lists, result, log)
+  return {
     data = d,
     faction = ctx.faction,
     level = ctx.level,
@@ -591,6 +618,30 @@ function RouteSource:StepsFor(ctx)
     stay = result.stay,
     log = log,
   }
+end
+
+function RouteSource:StepsFor(ctx)
+  local d = data()
+  local guides = factionGuides(d, ctx.faction)
+  if not guides then return nil end
+  local st = ctx.state or live
+  local planned = ctx.state and ctx.level and ctx.uiMapId
+  if ctx.preview then return previewSteps(guides, ctx, st, planned) end
+  local before = previousCache(d, ctx.faction)
+  local closed = before.step and not ns.RoutePort.Open(before.step, ctx, st, ctx.level)
+  if missingMapHit(before, ctx, closed) then return before.steps end
+  local key = cacheKey(guides, ctx, st)
+  local log = before.stay and logKey()
+  local same = sameCache(before, key, log)
+  if same and not closed then return before.steps end
+  log = log or logKey()
+  local lists = same and before.lists or byBand(guides, ctx, st)
+  local result = { first = {}, steps = joined({}, lists, {}) }
+  if planned then
+    result = planSteps(guides, ctx, st, before, lists)
+    if not result then return meanwhile(before, lists, ctx, st) end
+  end
+  cached = buildCache(d, ctx, planned, key, lists, result, log)
   return cached.steps
 end
 

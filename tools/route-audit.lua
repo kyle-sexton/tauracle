@@ -320,10 +320,9 @@ local function walksNear(path, gpts)
   return best
 end
 
-local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
+local function collectGuidePoints(step)
   local own = Port.MapPoint(step.point, api.MapPosFromWorld)
-  local gpts = {}
-  local all = { step.point }
+  local gpts, all = {}, { step.point }
   for _, p in ipairs(step.points or {}) do
     all[#all + 1] = p
   end
@@ -331,6 +330,339 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
     local mp = Port.MapPoint(p, api.MapPosFromWorld)
     if mp then gpts[#gpts + 1] = { uiMapId = mp.uiMapId, x = mp.x, y = mp.y, world = worldOf(mp) } end
   end
+  return own, gpts
+end
+
+local function stepTargets(step)
+  local targets = {}
+  for _, e in ipairs(step.elements) do
+    if e.kind == "target" and e.name then targets[#targets + 1] = string.lower(e.name) end
+  end
+  return targets
+end
+
+local function isTargeted(targets, name)
+  name = string.lower(name or "")
+  for _, t in ipairs(targets) do
+    if name == t or string.sub(name, 1, #t + 1) == t .. " " or string.sub(t, 1, #name + 1) == name .. " " then
+      return true
+    end
+  end
+  return false
+end
+
+local function anyApplies(filter, ctxs)
+  if not filter then return true end
+  for _, c in ipairs(ctxs) do
+    if Filter.Applies(filter, c) then return true end
+  end
+  return false
+end
+
+local function checkAcceptHeld(e, row, guide, step)
+  if not (e.kind == "accept" and holds and not Port.GroupOnly(step)) then return end
+  local top = tonumber(string.match(guide.name or "", "^%d+%-(%d+)"))
+  local a = top and holds:Assess(e.questId, top)
+  if a and a.held then flag("accept-held", row, { level = top, back = a.back, threat = a.text }) end
+end
+
+local function checkGiverElement(e, q, row, targets, guide, step)
+  local ids = (e.kind == "accept" and q.starters or q.finishers) or {}
+  local found, named, spots = 0, 0, 0
+  for _, id in ipairs(ids) do
+    local n = npcInfo(id)
+    if n then
+      found = found + 1
+      if isTargeted(targets, n.name) then named = named + 1 end
+      spots = spots + #(n.points or {}) + #(n.paths or {})
+    end
+  end
+  if #targets > 0 and found > 0 and named == 0 then flag("npc-not-giver", row, { target = targets[1] }) end
+  if spots == 0 and #ids > 0 then flag("no-data-spot", row) end
+  checkAcceptHeld(e, row, guide, step)
+end
+
+local function checkCompleteElement(e, q, row)
+  if not (e.item and e.objective) then return end
+  for j, o in ipairs(q.objectives or {}) do
+    if o.kind == "item" and o.id == e.item and j ~= e.objective then
+      flag("objective-index", row, { item = e.item, itemObjective = j })
+    end
+  end
+end
+
+local function auditQuestElement(e, base, guide, step, targets, quests, level)
+  stats.elements = stats.elements + 1
+  local row = {}
+  for k, v in pairs(base) do
+    row[k] = v
+  end
+  row.element, row.questId, row.objective = e.kind, e.questId, e.objective
+  local q = info(e.questId)
+  if not q then
+    flag("quest-missing", row)
+    return level
+  end
+  row.questName = q.name
+  local ql = tonumber(q.level)
+  level = level or (ql and ql > 0 and ql) or nil
+  local races = q.races or 0
+  if races ~= 0 and band(races, __knownRaces) == races and band(races, __factionRaces) == 0 then
+    flag("quest-other-faction", row, { races = races })
+  end
+  if e.kind == "accept" or e.kind == "turnin" then
+    checkGiverElement(e, q, row, targets, guide, step)
+  elseif e.kind == "complete" then
+    checkCompleteElement(e, q, row)
+  end
+  quests[#quests + 1] = { e = e, q = q, row = row }
+  if e.kind == "turnin" then
+    log.inLog[e.questId], log.complete[e.questId] = true, true
+  end
+  if e.kind == "complete" then log.inLog[e.questId] = true end
+  return level
+end
+
+local function collectQuests(step, base, guide, targets, ctxs)
+  log.done, log.inLog, log.complete, log.objDone = {}, {}, {}, {}
+  local quests, level = {}, nil
+  for _, e in ipairs(step.elements) do
+    if
+      e.questId
+      and (e.kind == "accept" or e.kind == "turnin" or e.kind == "complete")
+      and anyApplies(e.filter, ctxs)
+    then
+      level = auditQuestElement(e, base, guide, step, targets, quests, level)
+    end
+  end
+  for _, e in ipairs(step.elements) do
+    if e.kind == "accept" and e.questId then
+      log.inLog[e.questId], log.complete[e.questId] = nil, nil
+    end
+  end
+  return quests, level
+end
+
+local function objectiveItem(q, item)
+  for _, o in ipairs(q.objectives or {}) do
+    if o.kind == "item" and o.id == item then return true end
+  end
+  return false
+end
+
+local function giverHasSpot(e, q)
+  for _, id in ipairs((e.kind == "accept" and q.starters or q.finishers) or {}) do
+    local n = npcInfo(id)
+    if n and (#(n.points or {}) > 0 or #(n.paths or {}) > 0) then return true end
+  end
+  return #((e.kind == "accept" and q.starts or q.ends) or {}) > 0
+end
+
+local function objectiveHasSpot(e, q)
+  for i, o in ipairs(q.objectives or {}) do
+    if (not e.objective or e.objective == i) and #objectivePlaces(o) > 0 then return true end
+  end
+  for _, o in ipairs(q.extraObjectives or {}) do
+    if (not e.objective or e.objective == o.index) and #(o.points or {}) > 0 then return true end
+  end
+  return false
+end
+
+local function somewhere(e, q)
+  if e.kind ~= "complete" then return giverHasSpot(e, q) end
+  return objectiveHasSpot(e, q)
+end
+
+local function checkMissingArrow(step, ctx, approach, quests, gpts, first, aimA, aimG)
+  local listed, placed = false, false
+  for _, x in ipairs(quests) do
+    local wants = not (
+      (x.e.kind == "accept" and x.q.startItem)
+      or (x.e.kind == "complete" and x.e.item and not objectiveItem(x.q, x.e.item))
+    )
+    listed = listed or wants
+    placed = placed or (wants and somewhere(x.e, x.q))
+  end
+  local groupNoPoint = step.point == nil and Port.GroupOnly(step)
+  if listed and not aimA and not aimG and #gpts == 0 and not groupNoPoint then
+    local plan = approach and planFrom(step, ctx, approach)
+    if not plan then flag("no-arrow", first, { unplaced = not placed or nil }) end
+  end
+end
+
+local function buildJudgeRow(aim, at, first, extra)
+  local r = {
+    mode = aim.mode,
+    aimName = aim.name,
+    dataMap = aim.uiMapId,
+    dataX = aim.x,
+    dataY = aim.y,
+    dataWorld = aim.world,
+    nearMap = at and at.uiMapId,
+    nearX = at and at.x,
+    nearY = at and at.y,
+    nearWorld = at and at.world,
+  }
+  for k, v in pairs(extra or {}) do
+    r[k] = v
+  end
+  local qi = info(r.questId or first.questId)
+  local o = qi and qi.objectives and qi.objectives[r.onlyObjective or first.objective or 0]
+  if o then
+    r.objectiveKind, r.objectiveId = o.kind, o.id
+  end
+  return r
+end
+
+local function judgeAim(aim, limit, kind, extra, gpts, first)
+  if not aim or #gpts == 0 then return end
+  if not aim.world then
+    flag("unmeasured", first, { what = "aim", uiMapId = aim.uiMapId })
+    return
+  end
+  local d, at = nearestGuide(aim.world, gpts)
+  if d and extra and extra.patrol and aim.path then d = math.min(d, walksNear(aim.path, gpts) or d) end
+  local r = buildJudgeRow(aim, at, first, extra)
+  if not d then
+    flag(kind .. "-elsewhere", first, r)
+  elseif d > limit then
+    r.yards = round(d)
+    flag(kind, first, r)
+  end
+end
+
+local function collectNpcIds(quests, lead)
+  local npcIds = {}
+  for _, x in ipairs(quests) do
+    if x.e.kind == "accept" or x.e.kind == "turnin" then
+      for _, id in ipairs((x.e.kind == "accept" and x.q.starters or x.q.finishers) or {}) do
+        npcIds[#npcIds + 1] = id
+      end
+    end
+  end
+  if lead and lead.patrol and #npcIds == 0 then
+    for _, x in ipairs(quests) do
+      if x.e.kind == "complete" then
+        for i, o in ipairs(x.q.objectives or {}) do
+          if not x.e.objective or x.e.objective == i then
+            for _, id in ipairs(o.npcs or {}) do
+              npcIds[#npcIds + 1] = id
+            end
+          end
+        end
+      end
+    end
+  end
+  return npcIds
+end
+
+local function judgeSingleObjectives(step, ctx, own, quests, gpts, first)
+  if not own then return end
+  for _, x in ipairs(quests) do
+    local n = #(x.q.objectives or {})
+    if x.e.kind == "complete" and not x.e.objective and n >= 2 then
+      for i = 1, n do
+        log.objDone[x.e.questId] = {}
+        for j = 1, n do
+          if j ~= i then log.objDone[x.e.questId][j] = true end
+        end
+        local one = aimFrom(step, ctx, own, true)
+        log.objDone[x.e.questId] = nil
+        if one and one.mode == "spawn" then
+          judgeAim(one, LIMITS.objective, "objective-off", { onlyObjective = i, questId = x.e.questId }, gpts, first)
+        end
+      end
+    end
+  end
+end
+
+local function judgeStepAim(step, ctx, own, quests, gpts, first, aimA, aimG)
+  local lead = aimA or aimG
+  if not lead then return end
+  local npcIds = collectNpcIds(quests, lead)
+  if lead.patrol then
+    if aimG and aimG.mode ~= "trail" and aimG.mode ~= "sight" then
+      judgeAim(aimG, LIMITS.npc, "giver-off", { npcIds = npcIds, patrol = true }, gpts, first)
+    end
+  elseif NPC_MODES[lead.mode] then
+    judgeAim(aimA, LIMITS.npc, "giver-off", { npcIds = npcIds }, gpts, first)
+  elseif lead.mode == "spawn" then
+    judgeAim(aimG, LIMITS.objective, "objective-off", nil, gpts, first)
+    judgeSingleObjectives(step, ctx, own, quests, gpts, first)
+  end
+end
+
+local function checkCrossingFrom(step, ctx, where, own, target, first)
+  local plan = planFrom(step, ctx, where)
+  if not (plan and (plan.kind == "crossing" or plan.kind == "dock")) then return end
+  local tw = (target and target.world) or (own and worldOf(own))
+  local d = yards(worldOf(where), tw)
+  if d and d < LIMITS.crossing then
+    flag("false-crossing", first, {
+      yards = round(d),
+      plan = plan.text,
+      from = where == own and "guide" or "approach",
+      aimName = target and target.name,
+      dataMap = target and target.uiMapId,
+      dataX = target and target.x,
+      dataY = target and target.y,
+    })
+  end
+end
+
+local function checkCrossings(step, ctx, approach, own, aimA, aimG, first)
+  if approach then checkCrossingFrom(step, ctx, approach, own, aimA, first) end
+  if own then checkCrossingFrom(step, ctx, own, own, aimG, first) end
+end
+
+local function sourcedBy(o, name)
+  for _, id in ipairs(o.npcs or {}) do
+    local n = npcInfo(id)
+    if n and n.name == name then return true end
+  end
+  for _, rows in ipairs({ o.objects or {}, o.mobs or {} }) do
+    for _, row in ipairs(rows) do
+      if row.name == name then return true end
+    end
+  end
+  return false
+end
+
+local function checkSeedObjective(x, i, o, spotsOn, stepTarget)
+  local match = x.e.item and (o.kind == "item" and o.id == x.e.item and (not stepTarget or sourcedBy(o, stepTarget)))
+    or (not x.e.item and (not x.e.objective or x.e.objective == i))
+  if not match then return end
+  local spot, origin = spotsOn:Best(x.e.questId, i)
+  if not (spot and origin == "seed" and spot.x) then return end
+  local places = objectivePlaces(o)
+  local best
+  for _, p in ipairs(places) do
+    local d = yards(spot, worldOf(p))
+    if d and (not best or d < best) then best = d end
+  end
+  if #places > 0 and (not best or best > LIMITS.objective) then
+    flag("seed-spot-off", x.row, { onlyObjective = i, objectiveName = o.name, yards = round(best), sub = spot.sub })
+  end
+end
+
+local function checkSeedSpots(step, quests)
+  local spotsOn = ns.QuestSpots
+  if not spotsOn then return end
+  local stepTarget
+  for _, t in ipairs(step.elements) do
+    if not stepTarget and t.kind == "target" and t.name then stepTarget = t.name end
+  end
+  for _, x in ipairs(quests) do
+    if x.e.kind == "complete" then
+      for i, o in ipairs(x.q.objectives or {}) do
+        checkSeedObjective(x, i, o, spotsOn, stepTarget)
+      end
+    end
+  end
+end
+
+local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
+  local own, gpts = collectGuidePoints(step)
   local base = {
     source = source,
     guide = guide.name,
@@ -348,91 +680,11 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
     guideX = own and own.x,
     guideY = own and own.y,
   }
-  local quests, targets = {}, {}
-  for _, e in ipairs(step.elements) do
-    if e.kind == "target" and e.name then targets[#targets + 1] = string.lower(e.name) end
-  end
-  local function targeted(name)
-    name = string.lower(name or "")
-    for _, t in ipairs(targets) do
-      if name == t or string.sub(name, 1, #t + 1) == t .. " " or string.sub(t, 1, #name + 1) == name .. " " then
-        return true
-      end
-    end
-    return false
-  end
+  local targets = stepTargets(step)
   for _, g in ipairs(gpts) do
     if not g.world then flag("unmeasured", base, { what = "guide point", uiMapId = g.uiMapId }) end
   end
-  log.done, log.inLog, log.complete, log.objDone = {}, {}, {}, {}
-  local level
-  local function anyApplies(filter)
-    if not filter then return true end
-    for _, c in ipairs(ctxs) do
-      if Filter.Applies(filter, c) then return true end
-    end
-    return false
-  end
-  for _, e in ipairs(step.elements) do
-    if e.questId and (e.kind == "accept" or e.kind == "turnin" or e.kind == "complete") and anyApplies(e.filter) then
-      stats.elements = stats.elements + 1
-      local row = {}
-      for k, v in pairs(base) do
-        row[k] = v
-      end
-      row.element, row.questId, row.objective = e.kind, e.questId, e.objective
-      local q = info(e.questId)
-      if not q then
-        flag("quest-missing", row)
-      else
-        row.questName = q.name
-        level = level or (tonumber(q.level) and tonumber(q.level) > 0 and tonumber(q.level)) or nil
-        local races = q.races or 0
-        if races ~= 0 and band(races, __knownRaces) == races and band(races, __factionRaces) == 0 then
-          flag("quest-other-faction", row, { races = races })
-        end
-        if e.kind == "accept" or e.kind == "turnin" then
-          local ids = (e.kind == "accept" and q.starters or q.finishers) or {}
-          local found, named = 0, 0
-          for _, id in ipairs(ids) do
-            local n = npcInfo(id)
-            if n then
-              found = found + 1
-              if targeted(n.name) then named = named + 1 end
-            end
-          end
-          if #targets > 0 and found > 0 and named == 0 then flag("npc-not-giver", row, { target = targets[1] }) end
-          local spots = 0
-          for _, id in ipairs(ids) do
-            local n = npcInfo(id)
-            spots = spots + #(n and n.points or {}) + #(n and n.paths or {})
-          end
-          if spots == 0 and #ids > 0 then flag("no-data-spot", row) end
-          if e.kind == "accept" and holds and not Port.GroupOnly(step) then
-            local top = tonumber(string.match(guide.name or "", "^%d+%-(%d+)"))
-            local a = top and holds:Assess(e.questId, top)
-            if a and a.held then flag("accept-held", row, { level = top, back = a.back, threat = a.text }) end
-          end
-        elseif e.kind == "complete" and e.item and e.objective then
-          for j, o in ipairs(q.objectives or {}) do
-            if o.kind == "item" and o.id == e.item and j ~= e.objective then
-              flag("objective-index", row, { item = e.item, itemObjective = j })
-            end
-          end
-        end
-        quests[#quests + 1] = { e = e, q = q, row = row }
-        if e.kind == "turnin" then
-          log.inLog[e.questId], log.complete[e.questId] = true, true
-        end
-        if e.kind == "complete" then log.inLog[e.questId] = true end
-      end
-    end
-  end
-  for _, e in ipairs(step.elements) do
-    if e.kind == "accept" and e.questId then
-      log.inLog[e.questId], log.complete[e.questId] = nil, nil
-    end
-  end
+  local quests, level = collectQuests(step, base, guide, targets, ctxs)
   if #quests == 0 then return end
   stats.aimed = stats.aimed + 1
   log.level = math.max(1, level or tonumber(string.match(guide.name or "", "^(%d+)")) or 1)
@@ -446,193 +698,10 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
     flag("aim-error", first, { error = (aimA and aimA.error) or aimG.error })
     return
   end
-  local listed, placed = false, false
-  local function objectiveItem(q, item)
-    for _, o in ipairs(q.objectives or {}) do
-      if o.kind == "item" and o.id == item then return true end
-    end
-    return false
-  end
-  local function somewhere(e, q)
-    if e.kind ~= "complete" then
-      for _, id in ipairs((e.kind == "accept" and q.starters or q.finishers) or {}) do
-        local n = npcInfo(id)
-        if n and (#(n.points or {}) > 0 or #(n.paths or {}) > 0) then return true end
-      end
-      return #((e.kind == "accept" and q.starts or q.ends) or {}) > 0
-    end
-    for i, o in ipairs(q.objectives or {}) do
-      if (not e.objective or e.objective == i) and #objectivePlaces(o) > 0 then return true end
-    end
-    for _, o in ipairs(q.extraObjectives or {}) do
-      if (not e.objective or e.objective == o.index) and #(o.points or {}) > 0 then return true end
-    end
-    return false
-  end
-  for _, x in ipairs(quests) do
-    local wants = not (
-      (x.e.kind == "accept" and x.q.startItem)
-      or (x.e.kind == "complete" and x.e.item and not objectiveItem(x.q, x.e.item))
-    )
-    listed = listed or wants
-    placed = placed or (wants and somewhere(x.e, x.q))
-  end
-  local groupNoPoint = step.point == nil and Port.GroupOnly(step)
-  if listed and not aimA and not aimG and #gpts == 0 and not groupNoPoint then
-    local plan = approach and planFrom(step, ctx, approach)
-    if not plan then flag("no-arrow", first, { unplaced = not placed or nil }) end
-  end
-  local function judge(aim, limit, kind, extra)
-    if not aim or #gpts == 0 then return end
-    if not aim.world then
-      flag("unmeasured", first, { what = "aim", uiMapId = aim.uiMapId })
-      return
-    end
-    local d, at = nearestGuide(aim.world, gpts)
-    if d and extra and extra.patrol and aim.path then d = math.min(d, walksNear(aim.path, gpts) or d) end
-    local r = {
-      mode = aim.mode,
-      aimName = aim.name,
-      dataMap = aim.uiMapId,
-      dataX = aim.x,
-      dataY = aim.y,
-      dataWorld = aim.world,
-      nearMap = at and at.uiMapId,
-      nearX = at and at.x,
-      nearY = at and at.y,
-      nearWorld = at and at.world,
-    }
-    for k, v in pairs(extra or {}) do
-      r[k] = v
-    end
-    local qi = info(r.questId or first.questId)
-    local o = qi and qi.objectives and qi.objectives[r.onlyObjective or first.objective or 0]
-    if o then
-      r.objectiveKind, r.objectiveId = o.kind, o.id
-    end
-    if not d then
-      flag(kind .. "-elsewhere", first, r)
-    elseif d > limit then
-      r.yards = round(d)
-      flag(kind, first, r)
-    end
-  end
-  local npcIds = {}
-  for _, x in ipairs(quests) do
-    if x.e.kind == "accept" or x.e.kind == "turnin" then
-      for _, id in ipairs((x.e.kind == "accept" and x.q.starters or x.q.finishers) or {}) do
-        npcIds[#npcIds + 1] = id
-      end
-    end
-  end
-  local lead = aimA or aimG
-  if lead and lead.patrol and #npcIds == 0 then
-    for _, x in ipairs(quests) do
-      if x.e.kind == "complete" then
-        for i, o in ipairs(x.q.objectives or {}) do
-          if not x.e.objective or x.e.objective == i then
-            for _, id in ipairs(o.npcs or {}) do
-              npcIds[#npcIds + 1] = id
-            end
-          end
-        end
-      end
-    end
-  end
-  if lead and lead.patrol then
-    if aimG and aimG.mode ~= "trail" and aimG.mode ~= "sight" then
-      judge(aimG, LIMITS.npc, "giver-off", { npcIds = npcIds, patrol = true })
-    end
-  elseif lead and NPC_MODES[lead.mode] then
-    judge(aimA, LIMITS.npc, "giver-off", { npcIds = npcIds })
-  elseif lead and lead.mode == "spawn" then
-    judge(aimG, LIMITS.objective, "objective-off")
-    if own then
-      for _, x in ipairs(quests) do
-        local n = #(x.q.objectives or {})
-        if x.e.kind == "complete" and not x.e.objective and n >= 2 then
-          for i = 1, n do
-            log.objDone[x.e.questId] = {}
-            for j = 1, n do
-              if j ~= i then log.objDone[x.e.questId][j] = true end
-            end
-            local one = aimFrom(step, ctx, own, true)
-            log.objDone[x.e.questId] = nil
-            if one and one.mode == "spawn" then
-              judge(one, LIMITS.objective, "objective-off", { onlyObjective = i, questId = x.e.questId })
-            end
-          end
-        end
-      end
-    end
-  end
-  for _, where in ipairs({ approach or false, own or false }) do
-    if where then
-      local plan = planFrom(step, ctx, where)
-      if plan and (plan.kind == "crossing" or plan.kind == "dock") then
-        local target = (where == own and aimG or aimA)
-        local tw = (target and target.world) or (own and worldOf(own))
-        local from = worldOf(where)
-        local d = yards(from, tw)
-        if d and d < LIMITS.crossing then
-          flag("false-crossing", first, {
-            yards = round(d),
-            plan = plan.text,
-            from = where == own and "guide" or "approach",
-            aimName = target and target.name,
-            dataMap = target and target.uiMapId,
-            dataX = target and target.x,
-            dataY = target and target.y,
-          })
-        end
-      end
-    end
-  end
-  local spotsOn = ns.QuestSpots
-  local stepTarget
-  for _, t in ipairs(step.elements) do
-    if not stepTarget and t.kind == "target" and t.name then stepTarget = t.name end
-  end
-  local function sourcedBy(o, name)
-    for _, id in ipairs(o.npcs or {}) do
-      local n = npcInfo(id)
-      if n and n.name == name then return true end
-    end
-    for _, rows in ipairs({ o.objects or {}, o.mobs or {} }) do
-      for _, row in ipairs(rows) do
-        if row.name == name then return true end
-      end
-    end
-    return false
-  end
-  local function seeded(e, i, o)
-    if e.item then return o.kind == "item" and o.id == e.item and (not stepTarget or sourcedBy(o, stepTarget)) end
-    return not e.objective or e.objective == i
-  end
-  for _, x in ipairs(quests) do
-    if spotsOn and x.e.kind == "complete" then
-      for i, o in ipairs(x.q.objectives or {}) do
-        if seeded(x.e, i, o) then
-          local spot, origin = spotsOn:Best(x.e.questId, i)
-          if spot and origin == "seed" and spot.x then
-            local places = objectivePlaces(o)
-            local best
-            for _, p in ipairs(places) do
-              local d = yards(spot, worldOf(p))
-              if d and (not best or d < best) then best = d end
-            end
-            if #places > 0 and (not best or best > LIMITS.objective) then
-              flag(
-                "seed-spot-off",
-                x.row,
-                { onlyObjective = i, objectiveName = o.name, yards = round(best), sub = spot.sub }
-              )
-            end
-          end
-        end
-      end
-    end
-  end
+  checkMissingArrow(step, ctx, approach, quests, gpts, first, aimA, aimG)
+  judgeStepAim(step, ctx, own, quests, gpts, first, aimA, aimG)
+  checkCrossings(step, ctx, approach, own, aimA, aimG, first)
+  checkSeedSpots(step, quests)
 end
 
 local function completesWith(step, ctx)

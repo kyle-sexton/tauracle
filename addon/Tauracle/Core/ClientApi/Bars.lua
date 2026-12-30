@@ -2,6 +2,23 @@ local _, ns = ...
 local ClientApi = ns.ClientApi
 local plain = ClientApi.plain
 
+local function isTopActiveSpell(book, slot, bank, spellKind, lowRank)
+  return plain(book.GetSpellBookItemType(slot, bank)) == spellKind
+    and plain(book.IsSpellBookItemPassive(slot, bank)) ~= true
+    and not (lowRank and plain(lowRank(slot, bank)) == true)
+end
+
+local function recordSpell(out, indexOfLowerRank, info)
+  local name, id = info and plain(info.name), info and plain(info.spellID)
+  if not (name and id) then return end
+  if indexOfLowerRank[name] then
+    out[indexOfLowerRank[name]].id = id
+  else
+    out[#out + 1] = { name = name, id = id }
+    indexOfLowerRank[name] = #out
+  end
+end
+
 function ClientApi.SpellbookTop()
   local book, out, indexOfLowerRank = C_SpellBook, {}, {}
   if not (book and book.GetNumSpellBookSkillLines and book.GetSpellBookItemInfo) then return out end
@@ -13,21 +30,8 @@ function ClientApi.SpellbookTop()
     if li and plain(li.offSpecID) == nil then
       local offset = plain(li.itemIndexOffset) or 0
       for slot = offset + 1, offset + (plain(li.numSpellBookItems) or 0) do
-        if
-          plain(book.GetSpellBookItemType(slot, bank)) == spellKind
-          and plain(book.IsSpellBookItemPassive(slot, bank)) ~= true
-          and not (lowRank and plain(lowRank(slot, bank)) == true)
-        then
-          local info = book.GetSpellBookItemInfo(slot, bank)
-          local name, id = info and plain(info.name), info and plain(info.spellID)
-          if name and id then
-            if indexOfLowerRank[name] then
-              out[indexOfLowerRank[name]].id = id
-            else
-              out[#out + 1] = { name = name, id = id }
-              indexOfLowerRank[name] = #out
-            end
-          end
+        if isTopActiveSpell(book, slot, bank, spellKind, lowRank) then
+          recordSpell(out, indexOfLowerRank, book.GetSpellBookItemInfo(slot, bank))
         end
       end
     end

@@ -75,77 +75,60 @@ local function modelOf(view)
   }
 end
 
-function RouteLine.Describe(step, view, look, waiting, note)
-  local model = modelOf(view)
-  model.number, model.label = step.variant ~= "inserted" and step.index or nil, step.label
-  local blocked, seenObjective, objectiveQuest, briefs, open, xpQuests, dangers = {}, {}, nil, {}, false, {}, {}
-  for _, e in ipairs(step.elements or {}) do
-    local status = look.status(e)
-    local held = status == "unfinished" and e.kind == "turnin"
-    open = open or status == "open" or held
-    if (status == "open" or held) and e.text then
-      if model.action then
-        model.more = model.more + 1
-      else
-        model.start = e.kind == "accept" and look.start and look.start(e.questId, step) or nil
-        model.action = model.start or string.gsub(e.text, " %(%d+ xp%)$", "")
-        if held and view.finish and view.finish[e.questId] then model.action = ns.RoutePort.FinishText(model.action) end
-      end
-      local back = e.kind == "accept" and e.questId and look.held and look.held(e.questId)
-      if back then
-        dangers[#dangers + 1] = string.format(
-          "Take %s now, do it %s",
-          look.name(e.questId) or "it",
-          type(back) == "number" and ("at level " .. back .. ": too dangerous before") or "only with help"
-        )
-      end
-      local key = e.questId or e
-      if not xpQuests[key] then
-        xpQuests[key] = true
-        local xp = (e.kind == "accept" or e.kind == "turnin") and e.questId and look.xp(e.questId)
-        xp = xp or tonumber(string.match(e.text, " %((%d+) xp%)$"))
-        if xp then model.xp = (model.xp or 0) + xp end
-      end
-    elseif status == "unavailable" then
-      blocked[#blocked + 1] = e
-    end
-    if status == "open" and e.kind == "complete" and e.item then
-      objectiveQuest = objectiveQuest or e.questId
-    elseif ((status == "open" and e.kind == "complete") or held) and e.questId then
-      local first, last = e.objective or 1, e.objective or look.objectives(e.questId)
-      for i = first, last do
-        local key = e.questId .. ":" .. i
-        local text, done, need = look.progress(e.questId, i)
-        if not seenObjective[key] and need and need > 0 and (done or 0) < need then
-          model.progress[#model.progress + 1] = RouteLine.Progress(text, done, need)
-          objectiveQuest = objectiveQuest or e.questId
-          local source = look.source and look.source(e.questId, i)
-          if source then model.sources[#model.sources + 1] = source.text end
-          briefs[#model.progress] = source and source.brief
-        end
-        seenObjective[key] = true
-      end
-    end
+local function addElementAction(model, step, view, look, e, held)
+  if model.action then
+    model.more = model.more + 1
+    return
   end
-  model.action = model.action
-    or (objectiveQuest and look.name(objectiveQuest))
-    or firstSentence(step.text)
-    or step.reason
-    or view.text
-  model.xp, model.zone = step.xp or model.xp, step.zone
-  if #model.progress == 1 then model.sourceBrief = briefs[1] or nil end
-  for _, p in ipairs(model.progress) do
-    model.brief[#model.brief + 1] = #model.progress > 1 and (string.match(p, "(%S+ %d+/%d+)$") or p) or p
+  model.start = e.kind == "accept" and look.start and look.start(e.questId, step) or nil
+  model.action = model.start or string.gsub(e.text, " %(%d+ xp%)$", "")
+  if held and view.finish and view.finish[e.questId] then model.action = ns.RoutePort.FinishText(model.action) end
+end
+
+local function addElementDanger(dangers, look, e)
+  local back = e.kind == "accept" and e.questId and look.held and look.held(e.questId)
+  if not back then return end
+  dangers[#dangers + 1] = string.format(
+    "Take %s now, do it %s",
+    look.name(e.questId) or "it",
+    type(back) == "number" and ("at level " .. back .. ": too dangerous before") or "only with help"
+  )
+end
+
+local function addElementXp(model, look, e, xpQuests)
+  local key = e.questId or e
+  if xpQuests[key] then return end
+  xpQuests[key] = true
+  local xp = (e.kind == "accept" or e.kind == "turnin") and e.questId and look.xp(e.questId)
+  xp = xp or tonumber(string.match(e.text, " %((%d+) xp%)$"))
+  if xp then model.xp = (model.xp or 0) + xp end
+end
+
+local function recordObjectiveProgress(model, look, questId, i, seenObjective, objectiveQuest, briefs)
+  local key = questId .. ":" .. i
+  local text, done, need = look.progress(questId, i)
+  if not seenObjective[key] and need and need > 0 and (done or 0) < need then
+    model.progress[#model.progress + 1] = RouteLine.Progress(text, done, need)
+    objectiveQuest = objectiveQuest or questId
+    local source = look.source and look.source(questId, i)
+    if source then model.sources[#model.sources + 1] = source.text end
+    briefs[#model.progress] = source and source.brief
   end
-  if step.reason and step.reason ~= model.action then model.why[1] = step.reason end
-  for _, line in ipairs(dangers) do
-    model.why[#model.why + 1] = line
+  seenObjective[key] = true
+  return objectiveQuest
+end
+
+local function describeProgress(model, look, e, status, held, seenObjective, objectiveQuest, briefs)
+  if status == "open" and e.kind == "complete" and e.item then return objectiveQuest or e.questId end
+  if not (((status == "open" and e.kind == "complete") or held) and e.questId) then return objectiveQuest end
+  local first, last = e.objective or 1, e.objective or look.objectives(e.questId)
+  for i = first, last do
+    objectiveQuest = recordObjectiveProgress(model, look, e.questId, i, seenObjective, objectiveQuest, briefs)
   end
-  model.why[#model.why + 1] = view.how
-  for _, line in ipairs(step.notes or {}) do
-    model.why[#model.why + 1] = line
-  end
-  model.reason = model.why[1]
+  return objectiveQuest
+end
+
+local function appendBlockedReasons(model, step, look, blocked, waiting)
   local seen = {}
   for _, list in ipairs({ blocked, waiting or {} }) do
     for _, e in ipairs(list) do
@@ -156,11 +139,62 @@ function RouteLine.Describe(step, view, look, waiting, note)
       end
     end
   end
+end
+
+local function appendReasons(model, step, view, look, dangers, blocked, waiting, open, note)
+  if step.reason and step.reason ~= model.action then model.why[1] = step.reason end
+  for _, line in ipairs(dangers) do
+    model.why[#model.why + 1] = line
+  end
+  model.why[#model.why + 1] = view.how
+  for _, line in ipairs(step.notes or {}) do
+    model.why[#model.why + 1] = line
+  end
+  model.reason = model.why[1]
+  appendBlockedReasons(model, step, look, blocked, waiting)
   if not open then model.reason = model.reason or model.why[1] end
   if note then
     model.why[#model.why + 1] = note
     model.reason = model.reason or note
   end
+end
+
+local function finalizeProgress(model, briefs)
+  if #model.progress == 1 then model.sourceBrief = briefs[1] or nil end
+  for _, p in ipairs(model.progress) do
+    model.brief[#model.brief + 1] = #model.progress > 1 and (string.match(p, "(%S+ %d+/%d+)$") or p) or p
+  end
+end
+
+local function fallbackAction(model, step, view, look, objectiveQuest)
+  return model.action
+    or (objectiveQuest and look.name(objectiveQuest))
+    or firstSentence(step.text)
+    or step.reason
+    or view.text
+end
+
+function RouteLine.Describe(step, view, look, waiting, note)
+  local model = modelOf(view)
+  model.number, model.label = step.variant ~= "inserted" and step.index or nil, step.label
+  local blocked, seenObjective, objectiveQuest, briefs, open, xpQuests, dangers = {}, {}, nil, {}, false, {}, {}
+  for _, e in ipairs(step.elements or {}) do
+    local status = look.status(e)
+    local held = status == "unfinished" and e.kind == "turnin"
+    open = open or status == "open" or held
+    if (status == "open" or held) and e.text then
+      addElementAction(model, step, view, look, e, held)
+      addElementDanger(dangers, look, e)
+      addElementXp(model, look, e, xpQuests)
+    elseif status == "unavailable" then
+      blocked[#blocked + 1] = e
+    end
+    objectiveQuest = describeProgress(model, look, e, status, held, seenObjective, objectiveQuest, briefs)
+  end
+  model.action = fallbackAction(model, step, view, look, objectiveQuest)
+  model.xp, model.zone = step.xp or model.xp, step.zone
+  finalizeProgress(model, briefs)
+  appendReasons(model, step, view, look, dangers, blocked, waiting, open, note)
   return model
 end
 
@@ -238,6 +272,20 @@ function RouteLine.Compact(model)
   return table.concat(lines, "\n")
 end
 
+local function appendWhy(lines, model)
+  for _, w in ipairs(model.why) do
+    if not string.find(model.full, w, 1, true) then lines[#lines + 1] = DIM .. w .. "|r" end
+  end
+end
+
+local function appendUpcoming(lines, upcoming)
+  if not (upcoming and #upcoming > 0) then return end
+  lines[#lines + 1] = GOLD .. "Next|r"
+  for _, m in ipairs(upcoming) do
+    lines[#lines + 1] = DIM .. RouteLine.Headline(m, true) .. "|r"
+  end
+end
+
 function RouteLine.Detail(model, upcoming)
   local where = model.where and ((model.aim and "guide point " or "") .. model.where)
   local lines = { model.full .. (where and (" (" .. where .. ")") or "") }
@@ -250,21 +298,14 @@ function RouteLine.Detail(model, upcoming)
   for _, s in ipairs(model.sources or {}) do
     lines[#lines + 1] = GOLD .. "Where:|r " .. s
   end
-  for _, w in ipairs(model.why) do
-    if not string.find(model.full, w, 1, true) then lines[#lines + 1] = DIM .. w .. "|r" end
-  end
+  appendWhy(lines, model)
   if model.nearby then lines[#lines + 1] = model.nearby end
   if model.later then lines[#lines + 1] = DIM .. model.later .. "|r" end
   if model.alsoFull then lines[#lines + 1] = DIM .. model.alsoFull .. "|r" end
   if model.mode then
     lines[#lines + 1] = DIM .. model.mode .. ": click it to change; Settings, Combat turns auto switching off.|r"
   end
-  if upcoming and #upcoming > 0 then
-    lines[#lines + 1] = GOLD .. "Next|r"
-    for _, m in ipairs(upcoming) do
-      lines[#lines + 1] = DIM .. RouteLine.Headline(m, true) .. "|r"
-    end
-  end
+  appendUpcoming(lines, upcoming)
   return table.concat(lines, "\n")
 end
 

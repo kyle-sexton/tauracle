@@ -41,6 +41,35 @@ local function lineSignature(lines)
   return table.concat(parts, "")
 end
 
+local function addBlockLines(block, lines, head)
+  for i = 2, #lines do
+    local at = head and block.at[lines[i][1]]
+    if at then
+      block.counts[at] = block.counts[at] + 1
+    else
+      block.lines[#block.lines + 1] = lines[i]
+      block.counts[#block.lines] = 1
+      if head then block.at[lines[i][1]] = #block.lines end
+    end
+  end
+end
+
+local function formatTooltipBlocks(blocks)
+  local out = {}
+  for b, block in ipairs(blocks) do
+    if b > 1 then out[#out + 1] = { " " } end
+    for i, line in ipairs(block.lines) do
+      local n = block.counts[i]
+      if i == 1 and block.repeats > 1 then
+        line = { line[1] .. " (" .. block.repeats .. ")", line[2], line[3], line[4] }
+      end
+      if n > 1 and not line[5] then line = { string.format("%s (%d spots)", line[1], n), line[2], line[3], line[4] } end
+      out[#out + 1] = line
+    end
+  end
+  return out
+end
+
 local function tooltipLines(group)
   local blocks, byHead, bySame = {}, {}, {}
   for _, pin in ipairs(group) do
@@ -57,30 +86,9 @@ local function tooltipLines(group)
       if head then byHead[head] = block end
       if same then bySame[same] = block end
     end
-    for i = 2, #lines do
-      local at = head and block.at[lines[i][1]]
-      if at then
-        block.counts[at] = block.counts[at] + 1
-      else
-        block.lines[#block.lines + 1] = lines[i]
-        block.counts[#block.lines] = 1
-        if head then block.at[lines[i][1]] = #block.lines end
-      end
-    end
+    addBlockLines(block, lines, head)
   end
-  local out = {}
-  for b, block in ipairs(blocks) do
-    if b > 1 then out[#out + 1] = { " " } end
-    for i, line in ipairs(block.lines) do
-      local n = block.counts[i]
-      if i == 1 and block.repeats > 1 then
-        line = { line[1] .. " (" .. block.repeats .. ")", line[2], line[3], line[4] }
-      end
-      if n > 1 and not line[5] then line = { string.format("%s (%d spots)", line[1], n), line[2], line[3], line[4] } end
-      out[#out + 1] = line
-    end
-  end
-  return out
+  return formatTooltipBlocks(blocks)
 end
 
 local hbdRenderer = { frames = {}, used = {}, minimap = {} }

@@ -153,6 +153,37 @@ local function first(lib, kind, id)
   return hints ~= nil and hints[id] == true
 end
 
+local function itemObjective(lib, o)
+  local droppers, objectDrops, vendors = itemSources(lib, o[1])
+  local points, elite = npcPoints(lib, droppers)
+  if #vendors > 0 then points = npcPoints(lib, vendors) end
+  local mobs = {}
+  for _, npcId in ipairs(droppers) do
+    mobs[#mobs + 1] = mobRecord(lib, npcId)
+  end
+  local objects = {}
+  for _, objectId in ipairs(objectDrops) do
+    local object = objectRecord(lib, objectId)
+    for _, p in ipairs(object.points) do
+      points[#points + 1] = p
+    end
+    objects[#objects + 1] = object
+    elite = false
+  end
+  return {
+    kind = "item",
+    id = o[1],
+    name = lib.Item.Get(o[1], "name"),
+    text = o[2],
+    points = points,
+    elite = elite,
+    npcs = droppers,
+    objects = #objects > 0 and objects or nil,
+    mobs = #mobs > 0 and mobs or nil,
+    vendors = #vendors > 0 and vendors or nil,
+  }
+end
+
 local function objectives(lib, id)
   local raw, out = lib.Quest.Get(id, "objectives") or {}, {}
   local counts = (lib.ObjectiveCounts and lib.ObjectiveCounts(id)) or {}
@@ -187,34 +218,7 @@ local function objectives(lib, id)
     })
   end
   for _, o in ipairs(raw[3] or {}) do
-    local droppers, objectDrops, vendors = itemSources(lib, o[1])
-    local points, elite = npcPoints(lib, droppers)
-    if #vendors > 0 then points = npcPoints(lib, vendors) end
-    local mobs = {}
-    for _, npcId in ipairs(droppers) do
-      mobs[#mobs + 1] = mobRecord(lib, npcId)
-    end
-    local objects = {}
-    for _, objectId in ipairs(objectDrops) do
-      local object = objectRecord(lib, objectId)
-      for _, p in ipairs(object.points) do
-        points[#points + 1] = p
-      end
-      objects[#objects + 1] = object
-      elite = false
-    end
-    add("item", {
-      kind = "item",
-      id = o[1],
-      name = lib.Item.Get(o[1], "name"),
-      text = o[2],
-      points = points,
-      elite = elite,
-      npcs = droppers,
-      objects = #objects > 0 and objects or nil,
-      mobs = #mobs > 0 and mobs or nil,
-      vendors = #vendors > 0 and vendors or nil,
-    })
+    add("item", itemObjective(lib, o))
   end
   if raw[4] then add(nil, { kind = "reputation", id = raw[4][1], points = {}, elite = false }) end
   for _, o in ipairs(raw[5] or {}) do
