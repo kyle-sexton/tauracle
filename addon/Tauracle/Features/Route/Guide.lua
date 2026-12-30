@@ -64,7 +64,7 @@ function Guide.WalkYards(crossings, from, fromZone, to, toZone, path)
   return total + distance(at, to)
 end
 
-function Guide.Voyage(input)
+local function buildVoyageNodes(input)
   local byName, nodes =
     {}, {
       { world = input.player, zone = input.zone, cost = 0 },
@@ -77,35 +77,30 @@ function Guide.Voyage(input)
   for _, m in ipairs(input.masters) do
     nodes[#nodes + 1] = { world = m.world, zone = m.zone, master = m }
   end
-  local function reach(node, other, seconds, by)
-    if not other.done and (not other.cost or node.cost + seconds < other.cost) then
-      other.cost, other.from, other.by = node.cost + seconds, node, by
-    end
+  return byName, nodes
+end
+
+local function relaxVoyageEdge(node, other, seconds, by)
+  if not other.done and (not other.cost or node.cost + seconds < other.cost) then
+    other.cost, other.from, other.by = node.cost + seconds, node, by
   end
-  while true do
-    local node
-    for _, n in ipairs(nodes) do
-      if n.cost and not n.done and (not node or n.cost < node.cost) then node = n end
-    end
-    if not node then return nil end
-    node.done = true
-    if node.target then break end
-    for _, name in ipairs(node.port and node.port.to or {}) do
-      if byName[name] then reach(node, byName[name], input.ride, "ride") end
-    end
-    for _, n in ipairs(nodes) do
-      if n ~= node and n.world.inst == node.world.inst then
-        if node.master and n.master then reach(node, n, input.fly(node.master, n.master), "fly") end
-        if node.by ~= "walk" and not n.done then reach(node, n, input.walk(node, n), "walk") end
-      end
-    end
+end
+
+local function nextVoyageNode(nodes)
+  local best
+  for _, n in ipairs(nodes) do
+    if n.cost and not n.done and (not best or n.cost < best.cost) then best = n end
   end
-  local legs, at = {}, nodes[2]
+  return best
+end
+
+local function summarizeVoyage(target)
+  local legs, at = {}, target
   while at.from do
     table.insert(legs, 1, at)
     at = at.from
   end
-  local out = { seconds = nodes[2].cost }
+  local out = { seconds = target.cost }
   for i, leg in ipairs(legs) do
     if leg.by == "ride" then
       out.dock, out.landing = out.dock or leg.from.port, out.landing or leg.port
@@ -117,6 +112,26 @@ function Guide.Voyage(input)
     end
   end
   return out
+end
+
+function Guide.Voyage(input)
+  local byName, nodes = buildVoyageNodes(input)
+  while true do
+    local node = nextVoyageNode(nodes)
+    if not node then return nil end
+    node.done = true
+    if node.target then break end
+    for _, name in ipairs(node.port and node.port.to or {}) do
+      if byName[name] then relaxVoyageEdge(node, byName[name], input.ride, "ride") end
+    end
+    for _, n in ipairs(nodes) do
+      if n ~= node and n.world.inst == node.world.inst then
+        if node.master and n.master then relaxVoyageEdge(node, n, input.fly(node.master, n.master), "fly") end
+        if node.by ~= "walk" and not n.done then relaxVoyageEdge(node, n, input.walk(node, n), "walk") end
+      end
+    end
+  end
+  return summarizeVoyage(nodes[2])
 end
 
 function Guide.Detour(player, via, step)
@@ -160,29 +175,34 @@ end
 
 local function plan(kind, arrow, text) return { kind = kind, arrow = arrow, text = text, key = key(kind, arrow) } end
 
+local function planFerry(player, target, ports)
+  if not (target and player and target.inst ~= player.inst) then return nil end
+  local ferry = Guide.Ferry(player, target, ports)
+  if not ferry then return nil end
+  return plan(
+    "dock",
+    worldArrow(ferry.from.world),
+    string.format("Take the %s at %s to %s", ferry.from.kind or "boat", ferry.from.name, ferry.to.name)
+  )
+end
+
+local function planCrossing(player, target, input)
+  if not (target and player and target.inst == player.inst) then return nil end
+  local path = Guide.Path(input.crossings, input.zone, input.targetZone, input.shut)
+  while path and path[1] and distance(player, path[1].crossing.world) <= Guide.CROSSED do
+    table.remove(path, 1)
+  end
+  if not (path and path[1]) then return nil end
+  local p = plan("crossing", worldArrow(path[1].crossing.world), Guide.Walk(path, input.zoneName))
+  p.into = input.zoneName and input.zoneName(path[1].into) or nil
+  return p
+end
+
 function Guide.Plan(input)
-  local target, player = input.target, input.player
-  if target and player and target.inst ~= player.inst then
-    local ferry = Guide.Ferry(player, target, input.ports)
-    if ferry then
-      return plan(
-        "dock",
-        worldArrow(ferry.from.world),
-        string.format("Take the %s at %s to %s", ferry.from.kind or "boat", ferry.from.name, ferry.to.name)
-      )
-    end
-  end
-  if target and player and target.inst == player.inst then
-    local path = Guide.Path(input.crossings, input.zone, input.targetZone, input.shut)
-    while path and path[1] and distance(player, path[1].crossing.world) <= Guide.CROSSED do
-      table.remove(path, 1)
-    end
-    if path and path[1] then
-      local p = plan("crossing", worldArrow(path[1].crossing.world), Guide.Walk(path, input.zoneName))
-      p.into = input.zoneName and input.zoneName(path[1].into) or nil
-      return p
-    end
-  end
+  local ferry = planFerry(input.player, input.target, input.ports)
+  if ferry then return ferry end
+  local crossing = planCrossing(input.player, input.target, input)
+  if crossing then return crossing end
   local spot = input.spot
   if spot and input.entrance and ns.QuestSpots.IsCaveName(spot.sub) and input.sub ~= spot.sub then
     local p = plan("cave", worldArrow(input.entrance), "Enter " .. spot.sub .. " here first")
@@ -198,10 +218,9 @@ Guide.AREA, Guide.LOOP_RADIUS = 40, 15
 
 Guide.ON_PATH = 15
 
-function Guide.Patrol(input)
-  local player = input.player
+local function nearestPatrol(lines, player)
   local bestLine, bestAt, bestD = nil, nil, math.huge
-  for li, line in ipairs(input.lines or {}) do
+  for li, line in ipairs(lines or {}) do
     for i, p in ipairs(line) do
       local d = Guide.Detour(player, p.world)
       if not bestLine or d < bestD then
@@ -209,10 +228,31 @@ function Guide.Patrol(input)
       end
     end
   end
+  return bestLine, bestAt, bestD
+end
+
+local function stepOnLine(line, at, dir, looped)
+  local n = at + dir
+  if n >= 1 and n <= #line then return n, dir end
+  if looped then return (n < 1) and #line or 1, dir end
+  return math.max(1, math.min(#line, at - dir)), -dir
+end
+
+local function isLoopedLine(line)
+  return #line > 2
+    and line[1].world
+    and line[#line].world
+    and distance(line[1].world, line[#line].world) <= Guide.LOOP_RADIUS
+end
+
+function Guide.Patrol(input)
+  local player = input.player
+  local bestLine, bestAt, bestD = nearestPatrol(input.lines, player)
   if not bestLine then return nil end
   local trail = input.trail
-  if trail and not (input.lines[trail.line] and input.lines[trail.line][trail.at]) then trail = nil end
-  if trail and bestD > Guide.AREA then trail = nil end
+  if trail and (not (input.lines[trail.line] and input.lines[trail.line][trail.at]) or bestD > Guide.AREA) then
+    trail = nil
+  end
   local function result(mode, li, at, state)
     local p = input.lines[li][at]
     return { point = p.point, mode = mode, name = p.name, trail = state, at = at, count = #input.lines[li] }
@@ -221,80 +261,54 @@ function Guide.Patrol(input)
     return result(input.sight and "sight" or "path", bestLine, bestAt, nil)
   end
   local line = input.lines[trail and trail.line or bestLine]
-  local looped = #line > 2
-    and line[1].world
-    and line[#line].world
-    and distance(line[1].world, line[#line].world) <= Guide.LOOP_RADIUS
-  local function step(at, dir)
-    local n = at + dir
-    if n >= 1 and n <= #line then return n, dir end
-    if looped then return (n < 1) and #line or 1, dir end
-    return math.max(1, math.min(#line, at - dir)), -dir
-  end
-  local state
-  if trail then
-    state = { line = trail.line, at = trail.at, dir = trail.dir or 1 }
-  else
-    state = { line = bestLine, at = bestAt, dir = 1 }
-    state.at, state.dir = step(state.at, state.dir)
+  local looped = isLoopedLine(line)
+  local state = trail and { line = trail.line, at = trail.at, dir = trail.dir or 1 }
+    or { line = bestLine, at = bestAt, dir = 1 }
+  if not trail then
+    state.at, state.dir = stepOnLine(line, state.at, state.dir, looped)
   end
   if input.sight then return result("sight", state.line, state.at, state) end
   for _ = 1, #line do
     if Guide.Detour(player, line[state.at].world) > Guide.LOOP_RADIUS then break end
-    state.at, state.dir = step(state.at, state.dir)
+    state.at, state.dir = stepOnLine(line, state.at, state.dir, looped)
   end
   return result("trail", state.line, state.at, state)
 end
 
 Guide.SAFER = 300
 
-function Guide.Aim(input)
-  if input.lines then return Guide.Patrol(input) end
-  local player, places = input.player, input.places or {}
-  local function home(p)
-    if not (input.zone and p.zone and p.zone ~= input.zone and p.world) then return p end
-    local near, nearD = p, Guide.AREA
-    for _, q in ipairs(places) do
-      if q.zone == input.zone and q.world and q.world.inst == p.world.inst then
-        local d = distance(q.world, p.world)
-        if d <= nearD then
-          near, nearD = q, d
-        end
+local function homePlace(places, zone, p)
+  if not (zone and p.zone and p.zone ~= zone and p.world) then return p end
+  local near, nearD = p, Guide.AREA
+  for _, q in ipairs(places) do
+    if q.zone == zone and q.world and q.world.inst == p.world.inst then
+      local d = distance(q.world, p.world)
+      if d <= nearD then
+        near, nearD = q, d
       end
     end
-    return near
   end
-  local function nearest(from, zone)
-    local best, bestD, least = nil, math.huge, math.huge
-    for _, p in ipairs(places) do
-      local d = Guide.Detour(player, p.world)
-      if d >= (from or 0) and d < least and (not from or p.zone == zone) then
-        local cost = d + (input.risky and input.risky(p) and Guide.SAFER or 0)
-        if cost < least then
-          best, bestD, least = p, d, cost
-        end
+  return near
+end
+
+local function nearestPlace(places, player, risky, from, zone)
+  local best, bestD, least = nil, math.huge, math.huge
+  for _, p in ipairs(places) do
+    local d = Guide.Detour(player, p.world)
+    if d >= (from or 0) and d < least and (not from or p.zone == zone) then
+      local cost = d + (risky and risky(p) and Guide.SAFER or 0)
+      if cost < least then
+        best, bestD, least = p, d, cost
       end
     end
-    return best, bestD
   end
-  if #places > 0 then
-    local best, bestD = nearest()
-    best = best or places[1]
-    best = home(best)
-    local inside, beyond = bestD < Guide.AREA, nil
-    if inside and input.kind == "area" and not input.hostile and not input.stay then
-      beyond = nearest(Guide.AREA, best.zone)
-    end
-    if input.kind == "area" then
-      local pick = beyond and home(beyond) or best
-      return { point = pick.point, mode = "spawn", area = inside, name = pick.name, item = pick.item }
-    end
-    return { point = best.point, mode = input.path and "path" or "npc", name = best.name, item = best.item }
-  end
-  local loop = input.loop
+  return best, bestD
+end
+
+local function aimLoop(loop, input)
   if not (loop and #loop > 1) then return nil end
   local at = math.max(1, math.min(input.at or 1, #loop))
-  if Guide.Detour(player, loop[at].world) <= Guide.LOOP_RADIUS then
+  if Guide.Detour(input.player, loop[at].world) <= Guide.LOOP_RADIUS then
     if at < #loop then
       at = at + 1
     elseif input.wrap then
@@ -302,6 +316,23 @@ function Guide.Aim(input)
     end
   end
   return { point = loop[at].point, mode = "loop", at = at, count = #loop }
+end
+
+function Guide.Aim(input)
+  if input.lines then return Guide.Patrol(input) end
+  local places = input.places or {}
+  if #places == 0 then return aimLoop(input.loop, input) end
+  local best, bestD = nearestPlace(places, input.player, input.risky)
+  best = homePlace(places, input.zone, best or places[1])
+  local inside, beyond = bestD < Guide.AREA, nil
+  if inside and input.kind == "area" and not input.hostile and not input.stay then
+    beyond = nearestPlace(places, input.player, input.risky, Guide.AREA, best.zone)
+  end
+  if input.kind == "area" then
+    local pick = beyond and homePlace(places, input.zone, beyond) or best
+    return { point = pick.point, mode = "spawn", area = inside, name = pick.name, item = pick.item }
+  end
+  return { point = best.point, mode = input.path and "path" or "npc", name = best.name, item = best.item }
 end
 
 function Guide.Death(input)

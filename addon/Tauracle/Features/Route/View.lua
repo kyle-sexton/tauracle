@@ -45,25 +45,37 @@ local function rareDrop(o)
   return string.format("%s drops from about 1 in %d", o.name or "It", math.floor(100 / best + 0.5))
 end
 
+local function startItemRare(starts)
+  if not (starts and starts.id) then return nil end
+  local npcs = {}
+  for _, f in ipairs(starts.from or {}) do
+    if f.kind == "npc" then npcs[#npcs + 1] = f.id end
+  end
+  local text = rareDrop({ id = starts.id, name = starts.name, npcs = npcs })
+  if text and api.ItemCount(starts.id) == 0 then return text end
+  return nil
+end
+
+local function objectiveRare(e, info, st)
+  for i, o in ipairs(info.objectives or {}) do
+    local text = o.kind == "item" and wants(e, i, o) and #(o.objects or {}) == 0 and rareDrop(o)
+    if text then
+      local log = st:InLog(e.questId) and api.QuestObjectives(e.questId) or {}
+      if not objectiveDone(log, i) then return text end
+    end
+  end
+  return nil
+end
+
 local function rareText(step, ctx, st)
   for _, e in ipairs(step.elements) do
     local info = e.questId
       and (e.kind == "complete" or e.kind == "accept")
       and ns.RoutePort.Element(e, ctx, st) == "open"
       and questInfo(e.questId)
-    local starts = info and e.kind == "accept" and info.startItem
-    if starts and starts.id then
-      local npcs = {}
-      for _, f in ipairs(starts.from or {}) do
-        if f.kind == "npc" then npcs[#npcs + 1] = f.id end
-      end
-      local text = rareDrop({ id = starts.id, name = starts.name, npcs = npcs })
-      if text and api.ItemCount(starts.id) == 0 then return text end
-    end
-    for i, o in ipairs(info and e.kind == "complete" and info.objectives or {}) do
-      local text = o.kind == "item" and wants(e, i, o) and #(o.objects or {}) == 0 and rareDrop(o)
-      local log = text and st:InLog(e.questId) and api.QuestObjectives(e.questId) or {}
-      if text and not objectiveDone(log, i) then return text end
+    if info then
+      local text = e.kind == "accept" and startItemRare(info.startItem) or objectiveRare(e, info, st)
+      if text then return text end
     end
   end
   return nil
@@ -84,28 +96,38 @@ local function dealsNow(e, ctx, st, now)
   return status == "open" or (status == "unfinished" and not (now and toFinish(e, ctx, st)))
 end
 
+local function targetTalkStatus(step, name, ctx, st, now)
+  local known, needed = false, false
+  for _, e in ipairs(step.elements) do
+    local info = (e.kind == "accept" or e.kind == "turnin") and questInfo(e.questId)
+    for _, id in ipairs(talkIds(e, info)) do
+      local npc = npcInfo(id)
+      if npc and npc.name == name then
+        known, needed = true, needed or dealsNow(e, ctx, st, now)
+      end
+    end
+  end
+  return known, needed
+end
+
+local function adviceWanted(advice, st)
+  for _, q in ipairs(advice.questIds) do
+    if st:InLog(q) and not st:Complete(q) then return true end
+  end
+  return false
+end
+
 local function stepText(step, ctx, st, now)
   local text = step.text
   for _, t in ipairs(text and step.elements or {}) do
-    local known, needed = false, false
-    for _, e in ipairs(t.kind == "target" and t.name and step.elements or {}) do
-      local info = (e.kind == "accept" or e.kind == "turnin") and questInfo(e.questId)
-      for _, id in ipairs(talkIds(e, info)) do
-        local npc = npcInfo(id)
-        if npc and npc.name == t.name then
-          known, needed = true, needed or dealsNow(e, ctx, st, now)
-        end
-      end
+    if t.kind == "target" and t.name then
+      local known, needed = targetTalkStatus(step, t.name, ctx, st, now)
+      if known and not needed then text = withoutTalk(text, t.name) end
     end
-    if known and not needed then text = withoutTalk(text, t.name) end
   end
   local parts = { text ~= "" and text or nil }
   for _, advice in ipairs(step.advice or {}) do
-    local wanted = false
-    for _, q in ipairs(advice.questIds) do
-      wanted = wanted or (st:InLog(q) and not st:Complete(q))
-    end
-    if wanted then parts[#parts + 1] = advice.text end
+    if adviceWanted(advice, st) then parts[#parts + 1] = advice.text end
   end
   return #parts > 0 and table.concat(parts, " ") or nil
 end
@@ -244,11 +266,7 @@ local function useText(step, ctx, st)
   return nil
 end
 
-function Route:View(step, ctx, st, waiting, note, now)
-  ctx, st = ctx or self:Context(), st or state
-  local parts = {}
-  parts[1] = stepText(step, ctx, st, now)
-  if step.reason then parts[#parts + 1] = step.reason end
+local function collectViewQuests(step, ctx, st, now)
   local quests, unavailable, finish, listed, working = {}, {}, nil, {}, false
   for _, element in ipairs(step.elements) do
     local status = element.text and ns.RoutePort.Element(element, ctx, st)
@@ -265,7 +283,10 @@ function Route:View(step, ctx, st, waiting, note, now)
     end
     if status == "unavailable" then unavailable[#unavailable + 1] = element end
   end
-  if #quests > 0 then parts[#parts + 1] = table.concat(quests, ", ") end
+  return quests, unavailable, finish, working
+end
+
+local function collectWaitReasons(unavailable, waiting, working, st)
   local reasons, seen = {}, {}
   for _, list in ipairs({ unavailable, not working and waiting or {} }) do
     for _, element in ipairs(list) do
@@ -276,8 +297,10 @@ function Route:View(step, ctx, st, waiting, note, now)
       end
     end
   end
-  if #reasons > 0 then parts[#parts + 1] = table.concat(reasons, "; ") end
-  if note then parts[#parts + 1] = note end
+  return reasons
+end
+
+local function dedupeParts(parts)
   local said = {}
   for i, part in ipairs(parts) do
     local within = false
@@ -288,86 +311,112 @@ function Route:View(step, ctx, st, waiting, note, now)
     end
     if not within then said[#said + 1] = part end
   end
-  parts = said
-  if #parts == 0 then
-    for _, e in ipairs(step.elements) do
-      local name = e.kind == "complete"
-        and e.questId
-        and ns.RoutePort.Element(e, ctx, st) == "open"
-        and questName(e.questId)
-      local finishText = name and "Finish " .. name
-      if finishText and parts[#parts] ~= finishText then parts[#parts + 1] = finishText end
-    end
+  return said
+end
+
+local function fallbackFinishParts(step, ctx, st)
+  local parts = {}
+  for _, e in ipairs(step.elements) do
+    local name = e.kind == "complete"
+      and e.questId
+      and ns.RoutePort.Element(e, ctx, st) == "open"
+      and questName(e.questId)
+    local finishText = name and "Finish " .. name
+    if finishText and parts[#parts] ~= finishText then parts[#parts + 1] = finishText end
   end
-  local view = {
-    text = #parts > 0 and table.concat(parts, " - ") or "Next route step",
-    reason = step.reason,
-    how = failedText(step) or useText(step, ctx, st) or rareText(step, ctx, st) or grindText(step, ctx),
-    finish = finish,
-  }
-  if view.how and not string.find(view.text, view.how, 1, true) then view.text = view.how .. " - " .. view.text end
+  return parts
+end
+
+local function whereText(point, viewText)
+  if not point then return nil end
+  local map = api.MapName(point.uiMapId) or ("map " .. point.uiMapId)
+  local at = string.format("%.1f, %.1f", point.x * 100, point.y * 100)
+  return string.find(viewText, map, 1, true) and at or (map .. " " .. at)
+end
+
+function Route:View(step, ctx, st, waiting, note, now)
+  ctx, st = ctx or self:Context(), st or state
+  local parts = { stepText(step, ctx, st, now) }
+  if step.reason then parts[#parts + 1] = step.reason end
+  local quests, unavailable, finish, working = collectViewQuests(step, ctx, st, now)
+  if #quests > 0 then parts[#parts + 1] = table.concat(quests, ", ") end
+  local reasons = collectWaitReasons(unavailable, waiting, working, st)
+  if #reasons > 0 then parts[#parts + 1] = table.concat(reasons, "; ") end
+  if note then parts[#parts + 1] = note end
+  parts = dedupeParts(parts)
+  if #parts == 0 then parts = fallbackFinishParts(step, ctx, st) end
+  local text = #parts > 0 and table.concat(parts, " - ") or "Next route step"
+  local how = failedText(step) or useText(step, ctx, st) or rareText(step, ctx, st) or grindText(step, ctx)
+  if how and not string.find(text, how, 1, true) then text = how .. " - " .. text end
   local point = self:Point(step)
   local aim = finish and self:Aim(step, ctx)
-  if point and not (aim and aim.finishing) then
-    local map, at =
-      api.MapName(point.uiMapId) or ("map " .. point.uiMapId), string.format("%.1f, %.1f", point.x * 100, point.y * 100)
-    view.where = string.find(view.text, map, 1, true) and at or (map .. " " .. at)
-  end
-  view.careful = careful(step, ctx, point)
-  return view
+  return {
+    text = text,
+    reason = step.reason,
+    how = how,
+    finish = finish,
+    where = not (aim and aim.finishing) and whereText(point, text) or nil,
+    careful = careful(step, ctx, point),
+  }
 end
 
 local RARE = { rare = true, rareelite = true }
 local ROAD = { from = 150, look = 1500, step = 50, near = 45, above = 5 }
 local road = {}
 
-local function roadGroups(from, to, yards, uiMapId, level, faction)
-  local w, h = api.MapSize(uiMapId)
-  local groups, best = {}, nil
-  for at = 0, w and h and math.min(yards - ROAD.near, ROAD.look) or -1, ROAD.step do
-    local x, y =
-      api.WorldToMap(from.inst, from.x + (to.x - from.x) * at / yards, from.y + (to.y - from.y) * at / yards, uiMapId)
-    for _, s in
-      ipairs(
-        x
-            and y
-            and x >= 0
-            and x <= 1
-            and y >= 0
-            and y <= 1
-            and ns.Mobs:Near(uiMapId, x, y, ROAD.near / w, ROAD.near / h)
-          or {}
-      )
-    do
-      local m = ns.Mobs:Mob(s.npcId)
-      local strong = m
-        and not RARE[m.rank]
-        and m.maxLevel < ns.Threat.UNKNOWN_LEVEL
-        and (m.minLevel >= level + ROAD.above or (m.rank ~= "normal" and m.minLevel >= level))
-      if strong and m.react and m.react[faction] == "hostile" then
-        local g = groups[m.name] or { mob = m, n = 0, seen = {} }
-        local spot = s.x .. ":" .. s.y
-        groups[m.name] = g
-        if not g.seen[spot] then
-          g.seen[spot], g.n = true, g.n + 1
-        end
+local function isStrongRoadMob(m, level, faction)
+  if not (m and not RARE[m.rank] and m.maxLevel < ns.Threat.UNKNOWN_LEVEL) then return false end
+  if not (m.minLevel >= level + ROAD.above or (m.rank ~= "normal" and m.minLevel >= level)) then return false end
+  return m.react ~= nil and m.react[faction] == "hostile"
+end
+
+local function recordRoadSpawns(groups, uiMapId, x, y, w, h, level, faction)
+  if not (x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1) then return end
+  for _, s in ipairs(ns.Mobs:Near(uiMapId, x, y, ROAD.near / w, ROAD.near / h) or {}) do
+    local m = ns.Mobs:Mob(s.npcId)
+    if isStrongRoadMob(m, level, faction) then
+      local g = groups[m.name] or { mob = m, n = 0, seen = {} }
+      local spot = s.x .. ":" .. s.y
+      groups[m.name] = g
+      if not g.seen[spot] then
+        g.seen[spot], g.n = true, g.n + 1
       end
     end
   end
+end
+
+local function beatsRoadGroup(g, best)
+  local m = g.mob
+  if not best then return true end
+  if m.maxLevel ~= best.mob.maxLevel then return m.maxLevel > best.mob.maxLevel end
+  if g.n ~= best.n then return g.n > best.n end
+  return m.name < best.mob.name
+end
+
+local function roadGroups(from, to, yards, uiMapId, level, faction)
+  local w, h = api.MapSize(uiMapId)
+  if not (w and h) then return nil end
+  local groups, best = {}, nil
+  for at = 0, math.min(yards - ROAD.near, ROAD.look), ROAD.step do
+    local x, y =
+      api.WorldToMap(from.inst, from.x + (to.x - from.x) * at / yards, from.y + (to.y - from.y) * at / yards, uiMapId)
+    recordRoadSpawns(groups, uiMapId, x, y, w, h, level, faction)
+  end
   for _, g in pairs(groups) do
-    local m = g.mob
-    if
-      (g.n > 1 or m.rank ~= "normal")
-      and (
-        not best
-        or m.maxLevel > best.mob.maxLevel
-        or (m.maxLevel == best.mob.maxLevel and (g.n > best.n or (g.n == best.n and m.name < best.mob.name)))
-      )
-    then
-      best = g
-    end
+    if (g.n > 1 or g.mob.rank ~= "normal") and beatsRoadGroup(g, best) then best = g end
   end
   return best
+end
+
+local function formatRoadDanger(g)
+  if not g then return nil end
+  return string.format(
+    "go round %s%s (level %d%s) on the line to the arrow",
+    g.n > 1 and (g.n .. " x ") or "",
+    g.mob.name,
+    g.mob.maxLevel,
+    g.mob.rank ~= "normal" and " elite" or ""
+  )
 end
 
 function Route:RoadDanger(plan)
@@ -389,17 +438,7 @@ function Route:RoadDanger(plan)
     math.floor(to.y / 100),
   }, ":")
   if road.key ~= key then
-    local g = roadGroups(from, to, yards, uiMapId, level, faction)
-    road = {
-      key = key,
-      text = g and string.format(
-        "go round %s%s (level %d%s) on the line to the arrow",
-        g.n > 1 and (g.n .. " x ") or "",
-        g.mob.name,
-        g.mob.maxLevel,
-        g.mob.rank ~= "normal" and " elite" or ""
-      ) or nil,
-    }
+    road = { key = key, text = formatRoadDanger(roadGroups(from, to, yards, uiMapId, level, faction)) }
   end
   return road.text
 end

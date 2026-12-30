@@ -418,6 +418,33 @@ local function campMinutes(camp, player)
   return seconds and seconds / 60 + ns.RouteFill.RestedMinutes(camp.rate, restedXp(), camp.grind * camp.rate) or nil
 end
 
+local function guideCampMinutes(guide, level, faction, player, seen)
+  if seen[guide.uiMapId] or guide.from > level or level > guide.to then return nil end
+  local w = world({ uiMapId = guide.uiMapId, x = 0.5, y = 0.5 })
+  if not (w and w.inst == player.inst) then return nil end
+  seen[guide.uiMapId] = true
+  local camp = campOn(guide.uiMapId, 0.5, 0.5, level, faction)
+  return camp, camp and campMinutes(camp, player) or nil
+end
+
+local function bestNearbyCamp(here, current, player, taxi)
+  local level, faction = api.PlayerLevel() or 1, api.PlayerFaction()
+  local data, seen = ns.GeneratedAggregate, {}
+  if here then
+    seen[here.point.uiMapId] = true
+  elseif not taxi then
+    seen[current] = true
+  end
+  local best, least = here, here and player and campMinutes(here, player)
+  for _, guide in ipairs(player and data and data.factions and data.factions[faction] or {}) do
+    local camp, minutes = guideCampMinutes(guide, level, faction, player, seen)
+    if minutes and (not best or (least and minutes < least)) then
+      best, least = camp, minutes
+    end
+  end
+  return best or false
+end
+
 local function campNear()
   local here = campHere()
   local current, _, _, player, taxi = grindFrom()
@@ -426,31 +453,7 @@ local function campNear()
     if not taxi or camps.near == nil then return here end
     return camps.near or nil
   end
-  if camps.near == nil then
-    local level, faction = api.PlayerLevel() or 1, api.PlayerFaction()
-    local data, seen = ns.GeneratedAggregate, {}
-    if here then
-      seen[here.point.uiMapId] = true
-    elseif not taxi then
-      seen[current] = true
-    end
-    local best, least = here, here and player and campMinutes(here, player)
-    for _, guide in ipairs(player and data and data.factions and data.factions[faction] or {}) do
-      local w = not seen[guide.uiMapId]
-        and guide.from <= level
-        and level <= guide.to
-        and world({ uiMapId = guide.uiMapId, x = 0.5, y = 0.5 })
-      if w and w.inst == player.inst then
-        seen[guide.uiMapId] = true
-        local camp = campOn(guide.uiMapId, 0.5, 0.5, level, faction)
-        local minutes = camp and campMinutes(camp, player)
-        if minutes and (not best or (least and minutes < least)) then
-          best, least = camp, minutes
-        end
-      end
-    end
-    camps.near = best or false
-  end
+  if camps.near == nil then camps.near = bestNearbyCamp(here, current, player, taxi) end
   return camps.near or nil
 end
 
@@ -548,14 +551,60 @@ local function needsDungeon(info, log)
   return false
 end
 
+local function bestWorkSpot(id, info, log, player, ctx)
+  if needsDungeon(info, log) then return nil, false end
+  local best, bestYards, nearOnMap, onMapYards, talk = nil, math.huge, nil, math.huge, false
+  local function consider(point, name)
+    local spotWorld = world(point)
+    if not (spotWorld and spotWorld.inst == player.inst) then return end
+    local d = (spotWorld.x - player.x) ^ 2 + (spotWorld.y - player.y) ^ 2
+    local spot = { point = point, world = spotWorld, name = name }
+    if d < bestYards then
+      best, bestYards = spot, d
+    end
+    if d < onMapYards and point.uiMapId == ctx.uiMapId then
+      nearOnMap, onMapYards = spot, d
+    end
+  end
+  for i, o in ipairs(info and info.objectives or {}) do
+    if not objectiveDone(log, i) then
+      for _, p in ipairs(ns.RoutePort.Sample(o.points, WORK_POINTS)) do
+        consider(p, o.name)
+      end
+    end
+  end
+  if not best and ns.GeneratedRoute then
+    local key = tostring(ctx.variant) .. ":" .. id
+    elsewhere[key] = elsewhere[key] or ns.RoutePort.Elsewhere(ns.GeneratedRoute.guides, ctx, id)
+    for _, s in ipairs(elsewhere[key]) do
+      local point, target = ns.RoutePort.MapPoint(s.point, api.MapPosFromWorld), nil
+      for _, e in ipairs(s.elements) do
+        if e.kind == "target" then target = target or e.name end
+      end
+      if point then
+        consider(point, target)
+        talk = talk or target ~= nil
+      end
+    end
+  end
+  if
+    best
+    and nearOnMap
+    and nearOnMap.name == best.name
+    and (nearOnMap.world.x - best.world.x) ^ 2 + (nearOnMap.world.y - best.world.y) ^ 2 <= SAME_SPOT_YARDS ^ 2
+  then
+    best = nearOnMap
+  end
+  return best, talk
+end
+
 local function openWork(player, current, ctx, w)
   local out = {}
   if not (player and ns.Facade.Quests) then return out end
-  local here = {}
+  local here, named = {}, namedFrom(current.steps, 1)
   for _, e in ipairs(current.value.elements or {}) do
     if e.questId then here[e.questId] = true end
   end
-  local named = namedFrom(current.steps, 1)
   for _, id in ipairs(api.QuestLogIds()) do
     if
       not here[id]
@@ -564,54 +613,7 @@ local function openWork(player, current, ctx, w)
       and not state:Held(id)
     then
       local info = questInfo(id)
-      local log = api.QuestObjectives(id)
-      local best, bestYards, talk = nil, math.huge, false
-      local nearOnMap, onMapYards = nil, math.huge
-      local shut = needsDungeon(info, log)
-      local function consider(point, name)
-        local spotWorld = world(point)
-        if spotWorld and spotWorld.inst == player.inst then
-          local d = (spotWorld.x - player.x) ^ 2 + (spotWorld.y - player.y) ^ 2
-          local spot = { point = point, world = spotWorld, name = name }
-          if d < bestYards then
-            best, bestYards = spot, d
-          end
-          if d < onMapYards and point.uiMapId == ctx.uiMapId then
-            nearOnMap, onMapYards = spot, d
-          end
-        end
-      end
-      for i, o in ipairs(info and info.objectives or {}) do
-        if not objectiveDone(log, i) then
-          for _, p in ipairs(ns.RoutePort.Sample(o.points, WORK_POINTS)) do
-            consider(p, o.name)
-          end
-        end
-      end
-      if shut then best = nil end
-      if not best and not shut and ns.GeneratedRoute then
-        local key = tostring(ctx.variant) .. ":" .. id
-        elsewhere[key] = elsewhere[key] or ns.RoutePort.Elsewhere(ns.GeneratedRoute.guides, ctx, id)
-        for _, s in ipairs(elsewhere[key]) do
-          local point = ns.RoutePort.MapPoint(s.point, api.MapPosFromWorld)
-          local target
-          for _, e in ipairs(s.elements) do
-            if e.kind == "target" then target = target or e.name end
-          end
-          if point then
-            consider(point, target)
-            talk = talk or target ~= nil
-          end
-        end
-      end
-      if
-        best
-        and nearOnMap
-        and nearOnMap.name == best.name
-        and (nearOnMap.world.x - best.world.x) ^ 2 + (nearOnMap.world.y - best.world.y) ^ 2 <= SAME_SPOT_YARDS ^ 2
-      then
-        best = nearOnMap
-      end
+      local best, talk = bestWorkSpot(id, info, api.QuestObjectives(id), player, ctx)
       if best then
         local weighed = w and sideWorth(id, ctx, player, w) or {}
         out[#out + 1] = {
@@ -633,6 +635,62 @@ local function openWork(player, current, ctx, w)
   return out
 end
 
+local function fillCacheKey(stepId, ctx, player, log)
+  local parts, skips = {}, 0
+  for i, q in ipairs(log) do
+    parts[i] = q .. (api.IsQuestComplete(q) and "c" or "")
+  end
+  for _ in pairs(ctx.skipped or {}) do
+    skips = skips + 1
+  end
+  return table.concat({
+    stepId,
+    ctx.level,
+    skips,
+    player.inst,
+    math.floor(player.x / 100),
+    math.floor(player.y / 100),
+    table.concat(parts, ","),
+  }, "|")
+end
+
+local function cachedFillPlan(Fill, current, ctx, guides, player, grind)
+  local log, now = api.QuestLogIds(), api.Now()
+  local key = fillCacheKey(current.value.id, ctx, player, log)
+  if filled and filled.key == key and now - filled.at < Fill.TTL then return filled.plan end
+  local spot = Route:Point(current.value)
+  local plan = Fill.Plan({
+    guides = guides,
+    ctx = ctx,
+    state = state,
+    log = log,
+    player = player,
+    look = fillLook(ctx.level),
+    killSeconds = killSeconds(),
+    rested = restedXp(),
+    reach = ns.RoutePort.REALIGN_FAR,
+    greenRange = api.QuestGreenRange and api.QuestGreenRange() or 5,
+    back = world(spot),
+    toGo = grind.toGo,
+  }, grindOr(ctx.level, ctx.faction, spot))
+  filled = { key = key, at = now, plan = plan }
+  return plan
+end
+
+local function logFillChoice(stepId, plan, grind)
+  local best = plan.best
+  ns.Journal:AppendChanged("route-fill", best and best.questId or "grind", {
+    step = stepId,
+    kind = best and best.kind,
+    perMinute = best and math.floor(best.perMinute),
+    rate = plan.rate,
+    offered = #plan.better,
+    weighed = #plan.all,
+    cover = plan.cover,
+    toGo = grind.toGo,
+  }, tostring(best and best.questId) .. "|" .. stepId)
+end
+
 local function fill(current, ctx)
   local Fill = ns.RouteFill
   if
@@ -645,95 +703,40 @@ local function fill(current, ctx)
   end
   local grind = Fill.Grind(current.value, ctx, state)
   local data = ns.GeneratedAggregate
-  local guides = data and data.factions and data.factions[ctx.faction]
-  local player = playerPoint()
+  local guides, player = data and data.factions and data.factions[ctx.faction], playerPoint()
   if not (grind and guides and player) then return current end
-  local log, skips = api.QuestLogIds(), 0
-  local parts = {}
-  for i, q in ipairs(log) do
-    parts[i] = q .. (api.IsQuestComplete(q) and "c" or "")
-  end
-  for _ in pairs(ctx.skipped or {}) do
-    skips = skips + 1
-  end
-  local key = table.concat({
-    current.value.id,
-    ctx.level,
-    skips,
-    player.inst,
-    math.floor(player.x / 100),
-    math.floor(player.y / 100),
-    table.concat(parts, ","),
-  }, "|")
-  local now = api.Now()
-  if not (filled and filled.key == key and now - filled.at < Fill.TTL) then
-    local spot = Route:Point(current.value)
-    local plan = Fill.Plan({
-      guides = guides,
-      ctx = ctx,
-      state = state,
-      log = log,
-      player = player,
-      look = fillLook(ctx.level),
-      killSeconds = killSeconds(),
-      rested = restedXp(),
-      reach = ns.RoutePort.REALIGN_FAR,
-      greenRange = api.QuestGreenRange and api.QuestGreenRange() or 5,
-      back = world(spot),
-      toGo = grind.toGo,
-    }, grindOr(ctx.level, ctx.faction, spot))
-    filled = { key = key, at = now, plan = plan }
-  end
-  local plan = filled.plan
+  local plan = cachedFillPlan(Fill, current, ctx, guides, player, grind)
   local stop = Fill.Stop(plan, grind)
-  local best = plan.best
-  ns.Journal:AppendChanged("route-fill", best and best.questId or "grind", {
-    step = current.value.id,
-    kind = best and best.kind,
-    perMinute = best and math.floor(best.perMinute),
-    rate = plan.rate,
-    offered = #plan.better,
-    weighed = #plan.all,
-    cover = plan.cover,
-    toGo = grind.toGo,
-  }, tostring(best and best.questId) .. "|" .. current.value.id)
+  logFillChoice(current.value.id, plan, grind)
   if stop and not ns.RoutePort.Skipped(stop, ctx) then putAhead(current, stop) end
   return current
 end
 
-function Route:Prioritize(current, ctx, st)
-  if st ~= state then return current end
-  local chosen = self:Chosen()
-  if chosen and ns.RoutePort.Skipped(chosen, ctx) then
-    self:SetChosen(nil)
-    if ns.RouteChoices then ns.RouteChoices:Forget(chosen) end
-  elseif chosen then
-    putAhead(current, chosen)
-    return current
-  end
+local function checkMeanwhile(self, current, ctx, st)
   self.watched = current.value.variant ~= "inserted" and current.value or nil
   local gone = absence(current.value, ctx)
-  if gone then
-    local upcoming = ns.RoutePort.Upcoming(current.steps, ctx, st, MEANWHILE_LOOK)
-    table.remove(upcoming, 1)
-    local at = self:Point(current.value)
-    local here = world(at) or playerPoint()
-    local after = ns.RoutePort.MeanwhileStep(upcoming, {
-      here = zoneOf(at and at.uiMapId or ctx.uiMapId),
-      zone = function(s)
-        local p = self:Point(s)
-        return p and zoneOf(p.uiMapId)
-      end,
-      seconds = secondsFrom(here),
-    })
-    ns.Journal:AppendChanged(
-      "route-meanwhile",
-      after and after.step.id or "none",
-      { step = current.value.id, looked = #upcoming, why = not after and "far" or nil },
-      tostring(after and after.step.id) .. "|" .. current.value.id
-    )
-    if after then
-      local meanwhile = ns.RoutePort.Meanwhile(
+  if not gone then return end
+  local upcoming = ns.RoutePort.Upcoming(current.steps, ctx, st, MEANWHILE_LOOK)
+  table.remove(upcoming, 1)
+  local at = self:Point(current.value)
+  local after = ns.RoutePort.MeanwhileStep(upcoming, {
+    here = zoneOf(at and at.uiMapId or ctx.uiMapId),
+    zone = function(s)
+      local p = self:Point(s)
+      return p and zoneOf(p.uiMapId)
+    end,
+    seconds = secondsFrom(world(at) or playerPoint()),
+  })
+  ns.Journal:AppendChanged(
+    "route-meanwhile",
+    after and after.step.id or "none",
+    { step = current.value.id, looked = #upcoming, why = not after and "far" or nil },
+    tostring(after and after.step.id) .. "|" .. current.value.id
+  )
+  if after then
+    putAhead(
+      current,
+      ns.RoutePort.Meanwhile(
         current.value,
         after.step,
         gone.name,
@@ -741,73 +744,34 @@ function Route:Prioritize(current, ctx, st)
         self:View(after.step, ctx, st, nil, nil, true).text,
         gone.verdict
       )
-      putAhead(current, meanwhile)
-    end
+    )
   end
-  local training = ns.Facade.Training
-  local stops = training ~= nil and ns.Features:IsOn("trainingStops")
-  local classQuests = training ~= nil and ns.Settings:Get("classQuests") ~= "off" and ns.Settings:Get("classQuests")
-    or nil
-  local turnIns = ns.Features:IsOn("routeTurnIns")
-  local flightPaths = ns.Flights ~= nil and ns.Features:IsOn("routeFlightPaths")
-  current.later = (ns.ThreatHolds and ns.ThreatHolds:Later()) or ns.RoutePort.GroupLater(current.steps, ctx, st)
-  local player = playerPoint()
-  local w = player and weighing(current, ctx, player)
-  local side
-  if player then
-    local worth = {}
-    for _, it in ipairs(asideItems(player)) do
-      local weighed = sideWorth(it.questId, ctx, player, w)
-      it.perMinute, it.risky = weighed.perMinute, weighed.risky
-      if ns.RoutePort.Worth(it, weighed.bar, ns.Plan:Goal()) then worth[#worth + 1] = it end
-    end
-    side = ns.RoutePort.SideStop(worth)
+end
+
+local function sideStopFor(player, ctx, w)
+  if not player then return nil end
+  local worth = {}
+  for _, it in ipairs(asideItems(player)) do
+    local weighed = sideWorth(it.questId, ctx, player, w)
+    it.perMinute, it.risky = weighed.perMinute, weighed.risky
+    if ns.RoutePort.Worth(it, weighed.bar, ns.Plan:Goal()) then worth[#worth + 1] = it end
   end
-  if side and ns.RoutePort.Skipped(side, ctx) then side = nil end
-  local red = redBack(player, current.value)
-  if not (stops or classQuests or turnIns or flightPaths or #red > 0) then
-    if side then putAhead(current, side) end
-    return fill(current, ctx)
-  end
-  local p = (stops or classQuests) and trainingPriorities(training, ctx.level) or { quests = {} }
-  local maps, at = {}, current.value.point
-  if ctx.uiMapId then maps[ctx.uiMapId] = true end
-  if at and at.uiMapId then maps[at.uiMapId] = true end
-  local unlearned = flightPaths and ns.Flights:Unlearned(fpAhead(current.steps, current.position)) or {}
-  local input = {
-    stops = stops,
-    classQuests = classQuests,
-    turnIns = turnIns,
-    training = p,
-    player = player,
-    step = world(self:Point(current.value)),
-    named = namedFrom(current.steps, current.position),
-    trainers = {},
-    quests = {},
-    turnins = turnIns and finished(player, ctx.skipped) or {},
-    work = turnIns and openWork(player, current, ctx, w) or {},
-    goal = ns.Plan:Goal(),
-    red = red,
-    flightPaths = flightPaths,
-    unlearned = unlearned,
-    learn = flightPaths and self:LearnStop(self:Point(current.value), unlearned) or nil,
-    shown = self.current and self.current.inserted and self.current.value.id or nil,
-    maps = maps,
-    level = ctx.level,
-    mapLevel = mapLevelOf(current.steps),
-    farFlights = {},
-  }
-  if stops or classQuests then input.hearth = { ready = api.HearthReady() == true, place = api.BindLocation() } end
-  if stops then input.trainers = trainerInputs(ctx.uiMapId, player) end
+  local side = ns.RoutePort.SideStop(worth)
+  return side and not ns.RoutePort.Skipped(side, ctx) and side or nil
+end
+
+local function classQuestInputs(classQuests, p, st, ctx, player)
+  local quests = {}
   for _, q in ipairs(classQuests and p.quests or {}) do
     local head = q.quests and q.quests[1] and actionable(q.quests[1], st, ctx.level)
     if head then
-      local info, point = questInfo(head.questId), nil
-      if info and head.kind == "accept" then point = info.starts and info.starts[1] end
-      if info and head.kind == "turnin" then point = info.ends and info.ends[1] end
+      local info = questInfo(head.questId)
+      local point = info
+          and (head.kind == "accept" and info.starts and info.starts[1] or head.kind == "turnin" and info.ends and info.ends[1])
+        or nil
       local questWorld = world(point)
       local town, places, flight, landing = tripTo(point, questWorld, player)
-      input.quests[#input.quests + 1] = {
+      quests[#quests + 1] = {
         spellId = q.spellId,
         name = q.name,
         key = q.key,
@@ -825,9 +789,10 @@ function Route:Prioritize(current, ctx, st)
       }
     end
   end
-  local step, note, later = ns.RoutePort.Priority(input)
-  step = step or side
-  current.note, current.later = note, later or current.later
+  return quests
+end
+
+local function logPriorityNotes(self, current, input, step)
   local far = input.farFlights[1]
   if far or self.farFlight then
     ns.Journal:AppendChanged(
@@ -838,7 +803,6 @@ function Route:Prioritize(current, ctx, st)
     )
   end
   self.farFlight = far
-  if step and not ns.RoutePort.Skipped(step, ctx) then putAhead(current, step) end
   local offered = step and step.why and step or nil
   if offered or self.offered then
     ns.Journal:AppendChanged("route-offer", offered and offered.id or "none", {
@@ -849,6 +813,83 @@ function Route:Prioritize(current, ctx, st)
     }, tostring(offered and offered.id))
   end
   self.offered = offered
+end
+
+local function buildPriorityInput(self, current, ctx, st, flags, player, w, red, p)
+  local maps, at = {}, current.value.point
+  if ctx.uiMapId then maps[ctx.uiMapId] = true end
+  if at and at.uiMapId then maps[at.uiMapId] = true end
+  local unlearned = flags.flightPaths and ns.Flights:Unlearned(fpAhead(current.steps, current.position)) or {}
+  local input = {
+    stops = flags.stops,
+    classQuests = flags.classQuests,
+    turnIns = flags.turnIns,
+    training = p,
+    player = player,
+    step = world(self:Point(current.value)),
+    named = namedFrom(current.steps, current.position),
+    trainers = flags.stops and trainerInputs(ctx.uiMapId, player) or {},
+    quests = classQuestInputs(flags.classQuests, p, st, ctx, player),
+    turnins = flags.turnIns and finished(player, ctx.skipped) or {},
+    work = flags.turnIns and openWork(player, current, ctx, w) or {},
+    goal = ns.Plan:Goal(),
+    red = red,
+    flightPaths = flags.flightPaths,
+    unlearned = unlearned,
+    learn = flags.flightPaths and self:LearnStop(self:Point(current.value), unlearned) or nil,
+    shown = self.current and self.current.inserted and self.current.value.id or nil,
+    maps = maps,
+    level = ctx.level,
+    mapLevel = mapLevelOf(current.steps),
+    farFlights = {},
+  }
+  if flags.stops or flags.classQuests then
+    input.hearth = { ready = api.HearthReady() == true, place = api.BindLocation() }
+  end
+  return input
+end
+
+local function applyChosenStop(self, current, ctx)
+  local chosen = self:Chosen()
+  if not chosen then return false end
+  if ns.RoutePort.Skipped(chosen, ctx) then
+    self:SetChosen(nil)
+    if ns.RouteChoices then ns.RouteChoices:Forget(chosen) end
+    return false
+  end
+  putAhead(current, chosen)
+  return true
+end
+
+local function priorityFlags(training)
+  return {
+    stops = training ~= nil and ns.Features:IsOn("trainingStops"),
+    classQuests = training ~= nil and ns.Settings:Get("classQuests") ~= "off" and ns.Settings:Get("classQuests") or nil,
+    turnIns = ns.Features:IsOn("routeTurnIns"),
+    flightPaths = ns.Flights ~= nil and ns.Features:IsOn("routeFlightPaths"),
+  }
+end
+
+function Route:Prioritize(current, ctx, st)
+  if st ~= state or applyChosenStop(self, current, ctx) then return current end
+  checkMeanwhile(self, current, ctx, st)
+  local training = ns.Facade.Training
+  local flags = priorityFlags(training)
+  current.later = (ns.ThreatHolds and ns.ThreatHolds:Later()) or ns.RoutePort.GroupLater(current.steps, ctx, st)
+  local player = playerPoint()
+  local w = player and weighing(current, ctx, player)
+  local side, red = sideStopFor(player, ctx, w), redBack(player, current.value)
+  if not (flags.stops or flags.classQuests or flags.turnIns or flags.flightPaths or #red > 0) then
+    if side then putAhead(current, side) end
+    return fill(current, ctx)
+  end
+  local p = (flags.stops or flags.classQuests) and trainingPriorities(training, ctx.level) or { quests = {} }
+  local input = buildPriorityInput(self, current, ctx, st, flags, player, w, red, p)
+  local step, note, later = ns.RoutePort.Priority(input)
+  step = step or side
+  current.note, current.later = note, later or current.later
+  if step and not ns.RoutePort.Skipped(step, ctx) then putAhead(current, step) end
+  logPriorityNotes(self, current, input, step)
   return fill(current, ctx)
 end
 

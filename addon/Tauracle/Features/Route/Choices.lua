@@ -126,29 +126,30 @@ local function questsOf(step)
   return out
 end
 
-function Choices:Sections(step, hints, zoneName, realign)
-  local sections = {}
-  if step then
-    local lines = {}
-    for _, q in ipairs(questsOf(step)) do
-      for _, h in ipairs(hints(q) or {}) do
-        lines[#lines + 1] = "Hint: " .. h
-      end
+local function stepSection(self, step, hints, zoneName)
+  if not step then return nil end
+  local lines = {}
+  for _, q in ipairs(questsOf(step)) do
+    for _, h in ipairs(hints(q) or {}) do
+      lines[#lines + 1] = "Hint: " .. h
     end
-    local note = self:Note(step)
-    if note then lines[#lines + 1] = "Your note: " .. note end
-    local actions = {
-      { label = "Save note", command = "note", input = { label = "Note", value = note or "", text = true } },
-      { label = "Skip this step", command = "route", args = { "skip" } },
-    }
-    local map = step.point and step.point.uiMapId
-    if map then
-      actions[#actions + 1] =
-        { label = "Leave out " .. (zoneName(map) or "this zone"), command = "route", args = { "exclude" } }
-    end
-    sections[#sections + 1] = { title = "This step", lines = lines, actions = actions }
   end
-  local skipped, named, lines, actions = 0, {}, {}, {}
+  local note = self:Note(step)
+  if note then lines[#lines + 1] = "Your note: " .. note end
+  local actions = {
+    { label = "Save note", command = "note", input = { label = "Note", value = note or "", text = true } },
+    { label = "Skip this step", command = "route", args = { "skip" } },
+  }
+  local map = step.point and step.point.uiMapId
+  if map then
+    actions[#actions + 1] =
+      { label = "Leave out " .. (zoneName(map) or "this zone"), command = "route", args = { "exclude" } }
+  end
+  return { title = "This step", lines = lines, actions = actions }
+end
+
+local function appendSkippedSummary(self, lines, actions)
+  local skipped, named = 0, {}
   for k in pairs(self:Skipped()) do
     skipped = skipped + 1
     local id = tonumber(string.match(k, "^(%d+):"))
@@ -156,34 +157,47 @@ function Choices:Sections(step, hints, zoneName, realign)
     if answer and answer.value and answer.value.name then named[#named + 1] = answer.value.name end
   end
   table.sort(named)
-  if skipped > 0 then
-    lines[#lines + 1] = skipped
-      .. (skipped == 1 and " step skipped" or " steps skipped")
-      .. (#named > 0 and ": " .. table.concat(named, ", ") or "")
-      .. "."
-    actions[#actions + 1] = { label = "Unskip all", command = "route", args = { "unskip" } }
-  end
-  local ids = {}
-  for id in pairs(self:Excluded()) do
+  if skipped == 0 then return end
+  lines[#lines + 1] = skipped
+    .. (skipped == 1 and " step skipped" or " steps skipped")
+    .. (#named > 0 and ": " .. table.concat(named, ", ") or "")
+    .. "."
+  actions[#actions + 1] = { label = "Unskip all", command = "route", args = { "unskip" } }
+end
+
+local function setAsideSection(self)
+  local lines, actions = {}, {}
+  appendSkippedSummary(self, lines, actions)
+  local excluded, ids = self:Excluded(), {}
+  for id in pairs(excluded) do
     ids[#ids + 1] = id
   end
   table.sort(ids)
   for _, id in ipairs(ids) do
-    lines[#lines + 1] = "Left out: " .. tostring(self:Excluded()[id])
-    actions[#actions + 1] =
-      { label = "Include " .. tostring(self:Excluded()[id]), command = "route", args = { "include", tostring(id) } }
+    local label = tostring(excluded[id])
+    lines[#lines + 1] = "Left out: " .. label
+    actions[#actions + 1] = { label = "Include " .. label, command = "route", args = { "include", tostring(id) } }
   end
-  if #lines > 0 then
-    sections[#sections + 1] = { title = "Set aside on the route", lines = lines, actions = actions }
-  end
-  if realign and (realign.line or realign.undo) then
-    local section = { title = "Realign the route", lines = { realign.line }, actions = {} }
-    if realign.line and realign.apply then
-      section.actions[#section.actions + 1] = { label = "Realign", run = realign.apply }
-    end
-    if realign.undo then section.actions[#section.actions + 1] = { label = "Undo realign", run = realign.undo } end
-    sections[#sections + 1] = section
-  end
+  if #lines == 0 then return nil end
+  return { title = "Set aside on the route", lines = lines, actions = actions }
+end
+
+local function realignSection(realign)
+  if not (realign and (realign.line or realign.undo)) then return nil end
+  local actions = {}
+  if realign.line and realign.apply then actions[#actions + 1] = { label = "Realign", run = realign.apply } end
+  if realign.undo then actions[#actions + 1] = { label = "Undo realign", run = realign.undo } end
+  return { title = "Realign the route", lines = { realign.line }, actions = actions }
+end
+
+function Choices:Sections(step, hints, zoneName, realign)
+  local sections = {}
+  local first = stepSection(self, step, hints, zoneName)
+  if first then sections[#sections + 1] = first end
+  local aside = setAsideSection(self)
+  if aside then sections[#sections + 1] = aside end
+  local redo = realignSection(realign)
+  if redo then sections[#sections + 1] = redo end
   return sections
 end
 

@@ -291,50 +291,37 @@ function Port.Kept(step, ctx, state)
   return false
 end
 
-function Port.Upcoming(steps, ctx, state, n)
-  if steps[1] and steps[1].variant == "aggregate" then return upcomingAggregate(steps, ctx, state, n, state:Level()) end
-  local start, out = Port.Start(steps, ctx, state), {}
-  local skipped, waiting = {}, {}
-  local section, graySection
-  for i = start, #steps do
-    if steps[i].guide ~= section then
-      section, graySection = steps[i].guide, Port.SectionGray(steps, i, ctx, state)
-    end
-    local count = openCount(steps[i], ctx, state)
-    if count and count > 0 and graySection and not Port.Kept(steps[i], ctx, state) then
-      if not out[1] then skipped[#skipped + 1] = { position = i, id = steps[i].id, why = "section" } end
-      count = 0
-    end
-    local open = count ~= nil and count > 0
-    local alone, back
-    if open then
-      alone, back = noTripOfItsOwn(steps, i, ctx, state)
-    end
-    if alone then
-      waiting[#waiting + 1] = { step = steps[i], position = i, why = alone, back = back }
-    elseif open and waiting[1] and blockedOnlyBy("xp", steps[i], ctx, state) then
-      local level = grindLevel(steps[i], ctx, state)
-      for _, w in ipairs(waiting) do
-        w.later = w.later or (w.why == "threat" and w.back <= level)
-      end
-      waiting[#waiting + 1] = { step = steps[i], position = i }
-    elseif open then
-      local point = steps[i].point
-      for _, w in ipairs(waiting) do
-        if not w.why or not w.later and (not point or w.step.point.uiMapId == point.uiMapId) then
-          out[#out + 1] = { step = w.step, position = w.position }
-        elseif not out[1] then
-          skipped[#skipped + 1] = { position = w.position, id = w.step.id, why = w.why }
-        end
-      end
-      waiting = {}
-      out[#out + 1] = { step = steps[i], position = i }
-      if #out >= n then break end
-    elseif count and not out[1] then
-      local why = Port.Left(steps[i], ctx, state)
-      if why then skipped[#skipped + 1] = { position = i, id = steps[i].id, why = why } end
+local function flushWaiting(waiting, point, out, skipped)
+  for _, w in ipairs(waiting) do
+    if not w.why or not w.later and (not point or w.step.point.uiMapId == point.uiMapId) then
+      out[#out + 1] = { step = w.step, position = w.position }
+    elseif not out[1] then
+      skipped[#skipped + 1] = { position = w.position, id = w.step.id, why = w.why }
     end
   end
+end
+
+local function passedUnavailable(steps, start, position, ctx, state)
+  local from = ctx.mark and Port.Find(steps, ctx.mark.from) or start
+  if from > start then from = start end
+  local passed = {}
+  for i = from, position - 1 do
+    if openCount(steps[i], ctx, state) then
+      for _, element in ipairs(steps[i].elements) do
+        if Port.Element(element, ctx, state) == "unavailable" then passed[#passed + 1] = element end
+      end
+    end
+  end
+  return passed
+end
+
+local function markLaterThreats(waiting, level)
+  for _, w in ipairs(waiting) do
+    w.later = w.later or (w.why == "threat" and w.back <= level)
+  end
+end
+
+local function finalizeUpcoming(steps, start, ctx, state, n, out, waiting, skipped)
   for _, w in ipairs(waiting) do
     if not w.why then out[#out + 1] = w end
   end
@@ -344,19 +331,51 @@ function Port.Upcoming(steps, ctx, state, n)
   table.sort(skipped, function(a, b) return a.position < b.position end)
   if out[1] then
     out[1].skipped, out[1].start = skipped, start
-    local from = ctx.mark and Port.Find(steps, ctx.mark.from) or start
-    if from > start then from = start end
-    local passed = {}
-    for i = from, out[1].position - 1 do
-      if openCount(steps[i], ctx, state) then
-        for _, element in ipairs(steps[i].elements) do
-          if Port.Element(element, ctx, state) == "unavailable" then passed[#passed + 1] = element end
-        end
-      end
-    end
-    out[1].passed = passed
+    out[1].passed = passedUnavailable(steps, start, out[1].position, ctx, state)
   end
   return out
+end
+
+local function effectiveCount(step, i, ctx, state, graySection, out, skipped)
+  local count = openCount(step, ctx, state)
+  if count and count > 0 and graySection and not Port.Kept(step, ctx, state) then
+    if not out[1] then skipped[#skipped + 1] = { position = i, id = step.id, why = "section" } end
+    return 0
+  end
+  return count
+end
+
+function Port.Upcoming(steps, ctx, state, n)
+  if steps[1] and steps[1].variant == "aggregate" then return upcomingAggregate(steps, ctx, state, n, state:Level()) end
+  local start, out = Port.Start(steps, ctx, state), {}
+  local skipped, waiting, section, graySection = {}, {}, nil, false
+  for i = start, #steps do
+    local step = steps[i]
+    if step.guide ~= section then
+      section, graySection = step.guide, Port.SectionGray(steps, i, ctx, state)
+    end
+    local count = effectiveCount(step, i, ctx, state, graySection, out, skipped)
+    local open = count ~= nil and count > 0
+    local alone, back = nil, nil
+    if open then
+      alone, back = noTripOfItsOwn(steps, i, ctx, state)
+    end
+    if alone then
+      waiting[#waiting + 1] = { step = step, position = i, why = alone, back = back }
+    elseif open and waiting[1] and blockedOnlyBy("xp", step, ctx, state) then
+      markLaterThreats(waiting, grindLevel(step, ctx, state))
+      waiting[#waiting + 1] = { step = step, position = i }
+    elseif open then
+      flushWaiting(waiting, step.point, out, skipped)
+      waiting = {}
+      out[#out + 1] = { step = step, position = i }
+      if #out >= n then break end
+    elseif count and not out[1] then
+      local why = Port.Left(step, ctx, state)
+      if why then skipped[#skipped + 1] = { position = i, id = step.id, why = why } end
+    end
+  end
+  return finalizeUpcoming(steps, start, ctx, state, n, out, waiting, skipped)
 end
 
 function Port.Ahead(steps, ctx, state, position)
@@ -441,63 +460,33 @@ local function mostlyGrayFrom(steps, i, ctx, state, look, grayBelow)
   return out
 end
 
-function Port.Realign(steps, ctx, state, look)
-  local level = state:Level()
-  local gray, red = level - (look.greenRange or 5), level + Port.REALIGN_RED
-  local weigh = look.xp ~= nil
-  local mostlyGray = {}
-  local function passes(i)
-    if mostlyGray[i] == nil then mostlyGray = mostlyGrayFrom(steps, i, ctx, state, look, gray) end
-    return mostlyGray[i]
-  end
-  local fresh, best, behind = nil, {}, {}
-  local bar = 0
-  for i, step in ipairs(steps) do
-    if (openCount(step, ctx, state) or 0) > 0 then
-      local serves, fit, overLevel, worth, counted, quests = false, false, false, 0, {}, {}
-      for _, element in ipairs(step.elements) do
-        local id = element.questId
-        if id and Port.Element(element, ctx, state) == "open" then
-          local q = look.level and look.level(id)
-          local pays = false
-          if state:InLog(id) then
-            if element.kind ~= "accept" and q ~= nil and q >= level - Port.REALIGN_FULL then
-              serves, pays = true, true
-            end
-          else
-            if q ~= nil and q >= gray then
-              fit, pays = true, true
-            end
-            if q ~= nil and q > red then overLevel = true end
-          end
-          if pays and not counted[id] then
-            counted[id], quests[#quests + 1] = true, id
-            if weigh then worth = worth + (look.xp(id) or 0) end
-          end
+local function weighRealignStep(step, ctx, state, look, level, gray, red, weigh)
+  local serves, fit, overLevel, worth, counted, quests = false, false, false, 0, {}, {}
+  for _, element in ipairs(step.elements) do
+    local id = element.questId
+    if id and Port.Element(element, ctx, state) == "open" then
+      local q = look.level and look.level(id)
+      local pays = false
+      if state:InLog(id) then
+        if element.kind ~= "accept" and q ~= nil and q >= level - Port.REALIGN_FULL then
+          serves, pays = true, true
         end
+      else
+        if q ~= nil and q >= gray then
+          fit, pays = true, true
+        end
+        if q ~= nil and q > red then overLevel = true end
       end
-      local back = look.from ~= nil and i < look.from
-      local seconds = weigh and look.seconds and look.seconds(step) or nil
-      local score = weigh and worth / ((seconds or Port.REALIGN_FAR) + Port.REALIGN_WORK) or 0
-      if weigh and i == look.from then bar = score end
-      if (serves or (fit and (weigh or not fresh))) and not overLevel and not passes(i) then
-        if back then
-          if serves and weigh and worth > 0 and worth >= (look.least or 0) then
-            behind[#behind + 1] =
-              { position = i, step = step, quests = quests, worth = worth, seconds = seconds, score = score }
-          end
-        elseif not weigh then
-          if serves then return i, step, "log", {} end
-          fresh = i
-        else
-          local why = serves and "log" or "new"
-          if not best[why] or score > best[why].score then best[why] = { i = i, score = score } end
-        end
+      if pays and not counted[id] then
+        counted[id], quests[#quests + 1] = true, id
+        if weigh then worth = worth + (look.xp(id) or 0) end
       end
     end
   end
-  local pick = best.log or best.new
-  if pick then bar = math.max(bar, pick.score) end
+  return serves, fit, overLevel, worth, quests
+end
+
+local function filterBehind(behind, bar)
   local others = {}
   for _, b in ipairs(behind) do
     if b.score >= bar then others[#others + 1] = b end
@@ -507,14 +496,88 @@ function Port.Realign(steps, ctx, state, look)
     if a.seconds ~= b.seconds then return a.seconds < b.seconds end
     return a.position < b.position
   end)
-  if pick then return pick.i, steps[pick.i], best.log and "log" or "new", others end
-  if fresh then return fresh, steps[fresh], "new", others end
+  return others
+end
+
+local function recordRealignCandidate(state, i, step, serves, worth, quests, seconds, score, look)
+  if look.from ~= nil and i < look.from then
+    if serves and state.weigh and worth > 0 and worth >= (look.least or 0) then
+      state.behind[#state.behind + 1] =
+        { position = i, step = step, quests = quests, worth = worth, seconds = seconds, score = score }
+    end
+    return false
+  end
+  if not state.weigh then
+    if serves then return true end
+    state.fresh = i
+    return false
+  end
+  local why = serves and "log" or "new"
+  if not state.best[why] or score > state.best[why].score then state.best[why] = { i = i, score = score } end
+  return false
+end
+
+local function stepRealignScore(step, weigh, look, worth)
+  if not weigh then return nil, 0 end
+  local seconds = look.seconds and look.seconds(step) or nil
+  return seconds, worth / ((seconds or Port.REALIGN_FAR) + Port.REALIGN_WORK)
+end
+
+local function pickRealignResult(steps, acc)
+  local pick = acc.best.log or acc.best.new
+  if pick then acc.bar = math.max(acc.bar, pick.score) end
+  local others = filterBehind(acc.behind, acc.bar)
+  if pick then return pick.i, steps[pick.i], acc.best.log and "log" or "new", others end
+  if acc.fresh then return acc.fresh, steps[acc.fresh], "new", others end
   return nil, nil, nil, others
+end
+
+function Port.Realign(steps, ctx, state, look)
+  local level = state:Level()
+  local gray, red, weigh = level - (look.greenRange or 5), level + Port.REALIGN_RED, look.xp ~= nil
+  local mostlyGray = {}
+  local acc = { weigh = weigh, fresh = nil, best = {}, behind = {}, bar = 0 }
+  local function passes(i)
+    if mostlyGray[i] == nil then mostlyGray = mostlyGrayFrom(steps, i, ctx, state, look, gray) end
+    return mostlyGray[i]
+  end
+  for i, step in ipairs(steps) do
+    if (openCount(step, ctx, state) or 0) > 0 then
+      local serves, fit, overLevel, worth, quests = weighRealignStep(step, ctx, state, look, level, gray, red, weigh)
+      local seconds, score = stepRealignScore(step, weigh, look, worth)
+      if weigh and i == look.from then acc.bar = score end
+      local eligible = (serves or (fit and (weigh or not acc.fresh))) and not overLevel and not passes(i)
+      if eligible and recordRealignCandidate(acc, i, step, serves, worth, quests, seconds, score, look) then
+        return i, step, "log", {}
+      end
+    end
+  end
+  return pickRealignResult(steps, acc)
 end
 
 function Port.Current(steps, ctx, state)
   local first = Port.Upcoming(steps, ctx, state, 1)[1]
   if first then return first.step, first.position, first.passed, first.skipped, first.start end
+  return nil
+end
+
+local function passedAcceptWhy(e, ctx, state)
+  local q = e.questId
+  if
+    e.kind ~= "accept"
+    or e.noCount
+    or not ns.RouteFilter.Applies(e.filter, ctx)
+    or state:Done(q)
+    or state:InLog(q)
+    or (state.Abandoned and state:Abandoned(q))
+    or (state.Gray and state:Gray(q))
+  then
+    return nil
+  end
+  if tooHigh(q, state) then return true end
+  local wait = state.Waits and state:Waits(q)
+  if wait and wait.needs then return "waits" end
+  if state.Held and state:Held(q) then return "held" end
   return nil
 end
 
@@ -524,25 +587,8 @@ function Port.Passed(steps, from, to, ctx, state)
     local step = steps[i]
     if not aside(step) and not Port.Skipped(step, ctx) and mayApply(step, ctx, state) then
       for _, e in ipairs(step.elements) do
-        local q = e.questId
-        if
-          e.kind == "accept"
-          and not e.noCount
-          and ns.RouteFilter.Applies(e.filter, ctx)
-          and not state:Done(q)
-          and not state:InLog(q)
-          and not (state.Abandoned and state:Abandoned(q))
-          and not (state.Gray and state:Gray(q))
-        then
-          local wait = state.Waits and state:Waits(q)
-          if tooHigh(q, state) then
-            out[q] = true
-          elseif wait and wait.needs then
-            out[q] = "waits"
-          elseif state.Held and state:Held(q) then
-            out[q] = "held"
-          end
-        end
+        local why = passedAcceptWhy(e, ctx, state)
+        if why then out[e.questId] = why end
       end
     end
   end
@@ -633,6 +679,23 @@ local function turninOnRoute(steps, ctx, state, questId)
   return false
 end
 
+local function matchAlsoCandidate(step, i, e, steps, ctx, state, working, mapId)
+  local text = step.text or e.text
+  if
+    e.kind ~= "complete"
+    or not e.questId
+    or not text
+    or working[e.questId]
+    or Port.Element(e, ctx, state) ~= "open"
+    or zoneOf(steps, i) ~= mapId
+    or Port.Skipped(step, ctx)
+    or not Port.Applies(step, ctx, state)
+  then
+    return nil
+  end
+  return { position = i, step = step, text = text, questId = e.questId, objective = e.objective }
+end
+
 function Port.Also(steps, ctx, state, position, mapId)
   if not mapId or not steps[position] then return nil end
   local working = {}
@@ -644,19 +707,9 @@ function Port.Also(steps, ctx, state, position, mapId)
     local step = steps[i]
     if step.completewith and not step.optional then
       for _, e in ipairs(step.elements) do
-        local text = step.text or e.text
-        if
-          e.kind == "complete"
-          and e.questId
-          and text
-          and not working[e.questId]
-          and Port.Element(e, ctx, state) == "open"
-          and zoneOf(steps, i) == mapId
-          and not Port.Skipped(step, ctx)
-          and Port.Applies(step, ctx, state)
-        then
+        local found = matchAlsoCandidate(step, i, e, steps, ctx, state, working, mapId)
+        if found then
           local target = completewithTarget(steps, i)
-          local found = { position = i, step = step, text = text, questId = e.questId, objective = e.objective }
           if not (target and target <= position) then return found end
           if not closed and turninOnRoute(steps, ctx, state, e.questId) then closed = found end
         end
