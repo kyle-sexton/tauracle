@@ -229,6 +229,93 @@ end
 
 local Gear = {}
 
+local function applyPreChecks(verdict, info, item, spare)
+  local marks = item.marks
+  verdict.usable = verdict.usable and forClass(marks) and (spare ~= nil or ask("CanUse", item) ~= false)
+  verdict.effect, verdict.random, verdict.standing = marks.effect, marks.random, marks.standing
+  if not verdict.usable then return true end
+  local armorFrom = bestArmorFrom(info)
+  if not armorFrom or armorFrom > (api.PlayerLevel() or 1) then
+    verdict.wrongArmor, verdict.armorFrom = true, armorFrom
+    return true
+  end
+  if not wears(info.itemId, info.equipLoc) then
+    verdict.needs, verdict.notYet = missingSkill(marks)
+  end
+  if verdict.needs then return true end
+  if info.equipLoc == "INVTYPE_TRINKET" or info.equipLoc == "INVTYPE_RELIC" then
+    verdict.trinket, verdict.relic = true, info.equipLoc == "INVTYPE_RELIC" or nil
+    for _, slot in ipairs(SLOTS[info.equipLoc]) do
+      if not api.EquippedLink(slot) then verdict.emptySlot = true end
+    end
+    return true
+  end
+  return false
+end
+
+local function alreadyEquipped(item, held, heldOff)
+  for _, side in ipairs({ held, heldOff or {} }) do
+    for _, h in ipairs(side) do
+      if h.item.link == item.link or (item.marks.unique and h.item.itemId == item.itemId) then return true end
+    end
+  end
+  return false
+end
+
+local function finishWrongHand(verdict, info, held)
+  verdict.wrongHand, verdict.equipLoc, verdict.equippedScore, verdict.versus =
+    true, info.equipLoc, 0, api.ItemName(held[1].link)
+  for _, h in ipairs(held) do
+    verdict.equippedScore, verdict.wornEffect =
+      verdict.equippedScore + h.value, verdict.wornEffect or h.item.marks.effect
+  end
+  return verdict
+end
+
+local function weighCandidate(verdict, info, value, off, held, heldOff, slots, required)
+  if not off then return weigh(verdict, value, held, slots, required) end
+  if info.equipLoc ~= "INVTYPE_WEAPONOFFHAND" then
+    weigh(verdict, value, held, slots, required)
+    if verdict.isUpgrade or verdict.fromLevel or info.equipLoc == "INVTYPE_WEAPONMAINHAND" then return verdict end
+    verdict.versus, verdict.percent, verdict.emptySlot, verdict.wornEffect = nil, nil, nil, nil
+  end
+  verdict.offHand = true
+  return weigh(verdict, off.value, heldOff, { OFF_HAND }, required)
+end
+
+local function compareEquipped(verdict, info, item, answer, leveling, spare, required)
+  verdict.train = untrained(info)
+  local noDualWield = info.equipLoc == "INVTYPE_WEAPONOFFHAND" and not api.CanDualWield()
+  if noDualWield then verdict.train = "Dual Wield" end
+  local off = spare and not leveling and api.CanDualWield() and spare or nil
+  local wrongHand = wrongHandedness(info.equipLoc)
+  local eitherHand = ask("CanDualWield") ~= false or (leveling and spare ~= nil)
+  local slots = wrongHand and { MAIN_HAND, OFF_HAND } or slotsFor(info.equipLoc, eitherHand)
+  local held = worn(slots, score)
+  if not held then
+    verdict.pending = true
+    return verdict
+  end
+  if wrongHand then return finishWrongHand(verdict, info, held) end
+  if noDualWield then
+    verdict.notYet = true
+    return verdict
+  end
+  local heldOff = off and worn({ OFF_HAND }, offHandScore)
+  if off and not heldOff then
+    verdict.pending = true
+    return verdict
+  end
+  if alreadyEquipped(item, held, heldOff) then
+    verdict.equipped = true
+    return verdict
+  end
+  verdict.needs = neededElsewhere(info)
+  if verdict.needs then return verdict end
+  verdict.dps = wandDps(item)
+  return weighCandidate(verdict, info, answer.value, off, held, heldOff, slots, required)
+end
+
 local function evaluate(link)
   local info = api.ItemInfo(link)
   if not (info and SLOTS[info.equipLoc]) then return nil end
@@ -247,76 +334,9 @@ local function evaluate(link)
     local label = ns.Sources:Ask("LevelingValue", "Label")
     verdict.scale = label and label.value or verdict.scale
   end
-  local marks = item.marks
   local spare = MELEE[info.equipLoc] and info.equipLoc ~= "INVTYPE_2HWEAPON" and offHandScore(item) or nil
-  verdict.usable = verdict.usable and forClass(marks) and (spare ~= nil or ask("CanUse", item) ~= false)
-  verdict.effect, verdict.random, verdict.standing = marks.effect, marks.random, marks.standing
-  if not verdict.usable then return verdict end
-  local armorFrom = bestArmorFrom(info)
-  if not armorFrom or armorFrom > (api.PlayerLevel() or 1) then
-    verdict.wrongArmor, verdict.armorFrom = true, armorFrom
-    return verdict
-  end
-  if not wears(info.itemId, info.equipLoc) then
-    verdict.needs, verdict.notYet = missingSkill(marks)
-  end
-  if verdict.needs then return verdict end
-  if info.equipLoc == "INVTYPE_TRINKET" or info.equipLoc == "INVTYPE_RELIC" then
-    verdict.trinket, verdict.relic = true, info.equipLoc == "INVTYPE_RELIC" or nil
-    for _, slot in ipairs(SLOTS[info.equipLoc]) do
-      if not api.EquippedLink(slot) then verdict.emptySlot = true end
-    end
-    return verdict
-  end
-  verdict.train = untrained(info)
-  local noDualWield = info.equipLoc == "INVTYPE_WEAPONOFFHAND" and not api.CanDualWield()
-  if noDualWield then verdict.train = "Dual Wield" end
-  local off = spare and not leveling and api.CanDualWield() and spare or nil
-  local wrongHand = wrongHandedness(info.equipLoc)
-  local slots = wrongHand and { MAIN_HAND, OFF_HAND }
-    or slotsFor(info.equipLoc, ask("CanDualWield") ~= false or (leveling and spare ~= nil))
-  local held = worn(slots, score)
-  if not held then
-    verdict.pending = true
-    return verdict
-  end
-  if wrongHand then
-    verdict.wrongHand, verdict.equipLoc, verdict.equippedScore, verdict.versus =
-      true, info.equipLoc, 0, api.ItemName(held[1].link)
-    for _, h in ipairs(held) do
-      verdict.equippedScore, verdict.wornEffect =
-        verdict.equippedScore + h.value, verdict.wornEffect or h.item.marks.effect
-    end
-    return verdict
-  end
-  if noDualWield then
-    verdict.notYet = true
-    return verdict
-  end
-  local heldOff = off and worn({ OFF_HAND }, offHandScore)
-  if off and not heldOff then
-    verdict.pending = true
-    return verdict
-  end
-  for _, side in ipairs({ held, heldOff or {} }) do
-    for _, h in ipairs(side) do
-      if h.item.link == item.link or (item.marks.unique and h.item.itemId == item.itemId) then
-        verdict.equipped = true
-        return verdict
-      end
-    end
-  end
-  verdict.needs = neededElsewhere(info)
-  if verdict.needs then return verdict end
-  verdict.dps = wandDps(item)
-  if not off then return weigh(verdict, answer.value, held, slots, required) end
-  if info.equipLoc ~= "INVTYPE_WEAPONOFFHAND" then
-    weigh(verdict, answer.value, held, slots, required)
-    if verdict.isUpgrade or verdict.fromLevel or info.equipLoc == "INVTYPE_WEAPONMAINHAND" then return verdict end
-    verdict.versus, verdict.percent, verdict.emptySlot, verdict.wornEffect = nil, nil, nil, nil
-  end
-  verdict.offHand = true
-  return weigh(verdict, off.value, heldOff, { OFF_HAND }, required)
+  if applyPreChecks(verdict, info, item, spare) then return verdict end
+  return compareEquipped(verdict, info, item, answer, leveling, spare, required)
 end
 
 function Gear:EvaluateItem(link)

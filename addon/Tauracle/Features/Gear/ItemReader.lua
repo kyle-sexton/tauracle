@@ -154,60 +154,74 @@ end
 
 local ItemReader = {}
 
+local function parseWeapon(left, right, p, weapon)
+  local lo, hi = left:match(p.damage)
+  if not lo then
+    lo, hi = left:match(p.schoolDamage)
+  end
+  if not lo then
+    lo = left:match(p.singleDamage)
+    hi = lo
+  end
+  if lo and not weapon.min then
+    weapon.min, weapon.max = number(lo), number(hi)
+  end
+  local speed = right:match(p.speed)
+  if speed then weapon.speed = number(speed) end
+end
+
+local function addStat(found, key, value) found[key] = (found[key] or 0) + number(value) end
+
+local function parseEquipStats(left, found)
+  local counted = false
+  for _, row in ipairs(EQUIP) do
+    local value = left:match(row[1])
+    if value then
+      for _, key in ipairs(row[2]) do
+        addStat(found, key, value)
+      end
+      counted = true
+      break
+    end
+  end
+  local school, amount = left:match(SCHOOL_DAMAGE)
+  if school and SCHOOL[school] then
+    addStat(found, SCHOOL[school], amount)
+    counted = true
+  end
+  local healing, damage = left:match(HEALING_AND_DAMAGE)
+  if healing then
+    addStat(found, HEALING, healing)
+    addStat(found, SPELL_DAMAGE, damage)
+    counted = true
+  end
+  return counted
+end
+
+local function parseMarks(left, p, counted, marks)
+  if p.unique[left] then marks.unique = true end
+  if left == p.random then
+    marks.random = true
+  elseif not counted and isEffect(left) then
+    marks.effect = true
+  end
+  marks.classes = marks.classes or left:match(p.classes)
+  local skill, rank = left:match(p.skill)
+  if skill then
+    marks.skill, marks.rank = skill, tonumber(rank)
+  end
+  local faction, standing = left:match(p.standing)
+  if faction then marks.standing = faction .. " - " .. standing end
+end
+
 function ItemReader.FromLines(lines, stats, formats)
   local p = patternsFor(formats)
   local found, weapon, marks = {}, {}, {}
-  local function add(key, value) found[key] = (found[key] or 0) + number(value) end
   for _, line in ipairs(lines or {}) do
     local left, right = line.left or "", line.right or ""
-    local lo, hi = left:match(p.damage)
-    if not lo then
-      lo, hi = left:match(p.schoolDamage)
-    end
-    if not lo then
-      lo = left:match(p.singleDamage)
-      hi = lo
-    end
-    if lo and not weapon.min then
-      weapon.min, weapon.max = number(lo), number(hi)
-    end
-    local speed = right:match(p.speed)
-    if speed then weapon.speed = number(speed) end
-    local counted = false
-    for _, row in ipairs(EQUIP) do
-      local value = left:match(row[1])
-      if value then
-        for _, key in ipairs(row[2]) do
-          add(key, value)
-        end
-        counted = true
-        break
-      end
-    end
-    local school, amount = left:match(SCHOOL_DAMAGE)
-    if school and SCHOOL[school] then
-      add(SCHOOL[school], amount)
-      counted = true
-    end
-    local healing, damage = left:match(HEALING_AND_DAMAGE)
-    if healing then
-      add(HEALING, healing)
-      add(SPELL_DAMAGE, damage)
-      counted = true
-    end
-    if p.unique[left] then marks.unique = true end
-    if left == p.random then
-      marks.random = true
-    elseif not counted and isEffect(left) then
-      marks.effect = true
-    end
-    marks.classes = marks.classes or left:match(p.classes)
-    local skill, rank = left:match(p.skill)
-    if skill then
-      marks.skill, marks.rank = skill, tonumber(rank)
-    end
-    local faction, standing = left:match(p.standing)
-    if faction then marks.standing = faction .. " - " .. standing end
+    parseWeapon(left, right, p, weapon)
+    local counted = parseEquipStats(left, found)
+    parseMarks(left, p, counted, marks)
   end
   for key, value in pairs(found) do
     if not present(stats, key) then stats[key] = value end

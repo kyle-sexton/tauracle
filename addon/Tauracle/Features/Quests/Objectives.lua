@@ -81,33 +81,34 @@ local function repeats(name, o)
   return said ~= nil and (said == (o.name and string.lower(o.name)) or said == (o.text and string.lower(o.text)))
 end
 
-function Objectives.Where(o, uiMapId, x, y)
-  local src = itemSource(o)
-  if not src then return nil end
-  local function at(rows)
-    local p = uiMapId and nearest(rows, uiMapId, x, y)
-    return p and string.format(" at %.1f, %.1f", p.x * 100, p.y * 100) or ""
-  end
-  if src.kind == "object" then
-    local _, row = nearest(src.objects, uiMapId, x, y)
-    local name = (row or src.objects[1]).name or "?"
-    if repeats(name, o) then return { text = "an object you click" .. at(src.objects) } end
-    return { text = "on " .. name .. at(src.objects), brief = "on " .. name }
-  end
-  if src.kind == "npc" then
-    local n = src.npcs[1]
-    local tags = {}
-    if RANK[n.rank or 0] then tags[#tags + 1] = RANK[n.rank] end
-    if #(n.points or {}) == 1 then tags[#tags + 1] = "one spawn" end
-    local text = "drops from "
-      .. (n.name or "?")
-      .. (#tags > 0 and (" (" .. table.concat(tags, ", ") .. ")") or "")
-      .. at(src.npcs)
-    return {
-      text = text .. (n.rate and (", " .. percent(n.rate) .. "% chance") or ""),
-      brief = not repeats(n.name, o) and ("from " .. (n.name or "?")) or nil,
-    }
-  end
+local function formatAt(rows, uiMapId, x, y)
+  local p = uiMapId and nearest(rows, uiMapId, x, y)
+  return p and string.format(" at %.1f, %.1f", p.x * 100, p.y * 100) or ""
+end
+
+local function whereObject(o, objects, uiMapId, x, y)
+  local _, row = nearest(objects, uiMapId, x, y)
+  local name = (row or objects[1]).name or "?"
+  if repeats(name, o) then return { text = "an object you click" .. formatAt(objects, uiMapId, x, y) } end
+  return { text = "on " .. name .. formatAt(objects, uiMapId, x, y), brief = "on " .. name }
+end
+
+local function whereNpc(o, npcs, uiMapId, x, y)
+  local n = npcs[1]
+  local tags = {}
+  if RANK[n.rank or 0] then tags[#tags + 1] = RANK[n.rank] end
+  if #(n.points or {}) == 1 then tags[#tags + 1] = "one spawn" end
+  local text = "drops from "
+    .. (n.name or "?")
+    .. (#tags > 0 and (" (" .. table.concat(tags, ", ") .. ")") or "")
+    .. formatAt(npcs, uiMapId, x, y)
+  return {
+    text = text .. (n.rate and (", " .. percent(n.rate) .. "% chance") or ""),
+    brief = not repeats(n.name, o) and ("from " .. (n.name or "?")) or nil,
+  }
+end
+
+local function whereDrop(src)
   local list, low, high = {}, nil, nil
   for _, n in ipairs(src.npcs) do
     list[#list + 1] = n.name or "?"
@@ -122,6 +123,14 @@ function Objectives.Where(o, uiMapId, x, y)
   end
   local chance = low and (", " .. percent(low) .. (high > low and ("-" .. percent(high)) or "") .. "% chance") or ""
   return { text = "random drop from " .. names(list) .. chance, brief = "random drop" }
+end
+
+function Objectives.Where(o, uiMapId, x, y)
+  local src = itemSource(o)
+  if not src then return nil end
+  if src.kind == "object" then return whereObject(o, src.objects, uiMapId, x, y) end
+  if src.kind == "npc" then return whereNpc(o, src.npcs, uiMapId, x, y) end
+  return whereDrop(src)
 end
 
 function Objectives.Places(o)

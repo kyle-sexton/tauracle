@@ -223,39 +223,24 @@ local function kept()
   return c.questsKept
 end
 
-local function facts(self, id, used, path, who)
-  local info, r = cached(id) or {}, ask("Rules", id) or {}
-  local q = {
-    id = id,
-    name = info.name or ("quest " .. id),
-    level = info.level,
-    xp = self:Xp(id),
-    complete = api.IsQuestComplete(id),
-    kept = kept()[id] == true,
-    class = (info.classes or 0) ~= 0,
-    profession = (r.skill and r.skill[1]) ~= nil or info.sort == Quests.CAMPING,
-    special = (info.sort or 0) < 0,
-    startItem = #(info.startItems or {}) > 0,
-    place = info.sort,
-    finishers = info.finishers,
-  }
-  if used then q.onRoute = used[id] == true end
-  if q.complete then
-    local ends = info.ends or {}
-    q.distance, q.map = nearest(ends, who.player)
-    q.zone = zoneOf(info, q.map)
-    q.yards = #path > 0 and ns.RoutePort.OnTheWay(path, worlds(ends)) or math.huge
-    q.onTheWay = q.yards <= ns.RoutePort.TURNIN_DETOUR
-    q.yards = q.onTheWay and math.floor(q.yards + 0.5) or nil
-    q.where = ends[1] and api.MapName(ends[1].uiMapId) or nil
-    for _, e in ipairs(ends) do
-      if who.zone and api.MapZone(e.uiMapId) == who.zone then
-        q.here, q.where = true, api.MapName(e.uiMapId)
-        break
-      end
+local function completeFacts(q, info, path, who)
+  local ends = info.ends or {}
+  q.distance, q.map = nearest(ends, who.player)
+  q.zone = zoneOf(info, q.map)
+  q.yards = #path > 0 and ns.RoutePort.OnTheWay(path, worlds(ends)) or math.huge
+  q.onTheWay = q.yards <= ns.RoutePort.TURNIN_DETOUR
+  q.yards = q.onTheWay and math.floor(q.yards + 0.5) or nil
+  q.where = ends[1] and api.MapName(ends[1].uiMapId) or nil
+  for _, e in ipairs(ends) do
+    if who.zone and api.MapZone(e.uiMapId) == who.zone then
+      q.here, q.where = true, api.MapName(e.uiMapId)
+      break
     end
-    return q
   end
+  return q
+end
+
+local function openFacts(q, id, info, used, path, who)
   q.reward = rewardOf(id)
   q.followers = followersOf(id, who, used)
   local points = {}
@@ -288,11 +273,32 @@ local function facts(self, id, used, path, who)
   return q
 end
 
+local function facts(self, id, used, path, who)
+  local info, r = cached(id) or {}, ask("Rules", id) or {}
+  local q = {
+    id = id,
+    name = info.name or ("quest " .. id),
+    level = info.level,
+    xp = self:Xp(id),
+    complete = api.IsQuestComplete(id),
+    kept = kept()[id] == true,
+    class = (info.classes or 0) ~= 0,
+    profession = (r.skill and r.skill[1]) ~= nil or info.sort == Quests.CAMPING,
+    special = (info.sort or 0) < 0,
+    startItem = #(info.startItems or {}) > 0,
+    place = info.sort,
+    finishers = info.finishers,
+  }
+  if used then q.onRoute = used[id] == true end
+  if q.complete then return completeFacts(q, info, path, who) end
+  return openFacts(q, id, info, used, path, who)
+end
+
 Quests.CAMPING = -666
 
 local BUCKETS = { "turnin", "elsewhere", "keep", "abandon" }
 
-function Quests:Triage()
+local function triageContext(self)
   local route = ns.Facade.Route
   local used, current, rank
   if route then
@@ -306,12 +312,45 @@ function Quests:Triage()
   who.zone = map and api.MapZone(map)
   local px, py, pinst = api.PlayerWorldPosition()
   who.player = px and { x = px, y = py, inst = pinst } or nil
-  local out, marks = { turnin = {}, elsewhere = {}, keep = {}, abandon = {}, rows = {} }, {}
   who.keepAll = ns.RoutePort and ns.RoutePort.Goal(ns.Plan:Goal()).keepAll or nil
   if current and route.Worth then
     local ctx = route:Context()
     who.worth = function(id) return (route:Worth(id, ctx, current)) end
   end
+  return used, rank, path, who
+end
+
+local function triageRow(j, judged, rank, who, out)
+  local q, bucket, reason = j.q, j.bucket, j.reason
+  local id, with = q.id, bucket == "abandon" and ns.QuestRules.DoneWith(q, judged)
+  if with then
+    bucket, reason = "keep", "done with " .. with.name .. ": same dungeon and turn-in"
+  end
+  if q.reward and q.reward.unknown then out.waiting = true end
+  local row = {
+    id = id,
+    name = q.name,
+    level = q.level,
+    xp = q.xp,
+    reason = reason,
+    kept = q.kept and bucket == "keep" or nil,
+    bucket = bucket,
+    complete = q.complete or nil,
+    done = q.done,
+    of = q.of,
+    zone = q.zone,
+    yards = q.distance,
+    uiMapId = q.map,
+    rank = rank and rank[id] or nil,
+    onTheWay = (bucket == "turnin" or ((q.near or q.endNear) and q.worth ~= false)) or nil,
+    difficulty = ns.QuestRules.Difficulty(id, q.level, who.level, who.greenRange),
+  }
+  return bucket, row
+end
+
+function Quests:Triage()
+  local used, rank, path, who = triageContext(self)
+  local out, marks = { turnin = {}, elsewhere = {}, keep = {}, abandon = {}, rows = {} }, {}
   local judged = {}
   for i, id in ipairs(api.QuestLogIds()) do
     local q = facts(self, id, used, path, who)
@@ -319,34 +358,11 @@ function Quests:Triage()
     judged[i] = { q = q, bucket = bucket, reason = reason }
   end
   for _, j in ipairs(judged) do
-    local q, bucket, reason = j.q, j.bucket, j.reason
-    local id, with = q.id, bucket == "abandon" and ns.QuestRules.DoneWith(q, judged)
-    if with then
-      bucket, reason = "keep", "done with " .. with.name .. ": same dungeon and turn-in"
-    end
-    if q.reward and q.reward.unknown then out.waiting = true end
-    local list, row =
-      out[bucket], {
-        id = id,
-        name = q.name,
-        level = q.level,
-        xp = q.xp,
-        reason = reason,
-        kept = q.kept and bucket == "keep" or nil,
-        bucket = bucket,
-        complete = q.complete or nil,
-        done = q.done,
-        of = q.of,
-        zone = q.zone,
-        yards = q.distance,
-        uiMapId = q.map,
-        rank = rank and rank[id] or nil,
-        onTheWay = (bucket == "turnin" or ((q.near or q.endNear) and q.worth ~= false)) or nil,
-        difficulty = ns.QuestRules.Difficulty(id, q.level, who.level, who.greenRange),
-      }
+    local bucket, row = triageRow(j, judged, rank, who, out)
+    local list = out[bucket]
     list[#list + 1] = row
     out.rows[#out.rows + 1] = row
-    marks[#marks + 1] = id .. ":" .. bucket
+    marks[#marks + 1] = row.id .. ":" .. bucket
   end
   local signature = table.concat(marks, ",")
   if signature ~= self.triaged then

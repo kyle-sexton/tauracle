@@ -52,7 +52,7 @@ function Helpers.Distances(open, uiMapId, x, y)
   return out
 end
 
-function Helpers.QuestItems(input)
+local function questItemIndexes(input)
   local bag, inLog, logOrder, tracked = {}, {}, {}, {}
   for _, b in ipairs(input.bag or {}) do
     bag[b.id] = b
@@ -65,27 +65,27 @@ function Helpers.QuestItems(input)
       if input.tracker and input.tracker[questId] then tracked[itemId] = true end
     end
   end
-  local hidden, list, picked = input.hidden or {}, {}, {}
-  local function add(itemId, questId, role, text)
-    if picked[itemId] or hidden[tostring(itemId)] or (role ~= "route" and tracked[itemId]) then return end
-    picked[itemId] = true
-    local q = questId and inLog[questId]
-    local distance = q and input.distance and input.distance(questId) or nil
-    local title = q and q.title or (questId and input.questName and input.questName(questId)) or nil
-    local rank = role == "route" and 0 or role == "start" and 3 or distance and 1 or 2
-    list[#list + 1] = {
-      itemId = itemId,
-      questId = questId,
-      title = title,
-      role = role,
-      text = text,
-      rank = rank,
-      distance = distance,
-      order = logOrder[questId] or 0,
-    }
-  end
-  local route = input.route
-  if route and route.itemId then add(route.itemId, route.questId, "route", route.text) end
+  return bag, inLog, logOrder, tracked
+end
+
+local function questItemEntry(itemId, questId, role, text, input, inLog, logOrder)
+  local q = questId and inLog[questId]
+  local distance = q and input.distance and input.distance(questId) or nil
+  local title = q and q.title or (questId and input.questName and input.questName(questId)) or nil
+  local rank = role == "route" and 0 or role == "start" and 3 or distance and 1 or 2
+  return {
+    itemId = itemId,
+    questId = questId,
+    title = title,
+    role = role,
+    text = text,
+    rank = rank,
+    distance = distance,
+    order = logOrder[questId] or 0,
+  }
+end
+
+local function collectLogQuestItems(input, bag, add)
   for _, q in ipairs(input.log or {}) do
     if not q.complete then
       for _, item in ipairs(input.questItems and input.questItems(q.id) or {}) do
@@ -96,6 +96,9 @@ function Helpers.QuestItems(input)
     local special = input.special and input.special[q.id]
     if special and bag[special] then add(special, q.id, "log") end
   end
+end
+
+local function collectBagQuestItems(input, inLog, add)
   for _, b in ipairs(input.bag or {}) do
     local q = b.questId and b.active and inLog[b.questId]
     if q and not q.complete and b.spell then add(b.id, b.questId, "objective") end
@@ -111,12 +114,28 @@ function Helpers.QuestItems(input)
       add(b.id, questId, "start")
     end
   end
-  table.sort(list, function(a, b)
-    if a.rank ~= b.rank then return a.rank < b.rank end
-    if a.distance and b.distance and a.distance ~= b.distance then return a.distance < b.distance end
-    if a.order ~= b.order then return a.order < b.order end
-    return a.itemId < b.itemId
-  end)
+end
+
+local function compareQuestItems(a, b)
+  if a.rank ~= b.rank then return a.rank < b.rank end
+  if a.distance and b.distance and a.distance ~= b.distance then return a.distance < b.distance end
+  if a.order ~= b.order then return a.order < b.order end
+  return a.itemId < b.itemId
+end
+
+function Helpers.QuestItems(input)
+  local bag, inLog, logOrder, tracked = questItemIndexes(input)
+  local hidden, list, picked = input.hidden or {}, {}, {}
+  local function add(itemId, questId, role, text)
+    if picked[itemId] or hidden[tostring(itemId)] or (role ~= "route" and tracked[itemId]) then return end
+    picked[itemId] = true
+    list[#list + 1] = questItemEntry(itemId, questId, role, text, input, inLog, logOrder)
+  end
+  local route = input.route
+  if route and route.itemId then add(route.itemId, route.questId, "route", route.text) end
+  collectLogQuestItems(input, bag, add)
+  collectBagQuestItems(input, inLog, add)
+  table.sort(list, compareQuestItems)
   local total = #list
   for i = total, (input.limit or 4) + 1, -1 do
     list[i] = nil
@@ -157,7 +176,7 @@ local function aimedFirst(names, window, aimOf)
   end
 end
 
-function Helpers.MacroBody(window, ctx, aimOf)
+local function targetNames(window, ctx)
   local names, seen = {}, {}
   for _, item in ipairs(window or {}) do
     if item.part == 1 then
@@ -174,15 +193,24 @@ function Helpers.MacroBody(window, ctx, aimOf)
       end
     end
   end
-  if #names == 0 and aimOf then
-    for _, item in ipairs(window or {}) do
-      local aim = item.part == 1 and aimOf(item.step) or nil
-      if aim and aim.name and aim.mode ~= "loop" and not seen[aim.name] then
-        seen[aim.name] = true
-        names[#names + 1] = aim.name
-      end
+  return names
+end
+
+local function aimedNames(window, aimOf)
+  local names, seen = {}, {}
+  for _, item in ipairs(window or {}) do
+    local aim = item.part == 1 and aimOf(item.step) or nil
+    if aim and aim.name and aim.mode ~= "loop" and not seen[aim.name] then
+      seen[aim.name] = true
+      names[#names + 1] = aim.name
     end
   end
+  return names
+end
+
+function Helpers.MacroBody(window, ctx, aimOf)
+  local names = targetNames(window, ctx)
+  if #names == 0 and aimOf then names = aimedNames(window, aimOf) end
   if #names > 1 and aimOf then aimedFirst(names, window, aimOf) end
   local lines, size = {}, 0
   for _, name in ipairs(names) do

@@ -150,43 +150,42 @@ end
 
 local fixed, view, viewClass, barred = {}, nil, nil, {}
 
-function Flights:Masters()
-  local faction = api.PlayerFaction()
-  if not (masters and mastersFaction == faction) then
-    if not (Flights.ready or ns.GeneratedRoute) then return {} end
-    local flags = ask("QuestSource", "NpcFlags")
-    local found = flags
-      and flags.FLIGHT_MASTER
-      and ask("QuestSource", "NpcsWithFlags", { FLIGHT_MASTER = flags.FLIGHT_MASTER })
-    if not found then return {} end
-    local npcs, names = {}, {}
-    fixed, view, barred = {}, nil, {}
-    for _, npc in ipairs(found.FLIGHT_MASTER or {}) do
-      if npc.friendly == nil or npc.friendly == "AH" or npc.friendly == LETTER[faction] then
-        for _, p in ipairs(npc.points or {}) do
-          local x, y, inst = api.MapToWorld(p.uiMapId, p.x, p.y)
-          if x then
-            local m = {
-              id = npc.id,
-              name = npc.name,
-              zone = api.MapName(p.uiMapId),
-              point = p,
-              world = { x = x, y = y, inst = inst },
-            }
-            local list = Flights.FIXED[npc.id] and fixed or npcs
-            list[#list + 1] = m
-          end
+local function loadMasters(faction)
+  if not (Flights.ready or ns.GeneratedRoute) then return false end
+  local flags = ask("QuestSource", "NpcFlags")
+  local found = flags
+    and flags.FLIGHT_MASTER
+    and ask("QuestSource", "NpcsWithFlags", { FLIGHT_MASTER = flags.FLIGHT_MASTER })
+  if not found then return false end
+  local npcs, names = {}, {}
+  fixed, view, barred = {}, nil, {}
+  for _, npc in ipairs(found.FLIGHT_MASTER or {}) do
+    if npc.friendly == nil or npc.friendly == "AH" or npc.friendly == LETTER[faction] then
+      for _, p in ipairs(npc.points or {}) do
+        local x, y, inst = api.MapToWorld(p.uiMapId, p.x, p.y)
+        if x then
+          local m = {
+            id = npc.id,
+            name = npc.name,
+            zone = api.MapName(p.uiMapId),
+            point = p,
+            world = { x = x, y = y, inst = inst },
+          }
+          local list = Flights.FIXED[npc.id] and fixed or npcs
+          list[#list + 1] = m
         end
       end
     end
-    for name in pairs(times() or {}) do
-      names[#names + 1] = name
-    end
-    table.sort(names)
-    masters, mastersFaction = Flights.Pair(npcs, names, record().at, places()), faction
   end
-  if #fixed == 0 then return masters end
-  local class = api.PlayerClass()
+  for name in pairs(times() or {}) do
+    names[#names + 1] = name
+  end
+  table.sort(names)
+  masters, mastersFaction = Flights.Pair(npcs, names, record().at, places()), faction
+  return true
+end
+
+local function fixedView(faction, class)
   if view and viewClass == class then return view end
   view, viewClass, barred = {}, class, {}
   for i, m in ipairs(masters) do
@@ -205,6 +204,13 @@ function Flights:Masters()
     end
   end
   return view
+end
+
+function Flights:Masters()
+  local faction = api.PlayerFaction()
+  if not (masters and mastersFaction == faction) and not loadMasters(faction) then return {} end
+  if #fixed == 0 then return masters end
+  return fixedView(faction, api.PlayerClass())
 end
 
 function Flights:Unlearned(ahead)
@@ -253,6 +259,21 @@ local function fpLocations(elements)
   return out
 end
 
+local function copyNear(best, bestYards)
+  local near = {}
+  for k, v in pairs(best) do
+    near[k] = v
+  end
+  near.yards = bestYards
+  return near
+end
+
+local function nearReason(m, d, here)
+  if d > Flights.NEAR_REACH then return "far" end
+  if named(here, m.names or { m.location }) then return "step" end
+  return nil
+end
+
 function Flights.Nearest(unlearned, player, elements)
   if not player then return nil, "none" end
   local here = fpLocations(elements)
@@ -260,8 +281,7 @@ function Flights.Nearest(unlearned, player, elements)
   for _, m in ipairs(unlearned) do
     if m.world and m.world.inst == player.inst then
       local d = yards(m.world, player)
-      local names = m.names or { m.location }
-      local why = (d > Flights.NEAR_REACH and "far") or (named(here, names) and "step") or nil
+      local why = nearReason(m, d, here)
       if not why and (not best or d < bestYards) then
         best, bestYards = m, d
       end
@@ -271,14 +291,7 @@ function Flights.Nearest(unlearned, player, elements)
       end
     end
   end
-  if best then
-    local near = {}
-    for k, v in pairs(best) do
-      near[k] = v
-    end
-    near.yards = bestYards
-    return near, "near", best, bestYards
-  end
+  if best then return copyNear(best, bestYards), "near", best, bestYards end
   if held then return nil, "step", held.m, held.yards end
   return nil, nearest and "far" or "none", nearest, nearestYards
 end
@@ -373,6 +386,15 @@ end
 
 function Flights:Flies(from, to) return Flights.Linked(places(), record().known, from.names[1], to) end
 
+local function fromReason(m, player, dest, to, nodes, learned)
+  if m.world.inst ~= player.inst or (dest and dest.world.inst ~= m.world.inst) then return "continent" end
+  if holds(m, to) then return "destination" end
+  if m.to then return m.to ~= to and "route" or nil end
+  if not known(m) then return "unlearned" end
+  if #m.names == 1 and not Flights.Linked(nodes, learned, m.names[1], to) then return "unlinked" end
+  return nil
+end
+
 function Flights:From(player, to)
   local list, dest = self:Masters(), nil
   for _, m in ipairs(list) do
@@ -382,18 +404,7 @@ function Flights:From(player, to)
   if not (player and to) then return nil, nil, weighed end
   local nodes, learned = places(), record().known
   for _, m in ipairs(list) do
-    local why
-    if m.world.inst ~= player.inst or (dest and dest.world.inst ~= m.world.inst) then
-      why = "continent"
-    elseif holds(m, to) then
-      why = "destination"
-    elseif m.to then
-      why = m.to ~= to and "route" or nil
-    elseif not known(m) then
-      why = "unlearned"
-    elseif #m.names == 1 and not Flights.Linked(nodes, learned, m.names[1], to) then
-      why = "unlinked"
-    end
+    local why = fromReason(m, player, dest, to, nodes, learned)
     weighed[#weighed + 1] = { m = m, why = why }
     if not why then
       local d = yards(m.world, player)

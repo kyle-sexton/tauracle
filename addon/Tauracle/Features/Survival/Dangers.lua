@@ -279,13 +279,7 @@ local function changed(self, field, key)
   return key ~= nil
 end
 
-function DangerPins:Check()
-  local line = ns.RouteLine
-  local warn, packs = ns.Features:IsOn("dangerWarning"), ns.Features:IsOn("dangerPackWarning")
-  local where, aim = {}, nil
-  if warn or packs then
-    where, aim = places()
-  end
+local function checkMarked(self, warn, where, aim)
   local best, bestYards, bestMap, level, bestAt
   if warn then
     level = self.level or api.PlayerLevel() or 1
@@ -303,6 +297,10 @@ function DangerPins:Check()
   if changed(self, "near", key) then
     ns.Journal:Append("danger-near", best.name, { uiMapId = bestMap, yards = math.floor(bestYards), level = level })
   end
+  return best, atStep, key
+end
+
+local function checkPack(self, packs, where)
   local pack, packYards
   if packs then
     pack, packYards = DangerPins.NearestPack(kills(), where, api.YardsBetween)
@@ -319,6 +317,10 @@ function DangerPins:Check()
       yards = math.floor(packYards),
     })
   end
+  return pack, packKey
+end
+
+local function checkThreat(self, warn)
   local threat = warn and stepThreat() or nil
   local threatKey = threat and ("threat:" .. threat.questId .. ":" .. threat.text) or nil
   if changed(self, "threat", threatKey) then
@@ -330,19 +332,23 @@ function DangerPins:Check()
       text = threat.text,
     })
   end
-  local named = best and threat and not string.find(threat.text, best.name, 1, true)
-  local shown = (
-    threat
-    and {
+  return threat, threatKey
+end
+
+local function dangerShown(best, atStep, pack, threat)
+  if threat then
+    local named = best and not string.find(threat.text, best.name, 1, true)
+    return {
       name = threat.pull.target.name,
       text = (named and (DangerPins.Warning(best, atStep) .. ". ") or "") .. threat.text,
     }
-  )
-    or (best and { name = best.name, text = DangerPins.Warning(best, atStep) })
-    or (pack and { name = pack.name, text = DangerPins.PackWarning(pack) })
-    or nil
-  self.shown = shown and shown.text or nil
-  if line and line.SetDanger then line:SetDanger(shown) end
+  end
+  if best then return { name = best.name, text = DangerPins.Warning(best, atStep) } end
+  if pack then return { name = pack.name, text = DangerPins.PackWarning(pack) } end
+  return nil
+end
+
+local function alertDanger(self, shown, best, key, pack, packKey, threat, threatKey, where)
   local threatYards = threat and where[1] and api.YardsBetween(where[1], threat.spot)
   if threatYards and threatYards <= DangerPins.NEAR_YARDS and ns.Alert and due(self, threatKey) then
     ns.Alert:Show(shown.text)
@@ -353,34 +359,52 @@ function DangerPins:Check()
   end
 end
 
+function DangerPins:Check()
+  local line = ns.RouteLine
+  local warn, packs = ns.Features:IsOn("dangerWarning"), ns.Features:IsOn("dangerPackWarning")
+  local where, aim = {}, nil
+  if warn or packs then
+    where, aim = places()
+  end
+  local best, atStep, key = checkMarked(self, warn, where, aim)
+  local pack, packKey = checkPack(self, packs, where)
+  local threat, threatKey = checkThreat(self, warn)
+  local shown = dangerShown(best, atStep, pack, threat)
+  self.shown = shown and shown.text or nil
+  if line and line.SetDanger then line:SetDanger(shown) end
+  alertDanger(self, shown, best, key, pack, packKey, threat, threatKey, where)
+end
+
 DangerPins.SECONDS_DEATH_MAY_TRAIL_COMBAT_END = 2
+
+local function deathAround(uiMapId, x, y, level)
+  if not (uiMapId and api.MapSize and ns.Mobs and ns.Threat) then return nil end
+  local width, height = api.MapSize(uiMapId)
+  if not (width and height) then return nil end
+  return ns.Threat.Around({
+    spot = { uiMapId = uiMapId, x = x, y = y },
+    width = width,
+    height = height,
+    level = level or 1,
+    faction = api.PlayerFaction(),
+    source = ns.Mobs,
+  })
+end
+
+local function deathCombatSeconds(self, now)
+  if not self.combatFrom then return nil end
+  if self.combatTo and now - self.combatTo > DangerPins.SECONDS_DEATH_MAY_TRAIL_COMBAT_END then return nil end
+  return now - self.combatFrom
+end
 
 function DangerPins:Death()
   local uiMapId, x, y = api.PlayerMapPosition()
   local route = ns.Facade.Route
   local current = route and route.current
   local step = current and current.value
-  local now = api.Now()
-  local fighting = self.combatFrom
-    and (not self.combatTo or now - self.combatTo <= DangerPins.SECONDS_DEATH_MAY_TRAIL_COMBAT_END)
   local level = api.PlayerLevel()
-  local width, height
-  if uiMapId and api.MapSize then
-    width, height = api.MapSize(uiMapId)
-  end
-  local around = width
-      and height
-      and ns.Mobs
-      and ns.Threat
-      and ns.Threat.Around({
-        spot = { uiMapId = uiMapId, x = x, y = y },
-        width = width,
-        height = height,
-        level = level or 1,
-        faction = api.PlayerFaction(),
-        source = ns.Mobs,
-      })
-    or nil
+  local around = deathAround(uiMapId, x, y, level)
+  local threatText = around and around.text or nil
   ns.Journal:Append("death", step and step.id or "no step", {
     uiMapId = uiMapId,
     x = x,
@@ -389,10 +413,10 @@ function DangerPins:Death()
     step = step and step.id,
     index = step and step.index,
     position = current and current.position,
-    danger = self.shown or (around and around.text) or "none",
-    threat = around and around.text or nil,
+    danger = self.shown or threatText or "none",
+    threat = threatText,
     threatScore = around and math.floor(around.score * 100 + 0.5) / 100 or nil,
-    combatSeconds = fighting and (now - self.combatFrom) or nil,
+    combatSeconds = deathCombatSeconds(self, api.Now()),
     record = ns.DeathRecorder and ns.DeathRecorder:Close() or nil,
   })
 end

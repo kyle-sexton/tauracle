@@ -83,6 +83,18 @@ function Models.Now(input)
   return sections
 end
 
+local function spellWaitText(r, now, level)
+  if now or r.quest then return nil end
+  if level and r.level > level then
+    return string.format("Tauracle: %s opens at level %d (you are %d); nothing to train yet.", r.name, r.level, level)
+  end
+  return string.format(
+    "Tauracle: %s is not trainable yet: %s.",
+    r.name,
+    #(r.notes or {}) > 0 and table.concat(r.notes, ", ") or "not learnable now"
+  )
+end
+
 local function spellRow(r, group, level)
   local tooltip = {}
   if r.where then tooltip[1] = "Starts in " .. r.where end
@@ -90,22 +102,13 @@ local function spellRow(r, group, level)
   for _, note in ipairs(r.notes or {}) do
     tooltip[#tooltip + 1] = note
   end
-  local now, wait = group == "now", nil
-  if not (now or r.quest) then
-    wait = (level and r.level > level)
-        and string.format("Tauracle: %s opens at level %d (you are %d); nothing to train yet.", r.name, r.level, level)
-      or string.format(
-        "Tauracle: %s is not trainable yet: %s.",
-        r.name,
-        #(r.notes or {}) > 0 and table.concat(r.notes, ", ") or "not learnable now"
-      )
-  end
+  local now = group == "now"
   return {
     spellId = r.spellId,
     icon = r.icon,
     uiMapId = r.uiMapId,
     trainer = (now and not r.quest) or nil,
-    wait = wait,
+    wait = spellWaitText(r, now, level),
     text = (r.quest and "! " or "") .. r.name .. (r.subtext and (" (" .. r.subtext .. ")") or ""),
     right = (r.price and (r.price .. "   ") or "") .. r.level,
     note = #(r.notes or {}) > 0 and table.concat(r.notes, ", ") or nil,
@@ -214,21 +217,8 @@ local function skippedText(skipped)
   return table.concat(list, ", ")
 end
 
-function Models.Gear(last, running, clock, auto)
-  local sections = {}
-  local intro = auto
-      and "Checked automatically when a merchant, loot, a quest reward or the auction house opens, and when your bags change."
-    or "Automatic checks are off (Check gear automatically, in the Gear options). Check gear on the Tools tab runs one."
-  if not last then
-    add(
-      sections,
-      "Gear check",
-      { intro, running and "Checking every item in reach..." or "No gear check yet this session." }
-    )
-    return sections
-  end
-  local c = last.counts
-  local found = {}
+local function gearCheckedLine(last)
+  local c, found = last.counts, {}
   for _, key in ipairs({ "merchant", "auction", "loot", "reward" }) do
     if (c[key] or 0) > 0 then found[#found + 1] = string.format(", %d %s", c[key], WHERE[key]) end
   end
@@ -249,6 +239,43 @@ function Models.Gear(last, running, clock, auto)
   )
   if (last.unloaded or 0) > 0 then checked = checked .. string.format(", %d never loaded", last.unloaded) end
   if (last.capped or 0) > 0 then checked = checked .. string.format(", %d did not fit in the Journal", last.capped) end
+  return checked .. "."
+end
+
+local function gearUpgradeLines(upgrades)
+  local lines = {}
+  for i, u in ipairs(upgrades) do
+    lines[i] = string.format("%s%s: %s", u.link, u.source and (" " .. (WHERE[u.source] or u.source)) or "", u.line)
+  end
+  return #lines > 0 and lines or { "None of the items checked is an upgrade." }
+end
+
+local function gearDisagreementLines(disagreements)
+  local lines = {}
+  for i, d in ipairs(disagreements) do
+    lines[i] = string.format(
+      "%s: Tauracle says %s, Pawn says %s",
+      d.link,
+      d.tauracle and "upgrade" or "no upgrade",
+      d.pawn and "upgrade" or "no upgrade"
+    )
+  end
+  return lines
+end
+
+function Models.Gear(last, running, clock, auto)
+  local sections = {}
+  local intro = auto
+      and "Checked automatically when a merchant, loot, a quest reward or the auction house opens, and when your bags change."
+    or "Automatic checks are off (Check gear automatically, in the Gear options). Check gear on the Tools tab runs one."
+  if not last then
+    add(
+      sections,
+      "Gear check",
+      { intro, running and "Checking every item in reach..." or "No gear check yet this session." }
+    )
+    return sections
+  end
   local pawn = string.format(
     "Pawn compared %d of the %d gear items: agrees on %d, disagrees on %d.",
     last.compared,
@@ -261,23 +288,11 @@ function Models.Gear(last, running, clock, auto)
   add(
     sections,
     string.format("Gear check at %s, %s", clock(last.time), TRIGGER[last.source or "manual"] or last.source),
-    { intro, checked .. ".", pawn }
+    { intro, gearCheckedLine(last), pawn }
   )
-  local lines = {}
-  for i, u in ipairs(last.upgrades) do
-    lines[i] = string.format("%s%s: %s", u.link, u.source and (" " .. (WHERE[u.source] or u.source)) or "", u.line)
-  end
-  add(sections, "Upgrades", #lines > 0 and lines or { "None of the items checked is an upgrade." })
-  lines = {}
-  for i, d in ipairs(last.disagreements) do
-    lines[i] = string.format(
-      "%s: Tauracle says %s, Pawn says %s",
-      d.link,
-      d.tauracle and "upgrade" or "no upgrade",
-      d.pawn and "upgrade" or "no upgrade"
-    )
-  end
-  if #lines > 0 then add(sections, "Pawn disagrees", lines) end
+  add(sections, "Upgrades", gearUpgradeLines(last.upgrades))
+  local disagreements = gearDisagreementLines(last.disagreements)
+  if #disagreements > 0 then add(sections, "Pawn disagrees", disagreements) end
   return sections
 end
 

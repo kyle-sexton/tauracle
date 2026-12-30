@@ -20,12 +20,7 @@ local function uncounted(v)
   return table.concat(parts)
 end
 
-function GearTooltip.Line(v)
-  if v.pending then return "Tauracle: reading item data, hover again", GRAY end
-  if not v.usable then return "Tauracle: not for your class or spec", RED end
-  if not v.score then return "Tauracle: no scale in your plan yet", GRAY end
-  local mark = v.provenance and v.provenance.trust == "unverified" and " (unverified)" or ""
-  local scale = v.scale or "?"
+local function specialLine(v, scale, mark)
   if v.trinket then
     return string.format(
       "Tauracle: %s get no verdict%s (%s)%s%s",
@@ -34,13 +29,12 @@ function GearTooltip.Line(v)
       scale,
       mark,
       v.standing and "; requires " .. v.standing or ""
-    ),
-      GRAY
+    )
   end
-  if v.wrongArmor then return "Tauracle: armor for your class from level " .. (v.armorFrom or "?"), GRAY end
-  if v.needs then return "Tauracle: not an upgrade: " .. v.needs, GRAY end
+  if v.wrongArmor then return "Tauracle: armor for your class from level " .. (v.armorFrom or "?") end
+  if v.needs then return "Tauracle: not an upgrade: " .. v.needs end
   if v.notYet then
-    return string.format("Tauracle: train %s to use this (%s)%s%s", v.train, scale, mark, uncounted(v)), GRAY
+    return string.format("Tauracle: train %s to use this (%s)%s%s", v.train, scale, mark, uncounted(v))
   end
   if v.wrongHand then
     local twoHand = v.equipLoc == "INVTYPE_2HWEAPON"
@@ -53,33 +47,45 @@ function GearTooltip.Line(v)
       scale,
       mark,
       uncounted(v)
+    )
+  end
+  if v.equipped then return string.format("Tauracle: equipped (%s)%s", scale, mark) end
+  return nil
+end
+
+local function upgradeLine(v, scale, mark)
+  local upgrade, color = "upgrade", GREEN
+  if v.fromLevel then
+    upgrade, color = "upgrade from level " .. v.fromLevel, GRAY
+  end
+  local versus = (v.versus or "?") .. (v.offHand and " in the off hand" or "")
+  if v.emptySlot then
+    return string.format("Tauracle: %s, fills an empty slot (%s)%s%s", upgrade, scale, mark, uncounted(v)), color
+  end
+  if v.percent then
+    return string.format(
+      "Tauracle: %s +%.1f%% vs %s (%s)%s%s",
+      upgrade,
+      100 * v.percent,
+      versus,
+      scale,
+      mark,
+      uncounted(v)
     ),
-      GRAY
+      color
   end
-  if v.equipped then return string.format("Tauracle: equipped (%s)%s", scale, mark), GRAY end
-  if v.isUpgrade or v.fromLevel then
-    local upgrade, color = "upgrade", GREEN
-    if v.fromLevel then
-      upgrade, color = "upgrade from level " .. v.fromLevel, GRAY
-    end
-    local versus = (v.versus or "?") .. (v.offHand and " in the off hand" or "")
-    if v.emptySlot then
-      return string.format("Tauracle: %s, fills an empty slot (%s)%s%s", upgrade, scale, mark, uncounted(v)), color
-    end
-    if v.percent then
-      return string.format(
-        "Tauracle: %s +%.1f%% vs %s (%s)%s%s",
-        upgrade,
-        100 * v.percent,
-        versus,
-        scale,
-        mark,
-        uncounted(v)
-      ),
-        color
-    end
-    return string.format("Tauracle: %s vs %s (%s)%s%s", upgrade, versus, scale, mark, uncounted(v)), color
-  end
+  return string.format("Tauracle: %s vs %s (%s)%s%s", upgrade, versus, scale, mark, uncounted(v)), color
+end
+
+function GearTooltip.Line(v)
+  if v.pending then return "Tauracle: reading item data, hover again", GRAY end
+  if not v.usable then return "Tauracle: not for your class or spec", RED end
+  if not v.score then return "Tauracle: no scale in your plan yet", GRAY end
+  local mark = v.provenance and v.provenance.trust == "unverified" and " (unverified)" or ""
+  local scale = v.scale or "?"
+  local special = specialLine(v, scale, mark)
+  if special then return special, GRAY end
+  if v.isUpgrade or v.fromLevel then return upgradeLine(v, scale, mark) end
   return string.format("Tauracle: not an upgrade (%s)%s%s", scale, mark, uncounted(v)), GRAY
 end
 

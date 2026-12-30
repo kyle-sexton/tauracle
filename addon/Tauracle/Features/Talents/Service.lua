@@ -48,28 +48,15 @@ function Talents:SpendAction()
   return { label = label, run = function() Talents:Spend("click") end }
 end
 
-function Talents:Spend(how)
-  local points = api.UnspentTalentPoints() or 0
-  local planned = self:NextSteps(points)
-  local function journal(result, extra)
-    local data = { points = points, names = ranksText(planned), result = result }
-    for k, v in pairs(extra or {}) do
-      data[k] = v
-    end
-    ns.Journal:Append("talent-spend", how, data)
-  end
-  local skipped = api.InCombat() and "combat"
+local function skipReason()
+  return api.InCombat() and "combat"
     or api.PlayerDead() and "dead"
     or api.ModifierHeld() and "ctrl"
     or api.TalentsStaged() and "staged"
     or nil
-  if skipped then
-    if skipped == "staged" and how == "click" then
-      ns.Notices:Say("Tauracle: the talent window holds points you placed and did not learn: learn or undo them first.")
-    end
-    journal(skipped)
-    return { spent = {}, skipped = skipped }
-  end
+end
+
+local function stagePlanned(planned)
   local spent, stop = {}, nil
   for _, step in ipairs(planned) do
     local node = api.TalentNode(step.talent)
@@ -87,6 +74,29 @@ function Talents:Spend(how)
     stop = { step = spent[1], why = "the game did not save the points" }
     spent = {}
   end
+  return spent, stop
+end
+
+local function journalSpend(how, points, planned, result, extra)
+  local data = { points = points, names = ranksText(planned), result = result }
+  for k, v in pairs(extra or {}) do
+    data[k] = v
+  end
+  ns.Journal:Append("talent-spend", how, data)
+end
+
+function Talents:Spend(how)
+  local points = api.UnspentTalentPoints() or 0
+  local planned = self:NextSteps(points)
+  local skipped = skipReason()
+  if skipped then
+    if skipped == "staged" and how == "click" then
+      ns.Notices:Say("Tauracle: the talent window holds points you placed and did not learn: learn or undo them first.")
+    end
+    journalSpend(how, points, planned, skipped)
+    return { spent = {}, skipped = skipped }
+  end
+  local spent, stop = stagePlanned(planned)
   if #spent > 0 then ns.Notices:Say("Tauracle: spent: " .. ranksText(spent)) end
   if stop then
     local key = stop.step.talent .. " " .. stop.step.rank
@@ -101,10 +111,14 @@ function Talents:Spend(how)
       )
     end
     self.stopped = key
-    journal(#spent > 0 and "partial" or "stopped", { spent = ranksText(spent), talent = key, why = stop.why })
+    journalSpend(how, points, planned, #spent > 0 and "partial" or "stopped", {
+      spent = ranksText(spent),
+      talent = key,
+      why = stop.why,
+    })
   else
     self.stopped = nil
-    journal(#spent > 0 and "spent" or "nothing", { spent = ranksText(spent) })
+    journalSpend(how, points, planned, #spent > 0 and "spent" or "nothing", { spent = ranksText(spent) })
   end
   return { spent = spent, stop = stop }
 end

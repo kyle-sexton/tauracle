@@ -77,31 +77,22 @@ local function skipChoice(element, npcId)
   return choices[cycle[element] + 1]
 end
 
-function Automation:RouteGossip()
-  local options = api.GossipOptions()
-  if #options == 0 then return end
-  if self:On("gossipOption") then
-    for _, element in ipairs(elements("gossip")) do
-      for _, want in ipairs(performed[element] and {} or element.options or {}) do
-        for _, option in ipairs(options) do
-          if option.id == want and api.PickGossipOption(option) then
-            performed[element] = true
-            self:Done("gossip", want)
-            return
-          end
+local function tryGossipOption(self, options)
+  for _, element in ipairs(elements("gossip")) do
+    for _, want in ipairs(performed[element] and {} or element.options or {}) do
+      for _, option in ipairs(options) do
+        if option.id == want and api.PickGossipOption(option) then
+          performed[element] = true
+          self:Done("gossip", want)
+          return true
         end
       end
     end
   end
-  if self:On("fly") and wanted() and pickKind(options, "taxi") then
-    self:Done("taxi")
-    return
-  end
-  if bindHere() and self:On("hearth") and pickKind(options, "binder") then
-    self:Done("binder")
-    return
-  end
-  if not self:On("skipGossip") then return end
+  return false
+end
+
+local function trySkipGossip(self, options)
   local active, available = api.GossipQuests()
   if #active > 0 or #available > 0 then return end
   local npcId = api.TalkingNpcId("npc")
@@ -113,6 +104,21 @@ function Automation:RouteGossip()
       return
     end
   end
+end
+
+function Automation:RouteGossip()
+  local options = api.GossipOptions()
+  if #options == 0 then return end
+  if self:On("gossipOption") and tryGossipOption(self, options) then return end
+  if self:On("fly") and wanted() and pickKind(options, "taxi") then
+    self:Done("taxi")
+    return
+  end
+  if bindHere() and self:On("hearth") and pickKind(options, "binder") then
+    self:Done("binder")
+    return
+  end
+  if self:On("skipGossip") then trySkipGossip(self, options) end
 end
 
 ns.Events:On("GOSSIP_CLOSED", function() cycle = {} end)

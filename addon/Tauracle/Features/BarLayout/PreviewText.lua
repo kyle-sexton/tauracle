@@ -57,9 +57,15 @@ end
 
 local ADDED = { item = " (item)", summonmount = " (mount)" }
 
-function Layout.PreviewText(result, specLabel, rankOf)
-  local s = result.state
-  local lines = { "Proposed bar layout for " .. tostring(specLabel) .. ". A preview: nothing on your bars changes." }
+local function slotText(a, rankOf)
+  if not a then return "empty" end
+  local rank = a.kind == "spell" and a.id and rankOf and rankOf(a.id)
+  return tostring(a.name) .. (rank and rank ~= "" and (" (" .. rank .. ")") or "")
+end
+
+local function appendHeader(lines, result, specLabel)
+  local input = result.state.input
+  lines[#lines + 1] = "Proposed bar layout for " .. tostring(specLabel) .. ". A preview: nothing on your bars changes."
   if #result.new > 0 then
     local names = {}
     for i, n in ipairs(result.new) do
@@ -67,7 +73,6 @@ function Layout.PreviewText(result, specLabel, rankOf)
     end
     lines[#lines + 1] = "New since last layout: " .. table.concat(names, ", ")
   end
-  local input = s.input
   local profiles = Layout.Profiles(input.roles, input.class)
   if #profiles > 0 then
     local label = "Auto (solo or group)"
@@ -78,32 +83,33 @@ function Layout.PreviewText(result, specLabel, rankOf)
   end
   local leave = Layout.LeaveFormLine(input.plan, input.macros, input.bound)
   if leave then lines[#lines + 1] = leave end
-  local function text(a)
-    if not a then return "empty" end
-    local rank = a.kind == "spell" and a.id and rankOf and rankOf(a.id)
-    return tostring(a.name) .. (rank and rank ~= "" and (" (" .. rank .. ")") or "")
+end
+
+local function slotRow(s, result, slot, rankOf)
+  local from, to = result.current[slot], result.proposed[slot]
+  if not (s.laid[slot] and (from or to)) then return nil end
+  local label = "  " .. Layout.Label(s, slot) .. ": "
+  if same(from, to) then return label .. slotText(from, rankOf) .. " (keeps)" end
+  if from and to and identity(from) == identity(to) then
+    return label .. slotText(from, rankOf) .. " -> " .. slotText(to, rankOf) .. " (highest rank)"
   end
+  local dest = result.moved[slot]
+  local copy = dest and from and identity(result.current[dest]) == identity(from)
+  local note = from
+      and dest
+      and (" (" .. from.name .. (copy and " stays on " or " moves to ") .. Layout.Label(s, dest) .. (copy and ", its other button)" or ")"))
+    or ""
+  local added = s.added[slot] and ADDED[to.kind] or ""
+  return label .. slotText(from, rankOf) .. " -> " .. slotText(to, rankOf) .. added .. note
+end
+
+local function appendBars(lines, result, rankOf)
+  local s = result.state
   for _, bar in ipairs(bars(result)) do
     local rows = {}
     for slot = bar.first, bar.first + 11 do
-      local from, to = result.current[slot], result.proposed[slot]
-      if s.laid[slot] and (from or to) then
-        local label = "  " .. Layout.Label(s, slot) .. ": "
-        if same(from, to) then
-          rows[#rows + 1] = label .. text(from) .. " (keeps)"
-        elseif from and to and identity(from) == identity(to) then
-          rows[#rows + 1] = label .. text(from) .. " -> " .. text(to) .. " (highest rank)"
-        else
-          local dest = result.moved[slot]
-          local copy = dest and from and identity(result.current[dest]) == identity(from)
-          local note = from
-              and dest
-              and (" (" .. from.name .. (copy and " stays on " or " moves to ") .. Layout.Label(s, dest) .. (copy and ", its other button)" or ")"))
-            or ""
-          local added = s.added[slot] and ADDED[to.kind] or ""
-          rows[#rows + 1] = label .. text(from) .. " -> " .. text(to) .. added .. note
-        end
-      end
+      local row = slotRow(s, result, slot, rankOf)
+      if row then rows[#rows + 1] = row end
     end
     if #rows > 0 then
       lines[#lines + 1] = bar.name .. ":"
@@ -112,6 +118,10 @@ function Layout.PreviewText(result, specLabel, rankOf)
       end
     end
   end
+end
+
+local function appendFooter(lines, result)
+  local s = result.state
   for _, c in ipairs(result.casts) do
     local parts = {}
     for i, sp in ipairs(c.spells) do
@@ -139,6 +149,13 @@ function Layout.PreviewText(result, specLabel, rankOf)
     left[#left + 1] = Layout.Label(s, l.slot) .. " " .. tostring(l.name)
   end
   if #left > 0 then lines[#lines + 1] = "Left where it is (bar not laid out): " .. table.concat(left, ", ") end
+end
+
+function Layout.PreviewText(result, specLabel, rankOf)
+  local lines = {}
+  appendHeader(lines, result, specLabel)
+  appendBars(lines, result, rankOf)
+  appendFooter(lines, result)
   return table.concat(lines, "\n")
 end
 
