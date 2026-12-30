@@ -71,7 +71,7 @@ local function resolve(step, ctx)
   end
 end
 
-function Port.Chain(guides, ctx)
+local function indexGuides(guides, ctx)
   local byName, start = {}, nil
   for _, guide in ipairs(guides) do
     if guideFits(guide, ctx) then
@@ -86,29 +86,38 @@ function Port.Chain(guides, ctx)
       end
     end
   end
-  local steps, seen, guide = {}, {}, start
+  return byName, start
+end
+
+local function prepareStep(step, guide, index, ctx)
+  local n = step.n or index
+  step.id, step.guide, step.index, step.variant = guide.name .. "#" .. n, guide.name, n, guide.variant
+  step.first, step.top = firstLevel(guide.name), topLevel(guide.name)
+  if step.completewithIf then step.completewith = firstApplying(step.completewithIf, ctx) end
+  if step.labelIf then step.label = firstApplying(step.labelIf, ctx) end
+  if step.optionalIf then
+    step.optional = nil
+    for _, line in ipairs(step.optionalIf) do
+      if applies(line.filter, ctx) then step.optional = true end
+    end
+  end
+  if step.labels then
+    step.carriedLabels = {}
+    for _, lines in ipairs(step.labels) do
+      step.carriedLabels[#step.carriedLabels + 1] = firstApplying(lines, ctx)
+    end
+  end
+  resolve(step, ctx)
+end
+
+function Port.Chain(guides, ctx)
+  local byName, guide = indexGuides(guides, ctx)
+  local steps, seen = {}, {}
   while guide and not seen[guide] do
     seen[guide] = true
     local outleveled = guide.maxlevel ~= nil and ctx.level ~= nil and ctx.level > guide.maxlevel
     for i, step in ipairs(outleveled and {} or guide.steps) do
-      local n = step.n or i
-      step.id, step.guide, step.index, step.variant = guide.name .. "#" .. n, guide.name, n, guide.variant
-      step.first, step.top = firstLevel(guide.name), topLevel(guide.name)
-      if step.completewithIf then step.completewith = firstApplying(step.completewithIf, ctx) end
-      if step.labelIf then step.label = firstApplying(step.labelIf, ctx) end
-      if step.optionalIf then
-        step.optional = nil
-        for _, line in ipairs(step.optionalIf) do
-          if applies(line.filter, ctx) then step.optional = true end
-        end
-      end
-      if step.labels then
-        step.carriedLabels = {}
-        for _, lines in ipairs(step.labels) do
-          step.carriedLabels[#step.carriedLabels + 1] = firstApplying(lines, ctx)
-        end
-      end
-      resolve(step, ctx)
+      prepareStep(step, guide, i, ctx)
       steps[#steps + 1] = step
     end
     guide = nextGuide(guide, ctx, byName)
@@ -150,6 +159,26 @@ local function tooHigh(q, state)
   return (level ~= nil and level > now + Port.REALIGN_RED) or (required or 0) > now
 end
 
+local function acceptStatus(q, state)
+  if state:Done(q) or state:InLog(q) then return "done" end
+  if state.Abandoned and state:Abandoned(q) then return nil, "abandoned" end
+  if state.Gray and state:Gray(q) then return nil, "grey" end
+  if tooHigh(q, state) then return nil, "red" end
+  local back = state.Held and state:Held(q)
+  if back and (back == true or (state.GrayAt and state:GrayAt(q, back))) then return nil, "threat" end
+  return (state.Waits and state:Waits(q)) and "unavailable" or "open"
+end
+
+local function progressStatus(element, q, state)
+  if state:Done(q) then return "done" end
+  if not state:InLog(q) then return nil end
+  if element.kind == "complete" and objectiveDone(element, q, state) then return "done" end
+  if state.Gray and not ready(q, state) and state:Gray(q) then return nil, "grey" end
+  if state.Held and not ready(q, state) and state:Held(q) then return nil, "threat" end
+  if element.kind == "turnin" and not ready(q, state) then return "unfinished" end
+  return "open"
+end
+
 function Port.Element(element, ctx, state)
   if element.noCount or not applies(element.filter, ctx) then return nil end
   local kind, q = element.kind, element.questId
@@ -159,32 +188,22 @@ function Port.Element(element, ctx, state)
     if known == nil then return nil end
     return known and "done" or "open"
   end
-  if kind == "accept" then
-    if state:Done(q) or state:InLog(q) then return "done" end
-    if state.Abandoned and state:Abandoned(q) then return nil, "abandoned" end
-    if state.Gray and state:Gray(q) then return nil, "grey" end
-    if tooHigh(q, state) then return nil, "red" end
-    local back = state.Held and state:Held(q)
-    if back and (back == true or (state.GrayAt and state:GrayAt(q, back))) then return nil, "threat" end
-    return (state.Waits and state:Waits(q)) and "unavailable" or "open"
+  if kind == "accept" then return acceptStatus(q, state) end
+  if kind == "turnin" or kind == "complete" then return progressStatus(element, q, state) end
+  return nil
+end
+
+local function hasTurnIn(step, questId)
+  for _, e in ipairs(step and step.elements or {}) do
+    if e.kind == "turnin" and e.questId == questId then return true end
   end
-  if kind ~= "turnin" and kind ~= "complete" then return nil end
-  if state:Done(q) then return "done" end
-  if not state:InLog(q) then return nil end
-  if kind == "complete" and objectiveDone(element, q, state) then return "done" end
-  if state.Gray and not ready(q, state) and state:Gray(q) then return nil, "grey" end
-  if state.Held and not ready(q, state) and state:Held(q) then return nil, "threat" end
-  if kind == "turnin" and not ready(q, state) then return "unfinished" end
-  return "open"
+  return false
 end
 
 function Port.StartText(item, held, step, questId)
   local name, from = item.name or "the item", item.from and item.from[1]
   if held then return "Use " .. name end
-  if not (from and from.name) or from.kind == "quest" then return nil end
-  for _, e in ipairs(step and step.elements or {}) do
-    if e.kind == "turnin" and e.questId == questId then return nil end
-  end
+  if not (from and from.name) or from.kind == "quest" or hasTurnIn(step, questId) then return nil end
   if from.kind == "object" and from.name == name then return "Loot and use " .. name end
   local second = item.from[2] and item.from[2].name
   local who = from.name .. (#item.from > 2 and " or others" or second and (" or " .. second) or "")

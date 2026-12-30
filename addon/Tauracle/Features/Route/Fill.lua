@@ -226,9 +226,7 @@ local function campMob(m, input)
   return { mob = m, xp = 0, deadly = not soloable(m, level) or (worth > 0 and (townsfolk(m, faction) or ELITE[m.rank])) }
 end
 
-function Fill.GrindCamp(input)
-  local source, uiMapId = input.source, input.uiMapId
-  local w, h = input.size(uiMapId)
+local function collectCampBuckets(source, uiMapId, w, h, input)
   local camps, list, mobs = {}, {}, {}
   for _, s in ipairs(w and h and source:Near(uiMapId, 0.5, 0.5, 0.5, 0.5) or {}) do
     local known = mobs[s.npcId]
@@ -254,31 +252,61 @@ function Fill.GrindCamp(input)
       end
     end
   end
+  return list
+end
+
+local function scoreCamp(c, w, h, input)
+  local x, y = 0, 0
+  for _, s in ipairs(c.spots) do
+    x, y = x + s.x / #c.spots, y + s.y / #c.spots
+  end
+  c.top = {}
+  for _, n in pairs(c.names) do
+    c.top[#c.top + 1] = n
+  end
+  table.sort(c.top, function(a, b)
+    if a.n ~= b.n then return a.n > b.n end
+    return a.name < b.name
+  end)
+  local least
+  for _, s in ipairs(c.top[1].spots) do
+    local d = ((s.x - x) * w) ^ 2 + ((s.y - y) * h) ^ 2
+    if not least or d < least then
+      least, c.x, c.y = d, s.x, s.y
+    end
+  end
+  c.rate = math.min(c.xp * 60 / c.seconds, c.xp * 60 / Fill.RESPAWN_SECONDS)
+  local away = math.sqrt(((c.x - input.x) * w) ^ 2 + ((c.y - input.y) * h) ^ 2)
+  c.minutes = away / Fill.WALK_SPEED / 60 + grindMinutes(c.rate, input.rested or 0, input.toGo)
+end
+
+local function formatCamp(c, point, input, w, h)
+  local top, second = c.top[1], c.top[2]
+  local camp = {
+    point = point,
+    name = top.name,
+    min = top.min,
+    max = top.max,
+    each = c.xp / #c.spots,
+    rate = c.rate,
+    grind = input.toGo / c.rate,
+    rares = raresBeside(input, point, w, h),
+  }
+  if second and top.n * 2 <= #c.spots then
+    camp.name = top.name .. " and " .. second.name
+    camp.min, camp.max =
+      math.min(top.min or second.min, second.min or top.min), math.max(top.max or second.max, second.max or top.max)
+  end
+  return camp
+end
+
+function Fill.GrindCamp(input)
+  local uiMapId = input.uiMapId
+  local w, h = input.size(uiMapId)
   local open = {}
-  for _, c in ipairs(list) do
+  for _, c in ipairs(collectCampBuckets(input.source, uiMapId, w, h, input)) do
     if #c.spots >= Fill.CAMP_SPAWNS and not c.deadly then
-      local x, y = 0, 0
-      for _, s in ipairs(c.spots) do
-        x, y = x + s.x / #c.spots, y + s.y / #c.spots
-      end
-      c.top = {}
-      for _, n in pairs(c.names) do
-        c.top[#c.top + 1] = n
-      end
-      table.sort(c.top, function(a, b)
-        if a.n ~= b.n then return a.n > b.n end
-        return a.name < b.name
-      end)
-      local least
-      for _, s in ipairs(c.top[1].spots) do
-        local d = ((s.x - x) * w) ^ 2 + ((s.y - y) * h) ^ 2
-        if not least or d < least then
-          least, c.x, c.y = d, s.x, s.y
-        end
-      end
-      c.rate = math.min(c.xp * 60 / c.seconds, c.xp * 60 / Fill.RESPAWN_SECONDS)
-      local away = math.sqrt(((c.x - input.x) * w) ^ 2 + ((c.y - input.y) * h) ^ 2)
-      c.minutes = away / Fill.WALK_SPEED / 60 + grindMinutes(c.rate, input.rested or 0, input.toGo)
+      scoreCamp(c, w, h, input)
       open[#open + 1] = c
     end
   end
@@ -289,25 +317,7 @@ function Fill.GrindCamp(input)
   for i = 1, math.min(Fill.CAMPS_TRIED, #open) do
     local c = open[i]
     local point = { uiMapId = uiMapId, x = c.x, y = c.y }
-    if not input.risky(point) then
-      local top, second = c.top[1], c.top[2]
-      local camp = {
-        point = point,
-        name = top.name,
-        min = top.min,
-        max = top.max,
-        each = c.xp / #c.spots,
-        rate = c.rate,
-        grind = input.toGo / c.rate,
-        rares = raresBeside(input, point, w, h),
-      }
-      if second and top.n * 2 <= #c.spots then
-        camp.name = top.name .. " and " .. second.name
-        camp.min, camp.max =
-          math.min(top.min or second.min, second.min or top.min), math.max(top.max or second.max, second.max or top.max)
-      end
-      return camp
-    end
+    if not input.risky(point) then return formatCamp(c, point, input, w, h) end
   end
   return nil
 end
@@ -420,6 +430,17 @@ function Fill.Guard(o, input)
   return found[math.ceil(#found / 2)]
 end
 
+local function objectWork(o, left, input)
+  local guard = Fill.Guard(o, input)
+  if guard and guard.score > guardMax() then return nil end
+  local seconds, xp = Fill.OBJECT_SECONDS, 0
+  for _, g in ipairs(guard and guard.mobs or {}) do
+    seconds = seconds + guardSeconds(g, input.ctx.level, input.killSeconds)
+    xp = xp + Fill.MobXp(meanLevel(g), input.ctx.level, g.rank)
+  end
+  return left * seconds, left * xp, guard
+end
+
 local function work(o, left, input)
   local look = input.look
   local npc, rate = nil, nil
@@ -435,25 +456,48 @@ local function work(o, left, input)
     local kills = left * (rate and (100 / rate) or Fill.ITEM_KILLS)
     return kills * kill, kills * each
   end
-  if o.kind == "item" or o.kind == "object" then
-    local guard = Fill.Guard(o, input)
-    if guard and guard.score > guardMax() then return nil end
-    local seconds, xp = Fill.OBJECT_SECONDS, 0
-    for _, g in ipairs(guard and guard.mobs or {}) do
-      seconds = seconds + guardSeconds(g, input.ctx.level, input.killSeconds)
-      xp = xp + Fill.MobXp(meanLevel(g), input.ctx.level, g.rank)
-    end
-    return left * seconds, left * xp, guard
-  end
+  if o.kind == "item" or o.kind == "object" then return objectWork(o, left, input) end
   return ns.RoutePort.REALIGN_WORK, 0
 end
 
 function Fill.Amount(o) return o.required or o.count or Fill.COUNT end
 
+local function objectiveJobs(q, kind, info, look)
+  local progress = kind == "complete" and look.progress and look.progress(q) or {}
+  local places, jobs = {}, {}
+  for i, o in ipairs(info.objectives or {}) do
+    local left = kind == "complete" and progress[i] and progress[i].left or (kind == "accept" and Fill.Amount(o)) or 0
+    if left > 0 then
+      jobs[#jobs + 1] = { o = o, left = left }
+      for _, p in ipairs(placesOf(o)) do
+        places[#places + 1] = p
+      end
+    end
+  end
+  return places, jobs
+end
+
+local function sumJobsWork(jobs, input)
+  local seconds, fought, worst = 0, 0, nil
+  for _, j in ipairs(jobs) do
+    local s, kills, guard = work(j.o, j.left, input)
+    if not s then return nil end
+    if guard and guard.pull and (not worst or guard.score > worst.score) then worst = guard end
+    seconds, fought = seconds + s, fought + kills
+  end
+  return seconds, fought, worst
+end
+
+local function adjustDetourSeconds(seconds, moved, here, input, look)
+  local back = input.back and look.travel(here, input.back)
+  local direct = back and look.travel(input.player, input.back)
+  if direct then return seconds - moved + math.max(0, moved + back - direct) end
+  return seconds
+end
+
 local function candidate(q, kind, info, input)
   local look, talk = input.look, ns.RoutePort.REALIGN_WORK
-  local seconds, xp, first, here, moved, fought = 0, look.xp(q) or 0, nil, input.player, 0, 0
-  local worst
+  local seconds, xp, first, here, moved, fought, worst = 0, look.xp(q) or 0, nil, input.player, 0, 0, nil
   if xp <= 0 or (kind == "accept" and info.startItem) then return nil end
   local function go(points)
     local p, w, s = nearest(points, here, look)
@@ -466,32 +510,16 @@ local function candidate(q, kind, info, input)
     seconds = seconds + talk
   end
   if kind ~= "turnin" then
-    local progress = kind == "complete" and look.progress and look.progress(q) or {}
-    local places, jobs = {}, {}
-    for i, o in ipairs(info.objectives or {}) do
-      local left = kind == "complete" and progress[i] and progress[i].left or (kind == "accept" and Fill.Amount(o)) or 0
-      if left > 0 then
-        jobs[#jobs + 1] = { o = o, left = left }
-        for _, p in ipairs(placesOf(o)) do
-          places[#places + 1] = p
-        end
-      end
-    end
+    local places, jobs = objectiveJobs(q, kind, info, look)
     if #jobs > 0 and not go(places) then return nil end
-    for _, j in ipairs(jobs) do
-      local s, kills, guard = work(j.o, j.left, input)
-      if not s then return nil end
-      if guard and guard.pull and (not worst or guard.score > worst.score) then worst = guard end
-      seconds, fought = seconds + s, fought + kills
-    end
+    local jobSec, jobFought, jobWorst = sumJobsWork(jobs, input)
+    if not jobSec then return nil end
+    seconds, fought, worst = seconds + jobSec, fought + jobFought, jobWorst
   end
   if not go(info.ends) then return nil end
   local plain = xp
-  seconds, xp = seconds + talk, xp + Fill.Rested(fought, input.rested)
-  local back = input.back and look.travel(here, input.back)
-  local direct = back and look.travel(input.player, input.back)
-  if direct then seconds = seconds - moved + math.max(0, moved + back - direct) end
-  local warning = worst and ns.Threat.Warning(worst.pull, input.ctx.level, input.ctx.level) or nil
+  xp = xp + Fill.Rested(fought, input.rested)
+  seconds = adjustDetourSeconds(seconds + talk, moved, here, input, look)
   return {
     questId = q,
     kind = kind,
@@ -501,7 +529,7 @@ local function candidate(q, kind, info, input)
     fought = fought,
     seconds = seconds,
     perMinute = xp * 60 / seconds,
-    warning = warning,
+    warning = worst and ns.Threat.Warning(worst.pull, input.ctx.level, input.ctx.level) or nil,
     point = first,
     zone = first and look.zone and look.zone(first.uiMapId) or nil,
   }
@@ -509,6 +537,22 @@ end
 
 Fill.Candidate = candidate
 Fill.Work = work
+
+local function collectStepAccepts(step, ctx, state, look, seen, add)
+  for _, e in ipairs(step.elements or {}) do
+    local q = e.questId
+    if
+      e.kind == "accept"
+      and q
+      and not seen[q]
+      and ns.RoutePort.Element(e, ctx, state) == "open"
+      and ns.RoutePort.Applies(step, ctx, state)
+    then
+      local info = look.quest(q)
+      if info and look.doable(q, info) then add(q, "accept") end
+    end
+  end
+end
 
 function Fill.Candidates(input)
   local ctx, state, look = input.ctx, input.state, input.look
@@ -532,19 +576,7 @@ function Fill.Candidates(input)
   for _, guide in ipairs(input.guides or {}) do
     if (guide.to or level) >= low and (guide.from or level) <= high then
       for _, step in ipairs(guide.steps or {}) do
-        for _, e in ipairs(step.elements or {}) do
-          local q = e.questId
-          if
-            e.kind == "accept"
-            and q
-            and not seen[q]
-            and ns.RoutePort.Element(e, ctx, state) == "open"
-            and ns.RoutePort.Applies(step, ctx, state)
-          then
-            local info = look.quest(q)
-            if info and look.doable(q, info) then add(q, "accept") end
-          end
-        end
+        collectStepAccepts(step, ctx, state, look, seen, add)
       end
     end
   end

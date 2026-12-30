@@ -9,7 +9,7 @@ local function near(a, b)
   return a.uiMapId == b.uiMapId and dx * dx + dy * dy <= ns.MapPins.MERGE_RADIUS * ns.MapPins.MERGE_RADIUS
 end
 
-function Pins.For(step, ctx, convert, provenance)
+local function collectPlaces(step, ctx, convert)
   local places = {}
   local waypoints = { step.point }
   for _, p in ipairs(step.points or {}) do
@@ -28,13 +28,20 @@ function Pins.For(step, ctx, convert, provenance)
         { point = { uiMapId = p.uiMapId, x = p.x, y = p.y }, label = "", title = p.label or step.text }
     end
   end
+  return places
+end
+
+local function isNearAny(pins, point)
+  for _, pin in ipairs(pins) do
+    if near(pin.point, point) then return true end
+  end
+  return false
+end
+
+local function buildPins(places, provenance)
   local pins = {}
   for _, place in ipairs(places) do
-    local taken = false
-    for _, pin in ipairs(pins) do
-      taken = taken or near(pin.point, place.point)
-    end
-    if not taken then
+    if not isNearAny(pins, place.point) then
       pins[#pins + 1] = {
         key = "route:" .. #pins + 1,
         point = place.point,
@@ -50,22 +57,35 @@ function Pins.For(step, ctx, convert, provenance)
       }
     end
   end
+  return pins
+end
+
+local function convertLine(line, convert)
+  local points = {}
+  for _, xy in ipairs(line.points) do
+    if line.space == "world" then
+      local x, y = convert(line.instance, xy[1], xy[2], line.uiMapId)
+      if x and y then points[#points + 1] = { x, y } end
+    else
+      points[#points + 1] = { xy[1], xy[2] }
+    end
+  end
+  return #points > 1 and { uiMapId = line.uiMapId, points = points } or nil
+end
+
+local function collectLines(step, ctx, convert)
   local lines = {}
   for _, line in ipairs(step.lines or {}) do
     if ns.RouteFilter.Applies(line.filter, ctx) then
-      local points = {}
-      for _, xy in ipairs(line.points) do
-        if line.space == "world" then
-          local x, y = convert(line.instance, xy[1], xy[2], line.uiMapId)
-          if x and y then points[#points + 1] = { x, y } end
-        else
-          points[#points + 1] = { xy[1], xy[2] }
-        end
-      end
-      if #points > 1 then lines[#lines + 1] = { uiMapId = line.uiMapId, points = points } end
+      local converted = convertLine(line, convert)
+      if converted then lines[#lines + 1] = converted end
     end
   end
-  return pins, lines
+  return lines
+end
+
+function Pins.For(step, ctx, convert, provenance)
+  return buildPins(collectPlaces(step, ctx, convert), provenance), collectLines(step, ctx, convert)
 end
 
 function Pins.Later(later, provenance)

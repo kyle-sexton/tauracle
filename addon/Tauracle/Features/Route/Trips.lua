@@ -169,39 +169,45 @@ local function weighedLine(standing)
   return table.concat(parts, "; ")
 end
 
-function Route:Flight(step, point)
-  local player, target = origin(), world(point)
-  if not (player and target and ns.Flights and ns.RouteGuide and target.inst == player.inst) then return nil end
-  local pinst, here = player.inst, player.zone
-  local there = zoneOf(point.uiMapId)
-  local function walk(from, fromZone, to, toZone) return walkSeconds(from, fromZone, to, toZone, from.indoors) end
-  local direct = walk(player, here, target, there)
-  if direct < Route.FLY_FROM / Route.WALK_SPEED and step.trip ~= "fly" then return nil, direct end
-  local F = ns.Flights
-  local landings = step.fly and step.fly.to and { F:Master(step.fly.to) } or F:Landings(pinst)
-  local m, dest, best = nil, nil, direct
-  local standing = {}
-  local function stand(master, why)
-    local s = standing[master.id]
-    if not s or WEIGHED[why] and (not WEIGHED[s.why] or WEIGHED[why] < WEIGHED[s.why]) then
-      standing[master.id] = { name = master.name, why = why }
-    end
+local function recordStanding(standing, master, why)
+  local s = standing[master.id]
+  if not s or WEIGHED[why] and (not WEIGHED[s.why] or WEIGHED[why] < WEIGHED[s.why]) then
+    standing[master.id] = { name = master.name, why = why }
   end
+end
+
+local function walkLeg(from, fromZone, to, toZone) return walkSeconds(from, fromZone, to, toZone, from.indoors) end
+
+local function bestFlightOption(player, target, there, landings, direct)
+  local F, here = ns.Flights, player.zone
+  local chosen, dest, best, standing = nil, nil, direct, {}
   for _, landing in ipairs(landings) do
     local from, _, weighed = F:From(player, landing.names[1])
     for _, w in ipairs(weighed or {}) do
-      stand(w.m, w.why or "slower")
+      recordStanding(standing, w.m, w.why or "slower")
     end
     if from then
-      local seconds = walk(player, here, from.world, masterZone(from))
+      local seconds = walkLeg(player, here, from.world, masterZone(from))
         + F.Seconds(from, landing)
-        + walk(landing.world, masterZone(landing), target, there)
+        + walkLeg(landing.world, masterZone(landing), target, there)
       if seconds < best then
-        m, dest, best = from, landing, seconds
+        chosen, dest, best = from, landing, seconds
       end
     end
   end
-  if m then stand(m, "chosen") end
+  if chosen then recordStanding(standing, chosen, "chosen") end
+  return chosen, dest, best, standing
+end
+
+function Route:Flight(step, point)
+  local player, target = origin(), world(point)
+  if not (player and target and ns.Flights and ns.RouteGuide and target.inst == player.inst) then return nil end
+  local there = zoneOf(point.uiMapId)
+  local direct = walkLeg(player, player.zone, target, there)
+  if direct < Route.FLY_FROM / Route.WALK_SPEED and step.trip ~= "fly" then return nil, direct end
+  local F = ns.Flights
+  local landings = step.fly and step.fly.to and { F:Master(step.fly.to) } or F:Landings(player.inst)
+  local m, dest, best, standing = bestFlightOption(player, target, there, landings, direct)
   self.flightChoice = { step = step.id, masters = weighedLine(standing) }
   if not m then return nil, best end
   local place = #m.names == 1 and townIn(m.names[1]) or m.zone or "?"
