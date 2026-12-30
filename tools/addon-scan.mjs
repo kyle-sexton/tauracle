@@ -111,46 +111,69 @@ export function loadedFiles(addonDir) {
   return out;
 }
 
+const blankNonNewlines = (s) => s.replace(/[^\n]/g, " ");
+const countNewlines = (s) => s.split("\n").length - 1;
+
+function matchLongBracket(src, at) {
+  const m = /^\[(=*)\[/.exec(src.slice(at));
+  return m ? { open: m[0].length, close: `]${m[1]}]` } : null;
+}
+
+function consumeLuaComment(src, i) {
+  const long = matchLongBracket(src, i + 2);
+  let end;
+  if (long) {
+    const close = src.indexOf(long.close, i + 2 + long.open);
+    end = close === -1 ? src.length : close + long.close.length;
+  } else {
+    const nl = src.indexOf("\n", i);
+    end = nl === -1 ? src.length : nl;
+  }
+  const slice = src.slice(i, end);
+  return { text: blankNonNewlines(slice), linesAdded: countNewlines(slice), next: end };
+}
+
+function consumeQuotedString(src, i, line, strings) {
+  const quote = src[i];
+  let j = i + 1;
+  while (j < src.length && src[j] !== quote && src[j] !== "\n") j += src[j] === "\\" ? 2 : 1;
+  strings.push({ line, text: src.slice(i + 1, j) });
+  const closed = src[j] === quote;
+  return {
+    text: quote + blankNonNewlines(src.slice(i + 1, j)) + (closed ? quote : ""),
+    next: closed ? j + 1 : j,
+  };
+}
+
+function consumeLongString(src, i, line, long, strings) {
+  const close = src.indexOf(long.close, i + long.open);
+  const end = close === -1 ? src.length : close + long.close.length;
+  strings.push({ line, text: src.slice(i + long.open, close === -1 ? src.length : close) });
+  const slice = src.slice(i, end);
+  return { text: blankNonNewlines(slice), linesAdded: countNewlines(slice), next: end };
+}
+
 function tokenizeLua(src) {
   let code = "";
   const strings = [];
   let i = 0;
   let line = 1;
-  const longClose = (at) => {
-    const m = /^\[(=*)\[/.exec(src.slice(at));
-    return m ? { open: m[0].length, close: `]${m[1]}]` } : null;
-  };
-  const blank = (s) => s.replace(/[^\n]/g, " ");
-  const lines = (s) => s.split("\n").length - 1;
   while (i < src.length) {
     const c = src[i];
     if (c === "-" && src[i + 1] === "-") {
-      const long = longClose(i + 2);
-      let end;
-      if (long) {
-        const close = src.indexOf(long.close, i + 2 + long.open);
-        end = close === -1 ? src.length : close + long.close.length;
-      } else {
-        end = src.indexOf("\n", i);
-        if (end === -1) end = src.length;
-      }
-      code += blank(src.slice(i, end));
-      line += lines(src.slice(i, end));
-      i = end;
+      const part = consumeLuaComment(src, i);
+      code += part.text;
+      line += part.linesAdded;
+      i = part.next;
     } else if (c === '"' || c === "'") {
-      let j = i + 1;
-      while (j < src.length && src[j] !== c && src[j] !== "\n") j += src[j] === "\\" ? 2 : 1;
-      strings.push({ line, text: src.slice(i + 1, j) });
-      code += c + blank(src.slice(i + 1, j)) + (src[j] === c ? c : "");
-      i = src[j] === c ? j + 1 : j;
-    } else if (c === "[" && longClose(i)) {
-      const long = longClose(i);
-      const close = src.indexOf(long.close, i + long.open);
-      const end = close === -1 ? src.length : close + long.close.length;
-      strings.push({ line, text: src.slice(i + long.open, close === -1 ? src.length : close) });
-      code += blank(src.slice(i, end));
-      line += lines(src.slice(i, end));
-      i = end;
+      const part = consumeQuotedString(src, i, line, strings);
+      code += part.text;
+      i = part.next;
+    } else if (c === "[" && matchLongBracket(src, i)) {
+      const part = consumeLongString(src, i, line, matchLongBracket(src, i), strings);
+      code += part.text;
+      line += part.linesAdded;
+      i = part.next;
     } else {
       code += c;
       if (c === "\n") line += 1;
@@ -169,37 +192,32 @@ function addonDirs(root) {
     );
 }
 
+function scanLuaFile(file, rel, patterns, quoted) {
+  const hits = [];
+  const { code, strings } = tokenizeLua(readFileSync(file, "utf8"));
+  const lines = code.split("\n");
+  for (let idx = 0; idx < lines.length; idx++) {
+    for (const { name, match, re } of patterns) {
+      re.lastIndex = 0;
+      if (re.test(lines[idx]))
+        hits.push({ file: rel, line: idx + 1, match, name, shape: match === name ? "call" : "_G" });
+    }
+  }
+  if (!quoted) return hits;
+  for (const hit of memberHits(code)) hits.push({ file: rel, ...hit });
+  for (const s of strings) {
+    if (quoted.has(s.text))
+      hits.push({ file: rel, line: s.line, match: `"${s.text}"`, name: s.text, shape: "quoted" });
+  }
+  return hits;
+}
+
 function scan(root, patterns, quoted) {
   const hits = [];
   for (const dir of addonDirs(root)) {
     for (const file of loadedFiles(dir).filter((f) => f.toLowerCase().endsWith(".lua"))) {
       const rel = relative(root, file).replaceAll("\\", "/");
-      const { code, strings } = tokenizeLua(readFileSync(file, "utf8"));
-      code.split("\n").forEach((text, idx) => {
-        for (const { name, match, re } of patterns) {
-          re.lastIndex = 0;
-          if (re.test(text))
-            hits.push({
-              file: rel,
-              line: idx + 1,
-              match,
-              name,
-              shape: match === name ? "call" : "_G",
-            });
-        }
-      });
-      if (!quoted) continue;
-      for (const hit of memberHits(code)) hits.push({ file: rel, ...hit });
-      for (const s of strings) {
-        if (quoted.has(s.text))
-          hits.push({
-            file: rel,
-            line: s.line,
-            match: `"${s.text}"`,
-            name: s.text,
-            shape: "quoted",
-          });
-      }
+      hits.push(...scanLuaFile(file, rel, patterns, quoted));
     }
   }
   return hits.sort(
@@ -269,7 +287,7 @@ function luaReads(src) {
       let end = root;
       while (members.has(end)) {
         const [key, next] = members.get(end);
-        name += "." + key;
+        name += `.${key}`;
         end = next;
       }
       return { name, root, tail: src.slice(end.range[1]) };

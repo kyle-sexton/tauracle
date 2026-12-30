@@ -105,20 +105,28 @@ async function readTravel(addonsDir) {
   return { flights, zones, healers, masters, licenses: [rxpLicense(addonsDir)] };
 }
 
+function fillSideFlights(out, masters, { id, fields }, side, stops) {
+  const faction = SIDE_FACTION[side];
+  const names = masters[faction] ?? {};
+  const fromName = names[id];
+  if (!fromName) return 0;
+  const times = out[faction][fromName];
+  let filled = 0;
+  for (const to of stops) {
+    if (!names[to] || times[names[to]]) continue;
+    times[names[to]] = fields.extra.flightSeconds[side][to];
+    filled += 1;
+  }
+  return filled;
+}
+
 export function withStoreFlights(flights, masters, taxi) {
   const out = structuredClone(flights);
   let filled = 0;
-  for (const { id, fields, singleSource } of taxi) {
-    for (const bySide of Object.values(singleSource?.["extra.flightSeconds"] ?? {})) {
-      for (const [side, stops] of Object.entries(bySide)) {
-        const names = masters[SIDE_FACTION[side]] ?? {};
-        for (const to of names[id] ? stops : []) {
-          const times = out[SIDE_FACTION[side]][names[id]];
-          if (!names[to] || times[names[to]]) continue;
-          times[names[to]] = fields.extra.flightSeconds[side][to];
-          filled += 1;
-        }
-      }
+  for (const record of taxi) {
+    for (const bySide of Object.values(record.singleSource?.["extra.flightSeconds"] ?? {})) {
+      for (const [side, stops] of Object.entries(bySide))
+        filled += fillSideFlights(out, masters, record, side, stops);
     }
   }
   return { flights: out, filled };
@@ -265,6 +273,17 @@ async function dangersOnMaps(dangers, storeDir, redrawn) {
 
 const MOB_FIELDS = ["name", "min", "max", "class", "move", "notes"];
 
+function compileDangerRow(row, mobs, index, rows) {
+  const mob = MOB_FIELDS.map((f) => row[f] ?? false);
+  const key = JSON.stringify(mob);
+  if (!index.has(key)) index.set(key, mobs.push(mob));
+  rows.push(row);
+  const place = [index.get(key), row.x, row.y];
+  if (row.patrol || row.path) place.push(row.patrol ? 1 : 0);
+  if (row.path) place.push(row.path);
+  return place;
+}
+
 export function compileSurvival({
   emergency = { items: {}, spells: {} },
   dangers = {},
@@ -275,18 +294,11 @@ export function compileSurvival({
   const places = {};
   const rows = [];
   for (const faction of Object.keys(dangers).sort(byCodeUnit)) {
+    places[faction] = {};
     for (const uiMapId of Object.keys(dangers[faction]).sort((a, b) => a - b)) {
-      places[faction] ??= {};
-      places[faction][uiMapId] = dangers[faction][uiMapId].map((row) => {
-        const mob = MOB_FIELDS.map((f) => row[f] ?? false);
-        const key = JSON.stringify(mob);
-        if (!index.has(key)) index.set(key, mobs.push(mob));
-        rows.push(row);
-        const place = [index.get(key), row.x, row.y];
-        if (row.patrol || row.path) place.push(row.patrol ? 1 : 0);
-        if (row.path) place.push(row.path);
-        return place;
-      });
+      places[faction][uiMapId] = dangers[faction][uiMapId].map((row) =>
+        compileDangerRow(row, mobs, index, rows),
+      );
     }
   }
   return { rows, skipped: 0, emergency, mobs, places, licenses };

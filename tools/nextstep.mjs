@@ -17,24 +17,45 @@ const DOWNLOADED = join(
 );
 export const OUT = join(addonRoot, "Tauracle", "Sources", "NextStep", "Data.lua");
 
+function commentEndIndex(src, i) {
+  const long = /^--\[(=*)\[/.exec(src.slice(i));
+  const end = long ? src.indexOf(`]${long[1]}]`, i) : src.indexOf("\n", i);
+  if (end === -1) return -1;
+  return long ? end + long[1].length + 1 : end - 1;
+}
+
+function readQuotedSegment(src, start) {
+  const quote = src[start];
+  let out = quote;
+  let i = start + 1;
+  while (i < src.length) {
+    const c = src[i];
+    out += c;
+    if (c === "\\") {
+      out += src[++i] ?? "";
+    } else if (c === quote || c === "\n") {
+      return { text: out, next: i };
+    }
+    i++;
+  }
+  return { text: out, next: src.length - 1 };
+}
+
 export function stripComments(src) {
   let out = "";
-  let quote = null;
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
-    if (quote) {
-      out += c;
-      if (c === "\\") out += src[++i] ?? "";
-      else if (c === quote || c === "\n") quote = null;
-    } else if (c === '"' || c === "'") {
-      quote = c;
-      out += c;
+    if (c === '"' || c === "'") {
+      const seg = readQuotedSegment(src, i);
+      out += seg.text;
+      i = seg.next;
     } else if (c === "-" && src[i + 1] === "-") {
-      const long = /^--\[(=*)\[/.exec(src.slice(i));
-      const end = long ? src.indexOf(`]${long[1]}]`, i) : src.indexOf("\n", i);
+      const end = commentEndIndex(src, i);
       if (end === -1) break;
-      i = long ? end + long[1].length + 1 : end - 1;
-    } else out += c;
+      i = end;
+    } else {
+      out += c;
+    }
   }
   return out;
 }
@@ -57,19 +78,7 @@ async function literals(src, names, file) {
 const placed = (s) =>
   s && typeof s.x === "number" && typeof s.y === "number" && s.inst !== undefined;
 
-export async function readNextStep(dir) {
-  const toc = readFileSync(join(dir, "QuestRoute.toc"), "utf8");
-  const version = /^## Version:\s*(\S+)/m.exec(toc)?.[1] ?? "unknown";
-  const [learned, entrances, notes] = await literals(
-    readFileSync(join(dir, "Learned.lua"), "utf8"),
-    ["ns.LearnedShipped", "ns.EntrancesShipped", "ns.NotesShipped"],
-    "Learned.lua",
-  );
-  const [ports, crossings] = await literals(
-    readFileSync(join(dir, "Travel.lua"), "utf8"),
-    ["Travel.PORTS", "Travel.CROSSINGS"],
-    "Travel.lua",
-  );
+function collectSpots(learned) {
   const spots = {};
   let dropped = 0;
   for (const [key, s] of Object.entries(learned ?? {})) {
@@ -85,6 +94,10 @@ export async function readNextStep(dir) {
       ...(s.sub ? { sub: s.sub } : {}),
     };
   }
+  return { spots, dropped };
+}
+
+function collectEntrances(entrances) {
   const caves = {};
   for (const [name, list] of Object.entries(entrances ?? {})) {
     const points = (Array.isArray(list) ? list : [])
@@ -92,10 +105,27 @@ export async function readNextStep(dir) {
       .map((p) => ({ x: p.x, y: p.y, inst: p.inst }));
     if (points.length) caves[name] = points;
   }
+  return caves;
+}
+
+export async function readNextStep(dir) {
+  const toc = readFileSync(join(dir, "QuestRoute.toc"), "utf8");
+  const version = /^## Version:\s*(\S+)/m.exec(toc)?.[1] ?? "unknown";
+  const [learned, entrances, notes] = await literals(
+    readFileSync(join(dir, "Learned.lua"), "utf8"),
+    ["ns.LearnedShipped", "ns.EntrancesShipped", "ns.NotesShipped"],
+    "Learned.lua",
+  );
+  const [ports, crossings] = await literals(
+    readFileSync(join(dir, "Travel.lua"), "utf8"),
+    ["Travel.PORTS", "Travel.CROSSINGS"],
+    "Travel.lua",
+  );
+  const { spots, dropped } = collectSpots(learned);
   return {
     version,
     spots,
-    entrances: caves,
+    entrances: collectEntrances(entrances),
     notes: notes ?? {},
     ports: ports ?? [],
     crossings: crossings ?? [],

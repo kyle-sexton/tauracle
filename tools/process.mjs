@@ -69,6 +69,31 @@ function endTree(child, grace = GRACE_MS) {
   return setTimeout(() => forceTree(child, tracked), grace);
 }
 
+function resolveExitCode(late, error) {
+  if (late) return 1;
+  if (!error) return 0;
+  return typeof error.code === "number" ? error.code : 1;
+}
+
+function resolveStderr(late, stderr, error) {
+  const said = String(stderr ?? "");
+  if (late) return `${said}\n${late}`.trim();
+  return said || (error?.message ?? "");
+}
+
+function formatLimit(timeout) {
+  return timeout < MINUTE ? `${timeout / 1000} s` : `${Math.round(timeout / MINUTE)} min`;
+}
+
+function buildProcessResult(late, error, stdout, stderr) {
+  return {
+    code: resolveExitCode(late, error),
+    stdout: String(stdout ?? ""),
+    stderr: resolveStderr(late, stderr, error),
+    started: typeof error?.code !== "string" || error.code.startsWith("ERR_CHILD_PROCESS_STDIO"),
+  };
+}
+
 export function runProcess(
   file,
   args,
@@ -98,18 +123,11 @@ export function runProcess(
       (error, stdout, stderr) => {
         clearTimeout(timer);
         clearTimeout(killTimer);
-        const said = String(stderr ?? "");
-        resolve({
-          code: late ? 1 : error ? (typeof error.code === "number" ? error.code : 1) : 0,
-          stdout: String(stdout ?? ""),
-          stderr: late ? `${said}\n${late}`.trim() : said || (error?.message ?? ""),
-          started:
-            typeof error?.code !== "string" || error.code.startsWith("ERR_CHILD_PROCESS_STDIO"),
-        });
+        resolve(buildProcessResult(late, error, stdout, stderr));
       },
     );
     const timer = setTimeout(() => {
-      late = `stopped after its time limit of ${timeout < MINUTE ? `${timeout / 1000} s` : `${Math.round(timeout / MINUTE)} min`}`;
+      late = `stopped after its time limit of ${formatLimit(timeout)}`;
       if (child.pid) killTimer = endTree(child, grace);
     }, timeout);
     child.stdin?.on("error", () => {});

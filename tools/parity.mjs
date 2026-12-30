@@ -13,26 +13,28 @@ const PHASES = [16, 17, 18, 19, 20, 21, 22, 25];
 const gating = (row) => row.value !== "low" && row.status === "todo";
 const phased = (row) => row.value !== "low" && ["todo", "ported", "covered"].includes(row.status);
 
+function validateLedgerRow(row, index) {
+  const errors = [];
+  const at = `row ${index + 1} (${row.feature ?? "?"})`;
+  if (typeof row.feature !== "string" || !row.feature) errors.push(`${at}: feature is missing`);
+  if (!VALUES.includes(row.value))
+    errors.push(`${at}: value ${row.value} is not ${VALUES.join("|")}`);
+  if (!STATUSES.includes(row.status))
+    errors.push(`${at}: status ${row.status} is not ${STATUSES.join("|")}`);
+  if (typeof row.evidence !== "string" || !row.evidence) errors.push(`${at}: evidence is missing`);
+  if (row.phase !== null && !PHASES.includes(row.phase))
+    errors.push(`${at}: phase ${row.phase} is not null or one of ${PHASES.join(", ")}`);
+  if (row.phase !== null && !phased(row))
+    errors.push(`${at}: only a high or medium todo, ported or covered row names a phase`);
+  return errors;
+}
+
 export function validateLedger(ledger) {
   const errors = [];
   if (typeof ledger.addon !== "string" || !ledger.addon) errors.push("addon is missing");
   if (typeof ledger.gate !== "boolean") errors.push("gate is not true or false");
   if (!Array.isArray(ledger.rows) || ledger.rows.length === 0) return [...errors, "rows is empty"];
-  ledger.rows.forEach((row, i) => {
-    const at = `row ${i + 1} (${row.feature ?? "?"})`;
-    if (typeof row.feature !== "string" || !row.feature) errors.push(`${at}: feature is missing`);
-    if (!VALUES.includes(row.value))
-      errors.push(`${at}: value ${row.value} is not ${VALUES.join("|")}`);
-    if (!STATUSES.includes(row.status))
-      errors.push(`${at}: status ${row.status} is not ${STATUSES.join("|")}`);
-    if (typeof row.evidence !== "string" || !row.evidence)
-      errors.push(`${at}: evidence is missing`);
-    if (row.phase !== null && !PHASES.includes(row.phase)) {
-      errors.push(`${at}: phase ${row.phase} is not null or one of ${PHASES.join(", ")}`);
-    }
-    if (row.phase !== null && !phased(row))
-      errors.push(`${at}: only a high or medium todo, ported or covered row names a phase`);
-  });
+  for (let i = 0; i < ledger.rows.length; i++) errors.push(...validateLedgerRow(ledger.rows[i], i));
   return errors;
 }
 

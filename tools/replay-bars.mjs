@@ -405,33 +405,43 @@ export async function replayBars(real, { repo = repoRoot } = {}) {
     await lua.doString(`__real.names = ${toLua(names)}`);
     await lua.doString(DRIVER);
     const out = await globalAsJson(lua, "__replay");
-    const pages = out.pages.map((p) => {
-      const keys = [];
-      for (let key = 1; key <= 12; key++) {
-        const slot = (p.page - 1) * 12 + key;
-        const a = out.proposed[slot];
-        const state = { form: p.form, stealth: p.stealth, grouped: false };
-        const saved =
-          a?.kind === "macro" ? real.macros.find((m) => m.name === a.name)?.body : undefined;
-        const casts = a
-          ? a.kind === "macro"
-            ? castOf(out.bodies[a.name] ?? saved, state)
-            : a.name
-          : null;
-        keys.push({
-          key,
-          slot,
-          action: a ? `${a.kind}:${a.name}` : null,
-          casts,
-          ...(saved === undefined ? {} : { was: castOf(saved, state) }),
-        });
-      }
-      return { ...p, keys };
-    });
-    return { ...out, pages };
+    return { ...out, pages: out.pages.map((p) => buildReplayPage(p, out, real.macros)) };
   } finally {
     lua.global.close();
   }
+}
+
+function buildReplayKey(key, p, out, macros) {
+  const slot = (p.page - 1) * 12 + key;
+  const a = out.proposed[slot];
+  const state = { form: p.form, stealth: p.stealth, grouped: false };
+  const saved = a?.kind === "macro" ? macros.find((m) => m.name === a.name)?.body : undefined;
+  const casts = a
+    ? a.kind === "macro"
+      ? castOf(out.bodies[a.name] ?? saved, state)
+      : a.name
+    : null;
+  return {
+    key,
+    slot,
+    action: a ? `${a.kind}:${a.name}` : null,
+    casts,
+    ...(saved === undefined ? {} : { was: castOf(saved, state) }),
+  };
+}
+
+function buildReplayPage(p, out, macros) {
+  const keys = [];
+  for (let key = 1; key <= 12; key++) keys.push(buildReplayKey(key, p, out, macros));
+  return { ...p, keys };
+}
+
+function formatReplayKey(k) {
+  if (!k.action?.startsWith("macro:"))
+    return `  key ${k.key} slot ${k.slot}: ${k.action ?? "empty"}`;
+  const nowSuffix =
+    "was" in k && k.was !== k.casts ? ` (macros-cache.txt now: ${k.was ?? "nothing"})` : "";
+  return `  key ${k.key} slot ${k.slot}: ${k.action} -> ${k.casts ?? "nothing"}${nowSuffix}`;
 }
 
 export function formatReplay(character, out) {
@@ -439,13 +449,10 @@ export function formatReplay(character, out) {
     `${character}: ${out.mode}; spec ${out.spec}; preview changes=${out.changes.length}; writes: bars=${out.writes.bars} macro edits=${out.writes.macros} other=${out.writes.other}`,
   ];
   for (const p of out.pages) {
-    lines.push(`${p.label} (page ${p.page}, form ${p.form}${p.stealth ? ", stealthed" : ""}):`);
-    for (const k of p.keys) {
-      const macro = k.action?.startsWith("macro:")
-        ? ` -> ${k.casts ?? "nothing"}${"was" in k && k.was !== k.casts ? ` (macros-cache.txt now: ${k.was ?? "nothing"})` : ""}`
-        : "";
-      lines.push(`  key ${k.key} slot ${k.slot}: ${k.action ?? "empty"}${macro}`);
-    }
+    lines.push(
+      `${p.label} (page ${p.page}, form ${p.form}${p.stealth ? ", stealthed" : ""}):`,
+      ...p.keys.map(formatReplayKey),
+    );
   }
   lines.push(`dropped form branches: ${JSON.stringify(out.dropped)}`);
   lines.push(`changes: ${out.changes.join(", ") || "none"}`);
