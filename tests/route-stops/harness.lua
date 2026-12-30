@@ -242,7 +242,7 @@ end
 
 __harness = { log = log, player = player, skipped = skipped, journal = function() return journal end, world = world }
 
-function __run(s)
+local function setupQuestLog(s)
   log.done, log.inLog, log.complete, log.objectives = {}, {}, {}, {}
   log.level, log.xp, log.max = s.level or 28, s.xp, s.max
   for _, q in ipairs(s.log or {}) do
@@ -264,6 +264,9 @@ function __run(s)
   for _, q in ipairs(s.undone or {}) do
     log.done[q] = nil
   end
+end
+
+local function setupCharacter(s)
   for k in pairs(skipped) do
     skipped[k] = nil
   end
@@ -283,6 +286,69 @@ function __run(s)
     before[k] = ns.Settings:Get(k)
     ns.Settings:Set(k, v)
   end
+  return before
+end
+
+local function populateCurrent(out, cur)
+  if not cur then return end
+  out.shown, out.inserted, out.reason, out.label = cur.value.id, cur.inserted == true, cur.value.reason, cur.value.label
+  out.notes = cur.value.notes
+  out.guided = cur.guided and cur.guided.id or cur.value.id
+  local pt = route:Point(cur.value)
+  out.shownMap = pt and pt.uiMapId
+  out.plan = route.plan and { kind = route.plan.kind, to = route.plan.to, text = route.plan.text }
+  out.later = cur.later and cur.later.text
+  out.skipped = {}
+  for i, sk in ipairs(cur.skipped or {}) do
+    out.skipped[i] = sk.id .. "=" .. sk.why
+  end
+  out.waiting = {}
+  for i, wt in ipairs(cur.waiting or {}) do
+    out.waiting[i] = wt.id or tostring(wt.questId)
+  end
+end
+
+local function populateCaptured(out, input)
+  out.maps = {}
+  for m in pairs(input.maps or {}) do
+    out.maps[#out.maps + 1] = m
+  end
+  out.work, out.turnins, out.red = {}, {}, {}
+  for _, w in ipairs(input.work or {}) do
+    out.work[#out.work + 1] = {
+      questId = w.questId,
+      map = w.point and w.point.uiMapId,
+      perMinute = w.perMinute,
+      bar = w.bar,
+      why = w.why,
+      yards = math.floor(ns.RouteGuide.Detour(input.player, w.world, input.step)),
+    }
+  end
+  for _, t in ipairs(input.turnins or {}) do
+    out.turnins[#out.turnins + 1] = { questId = t.questId, map = t.point and t.point.uiMapId }
+  end
+  for _, r in ipairs(input.red or {}) do
+    out.red[#out.red + 1] =
+      { questId = r.questId, map = r.point and r.point.uiMapId, x = r.point and r.point.x, y = r.point and r.point.y }
+  end
+end
+
+local function populateJournalAndRed(out)
+  for _, j in ipairs(journal) do
+    if j.kind == "route-fill" or j.kind == "route-offer" or j.kind == "threat-hold" or j.kind == "route-skip" then
+      out.journal[#out.journal + 1] = j
+    end
+  end
+  out.savedRed = {}
+  for q in pairs(TauracleCharacter.route.red or {}) do
+    out.savedRed[#out.savedRed + 1] = q
+  end
+  table.sort(out.savedRed)
+end
+
+function __run(s)
+  setupQuestLog(s)
+  local before = setupCharacter(s)
   ns.ThreatHolds:Forget()
   ns.ThreatHolds.journaled = {}
   chains = {}
@@ -298,60 +364,9 @@ function __run(s)
   local ok, err = pcall(route.Refresh, route)
   Port.Worth = worth
   local out = { ok = ok, err = not ok and tostring(err) or nil, journal = {} }
-  local cur = route.current
-  if cur then
-    out.shown, out.inserted, out.reason, out.label =
-      cur.value.id, cur.inserted == true, cur.value.reason, cur.value.label
-    out.notes = cur.value.notes
-    out.guided = cur.guided and cur.guided.id or cur.value.id
-    local pt = route:Point(cur.value)
-    out.shownMap = pt and pt.uiMapId
-    out.plan = route.plan and { kind = route.plan.kind, to = route.plan.to, text = route.plan.text }
-    out.later = cur.later and cur.later.text
-    out.skipped = {}
-    for i, sk in ipairs(cur.skipped or {}) do
-      out.skipped[i] = sk.id .. "=" .. sk.why
-    end
-    out.waiting = {}
-    for i, wt in ipairs(cur.waiting or {}) do
-      out.waiting[i] = wt.id or tostring(wt.questId)
-    end
-  end
-  if captured then
-    local input = captured.input
-    out.maps = {}
-    for m in pairs(input.maps or {}) do
-      out.maps[#out.maps + 1] = m
-    end
-    out.work, out.turnins, out.red = {}, {}, {}
-    for _, w in ipairs(input.work or {}) do
-      out.work[#out.work + 1] = {
-        questId = w.questId,
-        map = w.point and w.point.uiMapId,
-        perMinute = w.perMinute,
-        bar = w.bar,
-        why = w.why,
-        yards = math.floor(ns.RouteGuide.Detour(input.player, w.world, input.step)),
-      }
-    end
-    for _, t in ipairs(input.turnins or {}) do
-      out.turnins[#out.turnins + 1] = { questId = t.questId, map = t.point and t.point.uiMapId }
-    end
-    for _, r in ipairs(input.red or {}) do
-      out.red[#out.red + 1] =
-        { questId = r.questId, map = r.point and r.point.uiMapId, x = r.point and r.point.x, y = r.point and r.point.y }
-    end
-  end
-  for _, j in ipairs(journal) do
-    if j.kind == "route-fill" or j.kind == "route-offer" or j.kind == "threat-hold" or j.kind == "route-skip" then
-      out.journal[#out.journal + 1] = j
-    end
-  end
-  out.savedRed = {}
-  for q in pairs(TauracleCharacter.route.red or {}) do
-    out.savedRed[#out.savedRed + 1] = q
-  end
-  table.sort(out.savedRed)
+  populateCurrent(out, route.current)
+  if captured then populateCaptured(out, captured.input) end
+  populateJournalAndRed(out)
   for k, v in pairs(before) do
     ns.Settings:Set(k, v)
   end

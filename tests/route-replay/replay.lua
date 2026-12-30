@@ -366,6 +366,27 @@ local function worldOf(arrow)
 end
 local function label() return ns.Arrow.frame and ns.Arrow.frame.text.text or nil end
 
+local function checkArrivedArrow(id, step, plan, target, w)
+  standAtWorld(w)
+  ns.Arrow:Draw()
+  local at = label() or ""
+  if LEGS[plan.kind] then
+    if ns.Arrow.frame.arrived then fail("arrow: check mark on a travel leg", id .. " (" .. plan.kind .. ")") end
+    if string.find(at, "here", 1, true) then
+      fail("arrow: 'here' on a travel leg", id .. " (" .. plan.kind .. "): " .. at)
+    end
+  elseif not (target.area or target.trail or target.sight) then
+    if not ns.Arrow.frame.arrived then fail("arrow: no check mark at the step", id) end
+    if not string.find(at, "here", 1, true) then fail("arrow: not 'here' at the step", id .. ": " .. at) end
+  end
+  if plan.kind == "crossing" then
+    ran("crossing")
+    standAtWorld({ x = w.x + 5, y = w.y, inst = w.inst })
+    local ok, again = pcall(route.Guide, route, step)
+    if ok and again and again.key == plan.key then fail("arrow: still on a crossing the player stands at", id) end
+  end
+end
+
 local function checkArrow(id, step, plan)
   local point = route:Point(step)
   if point and not plan then fail("arrow: a step with a place has no plan", id) end
@@ -386,26 +407,7 @@ local function checkArrow(id, step, plan)
   end
   local back = { x = player.x, y = player.y, inst = player.inst, map = player.map }
   local w = worldOf(plan.arrow)
-  if w then
-    standAtWorld(w)
-    ns.Arrow:Draw()
-    local at = label() or ""
-    if LEGS[plan.kind] then
-      if ns.Arrow.frame.arrived then fail("arrow: check mark on a travel leg", id .. " (" .. plan.kind .. ")") end
-      if string.find(at, "here", 1, true) then
-        fail("arrow: 'here' on a travel leg", id .. " (" .. plan.kind .. "): " .. at)
-      end
-    elseif not (target.area or target.trail or target.sight) then
-      if not ns.Arrow.frame.arrived then fail("arrow: no check mark at the step", id) end
-      if not string.find(at, "here", 1, true) then fail("arrow: not 'here' at the step", id .. ": " .. at) end
-    end
-    if plan.kind == "crossing" then
-      ran("crossing")
-      standAtWorld({ x = w.x + 5, y = w.y, inst = w.inst })
-      local ok, again = pcall(route.Guide, route, step)
-      if ok and again and again.key == plan.key then fail("arrow: still on a crossing the player stands at", id) end
-    end
-  end
+  if w then checkArrivedArrow(id, step, plan, target, w) end
   player.x, player.y, player.inst, player.map = back.x, back.y, back.inst, back.map
 end
 
@@ -547,154 +549,109 @@ local function protect(where, id, fn, ...)
   return true, a, b
 end
 
-local function walk(ctx)
-  current_ctx = ctx
-  log.done, log.inLog, log.complete, log.level = {}, {}, {}, 1
-  for k in pairs(skipped) do
-    skipped[k] = nil
-  end
-  TauracleCharacter.flights = { seen = true, known = {} }
-  TauracleCharacter.route = nil
-  local chain = chainOf(ctx)
-  if #chain == 0 then return end
-  stats.contexts = stats.contexts + 1
-  local first = chain[1].point and Port.MapPoint(chain[1].point, api.MapPosFromWorld)
-  if first then standAt(first.uiMapId, first.x, first.y) end
-  slice = {}
-  for i, step in ipairs(chain) do
-    slice[i] = step
-  end
-  local from, lastId, guard, repeats = 1, nil, 0, 0
-  while from <= #chain and guard < #chain * 3 do
-    guard = guard + 1
-    log.level = math.max(log.level, chain[from].first or 1)
-    route.lastId = false
-    local ok = protect("Refresh", chain[from].id, route.Refresh, route)
-    local current = ok and route.current
-    if not current then
-      local ctx3, mark, left = route:Context(), 0, nil
-      for i, s in ipairs(chain) do
-        if Port.Applies(s, ctx3, st) then
-          for _, e in ipairs(s.elements) do
-            if Port.Element(e, ctx3, st) == "done" then mark = i end
-          end
-        end
+local function checkUnfinishedRoute(ctx, chain, from)
+  local ctx3, mark, left = route:Context(), 0, nil
+  for i, s in ipairs(chain) do
+    if Port.Applies(s, ctx3, st) then
+      for _, e in ipairs(s.elements) do
+        if Port.Element(e, ctx3, st) == "done" then mark = i end
       end
-      for i = from, #chain do
-        local s = chain[i]
-        if
-          not left
-          and not s.optional
-          and not s.completewith
-          and not Port.Skipped(s, ctx3)
-          and Port.Applies(s, ctx3, st)
-        then
-          for _, e in ipairs(s.elements) do
-            if Port.Element(e, ctx3, st) == "open" then left = { i, s, e } end
-          end
-        end
-      end
-      if left then
-        fail(
-          "progress: the route ends with a step left to do",
-          string.format(
-            "%s %s %s: %s (%s %s) at %d of %d, last done at %s",
-            ctx.variant,
-            ctx.race,
-            ctx.class,
-            left[2].id,
-            left[3].kind,
-            tostring(left[3].questId or left[3].level or left[3].location),
-            left[1],
-            #chain,
-            tostring(chain[mark] and chain[mark].id)
-          )
-        )
-      end
-      break
     end
-    local step, id = current.value, current.value.id
-    stats.walked = stats.walked + 1
-    if not reached[id] then
-      reached[id] = true
-      stats.reached = stats.reached + 1
+  end
+  for i = from, #chain do
+    local s = chain[i]
+    if
+      not left
+      and not s.optional
+      and not s.completewith
+      and not Port.Skipped(s, ctx3)
+      and Port.Applies(s, ctx3, st)
+    then
+      for _, e in ipairs(s.elements) do
+        if Port.Element(e, ctx3, st) == "open" then left = { i, s, e } end
+      end
     end
-    local frame = ns.RouteLine.frame and ns.RouteLine.frame.text.text or ""
-    local head = lines(frame)[1] or ""
-    checkHeadline(id, step, head)
-    checkText("step frame", id, frame)
-    ns.RouteLine:Expand(true)
-    checkText("hover panel", id, ns.RouteLine.detail and ns.RouteLine.detail.text.text)
-    ns.RouteLine:Expand(false)
+  end
+  if not left then return end
+  fail(
+    "progress: the route ends with a step left to do",
+    string.format(
+      "%s %s %s: %s (%s %s) at %d of %d, last done at %s",
+      ctx.variant,
+      ctx.race,
+      ctx.class,
+      left[2].id,
+      left[3].kind,
+      tostring(left[3].questId or left[3].level or left[3].location),
+      left[1],
+      #chain,
+      tostring(chain[mark] and chain[mark].id)
+    )
+  )
+end
+
+local function checkFlightStop(id, step, current)
+  ran("flight path stop")
+  local e = step.elements[1]
+  if ns.Flights:Knows(e.location) then fail("flight path stop: for a path the character knows", id) end
+  local w = worldOf({ uiMapId = step.point.uiMapId, x = step.point.zx, y = step.point.zy })
+  local next = current.guided and route:Point(current.guided)
+  local goal = next and worldOf(next)
+  local detour = w and Guide.Detour({ x = player.x, y = player.y, inst = player.inst }, w, goal) or math.huge
+  local function far(p) return math.sqrt((p.x - player.x) ^ 2 + (p.y - player.y) ^ 2) end
+  if
+    detour > Port.TURNIN_DETOUR
+    and not (w and w.inst == player.inst and (goal and goal.inst ~= player.inst or goal and far(w) <= far(goal) * 1.1))
+  then
+    fail("flight path stop: farther than the goal", id .. string.format(" (%.0f yd out of the way)", detour))
+  end
+end
+
+local function checkGhostArrow(id, step)
+  ran("ghost")
+  local mx, my = select(2, api.PlayerMapPosition())
+  local corpse = player.map and { uiMapId = player.map, x = mx, y = my }
+  api.PlayerGhost, api.CorpsePoint = function() return true end, function() return corpse end
+  standAtWorld({ x = player.x + 300, y = player.y, inst = player.inst })
+  route.lastId = false
+  if protect("Refresh (ghost)", id, route.Refresh, route) and corpse then
+    if not (route.plan and (route.plan.kind == "corpse" or route.plan.kind == "healer")) then
+      fail("arrow: a ghost's arrow is not on the corpse", id)
+    end
     checkArrow(id, step, route.plan)
-    local flightStop = current.inserted and string.sub(id, 1, 12) == "tauracle:fp:"
-    if current.inserted then
-      if flightStop then
-        ran("flight path stop")
-        local e = step.elements[1]
-        if ns.Flights:Knows(e.location) then fail("flight path stop: for a path the character knows", id) end
-        local w = worldOf({ uiMapId = step.point.uiMapId, x = step.point.zx, y = step.point.zy })
-        local next = current.guided and route:Point(current.guided)
-        local goal = next and worldOf(next)
-        local detour = w and Guide.Detour({ x = player.x, y = player.y, inst = player.inst }, w, goal) or math.huge
-        local function far(p) return math.sqrt((p.x - player.x) ^ 2 + (p.y - player.y) ^ 2) end
-        if
-          detour > Port.TURNIN_DETOUR
-          and not (
-            w
-            and w.inst == player.inst
-            and (goal and goal.inst ~= player.inst or goal and far(w) <= far(goal) * 1.1)
-          )
-        then
-          fail("flight path stop: farther than the goal", id .. string.format(" (%.0f yd out of the way)", detour))
-        end
-      end
-      stats.inserted = (stats.inserted or 0) + 1
-    end
-    if stats.walked % 10 == 0 then
-      ran("ghost")
-      local mx, my = select(2, api.PlayerMapPosition())
-      local corpse = player.map and { uiMapId = player.map, x = mx, y = my }
-      api.PlayerGhost, api.CorpsePoint = function() return true end, function() return corpse end
-      standAtWorld({ x = player.x + 300, y = player.y, inst = player.inst })
-      route.lastId = false
-      if protect("Refresh (ghost)", id, route.Refresh, route) and corpse then
-        if not (route.plan and (route.plan.kind == "corpse" or route.plan.kind == "healer")) then
-          fail("arrow: a ghost's arrow is not on the corpse", id)
-        end
-        checkArrow(id, step, route.plan)
-      end
-      api.PlayerGhost, api.CorpsePoint = function() return false end, function() return nil end
-      standAtWorld({ x = player.x - 300, y = player.y, inst = player.inst })
-    end
-    local ctx2 = route:Context()
-    local did = finish(step, ctx2)
-    if flightStop then
-      local known = ns.Plan:Character().flights.known
-      for _, m in ipairs(ns.Flights:Masters()) do
-        if "tauracle:fp:" .. m.id == id then
-          for _, n in ipairs(m.names) do
-            known[n] = true
-          end
-        end
-      end
-      did = did + 1
-    end
-    repeats = (id == lastId) and repeats + 1 or 0
-    if did == 0 or repeats > 3 then
-      local open = {}
-      for _, e in ipairs(step.elements) do
-        open[#open + 1] = e.kind .. "=" .. tostring(Port.Element(e, ctx2, st))
-      end
-      fail("progress: a step the player cannot finish holds the route", id .. " [" .. table.concat(open, ",") .. "]")
-      skipped[Port.Key(step)] = true
-      skipped[id] = true
-    end
-    lastId = id
-    local target = route:Point(step)
-    if target then standAt(target.uiMapId, target.x, target.y) end
-    if not current.inserted then from = current.position end
   end
+  api.PlayerGhost, api.CorpsePoint = function() return false end, function() return nil end
+  standAtWorld({ x = player.x - 300, y = player.y, inst = player.inst })
+end
+
+local function completeWalkStep(id, step, flightStop, lastId, repeats)
+  local ctx2 = route:Context()
+  local did = finish(step, ctx2)
+  if flightStop then
+    local known = ns.Plan:Character().flights.known
+    for _, m in ipairs(ns.Flights:Masters()) do
+      if "tauracle:fp:" .. m.id == id then
+        for _, n in ipairs(m.names) do
+          known[n] = true
+        end
+      end
+    end
+    did = did + 1
+  end
+  repeats = (id == lastId) and repeats + 1 or 0
+  if did == 0 or repeats > 3 then
+    local open = {}
+    for _, e in ipairs(step.elements) do
+      open[#open + 1] = e.kind .. "=" .. tostring(Port.Element(e, ctx2, st))
+    end
+    fail("progress: a step the player cannot finish holds the route", id .. " [" .. table.concat(open, ",") .. "]")
+    skipped[Port.Key(step)] = true
+    skipped[id] = true
+  end
+  return repeats
+end
+
+local function recordWalkStats(ctx, chain, from)
   stats.ends = stats.ends or {}
   stats.ends[#stats.ends + 1] = string.format(
     "%s %s %s: %d of %d (%s, level %d)",
@@ -719,22 +676,102 @@ local function walk(ctx)
   )
 end
 
+local function checkWalkFrame(id, step)
+  local frame = ns.RouteLine.frame and ns.RouteLine.frame.text.text or ""
+  checkHeadline(id, step, lines(frame)[1] or "")
+  checkText("step frame", id, frame)
+  ns.RouteLine:Expand(true)
+  checkText("hover panel", id, ns.RouteLine.detail and ns.RouteLine.detail.text.text)
+  ns.RouteLine:Expand(false)
+  checkArrow(id, step, route.plan)
+end
+
+local function walk(ctx)
+  current_ctx = ctx
+  log.done, log.inLog, log.complete, log.level = {}, {}, {}, 1
+  for k in pairs(skipped) do
+    skipped[k] = nil
+  end
+  TauracleCharacter.flights, TauracleCharacter.route = { seen = true, known = {} }, nil
+  local chain = chainOf(ctx)
+  if #chain == 0 then return end
+  stats.contexts = stats.contexts + 1
+  local first = chain[1].point and Port.MapPoint(chain[1].point, api.MapPosFromWorld)
+  if first then standAt(first.uiMapId, first.x, first.y) end
+  slice = {}
+  for i, step in ipairs(chain) do
+    slice[i] = step
+  end
+  local from, lastId, guard, repeats = 1, nil, 0, 0
+  while from <= #chain and guard < #chain * 3 do
+    guard = guard + 1
+    log.level = math.max(log.level, chain[from].first or 1)
+    route.lastId = false
+    local ok = protect("Refresh", chain[from].id, route.Refresh, route)
+    local current = ok and route.current
+    if not current then
+      checkUnfinishedRoute(ctx, chain, from)
+      break
+    end
+    local step, id = current.value, current.value.id
+    stats.walked = stats.walked + 1
+    if not reached[id] then
+      reached[id], stats.reached = true, stats.reached + 1
+    end
+    checkWalkFrame(id, step)
+    local flightStop = current.inserted and string.sub(id, 1, 12) == "tauracle:fp:"
+    if current.inserted then
+      if flightStop then checkFlightStop(id, step, current) end
+      stats.inserted = (stats.inserted or 0) + 1
+    end
+    if stats.walked % 10 == 0 then checkGhostArrow(id, step) end
+    repeats = completeWalkStep(id, step, flightStop, lastId, repeats)
+    lastId = id
+    local target = route:Point(step)
+    if target then standAt(target.uiMapId, target.x, target.y) end
+    if not current.inserted then from = current.position end
+  end
+  recordWalkStats(ctx, chain, from)
+end
+
+local function resetRenderLog(guide, step)
+  log.done, log.inLog, log.complete, log.level =
+    {}, {}, {}, math.max(1, tonumber(string.match(guide.name or "", "^(%d+)")) or 1)
+  for _, e in ipairs(step.elements) do
+    if e.kind == "turnin" then
+      log.inLog[e.questId], log.complete[e.questId] = true, true
+    end
+    if e.kind == "complete" then log.inLog[e.questId] = true end
+  end
+  for _, e in ipairs(step.elements) do
+    if e.kind == "accept" then
+      log.inLog[e.questId], log.complete[e.questId] = nil, nil
+    end
+  end
+end
+
+local function checkRenderedStep(id, step, model, c)
+  local open = false
+  for _, e in ipairs(step.elements) do
+    open = open or Port.Element(e, c, st) == "open"
+  end
+  if not open then return end
+  local compact = ns.RouteLine.Compact(model)
+  checkHeadline(id, step, lines(compact)[1] or "")
+  checkText("step frame", id, compact)
+  local hover = lines(ns.RouteLine.Detail(model, {}))
+  checkText("hover panel", id, table.concat(hover, "\n"))
+  for j = 2, #hover do
+    if string.find(hover[1], hover[j], 1, true) then
+      fail("hover panel: a line its first line already says", id .. ": " .. hover[j])
+    end
+  end
+end
+
 local function render(ctx, guide)
   current_ctx = ctx
   for i, step in ipairs(guide.steps) do
-    log.done, log.inLog, log.complete, log.level =
-      {}, {}, {}, math.max(1, tonumber(string.match(guide.name or "", "^(%d+)")) or 1)
-    for _, e in ipairs(step.elements) do
-      if e.kind == "turnin" then
-        log.inLog[e.questId], log.complete[e.questId] = true, true
-      end
-      if e.kind == "complete" then log.inLog[e.questId] = true end
-    end
-    for _, e in ipairs(step.elements) do
-      if e.kind == "accept" then
-        log.inLog[e.questId], log.complete[e.questId] = nil, nil
-      end
-    end
+    resetRenderLog(guide, step)
     local id = (guide.name or "?") .. "#" .. i
     step.id = step.id or id
     local prev = guide.steps[i - 1]
@@ -743,25 +780,7 @@ local function render(ctx, guide)
     stats.rendered = stats.rendered + 1
     local c = route:Context()
     local ok, model = protect("Describe", id, describe, step, c)
-    if ok then
-      local compact = ns.RouteLine.Compact(model)
-      local head = lines(compact)[1] or ""
-      local open = false
-      for _, e in ipairs(step.elements) do
-        open = open or Port.Element(e, c, st) == "open"
-      end
-      if open then
-        checkHeadline(id, step, head)
-        checkText("step frame", id, compact)
-        local hover = lines(ns.RouteLine.Detail(model, {}))
-        checkText("hover panel", id, table.concat(hover, "\n"))
-        for j = 2, #hover do
-          if string.find(hover[1], hover[j], 1, true) then
-            fail("hover panel: a line its first line already says", id .. ": " .. hover[j])
-          end
-        end
-      end
-    end
+    if ok then checkRenderedStep(id, step, model, c) end
     local ok2, plan = protect("Guide", id, route.Guide, route, step)
     if ok2 then
       slice[1] = nil

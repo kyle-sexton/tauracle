@@ -28,6 +28,29 @@ function Arrow.Label(step, yards, area, mark, leg)
   return step and (step .. " \194\183 " .. distance) or distance
 end
 
+local function targetVector(t)
+  if t.instance then return api.WorldVectorAt(t.instance, t.x, t.y) end
+  return api.WorldVector(t.uiMapId, t.x, t.y)
+end
+
+local function isArrived(t, yards)
+  return yards < Arrow.ARRIVED and not t.trail and not t.sight and not (t.leg and t.leg.kind ~= "step")
+end
+
+local function targetMark(t)
+  if t.sight then return "sight" end
+  if t.trail then return "trail" end
+  return nil
+end
+
+local function updateIcon(frame, arrived, rotation)
+  if arrived ~= frame.arrived then
+    frame.arrived = arrived
+    if frame.arrow:SetTexture(arrived and CHECK or TEXTURE) == false then frame.arrow:SetTexture(TEXTURE) end
+  end
+  frame.arrow:SetRotation(arrived and 0 or rotation)
+end
+
 function Arrow:Draw()
   if self.covered and self.coverFrame and not self.coverFrame:IsShown() then self.covered = false end
   if self.covered or self.held or (api.OnTaxi and api.OnTaxi()) then
@@ -35,33 +58,15 @@ function Arrow:Draw()
     return
   end
   local t = self.target
-  local rotation, yards
-  if t.instance then
-    rotation, yards = api.WorldVectorAt(t.instance, t.x, t.y)
-  else
-    rotation, yards = api.WorldVector(t.uiMapId, t.x, t.y)
-  end
+  local rotation, yards = targetVector(t)
   if not rotation then
     self.frame:SetAlpha(0)
     return
   end
   self.frame:SetAlpha(1)
-  local arrived = yards < Arrow.ARRIVED and not t.trail and not t.sight and not (t.leg and t.leg.kind ~= "step")
-  if arrived ~= self.frame.arrived then
-    self.frame.arrived = arrived
-    if self.frame.arrow:SetTexture(arrived and CHECK or TEXTURE) == false then self.frame.arrow:SetTexture(TEXTURE) end
-  end
-  self.frame.arrow:SetRotation(arrived and 0 or rotation)
+  updateIcon(self.frame, isArrived(t, yards), rotation)
   local ghost = api.PlayerGhost and api.PlayerGhost()
-  self.frame.text:SetText(
-    Arrow.Label(
-      not ghost and self.stepLabel or nil,
-      yards,
-      t.area,
-      (t.sight and "sight") or (t.trail and "trail") or nil,
-      t.leg
-    )
-  )
+  self.frame.text:SetText(Arrow.Label(not ghost and self.stepLabel or nil, yards, t.area, targetMark(t), t.leg))
 end
 
 local function place(frame)

@@ -85,33 +85,36 @@ local function add(out, stat, value)
   if value then out[stat] = (out[stat] or 0) + value end
 end
 
+local function addWeaponStats(out, item)
+  local w = item.weapon
+  local dps = (w and w.speed and w.speed > 0) and (w.min + w.max) / w.speed / 2
+    or (item.stats or {}).ITEM_MOD_DAMAGE_PER_SECOND_SHORT
+  local slots = WEAPON_SLOTS[item.equipLoc]
+  if not (slots and dps) then return end
+  add(out, "Dps", dps)
+  for _, prefix in ipairs(slots) do
+    if prefix ~= "OffHand" or dps > 0 then
+      add(out, prefix .. "Dps", dps)
+      if w then
+        add(out, prefix .. "Speed", w.speed)
+        add(out, prefix .. "MinDamage", w.min)
+        add(out, prefix .. "MaxDamage", w.max)
+      end
+    end
+  end
+  if w then
+    add(out, "Speed", w.speed)
+    add(out, "MinDamage", w.min)
+    add(out, "MaxDamage", w.max)
+  end
+end
+
 local function pawnStats(item)
   local out = {}
   for key, value in pairs(item.stats or {}) do
     if STAT[key] and type(value) == "number" then add(out, STAT[key], value) end
   end
-  local w = item.weapon
-  local dps = (w and w.speed and w.speed > 0) and (w.min + w.max) / w.speed / 2
-    or (item.stats or {}).ITEM_MOD_DAMAGE_PER_SECOND_SHORT
-  local slots = WEAPON_SLOTS[item.equipLoc]
-  if slots and dps then
-    add(out, "Dps", dps)
-    for _, prefix in ipairs(slots) do
-      if prefix ~= "OffHand" or dps > 0 then
-        add(out, prefix .. "Dps", dps)
-        if w then
-          add(out, prefix .. "Speed", w.speed)
-          add(out, prefix .. "MinDamage", w.min)
-          add(out, prefix .. "MaxDamage", w.max)
-        end
-      end
-    end
-    if w then
-      add(out, "Speed", w.speed)
-      add(out, "MinDamage", w.min)
-      add(out, "MaxDamage", w.max)
-    end
-  end
+  addWeaponStats(out, item)
   if SLOT_MARK[item.equipLoc] then out[SLOT_MARK[item.equipLoc]] = 1 end
   local mark = (item.classId == WEAPON and WEAPON_MARK[item.subclassId])
     or (item.classId == ARMOR and ARMOR_MARK[item.subclassId])

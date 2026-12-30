@@ -101,109 +101,30 @@ end
 
 local KILL, NEEDS_EVENT = { item = true, creature = true, killcredit = true }, 2
 
-local function run(spec)
-  E.setClass(spec.class)
-  local ctx = {
-    class = spec.class,
-    race = spec.race,
-    faction = __faction,
-    game = "FOREVER",
-    gender = "MALE",
-    locale = "enUS",
-    variant = "standard",
-    mode = "fast",
-    skipped = {},
-  }
-  local S = { done = {}, inLog = {}, complete = {}, obj = {}, level = spec.from, into = 0, acceptedAt = {} }
-  E.log.done, E.log.inLog, E.log.complete, E.log.objDone = S.done, S.inLog, S.complete, S.obj
-  local function objectives(q)
-    local i = E.info(q)
-    return i and i.objectives or {}
+local function findStartMap(chain)
+  for _, s in ipairs(chain) do
+    if s.point and s.point.uiMapId then return s.point.uiMapId end
   end
-  local state = {
-    Done = function(_, q) return S.done[q] == true end,
-    InLog = function(_, q) return S.inLog[q] == true end,
-    Complete = function(_, q) return S.complete[q] == true end,
-    Objective = function(_, q, i) return S.complete[q] == true or (S.obj[q] and S.obj[q][i]) == true end,
-    Objectives = function(_, q) return #objectives(q) end,
-    Level = function() return S.level end,
-    Xp = function() return S.into, NEED[S.level] or 1 end,
-    QuestLevel = function(_, q) return questLevel(q) end,
-    RequiredLevel = function(_, q)
-      local i = E.info(q)
-      return i and tonumber(i.requiredLevel)
-    end,
-    Gray = function(_, q) return Rules.IsGray(nil, questLevel(q), S.level) end,
-    GrayAt = function(_, q, level) return Rules.IsGray(nil, questLevel(q), level) end,
-    GroupQuests = function() return spec.groups == true end,
-    MapId = function() return ctx.uiMapId end,
-  }
-  local function knows(spellId)
-    local level = KNOWN[spec.class] and KNOWN[spec.class][spellId]
-    return level ~= nil and S.level >= level
-  end
-  local function logged()
-    local n = 0
-    for _ in pairs(S.inLog) do
-      n = n + 1
-    end
-    return n
-  end
-  if OPT.holds or OPT.pace then api.KnownSpell = knows end
-  if OPT.holds then state.Held = own.Held end
-  if OPT.chains or OPT.logLimit then
-    state.Waits = function(self, q)
-      if OPT.logLimit and logged() >= OPT.logLimit then return { full = true } end
-      return OPT.chains and own.Waits(self, q) or nil
-    end
-  end
-  ctx.state = state
-  local steps, source
-  local c = {}
-  for k, v in pairs(ctx) do
-    c[k] = v
-  end
-  c.level = 1
-  local chain = Port.Chain(__routes.route, c)
-  if not spec.startMap then
-    for _, s in ipairs(chain) do
-      if s.point and s.point.uiMapId then
-        spec.startMap = s.point.uiMapId
-        break
-      end
-    end
-  end
-  if spec.source == "route" then
-    steps = chain
-  else
-    source = ns.SourceAdapters.Aggregate.provides.RouteSource
-    ns.GeneratedAggregate = { factions = { [__faction] = __routes.aggregate } }
-  end
-  if spec.from > 1 then
-    for _, g in ipairs(__routes.aggregate) do
-      for _, step in ipairs(g.steps) do
-        local hidden = false
-        for _, guard in ipairs(step.guards or {}) do
-          if guard.kind == "group" and not spec.groups then hidden = true end
-        end
-        for _, e in ipairs(hidden and {} or step.elements) do
-          local l = e.questId and questLevel(e.questId)
-          if l and l < spec.from then S.done[e.questId] = true end
-        end
-      end
-    end
-  end
+  return nil
+end
 
-  local out = {
-    levels = {},
-    quests = {},
-    trace = {},
-    ended = nil,
-    iterations = 0,
-    startMap = spec.startMap,
-    skipped = {},
-    fullest = 0,
-  }
+local function seedDoneBefore(S, from, groups)
+  if from <= 1 then return end
+  for _, g in ipairs(__routes.aggregate) do
+    for _, step in ipairs(g.steps) do
+      local hidden = false
+      for _, guard in ipairs(step.guards or {}) do
+        if guard.kind == "group" and not groups then hidden = true end
+      end
+      for _, e in ipairs(hidden and {} or step.elements) do
+        local l = e.questId and questLevel(e.questId)
+        if l and l < from then S.done[e.questId] = true end
+      end
+    end
+  end
+end
+
+local function buildTurninTop(steps)
   local turninTop = {}
   local function indexTurnin(step, top)
     for _, e in ipairs(step.elements) do
@@ -223,6 +144,107 @@ local function run(spec)
       end
     end
   end
+  return turninTop
+end
+
+local function makeBenchState(S, ctx, spec, objectives, knows, logged)
+  local state = {
+    Done = function(_, q) return S.done[q] == true end,
+    InLog = function(_, q) return S.inLog[q] == true end,
+    Complete = function(_, q) return S.complete[q] == true end,
+    Objective = function(_, q, i) return S.complete[q] == true or (S.obj[q] and S.obj[q][i]) == true end,
+    Objectives = function(_, q) return #objectives(q) end,
+    Level = function() return S.level end,
+    Xp = function() return S.into, NEED[S.level] or 1 end,
+    QuestLevel = function(_, q) return questLevel(q) end,
+    RequiredLevel = function(_, q)
+      local i = E.info(q)
+      return i and tonumber(i.requiredLevel)
+    end,
+    Gray = function(_, q) return Rules.IsGray(nil, questLevel(q), S.level) end,
+    GrayAt = function(_, q, level) return Rules.IsGray(nil, questLevel(q), level) end,
+    GroupQuests = function() return spec.groups == true end,
+    MapId = function() return ctx.uiMapId end,
+  }
+  if OPT.holds or OPT.pace then api.KnownSpell = knows end
+  if OPT.holds then state.Held = own.Held end
+  if OPT.chains or OPT.logLimit then
+    state.Waits = function(self, q)
+      if OPT.logLimit and logged() >= OPT.logLimit then return { full = true } end
+      return OPT.chains and own.Waits(self, q) or nil
+    end
+  end
+  return state
+end
+
+local function collectOrphans(S, toLevel)
+  local orphans = {}
+  for q in pairs(S.inLog) do
+    if S.acceptedAt[q] < toLevel - 1 then orphans[#orphans + 1] = q end
+  end
+  table.sort(orphans)
+  return orphans
+end
+
+local function run(spec)
+  E.setClass(spec.class)
+  local ctx = {
+    class = spec.class,
+    race = spec.race,
+    faction = __faction,
+    game = "FOREVER",
+    gender = "MALE",
+    locale = "enUS",
+    variant = "standard",
+    mode = "fast",
+    skipped = {},
+  }
+  local S = { done = {}, inLog = {}, complete = {}, obj = {}, level = spec.from, into = 0, acceptedAt = {} }
+  E.log.done, E.log.inLog, E.log.complete, E.log.objDone = S.done, S.inLog, S.complete, S.obj
+  local function objectives(q)
+    local i = E.info(q)
+    return i and i.objectives or {}
+  end
+  local function knows(spellId)
+    local level = KNOWN[spec.class] and KNOWN[spec.class][spellId]
+    return level ~= nil and S.level >= level
+  end
+  local function logged()
+    local n = 0
+    for _ in pairs(S.inLog) do
+      n = n + 1
+    end
+    return n
+  end
+  local state = makeBenchState(S, ctx, spec, objectives, knows, logged)
+  ctx.state = state
+  local steps, source
+  local c = {}
+  for k, v in pairs(ctx) do
+    c[k] = v
+  end
+  c.level = 1
+  local chain = Port.Chain(__routes.route, c)
+  spec.startMap = spec.startMap or findStartMap(chain)
+  if spec.source == "route" then
+    steps = chain
+  else
+    source = ns.SourceAdapters.Aggregate.provides.RouteSource
+    ns.GeneratedAggregate = { factions = { [__faction] = __routes.aggregate } }
+  end
+  seedDoneBefore(S, spec.from, spec.groups)
+
+  local out = {
+    levels = {},
+    quests = {},
+    trace = {},
+    ended = nil,
+    iterations = 0,
+    startMap = spec.startMap,
+    skipped = {},
+    fullest = 0,
+  }
+  local turninTop = buildTurninTop(steps)
   local function at(level)
     out.levels[level] = out.levels[level]
       or {
@@ -447,15 +469,48 @@ local function run(spec)
   end
 
   local lastKey, repeats = nil, 0
-  local function playStep(step)
-    local e
+  local function nextElement(step)
     for _, x in ipairs(step.elements) do
       local st = Port.Element(x, ctx, state)
-      if st == "open" or (st == "unfinished" and not x.skipIfIncomplete) then
-        e = x
-        break
-      end
+      if st == "open" or (st == "unfinished" and not x.skipIfIncomplete) then return x end
     end
+    return nil
+  end
+  local function playAccept(step, q, info, places)
+    local a = E.holds and E.holds:Assess(q, S.level)
+    if a and a.held then at(S.level).held = at(S.level).held + 1 end
+    at(S.level).accepts = at(S.level).accepts + 1
+    if turninTop[q] and step.first and turninTop[q] < step.first then out.skipped[#out.skipped + 1] = q end
+    talk(q, places, info and (info.starts or npcPlaces(info.starters)) or {}, false)
+    S.inLog[q] = true
+    S.acceptedAt[q] = S.level
+    out.fullest = math.max(out.fullest, logged())
+  end
+  local function playComplete(q, e, places)
+    local list = objectives(q)
+    if not (e.objective and list[e.objective]) then
+      finishObjectives(q, places)
+      return
+    end
+    doObjective(q, e.objective, list[e.objective], places)
+    for i = 1, #list do
+      if not (S.obj[q] and S.obj[q][i]) then return end
+    end
+    S.complete[q] = true
+  end
+  local function playTurnin(q, info, places)
+    if not S.complete[q] then finishObjectives(q, {}) end
+    local reward = Rules.Xp(baseXp(q), questLevel(q), S.level)
+    talk(q, places, info and (info.ends or npcPlaces(info.finishers)) or {}, true)
+    local r = questRow(q)
+    r.xp, r.level, r.reward = r.xp + reward, S.level, reward
+    out.quests[#out.quests + 1] = r
+    at(S.level).turnins = at(S.level).turnins + 1
+    gain(reward, "quest")
+    S.done[q], S.inLog[q], S.complete[q] = true, nil, nil
+  end
+  local function playStep(step)
+    local e = nextElement(step)
     if not e then return false end
     local key = tostring(step.id) .. ":" .. e.kind .. ":" .. tostring(e.questId) .. ":" .. tostring(e.objective)
     repeats = key == lastKey and repeats + 1 or 0
@@ -469,36 +524,11 @@ local function run(spec)
     if e.kind == "xp" then
       grindTo(e)
     elseif e.kind == "accept" then
-      local a = E.holds and E.holds:Assess(q, S.level)
-      if a and a.held then at(S.level).held = at(S.level).held + 1 end
-      at(S.level).accepts = at(S.level).accepts + 1
-      if turninTop[q] and step.first and turninTop[q] < step.first then out.skipped[#out.skipped + 1] = q end
-      talk(q, places, info and (info.starts or npcPlaces(info.starters)) or {}, false)
-      S.inLog[q] = true
-      S.acceptedAt[q] = S.level
-      out.fullest = math.max(out.fullest, logged())
+      playAccept(step, q, info, places)
     elseif e.kind == "complete" then
-      local list = objectives(q)
-      if e.objective and list[e.objective] then
-        doObjective(q, e.objective, list[e.objective], places)
-        local all = true
-        for i = 1, #list do
-          if not (S.obj[q] and S.obj[q][i]) then all = false end
-        end
-        if all then S.complete[q] = true end
-      else
-        finishObjectives(q, places)
-      end
+      playComplete(q, e, places)
     elseif e.kind == "turnin" then
-      if not S.complete[q] then finishObjectives(q, {}) end
-      local reward = Rules.Xp(baseXp(q), questLevel(q), S.level)
-      talk(q, places, info and (info.ends or npcPlaces(info.finishers)) or {}, true)
-      local r = questRow(q)
-      r.xp, r.level, r.reward = r.xp + reward, S.level, reward
-      out.quests[#out.quests + 1] = r
-      at(S.level).turnins = at(S.level).turnins + 1
-      gain(reward, "quest")
-      S.done[q], S.inLog[q], S.complete[q] = true, nil, nil
+      playTurnin(q, info, places)
     end
     out.trace[#out.trace + 1] = {
       step = step.id,
@@ -533,11 +563,7 @@ local function run(spec)
     end
   end
   out.level, out.into = S.level, S.into
-  out.orphans = {}
-  for q in pairs(S.inLog) do
-    if S.acceptedAt[q] < spec.to - 1 then out.orphans[#out.orphans + 1] = q end
-  end
-  table.sort(out.orphans)
+  out.orphans = collectOrphans(S, spec.to)
   return out
 end
 
