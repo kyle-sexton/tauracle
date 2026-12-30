@@ -93,6 +93,71 @@ function inForeverFrame(flat, redrawn) {
   return out;
 }
 
+function mergeField(name, ctx) {
+  const {
+    type,
+    flat,
+    authority,
+    uiMaps,
+    fields,
+    extra,
+    sources,
+    conflicts,
+    formatOnly,
+    unresolved,
+    lowConfidence,
+  } = ctx;
+  const rule = ruleFor(authority, type, name.startsWith("extra.") ? name.slice(6) : name);
+  const all = Object.keys(flat).filter((s) => name in flat[s]);
+  const zoned = zonedValues(Object.fromEntries(all.map((s) => [s, flat[s][name]])), uiMaps);
+  const given = zoned.values;
+  const { kinds, keys } =
+    all.length === 1
+      ? { kinds: [""], keys: [""] }
+      : compareKeys(
+          name,
+          all.map((s) => given[s]),
+        );
+  const at = Object.fromEntries(all.map((s, i) => [s, i]));
+  const compare = (a, b) =>
+    kinds[at[a]] === kinds[at[b]] ? keys[at[a]] !== keys[at[b]] : undefined;
+  const d = decide(rule, Object.fromEntries(all.map((s) => [s, { value: given[s] }])), compare);
+  if (!d) return;
+  const { winner } = d;
+  if (d.unresolved) {
+    unresolved[name] = Object.fromEntries(d.ranked.map((s) => [s, flat[s][name]]));
+  } else {
+    const value = given[winner];
+    if (name.startsWith("extra.")) extra[name.slice(6)] = value;
+    else fields[name] = value;
+    sources[name] = winner;
+    if (zoned.wideOnly.has(winner)) lowConfidence[name] = WIDE_ONLY;
+  }
+  const comparable = d.ranked.filter((s) => kinds[at[s]] === kinds[at[winner]]);
+  if (new Set(comparable.map((s) => keys[at[s]])).size > 1) {
+    conflicts.push({
+      field: name,
+      values: Object.fromEntries(comparable.map((s) => [s, given[s]])),
+    });
+  } else if (
+    comparable.length > 1 &&
+    new Set(comparable.map((s) => canonical(given[s]))).size > 1
+  ) {
+    formatOnly.push(name);
+  }
+}
+
+function applyMergedFlights(flights, { extra, sources, unresolved, conflicts }) {
+  if (!flights) return;
+  extra.flightSeconds = flights.seconds;
+  sources["extra.flightSeconds"] = flights.from.join("+");
+  delete unresolved["extra.flightSeconds"];
+  const given = conflicts.findIndex((c) => c.field === "extra.flightSeconds");
+  if (given >= 0) conflicts.splice(given, 1);
+  if (Object.keys(flights.differ).length)
+    conflicts.push({ field: "extra.flightSeconds", values: flights.differ });
+}
+
 export function mergeEntity(type, id, bySource, options = {}) {
   const { authority = AUTHORITY, uiMaps = null, redrawn = null } = options;
   const flat = inForeverFrame(
@@ -100,81 +165,41 @@ export function mergeEntity(type, id, bySource, options = {}) {
     redrawn,
   );
   const names = [...new Set(Object.values(flat).flatMap((f) => Object.keys(f)))].sort(byCodeUnit);
-  const fields = {};
-  const extra = {};
-  const sources = {};
-  const conflicts = [];
-  const formatOnly = [];
-  const unresolved = {};
-  const lowConfidence = {};
-  for (const name of names) {
-    const rule = ruleFor(authority, type, name.startsWith("extra.") ? name.slice(6) : name);
-    const all = Object.keys(flat).filter((s) => name in flat[s]);
-    const zoned = zonedValues(Object.fromEntries(all.map((s) => [s, flat[s][name]])), uiMaps);
-    const given = zoned.values;
-    const { kinds, keys } =
-      all.length === 1
-        ? { kinds: [""], keys: [""] }
-        : compareKeys(
-            name,
-            all.map((s) => given[s]),
-          );
-    const at = Object.fromEntries(all.map((s, i) => [s, i]));
-    const compare = (a, b) =>
-      kinds[at[a]] === kinds[at[b]] ? keys[at[a]] !== keys[at[b]] : undefined;
-    const d = decide(rule, Object.fromEntries(all.map((s) => [s, { value: given[s] }])), compare);
-    if (!d) continue;
-    const { winner } = d;
-    if (d.unresolved)
-      unresolved[name] = Object.fromEntries(d.ranked.map((s) => [s, flat[s][name]]));
-    else {
-      const value = given[winner];
-      if (name.startsWith("extra.")) extra[name.slice(6)] = value;
-      else fields[name] = value;
-      sources[name] = winner;
-      if (zoned.wideOnly.has(winner)) lowConfidence[name] = WIDE_ONLY;
-    }
-    const comparable = d.ranked.filter((s) => kinds[at[s]] === kinds[at[winner]]);
-    if (new Set(comparable.map((s) => keys[at[s]])).size > 1) {
-      conflicts.push({
-        field: name,
-        values: Object.fromEntries(comparable.map((s) => [s, given[s]])),
-      });
-    } else if (
-      comparable.length > 1 &&
-      new Set(comparable.map((s) => canonical(given[s]))).size > 1
-    )
-      formatOnly.push(name);
-  }
+  const ctx = {
+    type,
+    flat,
+    authority,
+    uiMaps,
+    fields: {},
+    extra: {},
+    sources: {},
+    conflicts: [],
+    formatOnly: [],
+    unresolved: {},
+    lowConfidence: {},
+  };
+  for (const name of names) mergeField(name, ctx);
   const flights = mergeFlights(flat, bySourceRank(ruleFor(authority, type, "flightSeconds")));
-  if (flights) {
-    extra.flightSeconds = flights.seconds;
-    sources["extra.flightSeconds"] = flights.from.join("+");
-    delete unresolved["extra.flightSeconds"];
-    const given = conflicts.findIndex((c) => c.field === "extra.flightSeconds");
-    if (given >= 0) conflicts.splice(given, 1);
-    if (Object.keys(flights.differ).length)
-      conflicts.push({ field: "extra.flightSeconds", values: flights.differ });
-  }
-  if (Object.keys(extra).length) fields.extra = extra;
-  const unresolvedFields = Object.keys(unresolved);
-  const lowConfidenceFields = Object.keys(lowConfidence);
+  applyMergedFlights(flights, ctx);
+  if (Object.keys(ctx.extra).length) ctx.fields.extra = ctx.extra;
+  const unresolvedFields = Object.keys(ctx.unresolved);
+  const lowConfidenceFields = Object.keys(ctx.lowConfidence);
   const record = {
     id,
     type,
-    fields,
-    sources,
-    conflicts,
-    ...(unresolvedFields.length ? { unresolved } : {}),
-    ...(lowConfidenceFields.length ? { lowConfidence } : {}),
+    fields: ctx.fields,
+    sources: ctx.sources,
+    conflicts: ctx.conflicts,
+    ...(unresolvedFields.length ? { unresolved: ctx.unresolved } : {}),
+    ...(lowConfidenceFields.length ? { lowConfidence: ctx.lowConfidence } : {}),
     ...(flights && Object.keys(flights.only).length
       ? { singleSource: { "extra.flightSeconds": flights.only } }
       : {}),
   };
   return {
     record,
-    conflictFields: conflicts.map((c) => c.field),
-    formatOnlyFields: formatOnly,
+    conflictFields: ctx.conflicts.map((c) => c.field),
+    formatOnlyFields: ctx.formatOnly,
     unresolvedFields,
     lowConfidenceFields,
   };
@@ -339,6 +364,21 @@ function joinFields(prior, next) {
   return { ...prior, ...next, ...(Object.keys(extra).length ? { extra } : {}) };
 }
 
+async function advanceStream(s, id) {
+  const next = await s.it.next();
+  if (next.done) return false;
+  const nextId = next.value.id;
+  if (!Number.isInteger(nextId))
+    throw typed("BAD_RECORD", `${s.source} ${s.type}: record without an integer id after ${id}`);
+  if (nextId <= id)
+    throw typed(
+      "UNSORTED",
+      `${s.source} ${s.type}: id ${nextId} after ${id}; inputs must be sorted by id with no repeats`,
+    );
+  s.head = next.value;
+  return true;
+}
+
 async function* mergeStreams(streams) {
   const live = [];
   for (const s of streams) {
@@ -354,23 +394,7 @@ async function* mergeStreams(streams) {
       if (s.head.id !== id) continue;
       bySource[s.source] = joinFields(bySource[s.source], s.head.fields ?? {});
       s.prev = id;
-      const next = await s.it.next();
-      if (next.done) {
-        live.splice(i, 1);
-        continue;
-      }
-      const nextId = next.value.id;
-      if (!Number.isInteger(nextId))
-        throw typed(
-          "BAD_RECORD",
-          `${s.source} ${s.type}: record without an integer id after ${id}`,
-        );
-      if (nextId <= id)
-        throw typed(
-          "UNSORTED",
-          `${s.source} ${s.type}: id ${nextId} after ${id}; inputs must be sorted by id with no repeats`,
-        );
-      s.head = next.value;
+      if (!(await advanceStream(s, id))) live.splice(i, 1);
     }
     yield { id, bySource };
   }
@@ -404,6 +428,115 @@ function namedMissing(manifests, type) {
   return out;
 }
 
+function tallyEntityStats(stats, id, bySource, merged) {
+  for (const f of merged.lowConfidenceFields) bump(stats.lowConfidence, f);
+  const from = Object.keys(bySource);
+  stats.collected += 1;
+  for (const s of from) bump(stats.bySource, s);
+  if (from.length === 1) {
+    stats.singleSource += 1;
+    bump(stats.singleSourceBy, from[0]);
+  }
+  if (!from.includes("db2")) stats.notInClient += 1;
+  for (const f of merged.conflictFields) bump(stats.conflicts, f);
+  if (merged.conflictFields.length) stats.conflictRecords += 1;
+  for (const f of merged.formatOnlyFields) bump(stats.formatOnly, f);
+  for (const f of merged.unresolvedFields) {
+    bump(stats.unresolved, f);
+    stats.unresolvedIds[f] ??= [];
+    const ids = stats.unresolvedIds[f];
+    if (ids.length < UNRESOLVED_EXAMPLES) ids.push(id);
+  }
+}
+
+async function writeMergedType({ type, streams, storeDir, authority, uiMaps, redrawn, want, log }) {
+  const stats = {
+    collected: 0,
+    bySource: {},
+    singleSource: 0,
+    singleSourceBy: {},
+    conflicts: {},
+    conflictRecords: 0,
+    formatOnly: {},
+    unresolved: {},
+    unresolvedIds: {},
+    lowConfidence: {},
+    notInClient: 0,
+  };
+  const tmp = join(storeDir, `${type}.jsonl.tmp`);
+  const out = createWriteStream(tmp, { encoding: "utf8" });
+  try {
+    for await (const { id, bySource } of mergeStreams(streams)) {
+      const merged = mergeEntity(type, id, bySource, { authority, uiMaps, redrawn });
+      if (!out.write(`${storeLine(merged.record)}\n`)) await once(out, "drain");
+      tallyEntityStats(stats, id, bySource, merged);
+      want.delete(id);
+      if (stats.collected % PROGRESS_EVERY === 0) log(`progress ${type} done=${stats.collected}`);
+    }
+  } catch (error) {
+    out.destroy();
+    await once(out, "close");
+    rmSync(tmp, { force: true });
+    throw error;
+  }
+  out.end();
+  await once(out, "finish");
+  renameSync(tmp, join(storeDir, `${type}.jsonl`));
+  return stats;
+}
+
+async function computeTypeInputs({ type, sources, outDir, manifests, observed, questie, canSkip }) {
+  const inputs = {};
+  for (const s of sources)
+    inputs[s] = {
+      lines: canSkip ? await hashJsonl(join(outDir, s, `${type}.jsonl`)) : null,
+      manifest: sha256(canonical(manifests[s]?.types?.[type] ?? null)),
+    };
+  const fileKey = (s) => (sources.includes(s) ? `${s}:file` : s);
+  if (observed) inputs[fileKey("observed")] = { lines: canSkip ? await observed.hash() : null };
+  if (questie) inputs[fileKey("questie")] = { lines: canSkip ? await questie.hash() : null };
+  return { inputs, fileKey };
+}
+
+function openTypeStreams({ type, sources, outDir, observed, questie }) {
+  const hashes = {};
+  const streams = sources.map((s) => {
+    hashes[s] = createHash("sha256");
+    return {
+      source: s,
+      type,
+      records: checked(readJsonl(join(outDir, s, `${type}.jsonl`), { hash: hashes[s] }), s, type),
+    };
+  });
+  const loaded = { observed: observed?.load(), questie: questie?.load() };
+  for (const [s, data] of Object.entries(loaded))
+    if (data) streams.push({ source: s, type, records: fromArray(data.records) });
+  return { hashes, streams, loaded };
+}
+
+function buildTypeManifestEntry({ type, sources, manifests, stats, want, inputs, inputHash }) {
+  const expectedBy = Object.fromEntries(
+    Object.entries(manifests)
+      .map(([s, m]) => [s, m?.types?.[type]?.expected])
+      .filter(([, n]) => Number.isFinite(n)),
+  );
+  const expected = Object.keys(expectedBy).length ? Math.max(...Object.values(expectedBy)) : null;
+  const missingIds = [...want.keys()].sort((a, b) => a - b);
+  return {
+    inputHash,
+    inputs,
+    expected,
+    expectedBy,
+    ...stats,
+    notInClient: sources.includes("db2") ? stats.notInClient : null,
+    hiddenInClient: Number.isFinite(manifests.db2?.types?.[type]?.hiddenInClient)
+      ? manifests.db2.types[type].hiddenInClient
+      : null,
+    missing: missingIds.slice(0, MISSING_CAP).map((id) => ({ id, reasons: want.get(id) })),
+    missingCount: Math.max(missingIds.length, expected === null ? 0 : expected - stats.collected),
+  };
+}
+
 async function normalizeType({
   type,
   sources,
@@ -422,111 +555,48 @@ async function normalizeType({
   const rules = authority.source;
   const manifests = Object.fromEntries(sources.map((s) => [s, sourceManifest(outDir, s)]));
   const canSkip = !force && previous && existsSync(join(storeDir, `${type}.jsonl`));
-  const inputs = {};
-  for (const s of sources)
-    inputs[s] = {
-      lines: canSkip ? await hashJsonl(join(outDir, s, `${type}.jsonl`)) : null,
-      manifest: sha256(canonical(manifests[s]?.types?.[type] ?? null)),
-    };
-  const fileKey = (s) => (sources.includes(s) ? `${s}:file` : s);
-  if (observed) inputs[fileKey("observed")] = { lines: canSkip ? await observed.hash() : null };
-  if (questie) inputs[fileKey("questie")] = { lines: canSkip ? await questie.hash() : null };
+  const { inputs, fileKey } = await computeTypeInputs({
+    type,
+    sources,
+    outDir,
+    manifests,
+    observed,
+    questie,
+    canSkip,
+  });
   const hashInputs = () => sha256(canonical({ VERSION, rules, maps, inputs }));
   if (canSkip && previous.inputHash === hashInputs()) {
     log(`skip ${type} inputs unchanged (same content)`);
     return { entry: previous, skipped: true };
   }
 
-  const hashes = {};
-  const streams = sources.map((s) => {
-    hashes[s] = createHash("sha256");
-    return {
-      source: s,
-      type,
-      records: checked(readJsonl(join(outDir, s, `${type}.jsonl`), { hash: hashes[s] }), s, type),
-    };
-  });
-  const loaded = { observed: observed?.load(), questie: questie?.load() };
-  for (const [s, data] of Object.entries(loaded))
-    if (data) streams.push({ source: s, type, records: fromArray(data.records) });
-
+  const { hashes, streams, loaded } = openTypeStreams({ type, sources, outDir, observed, questie });
   const want = namedMissing(manifests, type);
-  const stats = {
-    collected: 0,
-    bySource: {},
-    singleSource: 0,
-    singleSourceBy: {},
-    conflicts: {},
-    conflictRecords: 0,
-    formatOnly: {},
-    unresolved: {},
-    unresolvedIds: {},
-    lowConfidence: {},
-    notInClient: 0,
-  };
-  const tmp = join(storeDir, `${type}.jsonl.tmp`);
-  const out = createWriteStream(tmp, { encoding: "utf8" });
-  try {
-    for await (const { id, bySource } of mergeStreams(streams)) {
-      const { record, conflictFields, formatOnlyFields, unresolvedFields, lowConfidenceFields } =
-        mergeEntity(type, id, bySource, { authority, uiMaps, redrawn });
-      for (const f of lowConfidenceFields) bump(stats.lowConfidence, f);
-      if (!out.write(`${storeLine(record)}\n`)) await once(out, "drain");
-      const from = Object.keys(bySource);
-      stats.collected += 1;
-      for (const s of from) bump(stats.bySource, s);
-      if (from.length === 1) {
-        stats.singleSource += 1;
-        bump(stats.singleSourceBy, from[0]);
-      }
-      if (!from.includes("db2")) stats.notInClient += 1;
-      for (const f of conflictFields) bump(stats.conflicts, f);
-      if (conflictFields.length) stats.conflictRecords += 1;
-      for (const f of formatOnlyFields) bump(stats.formatOnly, f);
-      for (const f of unresolvedFields) {
-        bump(stats.unresolved, f);
-        stats.unresolvedIds[f] ??= [];
-        const ids = stats.unresolvedIds[f];
-        if (ids.length < UNRESOLVED_EXAMPLES) ids.push(id);
-      }
-      want.delete(id);
-      if (stats.collected % PROGRESS_EVERY === 0) log(`progress ${type} done=${stats.collected}`);
-    }
-  } catch (error) {
-    out.destroy();
-    await once(out, "close");
-    rmSync(tmp, { force: true });
-    throw error;
-  }
-  out.end();
-  await once(out, "finish");
-  renameSync(tmp, join(storeDir, `${type}.jsonl`));
+  const stats = await writeMergedType({
+    type,
+    streams,
+    storeDir,
+    authority,
+    uiMaps,
+    redrawn,
+    want,
+    log,
+  });
 
   for (const s of sources) inputs[s].lines = hashes[s].digest("hex");
   for (const [s, data] of Object.entries(loaded))
     if (data) inputs[fileKey(s)] = { lines: data.hash };
-  const expectedBy = Object.fromEntries(
-    Object.entries(manifests)
-      .map(([s, m]) => [s, m?.types?.[type]?.expected])
-      .filter(([, n]) => Number.isFinite(n)),
-  );
-  const expected = Object.keys(expectedBy).length ? Math.max(...Object.values(expectedBy)) : null;
-  const missingIds = [...want.keys()].sort((a, b) => a - b);
-  const entry = {
-    inputHash: hashInputs(),
+  const entry = buildTypeManifestEntry({
+    type,
+    sources,
+    manifests,
+    stats,
+    want,
     inputs,
-    expected,
-    expectedBy,
-    ...stats,
-    notInClient: sources.includes("db2") ? stats.notInClient : null,
-    hiddenInClient: Number.isFinite(manifests.db2?.types?.[type]?.hiddenInClient)
-      ? manifests.db2.types[type].hiddenInClient
-      : null,
-    missing: missingIds.slice(0, MISSING_CAP).map((id) => ({ id, reasons: want.get(id) })),
-    missingCount: Math.max(missingIds.length, expected === null ? 0 : expected - stats.collected),
-  };
+    inputHash: hashInputs(),
+  });
   log(
-    `done ${type} collected=${entry.collected} expected=${expected ?? "?"} missing=${entry.missingCount} single=${entry.singleSource} conflicts=${entry.conflictRecords} formatOnly=${total(entry.formatOnly)} unresolved=${total(entry.unresolved)} lowConfidence=${total(entry.lowConfidence)}`,
+    `done ${type} collected=${entry.collected} expected=${entry.expected ?? "?"} missing=${entry.missingCount} single=${entry.singleSource} conflicts=${entry.conflictRecords} formatOnly=${total(entry.formatOnly)} unresolved=${total(entry.unresolved)} lowConfidence=${total(entry.lowConfidence)}`,
   );
   return { entry, skipped: false };
 }
@@ -560,6 +630,78 @@ function inputFiles({ type, sources, outDir, observedFile, questieDir }) {
   if (type === "quest" && questieDir)
     files.push(...questieFiles(questieDir).map((f) => join(questieDir, f.name)));
   return files;
+}
+
+async function normalizeChosenType(type, ctx) {
+  const {
+    found,
+    outDir,
+    storeDir,
+    observedFile,
+    questieDir,
+    maps,
+    old,
+    rules,
+    manifest,
+    manifestPath,
+    stats,
+    statsPath,
+    force,
+    log,
+    authority,
+  } = ctx;
+  const mapsText = mapsPrint(type, maps, old);
+  const print = sha256(
+    canonical({
+      VERSION,
+      rules,
+      maps: mapsText,
+      files: statPrint(
+        inputFiles({ type, sources: found[type], outDir, observedFile, questieDir }),
+      ),
+    }),
+  );
+  const previous = manifest.types[type];
+  if (
+    !force &&
+    previous &&
+    stats[type]?.print === print &&
+    stats[type].inputHash === previous.inputHash &&
+    existsSync(join(storeDir, `${type}.jsonl`))
+  ) {
+    log(`skip ${type} inputs unchanged`);
+    return { skipped: true, ...previous };
+  }
+  const quest = type === "quest";
+  const observed =
+    quest && observedFile
+      ? { hash: () => hashFile(observedFile), load: () => loadObserved(observedFile) }
+      : null;
+  const questie =
+    quest && questieDir
+      ? { hash: () => questieHash(questieDir), load: () => loadQuestie(questieDir) }
+      : null;
+  const { entry, skipped } = await normalizeType({
+    type,
+    sources: found[type],
+    outDir,
+    storeDir,
+    observed,
+    questie,
+    previous: manifest.types[type],
+    force,
+    log,
+    authority,
+    maps: mapsText,
+    uiMaps: maps,
+    redrawn: old,
+  });
+  manifest.types[type] = entry;
+  manifest.types = sortKeys(manifest.types);
+  writeAtomic(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  stats[type] = { print, inputHash: entry.inputHash };
+  writeAtomic(statsPath, `${JSON.stringify(sortKeys(stats), null, 2)}\n`);
+  return { skipped, ...entry };
 }
 
 export async function normalize({
@@ -606,61 +748,24 @@ export async function normalize({
   const result = { types: {} };
   const statsPath = join(storeDir, "input-stats.json");
   const stats = readJson(statsPath, {});
-  for (const type of chosen) {
-    const mapsText = mapsPrint(type, maps, old);
-    const print = sha256(
-      canonical({
-        VERSION,
-        rules,
-        maps: mapsText,
-        files: statPrint(
-          inputFiles({ type, sources: found[type], outDir, observedFile, questieDir }),
-        ),
-      }),
-    );
-    const previous = manifest.types[type];
-    if (
-      !force &&
-      previous &&
-      stats[type]?.print === print &&
-      stats[type].inputHash === previous.inputHash &&
-      existsSync(join(storeDir, `${type}.jsonl`))
-    ) {
-      log(`skip ${type} inputs unchanged`);
-      result.types[type] = { skipped: true, ...previous };
-      continue;
-    }
-    const quest = type === "quest";
-    const observed =
-      quest && observedFile
-        ? { hash: () => hashFile(observedFile), load: () => loadObserved(observedFile) }
-        : null;
-    const questie =
-      quest && questieDir
-        ? { hash: () => questieHash(questieDir), load: () => loadQuestie(questieDir) }
-        : null;
-    const { entry, skipped } = await normalizeType({
-      type,
-      sources: found[type],
-      outDir,
-      storeDir,
-      observed,
-      questie,
-      previous: manifest.types[type],
-      force,
-      log,
-      authority,
-      maps: mapsText,
-      uiMaps: maps,
-      redrawn: old,
-    });
-    manifest.types[type] = entry;
-    manifest.types = sortKeys(manifest.types);
-    writeAtomic(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-    stats[type] = { print, inputHash: entry.inputHash };
-    writeAtomic(statsPath, `${JSON.stringify(sortKeys(stats), null, 2)}\n`);
-    result.types[type] = { skipped, ...entry };
-  }
+  const ctx = {
+    found,
+    outDir,
+    storeDir,
+    observedFile,
+    questieDir,
+    maps,
+    old,
+    rules,
+    manifest,
+    manifestPath,
+    stats,
+    statsPath,
+    force,
+    log,
+    authority,
+  };
+  for (const type of chosen) result.types[type] = await normalizeChosenType(type, ctx);
   log(
     `done normalize types=${chosen.length} skipped=${Object.values(result.types).filter((t) => t.skipped).length}`,
   );

@@ -142,6 +142,45 @@ function truthFor(field, source, given, same) {
   return null;
 }
 
+function scoreClaim({ sources, verdicts, field, id, source, claim, given, same, pattern }) {
+  sources[source] ??= { facts: 0, fields: {} };
+  const s = sources[source];
+  s.fields[field] ??= { claims: 0, wrong: {} };
+  const row = s.fields[field];
+  s.facts += 1;
+  row.claims += 1;
+  const truth = truthFor(field, source, given, same);
+  const sawOnlyPart = EVIDENCE_BEST_FIRST.game.includes(source);
+  const bothPartial = sawOnlyPart && field === "npc.level" && truth?.tier === "game";
+  if (!truth || bothPartial) return;
+  const right = sawOnlyPart ? same(truth.value, claim) : same(claim, truth.value);
+  if (!right && PEOPLE.has(field) && bothListed(field, source, given, claim, truth.value)) return;
+  row[truth.tier] ??= [0, 0];
+  const score = row[truth.tier];
+  score[0] += right ? 1 : 0;
+  score[1] += 1;
+  if (truth.tier !== "agreement") verdicts[source] = right;
+  if (!right) {
+    const wrongKey = pattern(claim, truth.value);
+    row.wrong[wrongKey] ??= { count: 0, ids: [] };
+    const w = row.wrong[wrongKey];
+    w.count += 1;
+    if (w.ids.length < EXAMPLES) w.ids.push(id);
+  }
+}
+
+function recordDuels(duels, field, verdicts) {
+  const judged = Object.keys(verdicts).sort(byCodeUnit);
+  for (const a of judged) {
+    for (const b of judged) {
+      if (a >= b || verdicts[a] === verdicts[b]) continue;
+      const at = `${field}|${a}|${b}`;
+      const d = duels.get(at) ?? duels.set(at, { field, a, b, aRight: 0, bRight: 0 }).get(at);
+      d[verdicts[a] ? "aRight" : "bRight"] += 1;
+    }
+  }
+}
+
 export function measure(claims) {
   const sources = {};
   const duels = new Map();
@@ -150,41 +189,9 @@ export function measure(claims) {
     for (const [id, given] of byId) {
       const verdicts = {};
       for (const [source, claim] of Object.entries(given)) {
-        sources[source] ??= { facts: 0, fields: {} };
-        const s = sources[source];
-        s.fields[field] ??= { claims: 0, wrong: {} };
-        const row = s.fields[field];
-        s.facts += 1;
-        row.claims += 1;
-        const truth = truthFor(field, source, given, same);
-        const sawOnlyPart = EVIDENCE_BEST_FIRST.game.includes(source);
-        const bothPartial = sawOnlyPart && field === "npc.level" && truth?.tier === "game";
-        if (!truth || bothPartial) continue;
-        const right = sawOnlyPart ? same(truth.value, claim) : same(claim, truth.value);
-        if (!right && PEOPLE.has(field) && bothListed(field, source, given, claim, truth.value))
-          continue;
-        row[truth.tier] ??= [0, 0];
-        const score = row[truth.tier];
-        score[0] += right ? 1 : 0;
-        score[1] += 1;
-        if (truth.tier !== "agreement") verdicts[source] = right;
-        if (!right) {
-          const wrongKey = pattern(claim, truth.value);
-          row.wrong[wrongKey] ??= { count: 0, ids: [] };
-          const w = row.wrong[wrongKey];
-          w.count += 1;
-          if (w.ids.length < EXAMPLES) w.ids.push(id);
-        }
+        scoreClaim({ sources, verdicts, field, id, source, claim, given, same, pattern });
       }
-      const judged = Object.keys(verdicts).sort(byCodeUnit);
-      for (const a of judged) {
-        for (const b of judged) {
-          if (a >= b || verdicts[a] === verdicts[b]) continue;
-          const at = `${field}|${a}|${b}`;
-          const d = duels.get(at) ?? duels.set(at, { field, a, b, aRight: 0, bRight: 0 }).get(at);
-          d[verdicts[a] ? "aRight" : "bRight"] += 1;
-        }
-      }
+      recordDuels(duels, field, verdicts);
     }
   }
   return {
@@ -224,24 +231,28 @@ export function againstRanking(duels, authority = loadAuthority()) {
   });
 }
 
+async function* recordsForType(outDir, source, type, unread) {
+  const path = join(outDir, source, `${type}.jsonl`);
+  if (!existsSync(path)) return;
+  const bad = [];
+  try {
+    for await (const r of readJsonl(path, { onBad: (line) => bad.push(line) })) {
+      if (r?.fields) yield { source, type, id: r.id, fields: r.fields };
+    }
+  } catch (error) {
+    unread[source] ??= [];
+    unread[source].push(`${type}: ${error.code ?? error.message}`);
+  }
+  if (bad.length) {
+    unread[source] ??= [];
+    unread[source].push(badLines(`${type}.jsonl`, bad));
+  }
+}
+
 async function* recordsUnder(outDir, unread) {
   for (const source of existsSync(outDir) ? readdirSync(outDir).sort() : []) {
     for (const type of ["quest", "npc", "object"]) {
-      const path = join(outDir, source, `${type}.jsonl`);
-      if (!existsSync(path)) continue;
-      const bad = [];
-      try {
-        for await (const r of readJsonl(path, { onBad: (line) => bad.push(line) })) {
-          if (r?.fields) yield { source, type, id: r.id, fields: r.fields };
-        }
-      } catch (error) {
-        unread[source] ??= [];
-        unread[source].push(`${type}: ${error.code ?? error.message}`);
-      }
-      if (bad.length) {
-        unread[source] ??= [];
-        unread[source].push(badLines(`${type}.jsonl`, bad));
-      }
+      yield* recordsForType(outDir, source, type, unread);
     }
   }
 }

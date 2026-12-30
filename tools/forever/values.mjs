@@ -81,30 +81,33 @@ function precisionOf(value) {
   return undefined;
 }
 
+function normalString(name, value) {
+  const t = value.trim();
+  if (MONEY_FIELDS.has(name)) {
+    const c = copper(t);
+    if (c !== undefined) return c;
+  }
+  if (NUMBER.test(t)) return Number(t.replace(/,/g, ""));
+  if (TEXT_FIELDS.has(name)) {
+    const k = textKey(t);
+    return NAME_FIELDS.has(name) ? k.replace(ARTICLE, "") : k;
+  }
+  return t.replace(/\s+/g, " ");
+}
+
+function normalArray(name, value, places) {
+  const items = value.map((v) => normalForm(name, v, places));
+  if (!SET_FIELDS.has(name)) return items;
+  return items
+    .map((v) => [canonical(v), v])
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([, v]) => v);
+}
+
 function normalForm(field, value, places) {
   const name = leaf(field);
-  if (typeof value === "string") {
-    const t = value.trim();
-    if (MONEY_FIELDS.has(name)) {
-      const c = copper(t);
-      if (c !== undefined) return c;
-    }
-    if (NUMBER.test(t)) return Number(t.replace(/,/g, ""));
-    if (TEXT_FIELDS.has(name)) {
-      const k = textKey(t);
-      return NAME_FIELDS.has(name) ? k.replace(ARTICLE, "") : k;
-    }
-    return t.replace(/\s+/g, " ");
-  }
-  if (Array.isArray(value)) {
-    const items = value.map((v) => normalForm(name, v, places));
-    return SET_FIELDS.has(name)
-      ? items
-          .map((v) => [canonical(v), v])
-          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-          .map(([, v]) => v)
-      : items;
-  }
+  if (typeof value === "string") return normalString(name, value);
+  if (Array.isArray(value)) return normalArray(name, value, places);
   if (value && typeof value === "object") {
     const point = isPoint(value) && places !== undefined;
     return Object.fromEntries(

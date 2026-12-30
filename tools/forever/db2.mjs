@@ -371,28 +371,30 @@ function buildType(type, tables) {
     hidden,
     failed,
     orphans,
-    build: (id) => {
-      const fields = {};
-      const raws = [];
-      const lookup = (table, key) => {
-        const row = tables[table]?.index?.get(Number(key));
-        if (!row) return undefined;
-        raws.push(row.raw);
-        return row.values;
-      };
-      let base;
-      for (const [name, d] of present) {
-        const key = d.via ? base && Number(base[d.via]) : id;
-        const hit = tables[name].index.get(key);
-        if (!hit) continue;
-        const rows = d.many ? hit : [hit];
-        if (d.identity && !base) base = hit.values;
-        for (const r of rows) raws.push(r.raw);
-        merge(fields, d.fields(d.many ? rows.map((r) => r.values) : hit.values, lookup));
-      }
-      return { id, type, source: SOURCE, fields, hash: sha256(raws.join("\n")) };
-    },
+    build: (id) => buildEntityRecord(type, id, present, tables),
   };
+}
+
+function buildEntityRecord(type, id, present, tables) {
+  const fields = {};
+  const raws = [];
+  const lookup = (table, key) => {
+    const row = tables[table]?.index?.get(Number(key));
+    if (!row) return undefined;
+    raws.push(row.raw);
+    return row.values;
+  };
+  let base;
+  for (const [name, d] of present) {
+    const key = d.via ? base && Number(base[d.via]) : id;
+    const hit = tables[name].index.get(key);
+    if (!hit) continue;
+    const rows = d.many ? hit : [hit];
+    if (d.identity && !base) base = hit.values;
+    for (const r of rows) raws.push(r.raw);
+    merge(fields, d.fields(d.many ? rows.map((r) => r.values) : hit.values, lookup));
+  }
+  return { id, type, source: SOURCE, fields, hash: sha256(raws.join("\n")) };
 }
 
 const outDirOf = (root, out) => out ?? join(root, "out", SOURCE);
@@ -406,6 +408,124 @@ function countBy(values) {
       .map(([k, n]) => `${k}:${n}`)
       .join(",") || "none"
   );
+}
+
+async function fetchDb2Tables({ tableNames, build, fetchOpts, vias, log }) {
+  const tables = {};
+  const absentTables = [];
+  const failedTables = [];
+  await Promise.all(
+    tableNames.map(async (name) => {
+      const url = tableUrl(name, build.version);
+      try {
+        const page = await fetchPage(url, fetchOpts);
+        const parsed = parseCsv(rawBody(page.text));
+        tables[name] = {
+          via: page.via,
+          hash: page.hash,
+          rows: parsed.rows.length,
+          errors: parsed.errors,
+          index: indexTable(TABLE_MAP[name], parsed),
+        };
+        vias.push(page.via);
+        log(
+          `fetch ${name} via=${page.via} rows=${parsed.rows.length} badRows=${parsed.errors.length}`,
+        );
+      } catch (error) {
+        if (isAbsent(error)) {
+          absentTables.push(name);
+          log(`absent ${name} code=${error.code} build=${build.version}`);
+        } else {
+          failedTables.push({ table: name, code: error.code ?? "UNKNOWN" });
+          log(`failed ${name} code=${error.code ?? "UNKNOWN"} reason="${error.message}"`);
+        }
+      }
+    }),
+  );
+  absentTables.sort(byCodeUnit);
+  failedTables.sort((a, b) => a.table.localeCompare(b.table));
+  return { tables, absentTables, failedTables };
+}
+
+function writeDb2Type({
+  type,
+  tables,
+  absentTables,
+  failedTables,
+  ids,
+  max,
+  filtered,
+  outDir,
+  manifest,
+  orphans,
+  log,
+}) {
+  const typeTables = Object.entries(TABLE_MAP)
+    .filter(([, d]) => d.type === type)
+    .map(([n]) => n);
+  const failedHere = failedTables.filter((f) => tablesFor([type]).includes(f.table));
+  if (failedHere.length) {
+    manifest.types[type] = {
+      expected: null,
+      collected: 0,
+      missing: [],
+      missingCount: 0,
+      failed: failedHere.map((f) => ({ id: null, code: f.code })),
+      hiddenInClient: 0,
+      hash: null,
+    };
+    log(`done ${type} collected=0/? missing=0 hidden=0 failed=${failedHere.length}`);
+    return;
+  }
+  const absentHere = typeTables.filter((t) => absentTables.includes(t));
+  const t = buildType(type, tables);
+  const inRange = ids ? t.ids.filter((id) => id >= ids[0] && id <= ids[1]) : t.ids;
+  const chosen = max ? inRange.slice(0, max) : inRange;
+  const lines = [];
+  const typeVias = typeTables.filter((n) => tables[n]).map((n) => tables[n].via);
+  for (const [i, id] of chosen.entries()) {
+    lines.push(JSON.stringify(t.build(id)));
+    if ((i + 1) % PROGRESS_EVERY === 0)
+      log(
+        `progress ${type} done=${i + 1}/${inRange.length} via=${countBy(typeVias)} failed=${t.failed.length}`,
+      );
+  }
+  const body = lines.length ? `${lines.join("\n")}\n` : "";
+  writeAtomic(join(outDir, `${type}.jsonl`), body);
+  const missing = inRange.slice(chosen.length);
+  manifest.types[type] = {
+    expected: inRange.length,
+    collected: chosen.length,
+    missing: missing.slice(0, MISSING_CAP),
+    missingCount: missing.length,
+    failed: t.failed,
+    hiddenInClient: t.hidden,
+    ...(absentHere.length ? { absent: absentHere } : {}),
+    ...(filtered ? { partial: true } : {}),
+    hash: sha256(body),
+  };
+  Object.assign(orphans, t.orphans);
+  log(
+    `done ${type} collected=${chosen.length}/${inRange.length} missing=${missing.length} hidden=${t.hidden} failed=${t.failed.length}`,
+  );
+}
+
+function updateManifestTables({ manifest, tableNames, tables, build, orphans }) {
+  for (const n of tableNames) {
+    if (tables[n]) {
+      manifest.tables[n] = {
+        type: TABLE_MAP[n].type,
+        url: tableUrl(n, build.version),
+        rows: tables[n].rows,
+        via: tables[n].via,
+        hash: tables[n].hash,
+        badRows: tables[n].errors.length,
+        ...(n in orphans ? { orphans: orphans[n] } : {}),
+      };
+    } else {
+      delete manifest.tables[n];
+    }
+  }
 }
 
 export async function runDb2({
@@ -468,39 +588,13 @@ export async function runDb2({
     maxAgeDays: force ? undefined : maxAgeDays,
     force,
   };
-  const tables = {};
-  const absentTables = [];
-  const failedTables = [];
-  await Promise.all(
-    tableNames.map(async (name) => {
-      const url = tableUrl(name, build.version);
-      try {
-        const page = await fetchPage(url, fetchOpts);
-        const parsed = parseCsv(rawBody(page.text));
-        tables[name] = {
-          via: page.via,
-          hash: page.hash,
-          rows: parsed.rows.length,
-          errors: parsed.errors,
-          index: indexTable(TABLE_MAP[name], parsed),
-        };
-        vias.push(page.via);
-        log(
-          `fetch ${name} via=${page.via} rows=${parsed.rows.length} badRows=${parsed.errors.length}`,
-        );
-      } catch (error) {
-        if (isAbsent(error)) {
-          absentTables.push(name);
-          log(`absent ${name} code=${error.code} build=${build.version}`);
-        } else {
-          failedTables.push({ table: name, code: error.code ?? "UNKNOWN" });
-          log(`failed ${name} code=${error.code ?? "UNKNOWN"} reason="${error.message}"`);
-        }
-      }
-    }),
-  );
-  absentTables.sort(byCodeUnit);
-  failedTables.sort((a, b) => a.table.localeCompare(b.table));
+  const { tables, absentTables, failedTables } = await fetchDb2Tables({
+    tableNames,
+    build,
+    fetchOpts,
+    vias,
+    log,
+  });
 
   const sameBuild = previous && !buildChanged(build, previous.build);
   const manifest = {
@@ -514,68 +608,21 @@ export async function runDb2({
   };
   const orphans = {};
   for (const type of types) {
-    const typeTables = Object.entries(TABLE_MAP)
-      .filter(([, d]) => d.type === type)
-      .map(([n]) => n);
-    const failedHere = failedTables.filter((f) => tablesFor([type]).includes(f.table));
-    if (failedHere.length) {
-      manifest.types[type] = {
-        expected: null,
-        collected: 0,
-        missing: [],
-        missingCount: 0,
-        failed: failedHere.map((f) => ({ id: null, code: f.code })),
-        hiddenInClient: 0,
-        hash: null,
-      };
-      log(`done ${type} collected=0/? missing=0 hidden=0 failed=${failedHere.length}`);
-      continue;
-    }
-    const absentHere = typeTables.filter((t) => absentTables.includes(t));
-    const t = buildType(type, tables);
-    const inRange = ids ? t.ids.filter((id) => id >= ids[0] && id <= ids[1]) : t.ids;
-    const chosen = max ? inRange.slice(0, max) : inRange;
-    const lines = [];
-    const typeVias = typeTables.filter((n) => tables[n]).map((n) => tables[n].via);
-    for (const [i, id] of chosen.entries()) {
-      lines.push(JSON.stringify(t.build(id)));
-      if ((i + 1) % PROGRESS_EVERY === 0)
-        log(
-          `progress ${type} done=${i + 1}/${inRange.length} via=${countBy(typeVias)} failed=${t.failed.length}`,
-        );
-    }
-    const body = lines.length ? `${lines.join("\n")}\n` : "";
-    writeAtomic(join(outDir, `${type}.jsonl`), body);
-    const missing = inRange.slice(chosen.length);
-    manifest.types[type] = {
-      expected: inRange.length,
-      collected: chosen.length,
-      missing: missing.slice(0, MISSING_CAP),
-      missingCount: missing.length,
-      failed: t.failed,
-      hiddenInClient: t.hidden,
-      ...(absentHere.length ? { absent: absentHere } : {}),
-      ...(filtered ? { partial: true } : {}),
-      hash: sha256(body),
-    };
-    Object.assign(orphans, t.orphans);
-    log(
-      `done ${type} collected=${chosen.length}/${inRange.length} missing=${missing.length} hidden=${t.hidden} failed=${t.failed.length}`,
-    );
+    writeDb2Type({
+      type,
+      tables,
+      absentTables,
+      failedTables,
+      ids,
+      max,
+      filtered,
+      outDir,
+      manifest,
+      orphans,
+      log,
+    });
   }
-  for (const n of tableNames) {
-    if (tables[n])
-      manifest.tables[n] = {
-        type: TABLE_MAP[n].type,
-        url: tableUrl(n, build.version),
-        rows: tables[n].rows,
-        via: tables[n].via,
-        hash: tables[n].hash,
-        badRows: tables[n].errors.length,
-        ...(n in orphans ? { orphans: orphans[n] } : {}),
-      };
-    else delete manifest.tables[n];
-  }
+  updateManifestTables({ manifest, tableNames, tables, build, orphans });
   manifest.complete =
     TYPES.every(
       (ty) =>

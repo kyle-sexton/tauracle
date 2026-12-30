@@ -56,27 +56,25 @@ const WINDOWS = new Set([
 ]);
 const ENDS = { QUEST_DETAIL: "starts", QUEST_PROGRESS: "ends", QUEST_COMPLETE: "ends" };
 
-export function sightings(session) {
-  const f = session.functions ?? {};
-  const who = f.UnitGUID ?? {};
-  const seen = { windows: [], levels: [], xp: [] };
-  for (const e of luaList(session.events)) {
-    if (e.e === "QUEST_TURNED_IN") {
-      const [quest, xp] = luaList(e.a);
-      if (quest > 0 && xp > 0) seen.xp.push({ quest, xp });
-    }
-    if (!WINDOWS.has(e.e)) continue;
-    const unit = unitOf(valueAt(who.npc, e.t));
-    if (!unit) continue;
-    const map = valueAt(f["C_Map.GetBestMapForUnit"]?.player, e.t);
-    const p = valueAt(f["C_Map.GetPlayerMapPosition"]?.player, e.t);
-    const quest = ENDS[e.e] && valueAt(f.GetQuestID, e.t);
-    seen.windows.push({
-      who: unit,
-      ...(quest > 0 ? { quest, field: ENDS[e.e] } : {}),
-      ...(map > 0 && p ? { at: spotOf(map, p.x, p.y) } : {}),
-    });
+function collectWindowEvent(e, f, who, seen) {
+  if (e.e === "QUEST_TURNED_IN") {
+    const [quest, xp] = luaList(e.a);
+    if (quest > 0 && xp > 0) seen.xp.push({ quest, xp });
   }
+  if (!WINDOWS.has(e.e)) return;
+  const unit = unitOf(valueAt(who.npc, e.t));
+  if (!unit) return;
+  const map = valueAt(f["C_Map.GetBestMapForUnit"]?.player, e.t);
+  const p = valueAt(f["C_Map.GetPlayerMapPosition"]?.player, e.t);
+  const quest = ENDS[e.e] && valueAt(f.GetQuestID, e.t);
+  seen.windows.push({
+    who: unit,
+    ...(quest > 0 ? { quest, field: ENDS[e.e] } : {}),
+    ...(map > 0 && p ? { at: spotOf(map, p.x, p.y) } : {}),
+  });
+}
+
+function collectUnitLevels(f, who, seen) {
   for (const [unit, stream] of Object.entries(f.UnitLevel ?? {})) {
     if (!/^(target|npc|mouseover|questnpc|nameplate\d+)$/.test(unit)) continue;
     for (const e of luaList(stream)) {
@@ -84,6 +82,14 @@ export function sightings(session) {
       if (found?.kind === "npc") seen.levels.push({ who: found, level: e.v });
     }
   }
+}
+
+export function sightings(session) {
+  const f = session.functions ?? {};
+  const who = f.UnitGUID ?? {};
+  const seen = { windows: [], levels: [], xp: [] };
+  for (const e of luaList(session.events)) collectWindowEvent(e, f, who, seen);
+  collectUnitLevels(f, who, seen);
   return seen;
 }
 
@@ -101,22 +107,25 @@ export const contributed = (lua) =>
     return [{ quest, field: event === "accept" ? "starts" : "ends", who: { kind, id } }];
   });
 
+function addUnique(o, key, value) {
+  o[key] ??= [];
+  const values = o[key];
+  if (!values.some((v) => JSON.stringify(v) === JSON.stringify(value))) values.push(value);
+}
+
+function mergeSighting(s, seen) {
+  for (const w of s.windows ?? []) {
+    if (w.quest) addUnique(seen("quest", w.quest), w.field, w.who);
+    if (w.at) addUnique(seen(w.who.kind, w.who.id), "at", w.at);
+  }
+  for (const l of s.levels ?? []) addUnique(seen("npc", l.who.id), "levels", l.level);
+  for (const x of s.xp ?? []) addUnique(seen("quest", x.quest), "xp", x.xp);
+}
+
 export function seenRecords(list) {
   const out = { quest: new Map(), npc: new Map(), object: new Map() };
   const seen = (type, id) => out[type].get(id) ?? out[type].set(id, {}).get(id);
-  const add = (o, key, value) => {
-    o[key] ??= [];
-    const values = o[key];
-    if (!values.some((v) => JSON.stringify(v) === JSON.stringify(value))) values.push(value);
-  };
-  for (const s of list) {
-    for (const w of s.windows ?? []) {
-      if (w.quest) add(seen("quest", w.quest), w.field, w.who);
-      if (w.at) add(seen(w.who.kind, w.who.id), "at", w.at);
-    }
-    for (const l of s.levels ?? []) add(seen("npc", l.who.id), "levels", l.level);
-    for (const x of s.xp ?? []) add(seen("quest", x.quest), "xp", x.xp);
-  }
+  for (const s of list) mergeSighting(s, seen);
   return Object.fromEntries(
     Object.entries(out).map(([type, map]) => [
       type,

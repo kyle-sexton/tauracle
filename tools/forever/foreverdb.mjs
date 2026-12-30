@@ -3,9 +3,17 @@ import { join } from "node:path";
 
 import { checkKnobs } from "../config.mjs";
 import { printLine } from "../print.mjs";
-import { createLimiter, fetchPage, rawBody, retryAfterMs, writeAtomic } from "../web.mjs";
+import { createLimiter, writeAtomic } from "../web.mjs";
 import { foreverRoot } from "./build.mjs";
 import { readOptions } from "./foreverdb/cli-options.mjs";
+import {
+  applyRefreshedCache,
+  createGet,
+  Stop,
+  syncChangesSeen,
+  walkAllEndpoints,
+  writeCollectOutputs,
+} from "./foreverdb/collect-helpers.mjs";
 import { mergeRecords } from "./foreverdb/merge-records.mjs";
 import { readJson, sha256 } from "./lib/jsonl.mjs";
 
@@ -24,7 +32,6 @@ export const DEFAULTS = {
   serverRetrySeconds: 5,
   maxRetries: 5,
 };
-const TRANSIENT = /^(HTTP_50[0234]|NETWORK)$/;
 
 const num = (v) => {
   if (typeof v === "number") return Number.isFinite(v) ? v : undefined;
@@ -485,7 +492,6 @@ const ENDPOINTS = [
     },
   },
 ];
-const VENDOR_BATCH = 100;
 
 const REFRESH = {
   item: { path: (id) => `/items/${id}`, map: mapItem, type: "item" },
@@ -524,18 +530,73 @@ function moveLegacyCache(cacheRoot, log) {
 
 const rowsOf = (data, rows) => list(rows ? rows(data) : data);
 
-class Stop extends Error {
-  constructor(reason) {
-    super(`stopped: ${reason}`);
-    this.reason = reason;
-  }
-}
-
 function parseIds(spec) {
   if (!spec) return undefined;
   const m = /^(\d+)(?:-(\d+))?$/.exec(spec);
   if (!m) throw new Error(`--ids takes a-b or a single id, not ${spec}`);
   return { from: Number(m[1]), to: Number(m[2] ?? m[1]) };
+}
+
+function logDryRunPlan({ endpoints, state, usage, settings, log }) {
+  for (const e of endpoints) {
+    const child = e.child
+      ? ` child=yes queriesPerChild=${e.child.queries ? e.child.queries(undefined).length : 1}`
+      : "";
+    log(
+      `plan endpoint=${e.name} paths=${(e.paths ?? [e.path]).join(",")} paging=${e.paging}${child}`,
+    );
+  }
+  log(
+    `plan source=${SOURCE} pull=${state.pass?.complete ? "complete" : state.pass ? "resuming" : "new"} requestsToday=${usage.requests}/${settings.dailyLimit}`,
+  );
+}
+
+function addCollectorRecords({ records, recs, priority, ids, typeFilter }) {
+  for (const r of recs) {
+    if (ids && (r.id < ids.from || r.id > ids.to)) continue;
+    if (typeFilter && r.type !== typeFilter) continue;
+    if (!records.has(r.type)) records.set(r.type, new Map());
+    const byId = records.get(r.type);
+    const prev = byId.get(r.id);
+    byId.set(r.id, prev ? (priority ? mergeRecords(r, prev) : mergeRecords(prev, r)) : r);
+  }
+}
+
+function keepDocEntry({ docs, doc, path, query, spec, body }) {
+  if (!docs.has(doc)) docs.set(doc, new Map());
+  const request = requestOf(path, query);
+  const entries = docs.get(doc);
+  const entry = entries.get(request) ?? { request };
+  const data = body?.data;
+  if (spec.paging === "list") {
+    entry.rows = [...(entry.rows ?? []), ...rowsOf(data)];
+    const total = num(body?.meta?.total);
+    if (total !== undefined) entry.total = total;
+  } else entry.data = data;
+  const attribution = body?.meta?.attribution;
+  if (attribution !== undefined) entry.attribution = attribution;
+  const sources = pick(data, "sources") ?? body?.meta?.sources;
+  if (sources !== undefined) entry.sources = sources;
+  entries.set(request, entry);
+}
+
+async function resolvePassBuild({ get, state, opts, settings, now, log, saveState }) {
+  const meta = await get(urlOf("/meta"), settings.metaMaxAgeDays);
+  let build = meta
+    ? String(pick(meta.body?.meta, "build") ?? pick(meta.body?.data, "build") ?? "") || null
+    : null;
+  const buildChanged = build !== null && state.pass && state.pass.build !== build;
+  if (!state.pass || buildChanged || (opts.full && state.pass.complete)) {
+    state.pass = { build, startedAt: now().toISOString(), complete: false };
+    state.changes = { baselined: false, seen: {} };
+    state.refreshed = {};
+    log(
+      `pull source=${SOURCE} build=${build ?? "unknown"} reason=${buildChanged ? "new-build" : opts.full ? "full" : "first"}`,
+    );
+  }
+  build ??= state.pass.build;
+  saveState();
+  return build;
 }
 
 export async function collect(opts) {
@@ -575,17 +636,7 @@ export async function collect(opts) {
   const usage = state.usage;
 
   if (opts.dryRun) {
-    for (const e of endpoints) {
-      const child = e.child
-        ? ` child=yes queriesPerChild=${e.child.queries ? e.child.queries(undefined).length : 1}`
-        : "";
-      log(
-        `plan endpoint=${e.name} paths=${(e.paths ?? [e.path]).join(",")} paging=${e.paging}${child}`,
-      );
-    }
-    log(
-      `plan source=${SOURCE} pull=${state.pass?.complete ? "complete" : state.pass ? "resuming" : "new"} requestsToday=${usage.requests}/${settings.dailyLimit}`,
-    );
+    logDryRunPlan({ endpoints, state, usage, settings, log });
     return { dryRun: true };
   }
 
@@ -616,314 +667,62 @@ export async function collect(opts) {
     },
   };
 
-  const get = async (url, maxAgeDays) => {
-    try {
-      const page = await fetchPage(url, { ...web, maxAgeDays, cacheOnly: true });
-      return { body: JSON.parse(rawBody(page.text)), via: page.via };
-    } catch (error) {
-      if (error.code !== "CACHE_MISS") throw error;
-    }
-    for (let attempt = 0; ; attempt += 1) {
-      if (usage.requests >= settings.dailyLimit) throw new Stop("daily-limit");
-      if (opts.max !== undefined && run.requests >= opts.max) throw new Stop("max");
-      try {
-        const page = await fetchPage(url, { ...web, maxAgeDays });
-        saveState();
-        return { body: JSON.parse(rawBody(page.text)), via: page.via };
-      } catch (error) {
-        saveState();
-        if (error.code === "HTTP_429") {
-          if (attempt >= settings.maxRetries) throw new Stop("rate-limited");
-          const wait = retryAfterMs(run.retryAfter, now) ?? settings.retryAfterSeconds * 1000;
-          log(`retry source=${SOURCE} status=429 waitMs=${wait} attempt=${attempt + 1}`);
-          await sleep(wait);
-          continue;
-        }
-        if (TRANSIENT.test(error.code ?? "") && attempt < settings.maxRetries) {
-          const wait = settings.serverRetrySeconds * 1000 * 2 ** attempt;
-          log(`retry source=${SOURCE} code=${error.code} waitMs=${wait} attempt=${attempt + 1}`);
-          await sleep(wait);
-          continue;
-        }
-        if (error.code === "HTTP_402") {
-          usage.requests = Math.max(usage.requests, settings.dailyLimit);
-          saveState();
-          throw new Stop("quota-exhausted");
-        }
-        if (error.code === "HTTP_401" || error.code === "HTTP_403")
-          throw new Stop(error.code.toLowerCase().replace("_", "-"));
-        if (!error.code) throw error;
-        failed.push({ id: url.slice(BASE.length), code: error.code, types: currentTypes });
-        log(`failed source=${SOURCE} path=${url.slice(BASE.length)} code=${error.code}`);
-        return null;
-      }
-    }
-  };
-
   const records = new Map();
-  const add = (recs, priority = false) => {
-    for (const r of recs) {
-      if (ids && (r.id < ids.from || r.id > ids.to)) continue;
-      if (opts.type && r.type !== opts.type) continue;
-      if (!records.has(r.type)) records.set(r.type, new Map());
-      const byId = records.get(r.type);
-      const prev = byId.get(r.id);
-      byId.set(r.id, prev ? (priority ? mergeRecords(r, prev) : mergeRecords(prev, r)) : r);
-    }
-  };
   const docs = new Map();
-  const keep = (doc, path, query, spec, body) => {
-    if (!docs.has(doc)) docs.set(doc, new Map());
-    const request = requestOf(path, query);
-    const entries = docs.get(doc);
-    const entry = entries.get(request) ?? { request };
-    const data = body?.data;
-    if (spec.paging === "list") {
-      entry.rows = [...(entry.rows ?? []), ...rowsOf(data)];
-      const total = num(body?.meta?.total);
-      if (total !== undefined) entry.total = total;
-    } else entry.data = data;
-    const attribution = body?.meta?.attribution;
-    if (attribution !== undefined) entry.attribution = attribution;
-    const sources = pick(data, "sources") ?? body?.meta?.sources;
-    if (sources !== undefined) entry.sources = sources;
-    entries.set(request, entry);
-  };
   const expected = {};
-  let currentTypes = [];
+  const changes = { new: 0, refreshed: 0, unrefreshable: 0 };
+  const ctx = {
+    source: SOURCE,
+    base: BASE,
+    web,
+    settings,
+    opts,
+    state,
+    usage,
+    run,
+    failed,
+    records,
+    docs,
+    expected,
+    changes,
+    ids,
+    outDir,
+    manifestPath,
+    now,
+    sleep,
+    log,
+    saveState,
+    urlOf,
+    rowsOf,
+    num,
+    intId,
+    pick,
+    refreshMap: REFRESH,
+    currentTypes: [],
+    add: (recs, priority = false) =>
+      addCollectorRecords({ records, recs, priority, ids, typeFilter: opts.type }),
+    keep: (doc, path, query, spec, body) => keepDocEntry({ docs, doc, path, query, spec, body }),
+    passAge: () => (now() - new Date(state.pass.startedAt) + 1000) / DAY_MS,
+  };
+  ctx.get = createGet(ctx);
+
   let stopped;
   let build = null;
-  const changes = { new: 0, refreshed: 0, unrefreshable: 0 };
-
-  const walk = async (label, path, spec, maxAgeDays, onRows, baseQuery = spec.query) => {
-    const via = {};
-    let done = 0;
-    let total;
-    let reported = 0;
-    const progress = () =>
-      log(
-        `progress ${label} done=${done}/${total ?? done} via=${
-          Object.entries(via)
-            .map(([k, v]) => `${k}:${v}`)
-            .join(",") || "none"
-        } failed=${failed.length}`,
-      );
-    for (let offset = 0; ; offset += settings.pageSize) {
-      const query =
-        spec.paging === "list" ? { ...baseQuery, limit: settings.pageSize, offset } : baseQuery;
-      const answer = await get(urlOf(path, query), maxAgeDays);
-      if (!answer) return { total, ok: false };
-      via[answer.via] = (via[answer.via] ?? 0) + 1;
-      const page = rowsOf(answer.body?.data, spec.rows);
-      const pageTotal = num(answer.body?.meta?.total);
-      total = spec.paging === "list" ? pageTotal : page.length;
-      done += page.length;
-      if (spec.doc) keep(spec.doc, path, baseQuery, spec, answer.body);
-      if (!((await onRows(page)) ?? true)) return { total, ok: true };
-      if (done - reported >= 500) {
-        reported = done;
-        progress();
-      }
-      if (spec.paging !== "list" || !page.length) break;
-      if (
-        pageTotal === undefined
-          ? answer.body?.meta?.next === null || page.length < settings.pageSize
-          : offset + page.length >= pageTotal
-      )
-        break;
-    }
-    if (done !== reported || done === 0) progress();
-    return { total: total ?? done, ok: true };
-  };
-
   try {
-    const meta = await get(urlOf("/meta"), settings.metaMaxAgeDays);
-    build = meta
-      ? String(pick(meta.body?.meta, "build") ?? pick(meta.body?.data, "build") ?? "") || null
-      : null;
-    const buildChanged = build !== null && state.pass && state.pass.build !== build;
-    if (!state.pass || buildChanged || (opts.full && state.pass.complete)) {
-      state.pass = { build, startedAt: now().toISOString(), complete: false };
-      state.changes = { baselined: false, seen: {} };
-      state.refreshed = {};
-      log(
-        `pull source=${SOURCE} build=${build ?? "unknown"} reason=${buildChanged ? "new-build" : opts.full ? "full" : "first"}`,
-      );
-    }
-    build ??= state.pass.build;
-    saveState();
-    const passAge = () => (now() - new Date(state.pass.startedAt) + 1000) / DAY_MS;
-
-    let clean = true;
-    for (const e of endpoints) {
-      const label = e.types[0] ?? e.name;
-      currentTypes = e.types;
-      for (const path of e.paths ?? [e.path]) {
-        const children = [];
-        const result = await walk(label, path, e, passAge(), async (rows) => {
-          if (e.map) add(rows.flatMap((row) => e.map(row)));
-          if (e.child) children.push(...rows.map(e.child.key).filter((k) => k !== undefined));
-        });
-        if (!result.ok) clean = false;
-        if (e.expects) expected[e.expects] = result.total;
-        for (const k of children) {
-          if (ids && typeof k === "number" && (k < ids.from || k > ids.to)) continue;
-          const map = e.child.map?.(k);
-          for (const query of e.child.queries ? e.child.queries(k) : [e.child.query]) {
-            const child = await walk(
-              label,
-              e.child.path(k),
-              e.child,
-              passAge(),
-              async (rows) => {
-                if (map) add(rows.flatMap((row) => map(row)));
-              },
-              query,
-            );
-            if (!child.ok) clean = false;
-          }
-        }
-      }
-    }
+    build = await resolvePassBuild(ctx);
+    const clean = await walkAllEndpoints(ctx, endpoints);
     if (clean && !opts.type && !ids && !state.pass.complete) {
       Object.assign(state.pass, { complete: true, completedAt: now().toISOString() });
       saveState();
     }
-
-    if (state.pass.complete) {
-      currentTypes = [];
-      const { seen } = state.changes;
-      const fresh = new Map();
-      await walk(
-        "changes",
-        "/changes-seen",
-        { paging: "list" },
-        settings.changesMaxAgeDays,
-        async (rows) => {
-          let known = rows.length > 0;
-          for (const entry of rows) {
-            const fp = sha256(JSON.stringify(entry));
-            if (seen[fp]) continue;
-            known = false;
-            if (!fresh.has(fp)) fresh.set(fp, entry);
-          }
-          return !known;
-        },
-      );
-      if (state.changes.baselined) {
-        const pending = [];
-        for (const [fp, entry] of fresh) {
-          changes.new += 1;
-          const kind = pick(entry, "kind", "type");
-          const target = REFRESH[kind];
-          const id = intId(pick(entry, "id", "entityId", `${kind}Id`));
-          if (!target || id === undefined) {
-            changes.unrefreshable += 1;
-            seen[fp] = true;
-            continue;
-          }
-          if (opts.type && target.type !== opts.type) continue;
-          pending.push({ fp, kind, id, target });
-        }
-        const refresh = async (url, group) => {
-          currentTypes = [group[0].target.type];
-          if (!(await get(url, 0))) return;
-          for (const keyOf of new Set(group.map((p) => `${p.kind}:${p.id}`))) {
-            state.refreshed[keyOf] = url;
-            changes.refreshed += 1;
-          }
-          for (const p of group) seen[p.fp] = true;
-          saveState();
-        };
-        const singles = pending.filter((p) => !p.target.batch);
-        for (const group of Map.groupBy(singles, (p) => `${p.kind}:${p.id}`).values())
-          await refresh(urlOf(group[0].target.path(group[0].id)), group);
-        const batched = pending.filter((p) => p.target.batch);
-        for (const group of Map.groupBy(batched, (p) => p.kind).values()) {
-          const batchIds = [...new Set(group.map((p) => p.id))].sort((a, b) => a - b);
-          for (let i = 0; i < batchIds.length; i += VENDOR_BATCH) {
-            const slice = new Set(batchIds.slice(i, i + VENDOR_BATCH));
-            await refresh(
-              group[0].target.batch([...slice]),
-              group.filter((p) => slice.has(p.id)),
-            );
-          }
-        }
-      } else {
-        for (const fp of fresh.keys()) seen[fp] = true;
-        state.changes.baselined = true;
-        saveState();
-      }
-    }
+    if (state.pass.complete) await syncChangesSeen(ctx);
   } catch (error) {
     if (!(error instanceof Stop)) throw error;
     stopped = error.reason;
   }
 
-  const refreshedUrls = new Map(
-    Object.entries(state.refreshed ?? {}).map(([refreshKey, url]) => [
-      url,
-      refreshKey.split(":")[0],
-    ]),
-  );
-  for (const [url, kind] of refreshedUrls) {
-    const cached = await fetchPage(url, {
-      ...web,
-      maxAgeDays: Number.POSITIVE_INFINITY,
-      cacheOnly: true,
-    }).catch(() => null);
-    if (cached)
-      add(
-        rowsOf(JSON.parse(rawBody(cached.text)).data).flatMap((row) => REFRESH[kind].map(row)),
-        true,
-      );
-  }
-
-  const manifest = readJson(manifestPath, {});
-  const types = manifest.skipped ? {} : { ...manifest.types };
-  for (const [type, byId] of [...records].sort(([a], [b]) => a.localeCompare(b))) {
-    const lines = [...byId.values()].sort((a, b) => a.id - b.id).map((r) => JSON.stringify(r));
-    const text = lines.length ? `${lines.join("\n")}\n` : "";
-    writeAtomic(join(outDir, `${type}.jsonl`), text);
-    const exp = expected[type] ?? null;
-    types[type] = {
-      expected: exp,
-      collected: lines.length,
-      missing: [],
-      missingCount: exp === null ? 0 : Math.max(0, exp - lines.length),
-      failed: failed
-        .filter((f) => f.types.includes(type))
-        .slice(0, 1000)
-        .map(({ id, code }) => ({ id, code })),
-      hash: sha256(text),
-    };
-  }
-  const docStats = manifest.skipped ? {} : { ...manifest.docs };
-  for (const [doc, entries] of [...docs].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    const sorted = [...entries.values()].sort((a, b) =>
-      a.request < b.request ? -1 : a.request > b.request ? 1 : 0,
-    );
-    const text = `${JSON.stringify({ source: SOURCE, build, entries: sorted })}\n`;
-    writeAtomic(join(outDir, `${doc}.json`), text);
-    docStats[doc] = { entries: sorted.length, hash: sha256(text) };
-  }
-  writeAtomic(
-    manifestPath,
-    `${JSON.stringify({ source: SOURCE, build, ranAt: now().toISOString(), complete: Boolean(state.pass?.complete) && !stopped, stopped: stopped ?? null, requestsToday: usage.requests, dailyLimit: settings.dailyLimit, types, docs: docStats }, null, 2)}\n`,
-  );
-  saveState();
-
-  if (stopped)
-    log(
-      `stopped source=${SOURCE} reason=${stopped} requestsToday=${usage.requests}/${settings.dailyLimit}`,
-    );
-  const counts = [...records]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([t, m]) => `${t}:${m.size}`)
-    .join(",");
-  log(
-    `done source=${SOURCE} build=${build ?? "unknown"} requests=${run.requests} requestsToday=${usage.requests}/${settings.dailyLimit} types=${counts || "none"} changes=new:${changes.new},refreshed:${changes.refreshed},unrefreshable:${changes.unrefreshable} failed=${failed.length} stopped=${stopped ?? "none"}`,
-  );
+  await applyRefreshedCache(ctx);
+  const types = writeCollectOutputs({ ...ctx, build, stopped });
   return { build, requests: run.requests, stopped, changes, types };
 }
 

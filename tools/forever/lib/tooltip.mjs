@@ -65,10 +65,7 @@ function mapFields(map, areas) {
   };
 }
 
-function item(data) {
-  const html = data.tooltip;
-  const flags = lines((/<!--bo-->(.*?)<!--ue-->/s.exec(html) ?? [])[1] ?? "");
-  const sc = /<!--scstart(\d+):(-?\d+)-->/.exec(html);
+function itemStats(html) {
   const stats = {};
   for (const m of html.matchAll(/<!--stat\d+-->([+-]?\d+) ([^<]+)/g))
     stats[m[2].trim()] = Number(m[1]);
@@ -76,11 +73,27 @@ function item(data) {
   if (armor !== undefined) stats.Armor = armor;
   const resists = (/<!--rs-->(.*?)<!--e-->/s.exec(html) ?? [])[1] ?? "";
   for (const m of resists.matchAll(/([+-]\d+) (\w+ Resistance)/g)) stats[m[2]] = Number(m[1]);
+  return compact(stats);
+}
+
+function itemRatings(html) {
   const ratings = {};
   for (const m of html.matchAll(/<!--rtg(\d+)-->([+-]?\d+)/g)) ratings[m[1]] = Number(m[2]);
-  const dmg = /<!--dmg-->(\d+) - (\d+)/.exec(html);
+  return compact(ratings);
+}
+
+function itemSellPrice(html) {
   const price = (/class="whtt-sellprice">(.*?)<\/div>/s.exec(html) ?? [])[1];
-  const coin = (unit) => num(new RegExp(`class="money${unit}">(\\d+)<`), price ?? "") ?? 0;
+  if (!price) return undefined;
+  const coin = (unit) => num(new RegExp(`class="money${unit}">(\\d+)<`), price) ?? 0;
+  return coin("gold") * 10000 + coin("silver") * 100 + coin("copper");
+}
+
+function item(data) {
+  const html = data.tooltip;
+  const flags = lines((/<!--bo-->(.*?)<!--ue-->/s.exec(html) ?? [])[1] ?? "");
+  const sc = /<!--scstart(\d+):(-?\d+)-->/.exec(html);
+  const dmg = /<!--dmg-->(\d+) - (\d+)/.exec(html);
   const text = lines(html);
   return {
     name: data.name,
@@ -90,7 +103,7 @@ function item(data) {
     slot: (/<table width="100%"><tr><td>([^<]+)<\/td>/.exec(html) ?? [])[1]?.trim(),
     class: sc ? Number(sc[1]) : undefined,
     subclass: sc ? Number(sc[2]) : undefined,
-    stats: compact(stats),
+    stats: itemStats(html),
     extra: compact({
       icon: data.icon || undefined,
       bind: flags.find((l) => l.startsWith("Binds")),
@@ -103,10 +116,10 @@ function item(data) {
       bagSlots: num(/(\d+) Slot /, html),
       maxStack: num(/Max Stack: (\d+)/, html),
       randomEnchantment: /&lt;Random enchantment&gt;/.test(html) || undefined,
-      ratings: compact(ratings),
+      ratings: itemRatings(html),
       effects: text.filter((l) => /^(Use|Equip|Chance on hit): /.test(l)),
       spells: [...new Set([...html.matchAll(/\/spell=(\d+)/g)].map((m) => Number(m[1])))],
-      sellPrice: price ? coin("gold") * 10000 + coin("silver") * 100 + coin("copper") : undefined,
+      sellPrice: itemSellPrice(html),
     }),
   };
 }
@@ -216,6 +229,16 @@ export const toRecord = (type, id, json, hash, ctx) => ({
   hash,
 });
 
+function retryDelayMs(retryAfter, attempt, { baseMs, maxMs, clock }) {
+  const header =
+    retryAfter == null
+      ? Number.NaN
+      : Number.isFinite(Number(retryAfter))
+        ? Number(retryAfter) * 1000
+        : Date.parse(retryAfter) - clock();
+  return Math.min(maxMs, Math.max(0, Number.isFinite(header) ? header : baseMs * 2 ** attempt));
+}
+
 export function withBackoff(
   plain,
   {
@@ -234,16 +257,7 @@ export function withBackoff(
       if (wait > 0) await sleep(wait);
       const res = await plain(url, init);
       if ((res.status !== 429 && res.status !== 503) || attempt >= retries) return res;
-      const header =
-        res.retryAfter == null
-          ? Number.NaN
-          : Number.isFinite(Number(res.retryAfter))
-            ? Number(res.retryAfter) * 1000
-            : Date.parse(res.retryAfter) - clock();
-      const ms = Math.min(
-        maxMs,
-        Math.max(0, Number.isFinite(header) ? header : baseMs * 2 ** attempt),
-      );
+      const ms = retryDelayMs(res.retryAfter, attempt, { baseMs, maxMs, clock });
       pausedUntil = Math.max(pausedUntil, clock() + ms);
       onBackoff({
         url,

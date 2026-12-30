@@ -134,70 +134,8 @@ function diffHashes(old, hashes) {
   };
 }
 
-function sourceChanges({ root, failed = {}, now = () => new Date() }) {
-  const statePath = join(root, "state", "sources.json");
-  const state = readJson(statePath, {});
-  const out = {};
-  const dir = join(root, "out");
-  const readSource = (source, was) => {
-    const files = readdirSync(join(dir, source))
-      .filter((f) => f.endsWith(".jsonl"))
-      .sort();
-    if (!files.length) return;
-    const manifest = readJson(join(dir, source, "manifest.json"), null);
-    const entry = {
-      version: versionOf(manifest),
-      readAt: manifest?.ranAt ?? null,
-      changedAt: was?.changedAt ?? null,
-      files: {},
-      change: null,
-    };
-    const change = {};
-    const damaged = [];
-    for (const file of files) {
-      const type = file.slice(0, -6);
-      const path = join(dir, source, file);
-      const { size, mtimeMs } = statSync(path);
-      const before = was?.files?.[type];
-      if (before?.size === size && before.mtimeMs === mtimeMs) {
-        entry.files[type] = before;
-        continue;
-      }
-      const { hashes, bad } = hashesIn(path);
-      if (bad.length) {
-        damaged.push(badLines(file, bad));
-        entry.files[type] = before ?? { records: hashes.size };
-        continue;
-      }
-      const hashPath = join(root, "state", "source-hashes", `${source}.${type}.txt`);
-      const old =
-        before && existsSync(hashPath)
-          ? new Map(
-              readFileSync(hashPath, "utf8")
-                .split("\n")
-                .filter(Boolean)
-                .map((l) => l.split(" ")),
-            )
-          : null;
-      entry.files[type] = { size, mtimeMs, records: hashes.size };
-      if (old) {
-        const diff = diffHashes(old, hashes);
-        if (diff) change[type] = diff;
-      } else if (was) change[type] = { added: hashes.size, removed: 0, changed: 0, ids: [] };
-      writeAtomic(hashPath, [...hashes].map(([id, h]) => `${id} ${h}\n`).join(""));
-    }
-    for (const type of Object.keys(was?.files ?? {}))
-      if (!entry.files[type])
-        change[type] = { added: 0, removed: was.files[type].records, changed: 0, ids: [] };
-    if (!was) entry.change = { first: true };
-    else if (Object.keys(change).length) entry.change = change;
-    if (was?.version && was.version !== entry.version) entry.was = was.version;
-    if (entry.change || entry.was) entry.changedAt = now().toISOString();
-    entry.records = Object.values(entry.files).reduce((n, f) => n + f.records, 0);
-    if (damaged.length) entry.unread = damaged.join("; ");
-    out[source] = entry;
-  };
-  const unread = (was, reason) => ({
+function unreadEntry(was, reason) {
+  return {
     version: null,
     readAt: null,
     changedAt: null,
@@ -207,17 +145,89 @@ function sourceChanges({ root, failed = {}, now = () => new Date() }) {
     was: undefined,
     change: null,
     unread: reason,
-  });
+  };
+}
+
+function readSourceFile({ root, dir, source, file, was, entry, change, damaged }) {
+  const type = file.slice(0, -6);
+  const path = join(dir, source, file);
+  const { size, mtimeMs } = statSync(path);
+  const before = was?.files?.[type];
+  if (before?.size === size && before.mtimeMs === mtimeMs) {
+    entry.files[type] = before;
+    return;
+  }
+  const { hashes, bad } = hashesIn(path);
+  if (bad.length) {
+    damaged.push(badLines(file, bad));
+    entry.files[type] = before ?? { records: hashes.size };
+    return;
+  }
+  const hashPath = join(root, "state", "source-hashes", `${source}.${type}.txt`);
+  const old =
+    before && existsSync(hashPath)
+      ? new Map(
+          readFileSync(hashPath, "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((l) => l.split(" ")),
+        )
+      : null;
+  entry.files[type] = { size, mtimeMs, records: hashes.size };
+  if (old) {
+    const diff = diffHashes(old, hashes);
+    if (diff) change[type] = diff;
+  } else if (was) {
+    change[type] = { added: hashes.size, removed: 0, changed: 0, ids: [] };
+  }
+  writeAtomic(hashPath, [...hashes].map(([id, h]) => `${id} ${h}\n`).join(""));
+}
+
+function readSourceEntry({ root, dir, source, was, now }) {
+  const files = readdirSync(join(dir, source))
+    .filter((f) => f.endsWith(".jsonl"))
+    .sort();
+  if (!files.length) return null;
+  const manifest = readJson(join(dir, source, "manifest.json"), null);
+  const entry = {
+    version: versionOf(manifest),
+    readAt: manifest?.ranAt ?? null,
+    changedAt: was?.changedAt ?? null,
+    files: {},
+    change: null,
+  };
+  const change = {};
+  const damaged = [];
+  for (const file of files)
+    readSourceFile({ root, dir, source, file, was, entry, change, damaged });
+  for (const type of Object.keys(was?.files ?? {}))
+    if (!entry.files[type])
+      change[type] = { added: 0, removed: was.files[type].records, changed: 0, ids: [] };
+  if (!was) entry.change = { first: true };
+  else if (Object.keys(change).length) entry.change = change;
+  if (was?.version && was.version !== entry.version) entry.was = was.version;
+  if (entry.change || entry.was) entry.changedAt = now().toISOString();
+  entry.records = Object.values(entry.files).reduce((n, f) => n + f.records, 0);
+  if (damaged.length) entry.unread = damaged.join("; ");
+  return entry;
+}
+
+function sourceChanges({ root, failed = {}, now = () => new Date() }) {
+  const statePath = join(root, "state", "sources.json");
+  const state = readJson(statePath, {});
+  const out = {};
+  const dir = join(root, "out");
   for (const source of existsSync(dir) ? readdirSync(dir).sort() : []) {
     const was = state.sources?.[source];
     try {
-      readSource(source, was);
+      const entry = readSourceEntry({ root, dir, source, was, now });
+      if (entry) out[source] = entry;
     } catch (error) {
-      out[source] = unread(was, error.message);
+      out[source] = unreadEntry(was, error.message);
     }
   }
   for (const [source, reason] of Object.entries(failed)) {
-    out[source] ??= unread(state.sources?.[source]);
+    out[source] ??= unreadEntry(state.sources?.[source]);
     out[source].unread = [reason, out[source].unread].filter(Boolean).join("; ");
   }
   const gone = Object.keys(state.sources ?? {}).filter((s) => !out[s]);
@@ -273,11 +283,8 @@ const changeText = (e) => {
   return `${e.was ? `${e.was} -> ${e.version}: ` : ""}${types.join("; ")}`;
 };
 
-function formatChanges({ sources, gone = [], addons, releases = {} }) {
-  const lines = ["what changed since the last run"];
-  for (const [source, e] of Object.entries(sources))
-    lines.push(`  ${source} ${e.version ?? e.readAt?.slice(0, 10) ?? "-"}: ${changeText(e)}`);
-  for (const source of gone) lines.push(`  ${source}: gone`);
+function formatAddonLines(addons) {
+  const lines = [];
   for (const f of addons?.added ?? []) lines.push(`  addon ${f}: installed`);
   for (const f of addons?.removed ?? []) lines.push(`  addon ${f}: removed`);
   for (const f of addons?.updated ?? []) lines.push(`  addon ${f}`);
@@ -285,6 +292,11 @@ function formatChanges({ sources, gone = [], addons, releases = {} }) {
     lines.push(
       `  addon ${f}: new here, look whether it holds game data (tools/forever/sources.mjs)`,
     );
+  return lines;
+}
+
+function formatReleaseLines(releases) {
+  const lines = [];
   for (const [f, r] of Object.entries(releases)) {
     if (r.newer)
       lines.push(`  addon ${f}: ${r.installed} installed, ${r.newest} released ${r.date}`);
@@ -295,6 +307,14 @@ function formatChanges({ sources, gone = [], addons, releases = {} }) {
     else if (r.error) lines.push(`  addon ${f}: newest release not read (${r.error})`);
   }
   return lines;
+}
+
+function formatChanges({ sources, gone = [], addons, releases = {} }) {
+  const lines = ["what changed since the last run"];
+  for (const [source, e] of Object.entries(sources))
+    lines.push(`  ${source} ${e.version ?? e.readAt?.slice(0, 10) ?? "-"}: ${changeText(e)}`);
+  for (const source of gone) lines.push(`  ${source}: gone`);
+  return [...lines, ...formatAddonLines(addons), ...formatReleaseLines(releases)];
 }
 
 export function formatTable({ state, accuracy }) {
