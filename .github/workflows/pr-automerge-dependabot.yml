@@ -18,4 +18,4 @@ jobs:
       issues: read
       pull-requests: write
     cache-mode: none
-    uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml@v1

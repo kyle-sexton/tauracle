@@ -22,7 +22,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: melodic-software/ci-workflows/.github/workflows/pr-require-checks-detect-changes.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/pr-require-checks-detect-changes.yml@v1
     with:
       filters: |
         lua:
@@ -48,7 +48,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@v1
 
   pr-run-checks-lua:
     name: PR Run Checks Lua
@@ -56,12 +56,12 @@ jobs:
     if: ${{ !cancelled() && !contains(needs.detect-changes.outputs.results, '"lua":"false"') }}
     permissions:
       contents: read
-    uses: melodic-software/ci-workflows/.github/workflows/pr-run-checks-lua.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/pr-run-checks-lua.yml@v1
 
   test-node:
     name: Test Node
     needs: detect-changes
-    if: ${{ !cancelled() && !contains(needs.detect-changes.outputs.results, '"node":"false"') }}
+    if: ${{ (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && !cancelled() && !contains(needs.detect-changes.outputs.results, '"node":"false"') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     steps:
@@ -88,7 +88,7 @@ jobs:
 
   ci-status:
     name: CI Status
-    if: ${{ !cancelled() }}
+    if: ${{ (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && !cancelled() }}
     needs:
       - detect-changes
       - run-checks
