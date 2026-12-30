@@ -97,6 +97,90 @@ async function both(t) {
 const byId = (list) => new Map((list ?? []).map((s) => [s.spellId, s]));
 const sorted = (list) => [...(list ?? [])].sort((a, b) => a - b);
 
+function diffSpellEntry({ call, token, id, a, b, reported, unexplained }) {
+  if (!a || !b) {
+    if (!reported(token, id, "store-only", "side", "level"))
+      unexplained.push(`${call} ${id} only ${a ? "now" : "before"}`);
+    return;
+  }
+  if (a.level !== b.level && !reported(token, id, "level"))
+    unexplained.push(`${call} ${id} level ${a.level} was ${b.level}`);
+  if (a.cost !== b.cost && !reported(token, id, "cost"))
+    unexplained.push(`${call} ${id} cost ${a.cost} was ${b.cost}`);
+  const reqDiff =
+    JSON.stringify(sorted(a.requiredIds)) !== JSON.stringify(sorted(b.requiredIds)) ||
+    a.requiredTalentId !== b.requiredTalentId;
+  if (reqDiff && !reported(token, id, "first-rank")) {
+    unexplained.push(
+      `${call} ${id} requires ${a.requiredIds}/${a.requiredTalentId} was ${b.requiredIds}/${b.requiredTalentId}`,
+    );
+  }
+}
+
+async function auditClassFaction({ ask, token, faction, race, reported, unexplained }) {
+  for (const level of LEVELS) {
+    const call = `SpellsFor("${token}", "${faction}", ${level}, ${race})`;
+    const now = byId(await ask("TauracleDataTrainer", call));
+    const was = byId(await ask("WhatsTraining", call));
+    for (const id of new Set([...now.keys(), ...was.keys()])) {
+      diffSpellEntry({ call, token, id, a: now.get(id), b: was.get(id), reported, unexplained });
+    }
+  }
+  assert.deepEqual(
+    await ask("TauracleDataTrainer", `TrainerFactions("${token}", "${faction}")`),
+    await ask("WhatsTraining", `TrainerFactions("${token}", "${faction}")`),
+    `${token} ${faction} reputations`,
+  );
+  const quests = async (adapter) =>
+    (await ask(adapter, `QuestSpells("${token}", ${race})`)).sort((x, y) => x.spellId - y.spellId);
+  assert.deepEqual(
+    await quests("TauracleDataTrainer"),
+    await quests("WhatsTraining"),
+    `${token} quest spells`,
+  );
+}
+
+async function auditRankUps(ask, report) {
+  const rankCost = new Set(
+    report.disagreements.filter((d) => d.kind === "rank-cost").map((d) => d.spellId),
+  );
+  const ranks = await ask("TauracleDataTrainer", "RankUps()");
+  for (const [line, list] of Object.entries(await ask("WhatsTraining", "RankUps()"))) {
+    const now = ranks[line].map((r) => ({
+      ...r,
+      cost: rankCost.has(r.spell) ? "reported" : r.cost,
+    }));
+    const was = list.map((r) => ({ ...r, cost: rankCost.has(r.spell) ? "reported" : r.cost }));
+    assert.deepEqual(now, was, `profession ${line} ranks`);
+  }
+}
+
+async function auditWeaponSkills(ask, report) {
+  const moved = new Set(
+    report.disagreements
+      .filter((d) => d.kind === "weapon-master")
+      .map((d) => `${d.spellId}:${d.npc}`),
+  );
+  const shape = (list) =>
+    list
+      .sort((x, y) => x.spellId - y.spellId)
+      .map((w) => ({
+        ...w,
+        masters: w.masters.map((m) =>
+          moved.has(`${w.spellId}:${m.npc}`)
+            ? m.npc
+            : { npc: m.npc, uiMapId: m.uiMapId, x: m.x, y: m.y },
+        ),
+      }));
+  for (const token of Object.keys(CLASSES)) {
+    for (const faction of ["Alliance", "Horde"]) {
+      const now = shape(await ask("TauracleDataTrainer", `WeaponSkills("${token}", "${faction}")`));
+      const was = shape(await ask("WhatsTraining", `WeaponSkills("${token}", "${faction}")`));
+      assert.deepEqual(now, was, `${token} ${faction} weapon skills`);
+    }
+  }
+}
+
 test(
   "the Tauracle_Data TrainerSource gives WhatsTraining's answers but for the disagreements it reports, on the real store",
   skipIf(missing()),
@@ -114,47 +198,7 @@ test(
         ["Alliance", races[0]],
         ["Horde", races[1]],
       ]) {
-        for (const level of LEVELS) {
-          const call = `SpellsFor("${token}", "${faction}", ${level}, ${race})`;
-          const now = byId(await ask("TauracleDataTrainer", call));
-          const was = byId(await ask("WhatsTraining", call));
-          for (const id of new Set([...now.keys(), ...was.keys()])) {
-            const a = now.get(id);
-            const b = was.get(id);
-            if (!a || !b) {
-              if (!reported(token, id, "store-only", "side", "level"))
-                unexplained.push(`${call} ${id} only ${a ? "now" : "before"}`);
-              continue;
-            }
-            if (a.level !== b.level && !reported(token, id, "level"))
-              unexplained.push(`${call} ${id} level ${a.level} was ${b.level}`);
-            if (a.cost !== b.cost && !reported(token, id, "cost"))
-              unexplained.push(`${call} ${id} cost ${a.cost} was ${b.cost}`);
-            if (
-              JSON.stringify(sorted(a.requiredIds)) !== JSON.stringify(sorted(b.requiredIds)) ||
-              a.requiredTalentId !== b.requiredTalentId
-            ) {
-              if (reported(token, id, "first-rank")) continue;
-              unexplained.push(
-                `${call} ${id} requires ${a.requiredIds}/${a.requiredTalentId} was ${b.requiredIds}/${b.requiredTalentId}`,
-              );
-            }
-          }
-        }
-        assert.deepEqual(
-          await ask("TauracleDataTrainer", `TrainerFactions("${token}", "${faction}")`),
-          await ask("WhatsTraining", `TrainerFactions("${token}", "${faction}")`),
-          `${token} ${faction} reputations`,
-        );
-        const quests = async (adapter) =>
-          (await ask(adapter, `QuestSpells("${token}", ${race})`)).sort(
-            (x, y) => x.spellId - y.spellId,
-          );
-        assert.deepEqual(
-          await quests("TauracleDataTrainer"),
-          await quests("WhatsTraining"),
-          `${token} quest spells`,
-        );
+        await auditClassFaction({ ask, token, faction, race, reported, unexplained });
       }
       const first = (group) => kinds.get(`${token}:${group[1]}:first-rank`)?.store ?? group[0];
       assert.deepEqual(
@@ -176,44 +220,7 @@ test(
       tome(await ask("TauracleDataTrainer", 'Tomes("WARLOCK")')),
       tome(await ask("WhatsTraining", 'Tomes("WARLOCK")')),
     );
-
-    const rankCost = new Set(
-      report.disagreements.filter((d) => d.kind === "rank-cost").map((d) => d.spellId),
-    );
-    const ranks = await ask("TauracleDataTrainer", "RankUps()");
-    for (const [line, list] of Object.entries(await ask("WhatsTraining", "RankUps()"))) {
-      const now = ranks[line].map((r) => ({
-        ...r,
-        cost: rankCost.has(r.spell) ? "reported" : r.cost,
-      }));
-      const was = list.map((r) => ({ ...r, cost: rankCost.has(r.spell) ? "reported" : r.cost }));
-      assert.deepEqual(now, was, `profession ${line} ranks`);
-    }
-
-    const moved = new Set(
-      report.disagreements
-        .filter((d) => d.kind === "weapon-master")
-        .map((d) => `${d.spellId}:${d.npc}`),
-    );
-    for (const token of Object.keys(CLASSES)) {
-      for (const faction of ["Alliance", "Horde"]) {
-        const shape = (list) =>
-          list
-            .sort((x, y) => x.spellId - y.spellId)
-            .map((w) => ({
-              ...w,
-              masters: w.masters.map((m) =>
-                moved.has(`${w.spellId}:${m.npc}`)
-                  ? m.npc
-                  : { npc: m.npc, uiMapId: m.uiMapId, x: m.x, y: m.y },
-              ),
-            }));
-        const now = shape(
-          await ask("TauracleDataTrainer", `WeaponSkills("${token}", "${faction}")`),
-        );
-        const was = shape(await ask("WhatsTraining", `WeaponSkills("${token}", "${faction}")`));
-        assert.deepEqual(now, was, `${token} ${faction} weapon skills`);
-      }
-    }
+    await auditRankUps(ask, report);
+    await auditWeaponSkills(ask, report);
   },
 );

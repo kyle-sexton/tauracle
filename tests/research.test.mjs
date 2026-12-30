@@ -124,37 +124,28 @@ function boundLength(body) {
     .replace(/\{[^}]*\}/g, "x".repeat(SPELL_NAME_ALLOWANCE)).length;
 }
 
-function checkMacro(m, ids) {
-  const what = `macro ${m.name}`;
-  assert.match(m.name, /^TAUR_\w+$/, `${what} has a TAUR_ name`);
-  assert.ok(m.name.length <= 16, `${what} name fits 16 characters`);
-  assert.ok(ROLES.includes(m.role), `${what} role ${m.role}`);
-  assert.ok(Number.isInteger(m.learnedAt) && m.learnedAt >= 1, `${what} learnedAt`);
-  assert.ok(citesKnown(m.source, ids), `${what} cites known sources`);
-  assert.equal(typeof m.body, "string");
-  assert.ok(boundLength(m.body) <= 255, `${what} body fits 255 characters once its tokens resolve`);
-  assert.equal(m.body, m.body.trim(), `${what} body has no leading or trailing blank`);
-  assert.equal(strayCommand(m.body), undefined, `${what} uses only the commands of tools/plan.mjs`);
-  for (const line of m.body.split("\n")) {
-    const words = line.trim().match(/^(#showtooltip|\/\w+)\s*(.*)$/);
-    assert.ok(words, `${what} line "${line}" is a command`);
-    const [, command, rest] = words;
-    if (command === "#showtooltip" || SPELL_COMMANDS.test(command)) {
-      const args = rest
-        .replace(/\[[^\]]*\]/g, " ")
-        .split(/[;,]/)
-        .map((a) => a.trim().replace(/^!/, ""))
-        .filter(Boolean);
-      for (const arg of args)
-        assert.match(arg, TOKEN, `${what} names spell "${arg}" by a {spellId} or {item:id} token`);
-    }
-    for (const cond of rest.match(/\[[^\]]*\]/g) ?? []) {
-      assert.ok(
-        !/\{(?!\??form:\d+(\|\d+)*\})/.test(cond),
-        `${what} conditional ${cond} uses only {form:spellId} tokens`,
-      );
-    }
+function checkMacroLine(what, line) {
+  const words = line.trim().match(/^(#showtooltip|\/\w+)\s*(.*)$/);
+  assert.ok(words, `${what} line "${line}" is a command`);
+  const [, command, rest] = words;
+  if (command === "#showtooltip" || SPELL_COMMANDS.test(command)) {
+    const args = rest
+      .replace(/\[[^\]]*\]/g, " ")
+      .split(/[;,]/)
+      .map((a) => a.trim().replace(/^!/, ""))
+      .filter(Boolean);
+    for (const arg of args)
+      assert.match(arg, TOKEN, `${what} names spell "${arg}" by a {spellId} or {item:id} token`);
   }
+  for (const cond of rest.match(/\[[^\]]*\]/g) ?? []) {
+    assert.ok(
+      !/\{(?!\??form:\d+(\|\d+)*\})/.test(cond),
+      `${what} conditional ${cond} uses only {form:spellId} tokens`,
+    );
+  }
+}
+
+function checkMacroModes(m, what, ids) {
   const classPages = new Set((barRoles.classes[m.class]?.pages ?? []).map((p) => p.key));
   for (const list of [m.pages, ...Object.values(m.modes ?? {}).map((o) => o?.pages)]) {
     for (const key of list ?? [])
@@ -172,6 +163,21 @@ function checkMacro(m, ids) {
     );
     if (over.body !== undefined) checkMacro({ ...m, body: over.body, modes: undefined }, ids);
   }
+}
+
+function checkMacro(m, ids) {
+  const what = `macro ${m.name}`;
+  assert.match(m.name, /^TAUR_\w+$/, `${what} has a TAUR_ name`);
+  assert.ok(m.name.length <= 16, `${what} name fits 16 characters`);
+  assert.ok(ROLES.includes(m.role), `${what} role ${m.role}`);
+  assert.ok(Number.isInteger(m.learnedAt) && m.learnedAt >= 1, `${what} learnedAt`);
+  assert.ok(citesKnown(m.source, ids), `${what} cites known sources`);
+  assert.equal(typeof m.body, "string");
+  assert.ok(boundLength(m.body) <= 255, `${what} body fits 255 characters once its tokens resolve`);
+  assert.equal(m.body, m.body.trim(), `${what} body has no leading or trailing blank`);
+  assert.equal(strayCommand(m.body), undefined, `${what} uses only the commands of tools/plan.mjs`);
+  for (const line of m.body.split("\n")) checkMacroLine(what, line);
+  checkMacroModes(m, what, ids);
   assert.ok(
     /\{\??(item:|food:|drink:|hpotion:|mpotion:)?\d+/.test(m.body) ||
       /\{\??(item|hpotion|mpotion):@\w+/.test(m.body) ||
@@ -215,42 +221,44 @@ const sharedMacros = [
 const sharedNames = new Set(sharedMacros.map((m) => m.name));
 const plans = specs.map((s) => [s, buildPlan(s, read(s.research), shared, barRoles.items)]);
 
+function checkSharedClass(cls, c) {
+  assert.ok(
+    Object.values(classes).some((x) => x.file === cls),
+    `${cls} is a class`,
+  );
+  const classId = Object.keys(classes).find((id) => classes[id].file === cls);
+  const scaleNames = new Set(
+    specs.filter((s) => String(s.classId) === classId).map((s) => s.scaleName),
+  );
+  for (const m of c.macros ?? []) {
+    checkMacro({ ...m, class: cls }, sharedIds);
+    for (const spec of m.specs ?? [])
+      assert.ok(
+        scaleNames.has(spec),
+        `${cls} ${m.name} spec ${spec} is a ${cls} spec of specs.json`,
+      );
+    if (m.specs) assert.ok(m.specs.length > 0, `${cls} ${m.name} names at least one spec`);
+  }
+  if ((c.macros ?? []).some((m) => m.body.includes("{buff}")))
+    assert.ok(c.buffs?.length > 0, `${cls} TAUR_Buff has buffs to cast`);
+  const own = new Set(
+    (barRoles.classes[cls].roles.buff?.spells ?? []).map((x) =>
+      typeof x === "string" ? x : x.name,
+    ),
+  );
+  for (const b of c.buffs ?? []) {
+    assert.ok(hasSpellIds(b), `${cls} buff ${b.name} spell ids`);
+    assert.ok(
+      own.has(b.name),
+      `${cls} buff ${b.name} is one of the class's buff spells (bar-roles.json)`,
+    );
+    assert.ok(citesKnown(b.source, sharedIds), `${cls} buff ${b.name} cites known sources`);
+  }
+}
+
 test("the shared macros are cited and checked like a class file's, and each class's buffs are its own buff spells", () => {
   for (const m of shared.macros) checkMacro(m, sharedIds);
-  for (const [cls, c] of Object.entries(shared.classes)) {
-    assert.ok(
-      Object.values(classes).some((x) => x.file === cls),
-      `${cls} is a class`,
-    );
-    const classId = Object.keys(classes).find((id) => classes[id].file === cls);
-    const scaleNames = new Set(
-      specs.filter((s) => String(s.classId) === classId).map((s) => s.scaleName),
-    );
-    for (const m of c.macros ?? []) {
-      checkMacro({ ...m, class: cls }, sharedIds);
-      for (const spec of m.specs ?? [])
-        assert.ok(
-          scaleNames.has(spec),
-          `${cls} ${m.name} spec ${spec} is a ${cls} spec of specs.json`,
-        );
-      if (m.specs) assert.ok(m.specs.length > 0, `${cls} ${m.name} names at least one spec`);
-    }
-    if ((c.macros ?? []).some((m) => m.body.includes("{buff}")))
-      assert.ok(c.buffs?.length > 0, `${cls} TAUR_Buff has buffs to cast`);
-    const own = new Set(
-      (barRoles.classes[cls].roles.buff?.spells ?? []).map((x) =>
-        typeof x === "string" ? x : x.name,
-      ),
-    );
-    for (const b of c.buffs ?? []) {
-      assert.ok(hasSpellIds(b), `${cls} buff ${b.name} spell ids`);
-      assert.ok(
-        own.has(b.name),
-        `${cls} buff ${b.name} is one of the class's buff spells (bar-roles.json)`,
-      );
-      assert.ok(citesKnown(b.source, sharedIds), `${cls} buff ${b.name} cites known sources`);
-    }
-  }
+  for (const [cls, c] of Object.entries(shared.classes)) checkSharedClass(cls, c);
 });
 
 test("TAUR_Panic expands eligible potions in priority order in the generated plan", () => {

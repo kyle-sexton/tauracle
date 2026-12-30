@@ -177,80 +177,88 @@ if stop then
 end
 `;
 
+const plain = (s) => (s ?? "").replace(/\|c[0-9a-f]{8}|\|r/g, "");
+
+async function runTurokReplay(save) {
+  const Q = questsById("Horde");
+  const XP = classicXp();
+  const { maps, names } = clientMaps();
+  const lua = await createEngine();
+  try {
+    for (const f of ["Begin.lua", "Zones.lua", "Mobs.lua", "Quests.lua"])
+      await lua.doString(readFileSync(join(dataDir, f), "utf8"));
+    await loadAddon(
+      lua,
+      [
+        "Core/Boot.lua",
+        "Core/ClientApi/Base.lua",
+        "Core/ClientApi/Frames.lua",
+        "Sources/TauracleData/Adapter.lua",
+        "Sources/Quests/Port.lua",
+        "Sources/TauracleData/Quests.lua",
+        "Features/Survival/Threat.lua",
+        "Features/Survival/Holds.lua",
+        "Features/Route/Filter.lua",
+        "Features/Route/Port.lua",
+        "Features/Route/Walk.lua",
+        "Features/Route/StopRules.lua",
+        "Features/Route/Fill.lua",
+        "Features/Quests/Rules.lua",
+        "Display/RouteLine.lua",
+      ],
+      '{ ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end }, Plan = { Goal = function() return "fast" end } }',
+    );
+    await lua.doString(TUROK);
+    for (const [file, name, global] of [
+      ["Route.lua", "__route", "GeneratedRoute"],
+      ["Aggregate.lua", "__aggregate", "GeneratedAggregate"],
+    ]) {
+      await loadRoute(lua, readFileSync(join(routeDir, file), "utf8"), name, global);
+    }
+    await lua.doString(`__quests = ${toLua(Q)}`);
+    await lua.doString(`__xp = ${toLua(XP)}`);
+    await lua.doString(`__maps = ${toLua(maps)}`);
+    await lua.doString(`__names = ${toLua(names)}`);
+    await lua.doString(`__save = ${toLua(save)}`);
+    await lua.doString(REPLAY);
+    return await globalAsJson(lua, "__out");
+  } finally {
+    lua.global.close();
+  }
+}
+
+function logTurokDiagnostics(t, save, out) {
+  t.diagnostic(
+    `state (UNVERIFIED done set: quests the chain names before the mark and not in the log; travel on foot at 7 yd/s, no flights): ${out.current} "${out.text}", level 28, ${save.xp}/${save.max} xp`,
+  );
+  t.diagnostic(`grind: ${out.grind ? `${out.grind.need}, ${out.grind.toGo} to go` : "none"}`);
+  t.diagnostic(
+    `grinding estimate: ${out.rate ?? "none"} xp/min from ${out.counted ?? 0} of ${out.spawns} spawns within ${300} yd (Classic mob formula, UNVERIFIED on Forever)`,
+  );
+  t.diagnostic(`weighed ${out.weighed} quests; ${out.better.length} beat grinding`);
+  for (const a of out.tear) {
+    t.diagnostic(
+      `The Tear of the Moons (857) strongbox pull at ${a.level}: ${a.mobs.join(", ")}, score ${a.score.toFixed(2)} of ${a.max.toFixed(1)}; ${a.perMinute ? `${Math.floor(a.perMinute)} xp/min, ${a.warning}` : "left out"}`,
+    );
+  }
+  for (const [i, c] of out.top.entries()) {
+    t.diagnostic(
+      `  ${i + 1}. ${c.name} [${c.id} ${c.kind}] ${c.xp} xp in ${c.minutes.toFixed(1)} min = ${c.perMinute} xp/min (${c.zone ?? "?"})`,
+    );
+  }
+  for (const line of plain(out.compact).split("\n")) t.diagnostic(`frame: ${line}`);
+  for (const line of plain(out.detail).split("\n")) t.diagnostic(`hover: ${line}`);
+}
+
 test(
   "grind fill: Turok (28) at RestedXP's grind step is offered named quests instead of grinding",
   skipIf(missing.length ? `missing ${missing.join(", ")}` : false),
   async (t) => {
-    const Q = questsById("Horde");
-    const XP = classicXp();
     const save = JSON.parse(
       readFileSync(join(root, "tests/fixtures/route/turok-28-grind.json"), "utf8"),
     );
-    const { maps, names } = clientMaps();
-    const lua = await createEngine();
-    let out;
-    try {
-      for (const f of ["Begin.lua", "Zones.lua", "Mobs.lua", "Quests.lua"])
-        await lua.doString(readFileSync(join(dataDir, f), "utf8"));
-      await loadAddon(
-        lua,
-        [
-          "Core/Boot.lua",
-          "Core/ClientApi/Base.lua",
-          "Core/ClientApi/Frames.lua",
-          "Sources/TauracleData/Adapter.lua",
-          "Sources/Quests/Port.lua",
-          "Sources/TauracleData/Quests.lua",
-          "Features/Survival/Threat.lua",
-          "Features/Survival/Holds.lua",
-          "Features/Route/Filter.lua",
-          "Features/Route/Port.lua",
-          "Features/Route/Walk.lua",
-          "Features/Route/StopRules.lua",
-          "Features/Route/Fill.lua",
-          "Features/Quests/Rules.lua",
-          "Display/RouteLine.lua",
-        ],
-        '{ ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end }, Plan = { Goal = function() return "fast" end } }',
-      );
-      await lua.doString(TUROK);
-      for (const [file, name, global] of [
-        ["Route.lua", "__route", "GeneratedRoute"],
-        ["Aggregate.lua", "__aggregate", "GeneratedAggregate"],
-      ]) {
-        await loadRoute(lua, readFileSync(join(routeDir, file), "utf8"), name, global);
-      }
-      await lua.doString(`__quests = ${toLua(Q)}`);
-      await lua.doString(`__xp = ${toLua(XP)}`);
-      await lua.doString(`__maps = ${toLua(maps)}`);
-      await lua.doString(`__names = ${toLua(names)}`);
-      await lua.doString(`__save = ${toLua(save)}`);
-      await lua.doString(REPLAY);
-      out = await globalAsJson(lua, "__out");
-    } finally {
-      lua.global.close();
-    }
-    const plain = (s) => (s ?? "").replace(/\|c[0-9a-f]{8}|\|r/g, "");
-    t.diagnostic(
-      `state (UNVERIFIED done set: quests the chain names before the mark and not in the log; travel on foot at 7 yd/s, no flights): ${out.current} "${out.text}", level 28, ${save.xp}/${save.max} xp`,
-    );
-    t.diagnostic(`grind: ${out.grind ? `${out.grind.need}, ${out.grind.toGo} to go` : "none"}`);
-    t.diagnostic(
-      `grinding estimate: ${out.rate ?? "none"} xp/min from ${out.counted ?? 0} of ${out.spawns} spawns within ${300} yd (Classic mob formula, UNVERIFIED on Forever)`,
-    );
-    t.diagnostic(`weighed ${out.weighed} quests; ${out.better.length} beat grinding`);
-    for (const a of out.tear) {
-      t.diagnostic(
-        `The Tear of the Moons (857) strongbox pull at ${a.level}: ${a.mobs.join(", ")}, score ${a.score.toFixed(2)} of ${a.max.toFixed(1)}; ${a.perMinute ? `${Math.floor(a.perMinute)} xp/min, ${a.warning}` : "left out"}`,
-      );
-    }
-    for (const [i, c] of out.top.entries()) {
-      t.diagnostic(
-        `  ${i + 1}. ${c.name} [${c.id} ${c.kind}] ${c.xp} xp in ${c.minutes.toFixed(1)} min = ${c.perMinute} xp/min (${c.zone ?? "?"})`,
-      );
-    }
-    for (const line of plain(out.compact).split("\n")) t.diagnostic(`frame: ${line}`);
-    for (const line of plain(out.detail).split("\n")) t.diagnostic(`hover: ${line}`);
+    const out = await runTurokReplay(save);
+    logTurokDiagnostics(t, save, out);
 
     const amounts = out.amounts.filter((a) => a.amount !== a.need);
     assert.ok(

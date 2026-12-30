@@ -59,29 +59,62 @@ const same = (a, b) =>
   a.uiMapId === b.uiMapId && Math.abs(a.x - b.x) < 0.001 && Math.abs(a.y - b.y) < 0.001;
 const OBJECTIVE_POINTS = 6;
 
-function questieFrom(dir, wanted) {
-  if (!existsSync(dir)) return null;
+function mergeNpc(npcs, n) {
+  const had = npcs.get(n.id);
+  if (had) {
+    had.points.push(...(n.points ?? []));
+    return;
+  }
+  npcs.set(n.id, {
+    id: n.id,
+    name: n.name,
+    friendly: n.friendly,
+    points: [...(n.points ?? [])],
+  });
+}
+
+function loadQuestieMaps(dir) {
   const quests = new Map();
   const npcs = new Map();
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".json"))) {
     const map = JSON.parse(readFileSync(join(dir, f), "utf8"));
     for (const q of map.quests ?? []) if (!quests.has(q.id)) quests.set(q.id, q);
-    for (const n of map.npcs ?? []) {
-      const had = npcs.get(n.id);
-      if (had) had.points.push(...(n.points ?? []));
-      else
-        npcs.set(n.id, {
-          id: n.id,
-          name: n.name,
-          friendly: n.friendly,
-          points: [...(n.points ?? [])],
-        });
+    for (const n of map.npcs ?? []) mergeNpc(npcs, n);
+  }
+  return { quests, npcs };
+}
+
+function indexNpcsByMap(npcs) {
+  const byMap = new Map();
+  for (const n of npcs.values()) {
+    for (const p of n.points) {
+      const list = byMap.get(p.uiMapId) ?? [];
+      if (!byMap.has(p.uiMapId)) byMap.set(p.uiMapId, list);
+      list.push(n);
     }
   }
-  const byMap = new Map();
-  for (const n of npcs.values())
-    for (const p of n.points)
-      (byMap.get(p.uiMapId) ?? byMap.set(p.uiMapId, []).get(p.uiMapId)).push(n);
+  return byMap;
+}
+
+function collectQuestIds(quests, wanted) {
+  const ids = new Set(wanted);
+  for (const id of wanted) {
+    const q = quests.get(id);
+    for (const p of [
+      ...(q?.preQuestSingle ?? []),
+      ...(q?.preQuestGroup ?? []),
+      ...(q?.exclusiveTo ?? []),
+    ]) {
+      ids.add(p);
+    }
+  }
+  return ids;
+}
+
+function questieFrom(dir, wanted) {
+  if (!existsSync(dir)) return null;
+  const { quests, npcs } = loadQuestieMaps(dir);
+  const byMap = indexNpcsByMap(npcs);
   const standing = (points) => [
     ...new Set(
       (points ?? []).flatMap((p) =>
@@ -91,19 +124,9 @@ function questieFrom(dir, wanted) {
       ),
     ),
   ];
-  const ids = new Set(wanted);
-  for (const id of wanted) {
-    const q = quests.get(id);
-    for (const p of [
-      ...(q?.preQuestSingle ?? []),
-      ...(q?.preQuestGroup ?? []),
-      ...(q?.exclusiveTo ?? []),
-    ])
-      ids.add(p);
-  }
   const outQuests = {};
   const usedNpcs = new Set();
-  for (const id of ids) {
+  for (const id of collectQuestIds(quests, wanted)) {
     const q = quests.get(id);
     if (!q) continue;
     const starters = standing(q.starts);
