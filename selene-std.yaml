@@ -12,7 +12,16 @@ globals:
   C_CVar.GetCVar: { args: [{ type: string }] }
   C_CVar.SetCVar: { args: [{ type: string }, { type: any, required: false }] }
   C_ChatInfo.RegisterAddonMessagePrefix: { args: [{ type: string }] }
-  C_ChatInfo.SendAddonMessage: { args: [{ type: string }, { type: string }, { type: string, required: false }, { type: any, required: false }] }
+  C_ChatInfo.SendAddonMessage:
+    {
+      args:
+        [
+          { type: string },
+          { type: string },
+          { type: string, required: false },
+          { type: any, required: false },
+        ],
+    }
   C_ClassTalents.CommitConfig: { args: [{ type: number, required: false }] }
   C_ClassTalents.GetActiveConfigID: { args: [] }
   C_ClassTalents.GetLastSelectedSavedConfigID: { args: [{ type: number }] }
@@ -31,10 +40,22 @@ globals:
   C_GossipInfo.GetOptions: { args: [] }
   C_GossipInfo.SelectActiveQuest: { args: [{ type: number }] }
   C_GossipInfo.SelectAvailableQuest: { args: [{ type: number }] }
-  C_GossipInfo.SelectOption: { args: [{ type: number }, { type: string, required: false }, { type: bool, required: false }] }
-  C_GossipInfo.SelectOptionByIndex: { args: [{ type: number }, { type: string, required: false }, { type: bool, required: false }] }
+  C_GossipInfo.SelectOption:
+    { args: [{ type: number }, { type: string, required: false }, { type: bool, required: false }] }
+  C_GossipInfo.SelectOptionByIndex:
+    { args: [{ type: number }, { type: string, required: false }, { type: bool, required: false }] }
   C_GuildInfo.GuildRoster: { args: [] }
-  C_Item.GetItemCount: { args: [{ type: any }, { type: bool, required: false }, { type: bool, required: false }, { type: bool, required: false }, { type: bool, required: false }] }
+  C_Item.GetItemCount:
+    {
+      args:
+        [
+          { type: any },
+          { type: bool, required: false },
+          { type: bool, required: false },
+          { type: bool, required: false },
+          { type: bool, required: false },
+        ],
+    }
   C_Item.GetItemIconByID: { args: [{ type: any }] }
   C_Item.GetItemInfo: { args: [{ type: any }] }
   C_Item.GetItemInfoInstant: { args: [{ type: any }] }
@@ -44,7 +65,8 @@ globals:
   C_Map.GetAreaInfo: { args: [{ type: number }] }
   C_Map.GetBestMapForUnit: { args: [{ type: string }] }
   C_Map.GetMapInfo: { args: [{ type: number }] }
-  C_Map.GetMapPosFromWorldPos: { args: [{ type: number }, { type: any }, { type: number, required: false }] }
+  C_Map.GetMapPosFromWorldPos:
+    { args: [{ type: number }, { type: any }, { type: number, required: false }] }
   C_Map.GetPlayerMapPosition: { args: [{ type: number }, { type: string }] }
   C_MerchantFrame.IsSellAllJunkEnabled: { args: [] }
   C_MerchantFrame.SellAllJunkItems: { args: [] }
@@ -77,22 +99,54 @@ globals:
   C_QuestLog.SetSelectedQuest: { args: [{ type: number }] }
   C_Reputation.GetFactionDataByID: { args: [{ type: number }] }
   C_SkillInfo.GetSkillLineInfoByID: { args: [{ type: number }] }
-  C_SpecializationInfo.GetActiveSpecGroup: { args: [{ type: bool, required: false }, { type: bool, required: false }] }
+  C_SpecializationInfo.GetActiveSpecGroup:
+    { args: [{ type: bool, required: false }, { type: bool, required: false }] }
   C_SpecializationInfo.GetInspectSpecialization: { args: [{ type: string, required: false }] }
   C_SpecializationInfo.GetNumSpecializationsForClassID: { args: [{ type: number }] }
-  C_SpecializationInfo.GetSpecialization: { args: [{ type: bool, required: false }, { type: bool, required: false }, { type: number, required: false }] }
-  C_SpecializationInfo.GetSpecializationInfo: { args: [{ type: number }, { type: bool, required: false }, { type: bool, required: false }, { type: string, required: false }, { type: number, required: false }, { type: number, required: false }, { type: number, required: false }] }
+  C_SpecializationInfo.GetSpecialization:
+    {
+      args:
+        [
+          { type: bool, required: false },
+          { type: bool, required: false },
+          { type: number, required: false },
+        ],
+    }
+  C_SpecializationInfo.GetSpecializationInfo:
+    {
+      args:
+        [
+          { type: number },
+          { type: bool, required: false },
+          { type: bool, required: false },
+          { type: string, required: false },
+          { type: number, required: false },
+          { type: number, required: false },
+          { type: number, required: false },
+        ],
+    }
   C_Spell.GetSpellInfo: { args: [{ type: any }] }
   C_Spell.GetSpellLink: { args: [{ type: any }, { type: number, required: false }] }
   C_Spell.GetSpellName: { args: [{ type: any }] }
   C_Spell.GetSpellSubtext: { args: [{ type: any }] }
   C_Spell.GetSpellTexture: { args: [{ type: any }] }
   C_Spell.PickupSpell: { args: [{ type: any }] }
-  C_SpellBook.IsSpellInSpellBook: { args: [{ type: number }, { type: number, required: false }, { type: bool, required: false }] }
+  C_SpellBook.IsSpellInSpellBook:
+    { args: [{ type: number }, { type: number, required: false }, { type: bool, required: false }] }
   C_SpellBook.IsSpellKnown: { args: [{ type: number }, { type: number, required: false }] }
   C_Timer.After: { args: [{ type: number }, { type: function }] }
-  C_Timer.NewTicker: { args: [{ type: number }, { type: function }, { type: number, required: false }] }
-  C_TooltipInfo.GetHyperlink: { args: [{ type: string }, { type: number, required: false }, { type: number, required: false }, { type: bool, required: false }] }
+  C_Timer.NewTicker:
+    { args: [{ type: number }, { type: function }, { type: number, required: false }] }
+  C_TooltipInfo.GetHyperlink:
+    {
+      args:
+        [
+          { type: string },
+          { type: number, required: false },
+          { type: number, required: false },
+          { type: bool, required: false },
+        ],
+    }
   C_TooltipInfo.GetTrainerService: { args: [{ type: number }] }
   C_Trainer.GetTrainerType: { args: [] }
   C_Traits.ConfigHasStagedChanges: { args: [{ type: number }] }
@@ -106,7 +160,8 @@ globals:
   C_Traits.GetTreeNodes: { args: [{ type: number }] }
   C_Traits.PurchaseRank: { args: [{ type: number }, { type: number }] }
   C_Traits.RollbackConfig: { args: [{ type: number }] }
-  C_UnitAuras.GetAuraDataBySpellName: { args: [{ type: string }, { type: string }, { type: string, required: false }] }
+  C_UnitAuras.GetAuraDataBySpellName:
+    { args: [{ type: string }, { type: string }, { type: string, required: false }] }
   CanDualWield: { args: [] }
   CanInspect: { args: [{ type: string }, { type: bool, required: false }] }
   CastSpellByName: { args: [{ type: string }, { type: string, required: false }] }
@@ -119,18 +174,56 @@ globals:
   CompleteQuest: { args: [] }
   ConfirmBinder: { args: [] }
   Constants.TraitConsts.STARTER_BUILD_TRAIT_CONFIG_ID: { property: read-only }
-  CreateFrame: { args: [{ type: string }, { type: string, required: false }, { type: any, required: false }, { type: string, required: false }, { type: number, required: false }] }
-  CreateMacro: { args: [{ type: string }, { type: any }, { type: string, required: false }, { type: bool, required: false }] }
+  CreateFrame:
+    {
+      args:
+        [
+          { type: string },
+          { type: string, required: false },
+          { type: any, required: false },
+          { type: string, required: false },
+          { type: number, required: false },
+        ],
+    }
+  CreateMacro:
+    {
+      args:
+        [
+          { type: string },
+          { type: any },
+          { type: string, required: false },
+          { type: bool, required: false },
+        ],
+    }
   CreateVector2D: { args: [{ type: number }, { type: number }] }
   DAMAGE_TEMPLATE: { property: read-only }
   DAMAGE_TEMPLATE_WITH_SCHOOL: { property: read-only }
-  DEFAULT_CHAT_FRAME.AddMessage: { method: true, args: [{ type: string }, { type: number, required: false }, { type: number, required: false }, { type: number, required: false }] }
+  DEFAULT_CHAT_FRAME.AddMessage:
+    {
+      method: true,
+      args:
+        [
+          { type: string },
+          { type: number, required: false },
+          { type: number, required: false },
+          { type: number, required: false },
+        ],
+    }
   DeleteMacro: { args: [{ type: any }] }
   DialogueUI_DB.AutoCompleteQuest: { property: read-only }
   DialogueUI_DB.AutoSelectGossip: { property: read-only }
   ERR_NEWTAXIPATH: { property: read-only }
   EUI_ClassicTalents: { property: read-only }
-  EditMacro: { args: [{ type: any }, { type: string, required: false }, { type: any, required: false }, { type: string, required: false }] }
+  EditMacro:
+    {
+      args:
+        [
+          { type: any },
+          { type: string, required: false },
+          { type: any, required: false },
+          { type: string, required: false },
+        ],
+    }
   EnhanceQoLDB.profileGlobal: { property: read-only }
   EnhanceQoLDB.profileKeys: { property: read-only }
   EnhanceQoLDB.profiles: { property: read-only }
@@ -142,7 +235,17 @@ globals:
   Enum.TooltipDataType.Item: { property: read-only }
   Enum.TooltipDataType.Spell: { property: read-only }
   Enum.TrainerType.General: { property: read-only }
-  EventRegistry.RegisterCallback: { method: true, args: [{ type: string }, { type: function }, { type: any, required: false }, { type: "...", required: false }] }
+  EventRegistry.RegisterCallback:
+    {
+      method: true,
+      args:
+        [
+          { type: string },
+          { type: function },
+          { type: any, required: false },
+          { type: "...", required: false },
+        ],
+    }
   FALL: { property: read-only }
   FlashClientIcon: { args: [] }
   GROUP_DEATH: { property: read-only }
@@ -165,7 +268,17 @@ globals:
   GetInstanceInfo: { args: [] }
   GetInventoryItemLink: { args: [{ type: string }, { type: number }] }
   GetItemCooldown: { args: [{ type: any }] }
-  GetItemCount: { args: [{ type: any }, { type: bool, required: false }, { type: bool, required: false }, { type: bool, required: false }, { type: bool, required: false }] }
+  GetItemCount:
+    {
+      args:
+        [
+          { type: any },
+          { type: bool, required: false },
+          { type: bool, required: false },
+          { type: bool, required: false },
+          { type: bool, required: false },
+        ],
+    }
   GetItemSpell: { args: [{ type: any }] }
   GetLocale: { args: [] }
   GetLootRollItemLink: { args: [{ type: number }] }
@@ -193,13 +306,15 @@ globals:
   GetNumSpecGroups: { args: [{ type: bool, required: false }, { type: bool, required: false }] }
   GetNumSubgroupMembers: { args: [{ type: number, required: false }] }
   GetNumTalentTabs: { args: [{ type: bool, required: false }, { type: bool, required: false }] }
-  GetNumTalents: { args: [{ type: number }, { type: bool, required: false }, { type: bool, required: false }] }
+  GetNumTalents:
+    { args: [{ type: number }, { type: bool, required: false }, { type: bool, required: false }] }
   GetNumTrainerServices: { args: [] }
   GetPlayerFacing: { args: [] }
   GetQuestGreenRange: { args: [{ type: string, required: false }] }
   GetQuestID: { args: [] }
   GetQuestItemLink: { args: [{ type: string }, { type: number }] }
-  GetQuestLogItemLink: { args: [{ type: string }, { type: number }, { type: number, required: false }] }
+  GetQuestLogItemLink:
+    { args: [{ type: string }, { type: number }, { type: number, required: false }] }
   GetQuestLogLeaderBoard: { args: [{ type: number }, { type: number, required: false }] }
   GetQuestLogRewardMoney: { args: [{ type: number, required: false }] }
   GetQuestLogSelection: { args: [] }
@@ -210,15 +325,43 @@ globals:
   GetRealmName: { args: [] }
   GetShapeshiftForm: { args: [{ type: bool, required: false }] }
   GetShapeshiftFormInfo: { args: [{ type: number }] }
-  GetSpecializationInfoForClassID: { args: [{ type: number }, { type: number }, { type: number, required: false }] }
+  GetSpecializationInfoForClassID:
+    { args: [{ type: number }, { type: number }, { type: number, required: false }] }
   GetSubZoneText: { args: [] }
-  GetTalentInfo: { args: [{ type: number }, { type: number }, { type: bool, required: false }, { type: bool, required: false }, { type: number, required: false }] }
-  GetTalentTabInfo: { args: [{ type: number }, { type: bool, required: false }, { type: bool, required: false }, { type: number, required: false }] }
+  GetTalentInfo:
+    {
+      args:
+        [
+          { type: number },
+          { type: number },
+          { type: bool, required: false },
+          { type: bool, required: false },
+          { type: number, required: false },
+        ],
+    }
+  GetTalentTabInfo:
+    {
+      args:
+        [
+          { type: number },
+          { type: bool, required: false },
+          { type: bool, required: false },
+          { type: number, required: false },
+        ],
+    }
   GetTime: { args: [] }
   GetTrainerServiceCost: { args: [{ type: number }] }
   GetTrainerServiceInfo: { args: [{ type: number }] }
   GetTrainerServiceTypeFilter: { args: [{ type: string }] }
-  GetUnspentTalentPoints: { args: [{ type: bool, required: false }, { type: bool, required: false }, { type: number, required: false }] }
+  GetUnspentTalentPoints:
+    {
+      args:
+        [
+          { type: bool, required: false },
+          { type: bool, required: false },
+          { type: number, required: false },
+        ],
+    }
   GetXPExhaustion: { args: [] }
   GetZoneText: { args: [] }
   GossipFrame: { property: read-only }
@@ -250,8 +393,13 @@ globals:
   LoggingChat: { args: [{ type: bool, required: false }] }
   MAX_ACCOUNT_MACROS: { property: read-only }
   MAX_CHARACTER_MACROS: { property: read-only }
-  MenuUtil.CreateContextMenu: { args: [{ type: any }, { type: function }, { type: "...", required: false }] }
-  MenuUtil.CreateRadioMenu: { args: [{ type: any }, { type: function }, { type: function }, { type: "...", required: false }] }
+  MenuUtil.CreateContextMenu:
+    { args: [{ type: any }, { type: function }, { type: "...", required: false }] }
+  MenuUtil.CreateRadioMenu:
+    {
+      args:
+        [{ type: any }, { type: function }, { type: function }, { type: "...", required: false }],
+    }
   MerchantFrame.IsShown: { method: true, args: [] }
   Minimap.GetCenter: { method: true, args: [] }
   Minimap.GetEffectiveScale: { method: true, args: [] }
@@ -270,7 +418,17 @@ globals:
   PickupMacro: { args: [{ type: any }] }
   PickupSpell: { args: [{ type: any }] }
   PlaceAction: { args: [{ type: number }] }
-  PlaySound: { args: [{ type: number }, { type: string, required: false }, { type: bool, required: false }, { type: bool, required: false }, { type: number, required: false }] }
+  PlaySound:
+    {
+      args:
+        [
+          { type: number },
+          { type: string, required: false },
+          { type: bool, required: false },
+          { type: bool, required: false },
+          { type: number, required: false },
+        ],
+    }
   PlayerSpellsFrame.SpellBookFrame: { property: read-only }
   PlayerTalentFrame: { property: read-only }
   QuestFrame: { property: read-only }
@@ -285,7 +443,11 @@ globals:
   SelectAvailableQuest: { args: [{ type: number }] }
   SelectQuestLogEntry: { args: [{ type: number }] }
   SetAbandonQuest: { args: [] }
-  SetBinding: { args: [{ type: string }, { type: string, required: false }, { type: number, required: false }] }
+  SetBinding:
+    {
+      args:
+        [{ type: string }, { type: string, required: false }, { type: number, required: false }],
+    }
   SetBindingMacro: { args: [{ type: string }, { type: any }, { type: number, required: false }] }
   Settings.OpenToCategory: { args: [{ type: any }, { type: string, required: false }] }
   Settings.RegisterAddOnCategory: { args: [{ type: table }] }
@@ -326,7 +488,8 @@ globals:
   UnitGroupRolesAssigned: { args: [{ type: string }] }
   UnitHealth: { args: [{ type: string }] }
   UnitHealthMax: { args: [{ type: string }] }
-  UnitHealthPercent: { args: [{ type: string }, { type: bool, required: false }, { type: any, required: false }] }
+  UnitHealthPercent:
+    { args: [{ type: string }, { type: bool, required: false }, { type: any, required: false }] }
   UnitInParty: { args: [{ type: string }, { type: number, required: false }] }
   UnitInRange: { args: [{ type: string }] }
   UnitIsConnected: { args: [{ type: string }] }
@@ -338,8 +501,10 @@ globals:
   UnitLevel: { args: [{ type: string }] }
   UnitName: { args: [{ type: string }] }
   UnitOnTaxi: { args: [{ type: string }] }
-  UnitPower: { args: [{ type: string }, { type: number, required: false }, { type: bool, required: false }] }
-  UnitPowerMax: { args: [{ type: string }, { type: number, required: false }, { type: bool, required: false }] }
+  UnitPower:
+    { args: [{ type: string }, { type: number, required: false }, { type: bool, required: false }] }
+  UnitPowerMax:
+    { args: [{ type: string }, { type: number, required: false }, { type: bool, required: false }] }
   UnitRace: { args: [{ type: string }] }
   UnitSex: { args: [{ type: string }] }
   UnitXP: { args: [{ type: string }] }
@@ -405,11 +570,22 @@ globals:
   bit.band: { args: [{ type: number }, { type: number }, { type: "...", required: false }] }
   date: { args: [{ type: string, required: false }, { type: number, required: false }] }
   debugprofilestop: { args: [] }
-  debugstack: { args: [{ type: number, required: false }, { type: number, required: false }, { type: number, required: false }] }
+  debugstack:
+    {
+      args:
+        [
+          { type: number, required: false },
+          { type: number, required: false },
+          { type: number, required: false },
+        ],
+    }
   describe: { args: [{ type: string }, { type: function }] }
   expect: { args: [{ type: any }] }
   hooksecurefunc: { args: [{ type: any }, { type: any }, { type: function, required: false }] }
   issecretvalue: { args: [{ type: any }] }
   it: { args: [{ type: string }, { type: function }] }
-  table.unpack: { args: [{ type: table }, { type: number, required: false }, { type: number, required: false }] }
+  table.unpack:
+    {
+      args: [{ type: table }, { type: number, required: false }, { type: number, required: false }],
+    }
   time: { args: [{ type: table, required: false }] }

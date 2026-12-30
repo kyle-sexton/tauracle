@@ -52,7 +52,7 @@ test("a danger list (RXPGuides dangerousMobs.lua) patrol line keeps its whole pa
   }
 });
 
-const npc = (id, name, level, react, spawns, lines) => ({
+const npc = (id, name, level, spawns, { react = [-1, -1], lines } = {}) => ({
   id,
   type: "npc",
   fields: {
@@ -66,11 +66,11 @@ const npc = (id, name, level, react, spawns, lines) => ({
   conflicts: [],
 });
 const RECORDS = [
-  npc(4548, "Steelsnap", 30, [-1, -1], [{ uiMapId: 1441, x: 14.6, y: 20 }], ["Hyena"]),
-  npc(4499, "Rok'Alim the Pounder", 30, [-1, -1], [], undefined),
-  npc(4500, "Twin Name", 20, [-1, -1], [{ uiMapId: 1411, x: 50, y: 50 }]),
-  npc(4501, "Twin Name", 40, [-1, -1], [{ uiMapId: 1441, x: 40, y: 40 }]),
-  npc(4502, "Lone Name", 25, [-1, -1], [{ uiMapId: 1441, x: 10, y: 10 }]),
+  npc(4548, "Steelsnap", 30, [{ uiMapId: 1441, x: 14.6, y: 20 }], { lines: ["Hyena"] }),
+  npc(4499, "Rok'Alim the Pounder", 30, []),
+  npc(4500, "Twin Name", 20, [{ uiMapId: 1411, x: 50, y: 50 }]),
+  npc(4501, "Twin Name", 40, [{ uiMapId: 1441, x: 40, y: 40 }]),
+  npc(4502, "Lone Name", 25, [{ uiMapId: 1441, x: 10, y: 10 }]),
 ];
 const QUESTIE_WAYPOINTS_BY_AREA = {
   4548: {

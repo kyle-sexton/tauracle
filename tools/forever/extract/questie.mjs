@@ -190,8 +190,7 @@ export async function questRecords(addonsDir) {
 export const zoneRecords = (areas) =>
   [...areas].map(([id, uiMapId]) => ({ id, fields: { extra: { uiMapId } } }));
 
-export function policyRecords(policy) {
-  const quest = extraRecords();
+function addQuestPolicy(quest, policy) {
   for (const [id, v] of Object.entries(policy.blacklist ?? {}))
     quest.at(Number(id)).extra.hidden = v === "map" ? "map" : "always";
   for (const [id, tag] of Object.entries(policy.tags ?? {}))
@@ -200,6 +199,11 @@ export function policyRecords(policy) {
     quest.at(Number(id)).extra.autoDenyAccept = true;
   for (const id of Object.keys(policy.autoDeny?.turnIn ?? {}))
     quest.at(Number(id)).extra.autoDenyTurnIn = true;
+}
+
+export function policyRecords(policy) {
+  const quest = extraRecords();
+  addQuestPolicy(quest, policy);
   const npc = extraRecords();
   for (const id of Object.keys(policy.autoDeny?.npcs ?? {}))
     npc.at(Number(id)).extra.autoDeny = true;

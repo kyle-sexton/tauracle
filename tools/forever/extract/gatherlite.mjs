@@ -6,6 +6,16 @@ import { luaList, spotOf, tocVersion } from "./lib.mjs";
 
 export const SOURCE = "gatherlite";
 
+function collectSpawns(maps) {
+  const spawns = [];
+  for (const [uiMapId, flat] of Object.entries(maps ?? {})) {
+    const xy = luaList(flat);
+    for (let i = 0; i + 1 < xy.length; i += 2)
+      spawns.push(spotOf(Number(uiMapId), xy[i], xy[i + 1]));
+  }
+  return spawns;
+}
+
 export function objectRecords(objects, nodes) {
   const byId = new Map();
   for (const [id, o] of Object.entries(objects ?? {})) {
@@ -20,12 +30,7 @@ export function objectRecords(objects, nodes) {
   }
   for (const [id, maps] of Object.entries(nodes ?? {})) {
     if (!/^\d+$/.test(id)) continue;
-    const spawns = [];
-    for (const [uiMapId, flat] of Object.entries(maps ?? {})) {
-      const xy = luaList(flat);
-      for (let i = 0; i + 1 < xy.length; i += 2)
-        spawns.push(spotOf(Number(uiMapId), xy[i], xy[i + 1]));
-    }
+    const spawns = collectSpawns(maps);
     if (!spawns.length) continue;
     const r = byId.get(Number(id)) ?? { id: Number(id), fields: {} };
     r.fields.spawns = spawns;

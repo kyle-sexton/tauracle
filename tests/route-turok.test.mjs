@@ -91,6 +91,23 @@ if position then
 end
 `;
 
+function assertOpenEntry(stepId, e, inLog, log) {
+  if (e.kind === "accept") {
+    assert.ok(!inLog.has(e.questId), `${stepId}: accept of ${e.questId} already in the log`);
+    assert.ok(
+      e.level == null || e.level >= GRAY_BELOW,
+      `${stepId}: gray accept ${e.questId} (level ${e.level})`,
+    );
+    assert.ok(!ABANDONED.includes(e.questId), `${stepId}: accept of abandoned quest ${e.questId}`);
+    return;
+  }
+  assert.ok(inLog.has(e.questId), `${stepId}: ${e.kind} of ${e.questId} not in the log`);
+  assert.ok(
+    e.level >= GRAY_BELOW || log.find((q) => q.id === e.questId).complete,
+    `${stepId}: gray unfinished ${e.questId}`,
+  );
+}
+
 test(
   "route: Turok (26, Horde) realigns to his log and walks on without gray, abandoned or far stops",
   skipIf(missing.length ? `missing ${missing.join(", ")}` : false),
@@ -135,25 +152,7 @@ test(
     );
     assert.equal(next.length, 8, "eight steps follow the landing");
     for (const s of steps) {
-      for (const e of s.open) {
-        if (e.kind === "accept") {
-          assert.ok(!inLog.has(e.questId), `${s.id}: accept of ${e.questId} already in the log`);
-          assert.ok(
-            e.level == null || e.level >= GRAY_BELOW,
-            `${s.id}: gray accept ${e.questId} (level ${e.level})`,
-          );
-          assert.ok(
-            !ABANDONED.includes(e.questId),
-            `${s.id}: accept of abandoned quest ${e.questId}`,
-          );
-        } else {
-          assert.ok(inLog.has(e.questId), `${s.id}: ${e.kind} of ${e.questId} not in the log`);
-          assert.ok(
-            e.level >= GRAY_BELOW || log.find((q) => q.id === e.questId).complete,
-            `${s.id}: gray unfinished ${e.questId}`,
-          );
-        }
-      }
+      for (const e of s.open) assertOpenEntry(s.id, e, inLog, log);
     }
     assert.notEqual(
       result.brackenwall,

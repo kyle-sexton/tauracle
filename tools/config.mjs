@@ -30,26 +30,38 @@ export function tocInterface(path = join(addonRoot, "Tauracle", "Tauracle.toc"))
   return Math.max(...m[1].split(",").map(Number));
 }
 
+function checkKnobValue({ at, key, value, defaults, extra, known }) {
+  if (Object.hasOwn(extra, key)) {
+    if (value != null && typeof value !== extra[key])
+      throw new Error(`${at} must be a ${extra[key]}, not ${JSON.stringify(value)}`);
+    return;
+  }
+  if (!Object.hasOwn(defaults, key)) {
+    throw new Error(`${at} is not a setting (${known.join(", ")})`);
+  }
+  const expected = typeof defaults[key];
+  const validNumber = expected !== "number" || (Number.isFinite(value) && value >= 0);
+  if (typeof value !== expected || !validNumber) {
+    throw new Error(
+      `${at} must be a ${expected === "number" ? "number 0 or more" : expected}, not ${JSON.stringify(value)}`,
+    );
+  }
+}
+
 export function checkKnobs(name, section, defaults, extra = {}) {
   if (section == null) return {};
   if (typeof section !== "object" || Array.isArray(section))
     throw new Error(`${name} in tauracle.config.json must be an object`);
   const known = [...Object.keys(defaults), ...Object.keys(extra)];
   for (const [key, value] of Object.entries(section)) {
-    const at = `${name}.${key} in tauracle.config.json`;
-    if (Object.hasOwn(extra, key)) {
-      if (value != null && typeof value !== extra[key])
-        throw new Error(`${at} must be a ${extra[key]}, not ${JSON.stringify(value)}`);
-    } else if (!Object.hasOwn(defaults, key)) {
-      throw new Error(`${at} is not a setting (${known.join(", ")})`);
-    } else if (
-      typeof value !== typeof defaults[key] ||
-      (typeof value === "number" && !(Number.isFinite(value) && value >= 0))
-    ) {
-      throw new Error(
-        `${at} must be a ${typeof defaults[key] === "number" ? "number 0 or more" : typeof defaults[key]}, not ${JSON.stringify(value)}`,
-      );
-    }
+    checkKnobValue({
+      at: `${name}.${key} in tauracle.config.json`,
+      key,
+      value,
+      defaults,
+      extra,
+      known,
+    });
   }
   return section;
 }

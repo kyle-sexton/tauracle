@@ -11,20 +11,22 @@ const FILES = Object.freeze(["Dungeons.lua", "QuestMaps.lua"]);
 const STUB =
   'local blank = setmetatable({}, { __index = function() return "" end })\nForeverDungeonJournal_NS = { Constants = blank }\n';
 
+function addDungeonQuests(at, quests) {
+  for (const q of luaList(quests)) {
+    if (!Number.isInteger(q?.id)) continue;
+    Object.assign(at(q.id), {
+      name: q.name,
+      level: q.level > 0 ? q.level : undefined,
+      minLevel: q.requires > 0 ? q.requires : undefined,
+      faction: SIDES[q.faction],
+    });
+  }
+}
+
 export function questRecords(dungeons, places) {
   const byId = new Map();
   const at = (id) => byId.get(id) ?? byId.set(id, {}).get(id);
-  for (const dungeon of Object.values(dungeons ?? {})) {
-    for (const q of luaList(dungeon?.quests)) {
-      if (!Number.isInteger(q?.id)) continue;
-      Object.assign(at(q.id), {
-        name: q.name,
-        level: q.level > 0 ? q.level : undefined,
-        minLevel: q.requires > 0 ? q.requires : undefined,
-        faction: SIDES[q.faction],
-      });
-    }
-  }
+  for (const dungeon of Object.values(dungeons ?? {})) addDungeonQuests(at, dungeon?.quests);
   for (const [id, p] of Object.entries(places ?? {})) {
     if (!/^\d+$/.test(id) || !(p?.mapID > 0) || !(p.x > 0)) continue;
     at(Number(id)).extra = { startAt: [spotOf(p.mapID, p.x, p.y)] };
