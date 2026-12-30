@@ -239,6 +239,22 @@ function Training:CostLabel(spells, full)
   return text, price
 end
 
+local function gatedBy(rows, spellId)
+  local gates = {}
+  for _, s in ipairs(rows) do
+    if s.status == "missing" then
+      for _, id in ipairs(s.requiredIds or {}) do
+        if id == spellId then
+          gates[#gates + 1] = s
+          break
+        end
+      end
+    end
+  end
+  table.sort(gates, byLevel)
+  return gates
+end
+
 function Training:QuestTaught(level)
   level = level or api.PlayerLevel() or 0
   if api.SpellBookUnread() then return {} end
@@ -258,18 +274,7 @@ function Training:QuestTaught(level)
       and not anyDone(q.quests)
     then
       rows = rows or self:Rows(level, 2)
-      q.gates = {}
-      for _, s in ipairs(rows) do
-        if s.status == "missing" then
-          for _, id in ipairs(s.requiredIds or {}) do
-            if id == q.spellId then
-              q.gates[#q.gates + 1] = s
-              break
-            end
-          end
-        end
-      end
-      table.sort(q.gates, byLevel)
+      q.gates = gatedBy(rows, q.spellId)
       out[#out + 1] = q
     end
   end
@@ -287,17 +292,7 @@ local function shapeshift(id)
   return string.match(name, "form$") ~= nil or string.match(name, " stance$") ~= nil
 end
 
-local function keySet(class, rows, quests)
-  local key, planned = {}, plannedSet(class)
-  for id in pairs(planned) do
-    key[id] = true
-  end
-  for _, s in ipairs(rows) do
-    if shapeshift(s.spellId) then key[s.spellId] = true end
-  end
-  for _, q in ipairs(quests) do
-    if shapeshift(q.spellId) then key[q.spellId] = true end
-  end
+local function expandPrereqs(key, rows)
   local grew = true
   while grew do
     grew = false
@@ -311,6 +306,20 @@ local function keySet(class, rows, quests)
       end
     end
   end
+end
+
+local function keySet(class, rows, quests)
+  local key, planned = {}, plannedSet(class)
+  for id in pairs(planned) do
+    key[id] = true
+  end
+  for _, s in ipairs(rows) do
+    if shapeshift(s.spellId) then key[s.spellId] = true end
+  end
+  for _, q in ipairs(quests) do
+    if shapeshift(q.spellId) then key[q.spellId] = true end
+  end
+  expandPrereqs(key, rows)
   for _, q in ipairs(quests) do
     for _, s in ipairs(q.gates or {}) do
       if key[s.spellId] then key[q.spellId] = true end
@@ -752,6 +761,26 @@ local function questEntries(self, taught, index, key)
   return out
 end
 
+local function listBucket(s, level)
+  if s.status == "due" then return "now" end
+  if s.status == "upcoming" then return s.level <= level + AHEAD and "soon" or "later" end
+  if s.status == "missing" or s.status == "talent" then return "later" end
+  return nil
+end
+
+local function filterGroups(buckets, needle)
+  local groups = {}
+  for _, g in ipairs(GROUPS) do
+    local kept = {}
+    for _, e in ipairs(buckets[g.id]) do
+      if not needle or string.find(string.lower(e.name), needle, 1, true) then kept[#kept + 1] = e end
+    end
+    table.sort(kept, byLevelName)
+    if #kept > 0 then groups[#groups + 1] = { id = g.id, title = g.title, rows = kept } end
+  end
+  return groups
+end
+
 function Training:List(level, filter)
   level = level or api.PlayerLevel() or 0
   local class = api.PlayerClass()
@@ -760,9 +789,7 @@ function Training:List(level, filter)
   local key = keySet(class, rows, taught)
   local buckets, due = { now = {}, soon = {}, later = {} }, {}
   for _, s in ipairs(rows) do
-    local at = s.status == "due" and "now"
-      or s.status == "upcoming" and (s.level <= level + AHEAD and "soon" or "later")
-      or (s.status == "missing" or s.status == "talent") and "later"
+    local at = listBucket(s, level)
     if at then
       local e = entry(s.spellId, s.level, s.cost, key[s.spellId], s.curated)
       for _, note in ipairs(at == "later" and waitNotes(s, index) or {}) do
@@ -776,16 +803,12 @@ function Training:List(level, filter)
     table.insert(buckets[e.level <= level and "now" or e.level <= level + AHEAD and "soon" or "later"], e)
   end
   local needle = filter and filter ~= "" and string.lower(filter) or nil
-  local out = { level = level, filter = filter, total = #due > 0 and labeledCost(self, due) or nil, groups = {} }
-  for _, g in ipairs(GROUPS) do
-    local kept = {}
-    for _, e in ipairs(buckets[g.id]) do
-      if not needle or string.find(string.lower(e.name), needle, 1, true) then kept[#kept + 1] = e end
-    end
-    table.sort(kept, byLevelName)
-    if #kept > 0 then out.groups[#out.groups + 1] = { id = g.id, title = g.title, rows = kept } end
-  end
-  return out
+  return {
+    level = level,
+    filter = filter,
+    total = #due > 0 and labeledCost(self, due) or nil,
+    groups = filterGroups(buckets, needle),
+  }
 end
 
 function Training:Extras(level) return sectionsOf(self, collect(self, level or api.PlayerLevel() or 0, true), true) end

@@ -160,13 +160,7 @@ local function surroundings(input)
   return known
 end
 
-function Threat.Pull(input)
-  local target = input.source:Mob(input.target)
-  if not target or (target.react and target.react[input.faction] == "friendly") then return nil end
-  if input.at and input.at ~= target.maxLevel then
-    target = setmetatable({ minLevel = input.at, maxLevel = input.at }, { __index = target })
-  end
-  local spot, near = input.spot, surroundings(input)
+local function pullCandidates(near, target, input)
   local itself, itselfYards
   local found, present = {}, { [input.target] = true }
   for i, f in ipairs(near.spawns) do
@@ -181,40 +175,37 @@ function Threat.Pull(input)
   for _, p in ipairs(near.patrols) do
     if not present[p.spawn.npcId] then found[#found + 1] = p end
   end
-  local adds, slots = {}, { [itself and slot(itself) or ""] = false }
-  for _, f in ipairs(found) do
-    if input.unique and f.spawn.npcId == input.target and not f.patrol then slots[slot(f.spawn)] = false end
+  return found, itself
+end
+
+local function countedAdd(f, itself, target, input)
+  local s = f.spawn
+  local mob = s.npcId == input.target and target or f.mob
+  if s == itself or (input.unique and s.npcId == input.target) then return nil end
+  if not (hostile(mob, input.faction) or (s.npcId == input.target and mob.grouped)) then return nil end
+  if RARE[mob.rank] or roams(input.source, s.npcId, mob) then return nil end
+  local inAggro = f.yards <= Threat.Aggro(Threat.Level(mob, target.maxLevel), input.level)
+  local inSocial = f.yards <= Threat.SOCIAL_YARDS and mob.family == target.family
+  return (inAggro or inSocial) and mob or nil
+end
+
+local function recordAdd(adds, slots, f, mob, target)
+  local s = f.spawn
+  local add = { mob = mob, x = s.x, y = s.y, yards = f.yards }
+  local key = not f.patrol and slot(s) or nil
+  local held = key and slots[key]
+  if not key or held == nil then
+    adds[#adds + 1] = add
+    if key then slots[key] = add end
+  elseif
+    held
+    and weight(mob, Threat.Level(mob, target.maxLevel)) > weight(held.mob, Threat.Level(held.mob, target.maxLevel))
+  then
+    held.mob = mob
   end
-  for _, f in ipairs(found) do
-    local s = f.spawn
-    local mob = s.npcId == input.target and target or f.mob
-    local counted = s ~= itself
-      and not (input.unique and s.npcId == input.target)
-      and (hostile(mob, input.faction) or (s.npcId == input.target and mob.grouped))
-      and not RARE[mob.rank]
-      and not roams(input.source, s.npcId, mob)
-    if
-      counted
-      and (
-        f.yards <= Threat.Aggro(Threat.Level(mob, target.maxLevel), input.level)
-        or (f.yards <= Threat.SOCIAL_YARDS and mob.family == target.family)
-      )
-    then
-      local add = { mob = mob, x = s.x, y = s.y, yards = f.yards }
-      local key = not f.patrol and slot(s) or nil
-      local held = key and slots[key]
-      if not key or held == nil then
-        adds[#adds + 1] = add
-        if key then slots[key] = add end
-      elseif
-        held
-        and weight(mob, Threat.Level(mob, target.maxLevel))
-          > weight(held.mob, Threat.Level(held.mob, target.maxLevel))
-      then
-        held.mob = mob
-      end
-    end
-  end
+end
+
+local function fillGrouped(adds, target, spot)
   local kin = 1
   for _, a in ipairs(adds) do
     if a.mob == target then kin = kin + 1 end
@@ -222,6 +213,24 @@ function Threat.Pull(input)
   for _ = kin + 1, tonumber(target.grouped) or 0 do
     adds[#adds + 1] = { mob = target, x = spot.x, y = spot.y, yards = 0 }
   end
+end
+
+function Threat.Pull(input)
+  local target = input.source:Mob(input.target)
+  if not target or (target.react and target.react[input.faction] == "friendly") then return nil end
+  if input.at and input.at ~= target.maxLevel then
+    target = setmetatable({ minLevel = input.at, maxLevel = input.at }, { __index = target })
+  end
+  local found, itself = pullCandidates(surroundings(input), target, input)
+  local adds, slots = {}, { [itself and slot(itself) or ""] = false }
+  for _, f in ipairs(found) do
+    if input.unique and f.spawn.npcId == input.target and not f.patrol then slots[slot(f.spawn)] = false end
+  end
+  for _, f in ipairs(found) do
+    local mob = countedAdd(f, itself, target, input)
+    if mob then recordAdd(adds, slots, f, mob, target) end
+  end
+  fillGrouped(adds, target, input.spot)
   table.sort(adds, function(a, b) return a.yards < b.yards end)
   return { target = target, adds = adds }
 end
@@ -316,42 +325,48 @@ local function plural(name, n)
   return name .. "s"
 end
 
+local function groupAdds(adds, targetLevel)
+  local groups, order = {}, {}
+  for _, a in ipairs(adds) do
+    local g = groups[a.mob.name]
+    if not g then
+      g = { name = a.mob.name, n = 0, level = Threat.Level(a.mob, targetLevel) }
+      groups[a.mob.name], order[#order + 1] = g, g
+    end
+    g.n = g.n + 1
+  end
+  return order
+end
+
+local function addsText(order, count)
+  if #order == 0 then return "" end
+  local parts = {}
+  for i, g in ipairs(order) do
+    parts[i] = string.format("%d %s (%d)", g.n, g.name, g.level)
+  end
+  local last = table.remove(parts)
+  return " with "
+    .. (#parts > 0 and (table.concat(parts, ", ") .. " and ") or "")
+    .. last
+    .. " close by: likely a "
+    .. (count + 1)
+    .. "-mob pull."
+end
+
 function Threat.Warning(pull, level, back)
   if not pull then return nil end
   local score = Threat.PullScore(pull, level)
   local held = back == nil or back > level
   local t = pull.target
   if not held and score < Threat.SOLO_MAX * Threat.WARN_SHARE and not tonumber(t.grouped) then return nil end
+  local order = groupAdds(pull.adds, t.maxLevel)
   local text = string.format(
     "%s%s is level %d (%+d)",
     t.name,
     t.rank ~= "normal" and (" (" .. t.rank .. ")") or "",
     t.maxLevel,
     t.maxLevel - level
-  )
-  local groups, order = {}, {}
-  for _, a in ipairs(pull.adds) do
-    local g = groups[a.mob.name]
-    if not g then
-      g = { name = a.mob.name, n = 0, level = Threat.Level(a.mob, t.maxLevel) }
-      groups[a.mob.name], order[#order + 1] = g, g
-    end
-    g.n = g.n + 1
-  end
-  if #order > 0 then
-    local parts = {}
-    for i, g in ipairs(order) do
-      parts[i] = string.format("%d %s (%d)", g.n, g.name, g.level)
-    end
-    local last = table.remove(parts)
-    text = text
-      .. " with "
-      .. (#parts > 0 and (table.concat(parts, ", ") .. " and ") or "")
-      .. last
-      .. " close by: likely a "
-      .. (#pull.adds + 1)
-      .. "-mob pull."
-  end
+  ) .. addsText(order, #pull.adds)
   local first = order[1] and ("pull the " .. plural(order[1].name, order[1].n) .. " first") or nil
   if back == nil then return text .. (#order > 0 and " " or ". ") .. "Skip it or bring help." end
   if held then

@@ -13,21 +13,20 @@ local function capitalized(name)
   return (string.gsub(name, "(%a)([%w']*)", function(first, rest) return string.upper(first) .. rest end))
 end
 
-function Survival:Helpers()
-  local answer = ns.Sources and ns.Sources:Ask("SurvivalSource", "Emergency")
-  local data = answer and answer.value
-  if not data then return {} end
-  local items, spells, seen = {}, {}, {}
+local function addBagHelpers(items, seen, itemData)
   for id, count in pairs(api.BagItemCounts()) do
-    local listed = data.items[id]
+    local listed = itemData[id]
     local name = listed and (api.ItemName(id) or capitalized(listed))
     if name and not seen[name] then
       seen[name] = true
       items[#items + 1] = count > 1 and string.format("%s (%d)", name, count) or name
     end
   end
+end
+
+local function addSpellHelpers(spells, seen, spellData)
   for _, key in ipairs({ api.PlayerRaceFile() or "", api.PlayerClass() or "" }) do
-    for id, listed in pairs(data.spells[key] or {}) do
+    for id, listed in pairs(spellData[key] or {}) do
       local name = api.KnowsSpell(id) and (api.SpellName(id) or capitalized(listed))
       if name and not seen[name] then
         seen[name] = true
@@ -35,6 +34,15 @@ function Survival:Helpers()
       end
     end
   end
+end
+
+function Survival:Helpers()
+  local answer = ns.Sources and ns.Sources:Ask("SurvivalSource", "Emergency")
+  local data = answer and answer.value
+  if not data then return {} end
+  local items, spells, seen = {}, {}, {}
+  addBagHelpers(items, seen, data.items)
+  addSpellHelpers(spells, seen, data.spells)
   table.sort(items)
   table.sort(spells)
   for _, name in ipairs(spells) do

@@ -309,37 +309,48 @@ local function onTheWay(q)
   return (done and (done .. ", ") or "") .. what .. " on your way"
 end
 
-function Rules.Triage(q, who)
-  if q.kept and not q.complete then return "keep", "you chose to keep it" end
-  if q.complete then
-    if q.onRoute then return "turnin", "the route turns it in" end
-    if q.onTheWay then return "turnin", string.format("on the way (about %d yd off the route)", q.yards or 0) end
-    local at = q.where and ("ready: turn in at " .. q.where)
-    if q.here then return "turnin", at or "ready to turn in" end
-    return "elsewhere", at or "ready to turn in, its finisher not known"
-  end
-  if q.onRoute then return "keep", "on the route" end
-  if q.class then return "keep", "class quest" end
-  if q.profession then return "keep", "profession unlock" end
-  if q.special then return "keep", "special quest line" end
-  if q.startItem then return "keep", "an item started it: abandoning loses it" end
+local function triageComplete(q)
+  if q.onRoute then return "turnin", "the route turns it in" end
+  if q.onTheWay then return "turnin", string.format("on the way (about %d yd off the route)", q.yards or 0) end
+  local at = q.where and ("ready: turn in at " .. q.where)
+  if q.here then return "turnin", at or "ready to turn in" end
+  return "elsewhere", at or "ready to turn in, its finisher not known"
+end
+
+local function triageReward(q, who)
   local reward = q.reward
-  if not reward or reward.unknown then return "keep", "reward not known yet" end
+  if not reward or reward.unknown then return "reward not known yet" end
   if reward.upgrade then
     local from = reward.upgradeFrom and (" from level " .. reward.upgradeFrom) or ""
-    return "keep", "reward " .. reward.upgrade .. " is an upgrade" .. from
+    return "reward " .. reward.upgrade .. " is an upgrade" .. from
   end
-  if reward.unsettled then return "keep", "reward " .. reward.unsettled .. " may be better than its score says" end
-  if reward.rare then return "keep", "reward " .. reward.rare .. " is rare or better" end
-  if (reward.value or 0) >= Rules.HIGH_VALUE * who.level then return "keep", "reward worth " .. money(reward.value) end
+  if reward.unsettled then return "reward " .. reward.unsettled .. " may be better than its score says" end
+  if reward.rare then return "reward " .. reward.rare .. " is rare or better" end
+  if (reward.value or 0) >= Rules.HIGH_VALUE * who.level then return "reward worth " .. money(reward.value) end
+  return nil
+end
+
+local function triageFollowers(q, who)
   for _, f in ipairs(q.followers or {}) do
-    if f.onRoute then return "keep", "leads to " .. f.name .. ", on the route" end
+    if f.onRoute then return "leads to " .. f.name .. ", on the route" end
   end
   for _, f in ipairs(q.followers or {}) do
     if f.level and f.level > (q.level or 0) and not gray(f.level, who, f.id) then
-      return "keep", string.format("leads to %s (level %d)", f.name, f.level)
+      return string.format("leads to %s (level %d)", f.name, f.level)
     end
   end
+  return nil
+end
+
+local function abandonReason(q, isGray)
+  local done = progressed(q)
+  done = done and (", " .. done) or ""
+  if isGray then return "grey" .. (q.xp > 0 and (", " .. q.xp .. " xp") or "") .. ", off the route" .. done end
+  local why = q.near and "too little for the time" or "its objectives far from it"
+  return string.format("low xp (%d), off the route, %s", q.xp, why) .. done
+end
+
+local function triageValue(q, who)
   if not q.level or q.level <= 0 then return "keep", "its level is not known" end
   local isGray = gray(q.level, who, q.id)
   local low = isGray or (q.xp > 0 and (who.needed or 0) > 0 and q.xp < Rules.LOW_SHARE * who.needed)
@@ -351,13 +362,20 @@ function Rules.Triage(q, who)
   if q.onRoute == nil then return "keep", "no route to compare with" end
   local way = q.worth ~= false and onTheWay(q)
   if way then return "keep", way end
-  local done = progressed(q)
-  done = done and (", " .. done) or ""
-  if isGray then
-    return "abandon", "grey" .. (q.xp > 0 and (", " .. q.xp .. " xp") or "") .. ", off the route" .. done
-  end
-  local why = q.near and "too little for the time" or "its objectives far from it"
-  return "abandon", string.format("low xp (%d), off the route, %s", q.xp, why) .. done
+  return "abandon", abandonReason(q, isGray)
+end
+
+function Rules.Triage(q, who)
+  if q.kept and not q.complete then return "keep", "you chose to keep it" end
+  if q.complete then return triageComplete(q) end
+  if q.onRoute then return "keep", "on the route" end
+  if q.class then return "keep", "class quest" end
+  if q.profession then return "keep", "profession unlock" end
+  if q.special then return "keep", "special quest line" end
+  if q.startItem then return "keep", "an item started it: abandoning loses it" end
+  local reason = triageReward(q, who) or triageFollowers(q, who)
+  if reason then return "keep", reason end
+  return triageValue(q, who)
 end
 
 function Rules.DoneWith(q, judged)

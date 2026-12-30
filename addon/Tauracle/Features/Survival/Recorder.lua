@@ -169,54 +169,62 @@ end
 local SPELL_DAMAGE =
   { SPELL_DAMAGE = true, SPELL_PERIODIC_DAMAGE = true, RANGE_DAMAGE = true, DAMAGE_SHIELD = true, DAMAGE_SPLIT = true }
 
+local function onDestAura(self, t, sub, me, sourceGUID, sourceName, sourceFlags, ...)
+  local _, spell, _, auraType = ...
+  if auraType ~= "DEBUFF" then return end
+  if sub == "SPELL_AURA_APPLIED" then
+    debuff(self, spell, sourceGUID ~= me and sourceName or nil)
+    if sourceGUID ~= me and attacking(sourceFlags) and self.fight then
+      attacker(self, self.fight, t, sourceGUID, sourceName)
+    end
+  end
+  return push(self, t, sub == "SPELL_AURA_APPLIED" and "debuff" or "faded", sourceName, spell)
+end
+
+local function onDestEvent(self, t, sub, me, sourceGUID, sourceName, sourceFlags, destName, ...)
+  if sub == "SWING_DAMAGE" then
+    local amount, overkill = ...
+    return damage(self, t, sourceGUID, sourceName, sourceFlags, "melee", amount, overkill)
+  elseif SPELL_DAMAGE[sub] then
+    local _, spell, _, amount, overkill = ...
+    return damage(self, t, sourceGUID, sourceName, sourceFlags, spell, amount, overkill)
+  elseif sub == "ENVIRONMENTAL_DAMAGE" then
+    local env, amount, overkill = ...
+    return damage(self, t, nil, nil, nil, nil, amount, overkill, env or "ENVIRONMENT")
+  elseif sub == "SPELL_HEAL" or sub == "SPELL_PERIODIC_HEAL" then
+    local _, spell, _, amount, overhealing = ...
+    local healed = (amount or 0) - (overhealing or 0)
+    if self.fight then self.fight.healed = self.fight.healed + healed end
+    return push(self, t, "heal", sourceName, spell, healed)
+  elseif sub == "SPELL_AURA_APPLIED" or sub == "SPELL_AURA_REMOVED" then
+    return onDestAura(self, t, sub, me, sourceGUID, sourceName, sourceFlags, ...)
+  elseif sub == "SPELL_INTERRUPT" then
+    local _, spell, _, _, lost = ...
+    cast(self, lost or spell, true)
+    return push(self, t, "interrupted", sourceName, lost)
+  elseif sub == "UNIT_DIED" then
+    self.diedAt = t
+    return push(self, t, "died", destName)
+  end
+end
+
+local function onSourceEvent(self, t, sub, destName, ...)
+  if sub == "SPELL_CAST_SUCCESS" then
+    local _, spell = ...
+    cast(self, spell, false)
+    return push(self, t, "cast", destName ~= nil and destName ~= "" and destName or nil, spell)
+  elseif sub == "SPELL_CAST_FAILED" then
+    local _, spell, _, reason = ...
+    cast(self, spell, true)
+    return push(self, t, "failed", nil, spell, nil, reason)
+  end
+end
+
 function Recorder:Event(t, sub, _, sourceGUID, sourceName, sourceFlags, _, destGUID, destName, _, _, ...)
   local me = self.guid
   if not (me and t and sub) or (sourceGUID ~= me and destGUID ~= me) then return end
-  if destGUID == me then
-    if sub == "SWING_DAMAGE" then
-      local amount, overkill = ...
-      return damage(self, t, sourceGUID, sourceName, sourceFlags, "melee", amount, overkill)
-    elseif SPELL_DAMAGE[sub] then
-      local _, spell, _, amount, overkill = ...
-      return damage(self, t, sourceGUID, sourceName, sourceFlags, spell, amount, overkill)
-    elseif sub == "ENVIRONMENTAL_DAMAGE" then
-      local env, amount, overkill = ...
-      return damage(self, t, nil, nil, nil, nil, amount, overkill, env or "ENVIRONMENT")
-    elseif sub == "SPELL_HEAL" or sub == "SPELL_PERIODIC_HEAL" then
-      local _, spell, _, amount, overhealing = ...
-      local healed = (amount or 0) - (overhealing or 0)
-      if self.fight then self.fight.healed = self.fight.healed + healed end
-      return push(self, t, "heal", sourceName, spell, healed)
-    elseif sub == "SPELL_AURA_APPLIED" or sub == "SPELL_AURA_REMOVED" then
-      local _, spell, _, auraType = ...
-      if auraType ~= "DEBUFF" then return end
-      if sub == "SPELL_AURA_APPLIED" then
-        debuff(self, spell, sourceGUID ~= me and sourceName or nil)
-        if sourceGUID ~= me and attacking(sourceFlags) and self.fight then
-          attacker(self, self.fight, t, sourceGUID, sourceName)
-        end
-      end
-      return push(self, t, sub == "SPELL_AURA_APPLIED" and "debuff" or "faded", sourceName, spell)
-    elseif sub == "SPELL_INTERRUPT" then
-      local _, spell, _, _, lost = ...
-      cast(self, lost or spell, true)
-      return push(self, t, "interrupted", sourceName, lost)
-    elseif sub == "UNIT_DIED" then
-      self.diedAt = t
-      return push(self, t, "died", destName)
-    end
-  end
-  if sourceGUID == me then
-    if sub == "SPELL_CAST_SUCCESS" then
-      local _, spell = ...
-      cast(self, spell, false)
-      return push(self, t, "cast", destName ~= nil and destName ~= "" and destName or nil, spell)
-    elseif sub == "SPELL_CAST_FAILED" then
-      local _, spell, _, reason = ...
-      cast(self, spell, true)
-      return push(self, t, "failed", nil, spell, nil, reason)
-    end
-  end
+  if destGUID == me then onDestEvent(self, t, sub, me, sourceGUID, sourceName, sourceFlags, destName, ...) end
+  if sourceGUID == me then onSourceEvent(self, t, sub, destName, ...) end
 end
 
 function Recorder:CombatLog() self:Event(api.CombatLogEvent()) end
@@ -250,16 +258,16 @@ local function describeAttacker(a, playerLevel)
   return a.name .. " (" .. parts .. ")"
 end
 
-function Recorder.Verdict(r)
-  local head
+local function envHeadline(r)
   local env = r.killer and r.killer.env
   if env == "FALLING" then
-    head = string.format("Fell: %d falling damage", r.env and r.env.FALLING or r.killer.amount or 0)
-  elseif env == "DROWNING" then
-    head = "Drowned"
-  elseif env then
-    head = "Killed by " .. string.lower(env)
+    return string.format("Fell: %d falling damage", r.env and r.env.FALLING or r.killer.amount or 0)
   end
+  if env == "DROWNING" then return "Drowned" end
+  return env and ("Killed by " .. string.lower(env)) or nil
+end
+
+local function attackersSummary(r)
   local groups, order = {}, {}
   for _, a in ipairs(r.attackers or {}) do
     local key = describeAttacker(a, r.level)
@@ -275,6 +283,12 @@ function Recorder.Verdict(r)
   end
   local n = #(r.attackers or {})
   local mobs = n > 0 and string.format("%d %s: %s", n, n == 1 and "mob" or "mobs", table.concat(named, ", ")) or nil
+  return mobs, n
+end
+
+function Recorder.Verdict(r)
+  local head = envHeadline(r)
+  local mobs, n = attackersSummary(r)
   local parts = {}
   if head then parts[#parts + 1] = head end
   if mobs then parts[#parts + 1] = mobs end
@@ -295,23 +309,33 @@ function Recorder.Verdict(r)
   return text
 end
 
-function Recorder.Causes(r)
-  local out = {}
-  local env = r.killer and r.killer.env
-  local fell = (r.env and r.env.FALLING or 0) * 2 >= math.max(1, r.taken or 0)
-  if env == "FALLING" or (r.env and r.env.FALLING and fell) then out[#out + 1] = "fall" end
-  if env and env ~= "FALLING" then out[#out + 1] = env == "DROWNING" and "drown" or "environment" end
+local function attackerFlags(attackers, playerLevel)
   local over, elite, rare, added = false, false, false, false
-  for _, a in ipairs(r.attackers or {}) do
+  for _, a in ipairs(attackers) do
     if a.level and a.level < 0 then over = true end
-    if a.level and a.level >= 0 and r.level and (a.levelMax or a.level) - r.level >= Recorder.OVER_LEVEL then
+    if a.level and a.level >= 0 and playerLevel and (a.levelMax or a.level) - playerLevel >= Recorder.OVER_LEVEL then
       over = true
     end
     if a.rank == "elite" or a.rank == "rareelite" or a.rank == "worldboss" then elite = true end
     if a.rank == "rare" or a.rank == "rareelite" then rare = true end
     if (a.first or 0) >= Recorder.ADD_AFTER then added = true end
   end
-  local n = #(r.attackers or {})
+  return over, elite, rare, added
+end
+
+local function envCauses(out, r)
+  local env = r.killer and r.killer.env
+  local fell = (r.env and r.env.FALLING or 0) * 2 >= math.max(1, r.taken or 0)
+  if env == "FALLING" or (r.env and r.env.FALLING and fell) then out[#out + 1] = "fall" end
+  if env and env ~= "FALLING" then out[#out + 1] = env == "DROWNING" and "drown" or "environment" end
+end
+
+function Recorder.Causes(r)
+  local out = {}
+  envCauses(out, r)
+  local attackers = r.attackers or {}
+  local over, elite, rare, added = attackerFlags(attackers, r.level)
+  local n = #attackers
   if over then out[#out + 1] = "over-level" end
   if elite then out[#out + 1] = "elite" end
   if rare then out[#out + 1] = "rare" end
@@ -387,17 +411,67 @@ local function fillLevel(self, a)
   end
 end
 
+local function closeFight(self, r, f, died)
+  r.seconds = died and round(died - f.start, 1) or nil
+  r.taken, r.hits, r.healed = f.taken, f.hits, f.healed
+  r.killer = f.killer
+  if next(f.env) then r.env = f.env end
+  local list = sorted(f.attackers, function(a, b)
+    if a.damage ~= b.damage then return a.damage > b.damage end
+    return a.first < b.first
+  end)
+  r.attackers = {}
+  for _, a in ipairs(list) do
+    fillLevel(self, a)
+    r.attackers[#r.attackers + 1] = {
+      name = a.name,
+      npcId = a.npcId,
+      level = a.level,
+      levelMax = a.levelMax,
+      from = a.from,
+      rank = a.rank,
+      damage = a.damage,
+      hits = a.hits,
+      biggest = a.biggest,
+      spell = a.bigSpell,
+      first = round(a.first, 1),
+    }
+  end
+  local heals, panic, heal = healNames(), 0, 0
+  r.casts = {}
+  for _, c in ipairs(sorted(f.casts, function(a, b) return a.order < b.order end)) do
+    if isPanic(c.name) then panic = panic + c.n end
+    if heals[c.name] then heal = heal + c.n end
+    r.casts[#r.casts + 1] = { name = c.name, n = c.n, failed = c.failed > 0 and c.failed or nil }
+  end
+  r.pressed = { panic = panic, heal = heal }
+  r.debuffs = {}
+  for _, d in ipairs(sorted(f.debuffs, function(a, b) return a.order < b.order end)) do
+    r.debuffs[#r.debuffs + 1] = { name = d.name, from = d.from }
+  end
+end
+
+local function closeTimeline(self, died)
+  local timeline = {}
+  local events = died and self:Recent(died - self.WINDOW) or {}
+  for i = math.max(1, #events - self.TIMELINE + 1), #events do
+    local e = events[i]
+    timeline[#timeline + 1] =
+      { t = round(e.t - died, 1), k = e.k, who = e.who, what = e.what, amount = e.amount, over = e.over }
+  end
+  return timeline
+end
+
 function Recorder:Close()
   local f = self.fight
   local died = self.diedAt or (f and f.last) or nil
-  local level = api.PlayerLevel()
   local healthMax, manaMax = nil, nil
   if api.PlayerMaxima then
     healthMax, manaMax = api.PlayerMaxima()
   end
   local r = {
     v = 1,
-    level = level,
+    level = api.PlayerLevel(),
     class = api.PlayerClass(),
     spec = ns.Plan and ns.Plan.Spec and ns.Plan:Spec() or nil,
     form = api.FormName and api.FormName() or nil,
@@ -409,52 +483,8 @@ function Recorder:Close()
     healerYards = healerYards(),
     log = self.seen,
   }
-  if f then
-    r.seconds = died and round(died - f.start, 1) or nil
-    r.taken, r.hits, r.healed = f.taken, f.hits, f.healed
-    r.killer = f.killer
-    if next(f.env) then r.env = f.env end
-    local list = sorted(f.attackers, function(a, b)
-      if a.damage ~= b.damage then return a.damage > b.damage end
-      return a.first < b.first
-    end)
-    r.attackers = {}
-    for _, a in ipairs(list) do
-      fillLevel(self, a)
-      r.attackers[#r.attackers + 1] = {
-        name = a.name,
-        npcId = a.npcId,
-        level = a.level,
-        levelMax = a.levelMax,
-        from = a.from,
-        rank = a.rank,
-        damage = a.damage,
-        hits = a.hits,
-        biggest = a.biggest,
-        spell = a.bigSpell,
-        first = round(a.first, 1),
-      }
-    end
-    local heals, panic, heal = healNames(), 0, 0
-    r.casts = {}
-    for _, c in ipairs(sorted(f.casts, function(a, b) return a.order < b.order end)) do
-      if isPanic(c.name) then panic = panic + c.n end
-      if heals[c.name] then heal = heal + c.n end
-      r.casts[#r.casts + 1] = { name = c.name, n = c.n, failed = c.failed > 0 and c.failed or nil }
-    end
-    r.pressed = { panic = panic, heal = heal }
-    r.debuffs = {}
-    for _, d in ipairs(sorted(f.debuffs, function(a, b) return a.order < b.order end)) do
-      r.debuffs[#r.debuffs + 1] = { name = d.name, from = d.from }
-    end
-  end
-  r.timeline = {}
-  local events = died and self:Recent(died - self.WINDOW) or {}
-  for i = math.max(1, #events - self.TIMELINE + 1), #events do
-    local e = events[i]
-    r.timeline[#r.timeline + 1] =
-      { t = round(e.t - died, 1), k = e.k, who = e.who, what = e.what, amount = e.amount, over = e.over }
-  end
+  if f then closeFight(self, r, f, died) end
+  r.timeline = closeTimeline(self, died)
   r.causes = Recorder.Causes(r)
   r.verdict = Recorder.Verdict(r)
   self.fight, self.diedAt, self.seen = nil, nil, 0

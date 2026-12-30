@@ -68,19 +68,7 @@ local function allLoaded(links, count)
   return true
 end
 
-function Rewards:Advise(announce)
-  self:Clear()
-  self.loading = nil
-  if not ns.Features:IsOn("rewardHighlight") then return end
-  local links, count = api.QuestChoiceLinks(), api.QuestChoices()
-  if count < 2 then return end
-  if not allLoaded(links, count) then
-    self.loading = { announce = announce }
-    return
-  end
-  local questId = api.QuestId()
-  local advice = ns.Facade.Gear:AdviseRewards(questId, links)
-  local guide = Rewards.GuidePick(questId, #links)
+local function markRewards(self, advice, guide)
   ns.CombatQueue:Run(function()
     for _, u in ipairs(advice.upgrades) do
       self:Mark(u.index, u.fromLevel and "later" or "upgrade")
@@ -91,7 +79,9 @@ function Rewards:Advise(announce)
     if advice.vendor then self:Mark(advice.vendor, "vendor") end
     if guide then self:Mark(guide, "guide") end
   end)
-  if not announce then return end
+end
+
+local function announceRewards(advice, links, guide)
   local open = unscored(advice)
   if guide and guide ~= advice.best then
     ns.Notices:Say(
@@ -117,6 +107,23 @@ function Rewards:Advise(announce)
       and string.format("; reward %d, %s, sells for most", advice.vendor, api.ItemName(links[advice.vendor]) or "?")
     ns.Notices:Say("Tauracle: " .. none .. (sale or ""))
   end
+end
+
+function Rewards:Advise(announce)
+  self:Clear()
+  self.loading = nil
+  if not ns.Features:IsOn("rewardHighlight") then return end
+  local links, count = api.QuestChoiceLinks(), api.QuestChoices()
+  if count < 2 then return end
+  if not allLoaded(links, count) then
+    self.loading = { announce = announce }
+    return
+  end
+  local questId = api.QuestId()
+  local advice = ns.Facade.Gear:AdviseRewards(questId, links)
+  local guide = Rewards.GuidePick(questId, #links)
+  markRewards(self, advice, guide)
+  if announce then announceRewards(advice, links, guide) end
 end
 
 function Rewards:Resume()

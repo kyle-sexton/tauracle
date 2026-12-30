@@ -151,32 +151,43 @@ end
 
 local LETTER = { Horde = "H", Alliance = "A" }
 
+local function friendlySellers(item, env)
+  local sellers = {}
+  for _, npcId in ipairs(item.vendors or {}) do
+    local npc = env.npc(npcId)
+    if npc and (npc.friendly == nil or npc.friendly == "AH" or npc.friendly == LETTER[env.faction]) then
+      sellers[#sellers + 1] = npc
+    end
+  end
+  return sellers
+end
+
+local function nearestSeller(sellers, here)
+  local near, at, far
+  for _, npc in ipairs(sellers) do
+    for _, p in ipairs(npc.points or {}) do
+      if here and p.uiMapId == here.uiMapId then
+        local d = (p.x - here.x) ^ 2 + (p.y - here.y) ^ 2
+        if not far or d < far then
+          near, at, far = npc, p, d
+        end
+      end
+    end
+  end
+  return near, at
+end
+
 function CombatSetup.BuyLine(listed, env)
   local head = "No healing potion in your bags: buy "
   if not env.vendors then return head .. "one; QuestieDB is not loaded, so no vendor is named." end
-  local function friendly(npc) return npc.friendly == nil or npc.friendly == "AH" or npc.friendly == LETTER[env.faction] end
   local usable
   for id in string.gmatch(listed or "", "%d+") do
     local item = env.vendors(tonumber(id))
     if item and (item.requiredLevel or 0) <= (env.level or 1) then
       usable = usable or item
-      local sellers = {}
-      for _, npcId in ipairs(item.vendors or {}) do
-        local npc = env.npc(npcId)
-        if npc and friendly(npc) then sellers[#sellers + 1] = npc end
-      end
+      local sellers = friendlySellers(item, env)
       if #sellers > 0 then
-        local near, at, far
-        for _, npc in ipairs(sellers) do
-          for _, p in ipairs(npc.points or {}) do
-            if env.here and p.uiMapId == env.here.uiMapId then
-              local d = (p.x - env.here.x) ^ 2 + (p.y - env.here.y) ^ 2
-              if not far or d < far then
-                near, at, far = npc, p, d
-              end
-            end
-          end
-        end
+        local near, at = nearestSeller(sellers, env.here)
         local name = item.name or ("item " .. id)
         if not near then return head .. name .. "; no vendor on this map sells it." end
         return string.format("%s%s from %s (%.1f, %.1f).", head, name, near.name, at.x * 100, at.y * 100)
@@ -254,21 +265,16 @@ local function loadedName(name, id)
   return nil, "unloaded", id
 end
 
-local function token(inner, env, optional)
-  if inner == "buff" then
-    if not env.buff then return nil, "none" end
-    return env.buff.line, env.buff.why
+local function formToken(forms, env)
+  local indexes = {}
+  for id in string.gmatch(forms, "%d+") do
+    local index = env.formIndex(tonumber(id))
+    if index then indexes[#indexes + 1] = tostring(index) end
   end
-  local forms = string.match(inner, "^form:([%d|]+)$")
-  if forms then
-    local indexes = {}
-    for id in string.gmatch(forms, "%d+") do
-      local index = env.formIndex(tonumber(id))
-      if index then indexes[#indexes + 1] = tostring(index) end
-    end
-    return #indexes > 0 and table.concat(indexes, "/") or nil
-  end
-  local kind, listed = string.match(inner, "^(%a+):([%d|]+)$")
+  return #indexes > 0 and table.concat(indexes, "/") or nil
+end
+
+local function consumableToken(kind, listed, env)
   if POTIONS[kind] then
     if not env.consumables then return nil end
     local item, restore = CombatSetup.Strongest(kind, listed, env.consumables(), env.level)
@@ -276,36 +282,47 @@ local function token(inner, env, optional)
     if not item then return nil, "nopotion" end
     return item.name
   end
-  if kind == "food" or kind == "drink" then
-    if env.sated and env.sated[kind] then return nil, "sated" end
-    if not env.consumables then return nil end
-    local item, restore = CombatSetup.Choose(
-      kind,
-      idSet(listed, env.supplies and env.supplies[kind]),
-      env.consumables(),
-      env.level,
-      env.missing and env.missing[kind]
-    )
-    if env.chosen then env.chosen[kind] = item and { id = item.id, name = item.name, restore = restore } end
-    return item and item.name
+  if env.sated and env.sated[kind] then return nil, "sated" end
+  if not env.consumables then return nil end
+  local item, restore = CombatSetup.Choose(
+    kind,
+    idSet(listed, env.supplies and env.supplies[kind]),
+    env.consumables(),
+    env.level,
+    env.missing and env.missing[kind]
+  )
+  if env.chosen then env.chosen[kind] = item and { id = item.id, name = item.name, restore = restore } end
+  return item and item.name
+end
+
+local function itemToken(items, env)
+  for id in string.gmatch(items, "%d+") do
+    id = tonumber(id)
+    if env.itemCount and (env.itemCount(id) or 0) > 0 then return loadedName(env.itemName and env.itemName(id), id) end
   end
+  return nil
+end
+
+local function spellListToken(inner, env)
+  for id in string.gmatch(inner, "%d+") do
+    id = tonumber(id)
+    if env.known(id) then return loadedName(env.spellName(id), id) end
+  end
+  return nil
+end
+
+local function token(inner, env, optional)
+  if inner == "buff" then
+    if not env.buff then return nil, "none" end
+    return env.buff.line, env.buff.why
+  end
+  local forms = string.match(inner, "^form:([%d|]+)$")
+  if forms then return formToken(forms, env) end
+  local kind, listed = string.match(inner, "^(%a+):([%d|]+)$")
+  if POTIONS[kind] or kind == "food" or kind == "drink" then return consumableToken(kind, listed, env) end
   local items = string.match(inner, "^item:([%d|]+)$")
-  if items then
-    for id in string.gmatch(items, "%d+") do
-      id = tonumber(id)
-      if env.itemCount and (env.itemCount(id) or 0) > 0 then
-        return loadedName(env.itemName and env.itemName(id), id)
-      end
-    end
-    return nil
-  end
-  if string.find(inner, "|", 1, true) then
-    for id in string.gmatch(inner, "%d+") do
-      id = tonumber(id)
-      if env.known(id) then return loadedName(env.spellName(id), id) end
-    end
-    return nil
-  end
+  if items then return itemToken(items, env) end
+  if string.find(inner, "|", 1, true) then return spellListToken(inner, env) end
   local id = tonumber(inner)
   if optional and not env.known(id) then return nil end
   return loadedName(env.spellName(id), id)
@@ -370,43 +387,45 @@ function CombatSetup.Resolve(template, env)
   return table.concat(lines, "\n")
 end
 
+local function scanClauseForms(clause, env, quiet, listed, kept, why)
+  local guards = {}
+  for at, forms in string.gmatch(clause, "()form:{%??form:([%d|]+)}") do
+    if string.sub(clause, at - 2, at - 1) ~= "no" then guards[#guards + 1] = forms end
+  end
+  if #guards == 0 then return end
+  local gone = false
+  for optional, inner in string.gmatch(clause, "{(%??)([%w:|]+)}") do
+    if token(inner, quiet, optional == "?") == nil then gone = true end
+  end
+  local modified = string.find(string.match(clause, "^(.*%])") or "", "mod", 1, true) ~= nil
+  for _, forms in ipairs(guards) do
+    local ids, found = {}, false
+    for id in string.gmatch(forms, "%d+") do
+      ids[#ids + 1] = tonumber(id)
+      if env.formIndex(tonumber(id)) then found = true end
+    end
+    for _, id in ipairs(ids) do
+      listed[id] = true
+      if found and not gone and not modified then kept[id] = true end
+      if not found then
+        why[id] = "no stance index"
+      elseif gone and not why[id] then
+        why[id] = "no spell"
+      end
+    end
+  end
+end
+
 function CombatSetup.FormBranches(template, env)
   local listed, kept, why = {}, {}, {}
   local quiet = setmetatable({ chosen = false }, { __index = env })
   for line in string.gmatch(template .. "\n", "([^\n]*)\n") do
     local rest = string.match(line, "^/%a+%s+(.*)$")
     for clause in string.gmatch((rest or "") .. ";", "([^;]*);") do
-      local guards = {}
-      for at, forms in string.gmatch(clause, "()form:{%??form:([%d|]+)}") do
-        if string.sub(clause, at - 2, at - 1) ~= "no" then guards[#guards + 1] = forms end
-      end
-      if #guards > 0 then
-        local gone = false
-        for optional, inner in string.gmatch(clause, "{(%??)([%w:|]+)}") do
-          if token(inner, quiet, optional == "?") == nil then gone = true end
-        end
-        local modified = string.find(string.match(clause, "^(.*%])") or "", "mod", 1, true) ~= nil
-        for _, forms in ipairs(guards) do
-          local ids, found = {}, false
-          for id in string.gmatch(forms, "%d+") do
-            ids[#ids + 1] = tonumber(id)
-            if env.formIndex(tonumber(id)) then found = true end
-          end
-          for _, id in ipairs(ids) do
-            listed[id] = true
-            if found and not gone and not modified then kept[id] = true end
-            if not found then
-              why[id] = "no stance index"
-            elseif gone and not why[id] then
-              why[id] = "no spell"
-            end
-          end
-        end
-      end
+      scanClauseForms(clause, env, quiet, listed, kept, why)
     end
   end
-  local out = { dropped = {}, warnings = {} }
-  local ids = {}
+  local out, ids = { dropped = {}, warnings = {} }, {}
   for id in pairs(listed) do
     ids[#ids + 1] = id
   end
@@ -540,24 +559,19 @@ local function always(slot) return slot >= 25 and slot <= 72 end
 local function pageOf(slot) return math.floor((slot - 1) / 12) + 1 end
 local function actionKey(a) return a.kind .. ":" .. tostring(a.kind ~= "spell" and a.id or a.name) end
 
-function CombatSetup.Layout(macros, env)
-  local out, taken = { places = {}, clears = {}, unplaced = {} }, {}
-  local function first(list)
-    for _, slot in ipairs(list) do
-      if not taken[slot] and env.actionAt(slot) == nil then return slot end
-    end
+local function macroButtons(m, env)
+  local list = {}
+  for _, page in ipairs(m.pages and env.pagesOf and env.pagesOf(m) or { 1 }) do
+    list[#list + 1] = (page - 1) * 12 + m.bar
   end
-  local function buttons(m)
-    local list = {}
-    for _, page in ipairs(m.pages and env.pagesOf and env.pagesOf(m) or { 1 }) do
-      list[#list + 1] = (page - 1) * 12 + m.bar
-    end
-    return list
-  end
-  local fixed, at = {}, {}
+  return list
+end
+
+local function layoutState(macros, env)
+  local fixed, at, main = {}, {}, {}
   for _, m in ipairs(macros) do
     if type(m.bar) == "number" then
-      for _, slot in ipairs(buttons(m)) do
+      for _, slot in ipairs(macroButtons(m, env)) do
         fixed[slot] = true
       end
     end
@@ -570,52 +584,70 @@ function CombatSetup.Layout(macros, env)
       table.insert(at[k], slot)
     end
   end
-  local movedTo = {}
-  local function copyOf(a, slot)
-    for _, s in ipairs(at[actionKey(a)] or {}) do
-      if s ~= slot and not fixed[s] and not taken[s] and (always(s) or pageOf(s) == pageOf(slot)) then return s end
-    end
-  end
-  local main = {}
   for slot = 1, 12 do
     main[slot] = slot
   end
-  for _, m in ipairs(macros) do
-    local targets, onBars = {}, #env.slotsOf(m.name) > 0
-    if m.bar == "free" then
-      if not onBars then targets[1] = first(main) end
-    elseif type(m.bar) == "number" then
-      targets = buttons(m)
-    elseif m.bar ~= false and not onBars then
-      targets[1] = first(CombatSetup.SLOTS)
-      if not targets[1] then out.unplaced[#out.unplaced + 1] = { name = m.name } end
+  return { fixed = fixed, at = at, main = main, taken = {}, movedTo = {} }
+end
+
+local function firstFree(list, taken, actionAt)
+  for _, slot in ipairs(list) do
+    if not taken[slot] and actionAt(slot) == nil then return slot end
+  end
+end
+
+local function copySlot(state, a, slot)
+  for _, s in ipairs(state.at[actionKey(a)] or {}) do
+    if s ~= slot and not state.fixed[s] and not state.taken[s] and (always(s) or pageOf(s) == pageOf(slot)) then
+      return s
     end
-    local isTarget = {}
-    for _, slot in ipairs(targets) do
-      isTarget[slot], taken[slot] = true, true
-      local a = env.actionAt(slot)
-      if not (a and a.kind == "macro" and a.name == m.name) then
-        local place = { name = m.name, slot = slot, was = a and a.name }
-        local ours = a ~= nil and a.kind == "macro" and string.sub(a.name or "", 1, 5) == "TAUR_"
-        place.drop = ours or nil
-        if a and not place.drop then
-          local k = actionKey(a)
-          place.kept = movedTo[k] or copyOf(a, slot)
-          if place.kept then
-            place.drop = true
-          else
-            place.move = first(CombatSetup.SPARE)
-            if place.move then
-              taken[place.move], movedTo[k] = true, place.move
-            end
-          end
-        end
-        if a and not place.move and not place.drop then
-          out.unplaced[#out.unplaced + 1] = { name = m.name, slot = slot, was = a.name }
-        else
-          out.places[#out.places + 1] = place
-        end
+  end
+end
+
+local function targetSlots(m, env, state, out)
+  local onBars = #env.slotsOf(m.name) > 0
+  if m.bar == "free" then return not onBars and { firstFree(state.main, state.taken, env.actionAt) } or {} end
+  if type(m.bar) == "number" then return macroButtons(m, env) end
+  if m.bar ~= false and not onBars then
+    local slot = firstFree(CombatSetup.SLOTS, state.taken, env.actionAt)
+    if slot then return { slot } end
+    out.unplaced[#out.unplaced + 1] = { name = m.name }
+  end
+  return {}
+end
+
+local function placeAtSlot(m, slot, env, state, out)
+  local a = env.actionAt(slot)
+  if a and a.kind == "macro" and a.name == m.name then return end
+  local place = { name = m.name, slot = slot, was = a and a.name }
+  local ours = a ~= nil and a.kind == "macro" and string.sub(a.name or "", 1, 5) == "TAUR_"
+  place.drop = ours or nil
+  if a and not place.drop then
+    local k = actionKey(a)
+    place.kept = state.movedTo[k] or copySlot(state, a, slot)
+    if place.kept then
+      place.drop = true
+    else
+      place.move = firstFree(CombatSetup.SPARE, state.taken, env.actionAt)
+      if place.move then
+        state.taken[place.move], state.movedTo[k] = true, place.move
       end
+    end
+  end
+  if a and not place.move and not place.drop then
+    out.unplaced[#out.unplaced + 1] = { name = m.name, slot = slot, was = a.name }
+  else
+    out.places[#out.places + 1] = place
+  end
+end
+
+function CombatSetup.Layout(macros, env)
+  local out, state = { places = {}, clears = {}, unplaced = {} }, layoutState(macros, env)
+  for _, m in ipairs(macros) do
+    local isTarget = {}
+    for _, slot in ipairs(targetSlots(m, env, state, out)) do
+      isTarget[slot], state.taken[slot] = true, true
+      placeAtSlot(m, slot, env, state, out)
     end
     if type(m.bar) == "number" then
       for _, slot in ipairs((env.allowed or {})[m.name] or {}) do

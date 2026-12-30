@@ -96,19 +96,44 @@ local function lookup(index, name)
   end
 end
 
+local function scanCastToken(optional, inner, env, add, name)
+  local forms = string.match(inner, "^form:([%d|]+)$")
+  if forms then
+    for id in string.gmatch(forms, "%d+") do
+      if env.known(tonumber(id)) or not string.find(forms, "|", 1, true) then add(tonumber(id)) end
+      name(tonumber(id))
+    end
+  elseif not string.find(inner, ":", 1, true) and string.find(inner, "%d") then
+    local ids, pick = {}, nil
+    for id in string.gmatch(inner, "%d+") do
+      ids[#ids + 1] = tonumber(id)
+    end
+    for _, id in ipairs(ids) do
+      if env.known(id) then
+        pick = id
+        break
+      end
+    end
+    if not pick and #ids == 1 and optional == "" then pick = ids[1] end
+    add(pick)
+    for _, id in ipairs(ids) do
+      name(id)
+    end
+  end
+end
+
 function Layout.Casts(macros, env)
   local out, order, named = {}, {}, {}
   for _, m in ipairs(macros or {}) do
-    local set, list, all = out[m.name] or {}, order[m.name] or {}, named[m.name] or {}
+    local set, list, all, seen = out[m.name] or {}, order[m.name] or {}, named[m.name] or {}, {}
     out[m.name], order[m.name], named[m.name] = set, list, all
-    local seen = {}
-    for _, name in ipairs(all) do
-      seen[name] = true
+    for _, n in ipairs(all) do
+      seen[n] = true
     end
     local function add(id)
-      local name = id and env.spellName(id)
-      if name and not set[name] then
-        set[name], list[#list + 1] = true, name
+      local n = id and env.spellName(id)
+      if n and not set[n] then
+        set[n], list[#list + 1] = true, n
       end
     end
     local function name(id)
@@ -118,30 +143,7 @@ function Layout.Casts(macros, env)
       end
     end
     for optional, inner in string.gmatch(m.body or "", "{(%??)([%w:|]+)}") do
-      local forms = string.match(inner, "^form:([%d|]+)$")
-      if forms then
-        for id in string.gmatch(forms, "%d+") do
-          if env.known(tonumber(id)) or not string.find(forms, "|", 1, true) then add(tonumber(id)) end
-          name(tonumber(id))
-        end
-      elseif not string.find(inner, ":", 1, true) and string.find(inner, "%d") then
-        local ids = {}
-        for id in string.gmatch(inner, "%d+") do
-          ids[#ids + 1] = tonumber(id)
-        end
-        local pick
-        for _, id in ipairs(ids) do
-          if env.known(id) then
-            pick = id
-            break
-          end
-        end
-        if not pick and #ids == 1 and optional == "" then pick = ids[1] end
-        add(pick)
-        for _, id in ipairs(ids) do
-          name(id)
-        end
-      end
+      scanCastToken(optional, inner, env, add, name)
     end
     if string.find(m.body or "", "/startattack", 1, true) then set[env.spellName(ATTACK) or "Attack"] = true end
   end
@@ -211,6 +213,27 @@ function Layout.Label(s, slot)
   return cs and cs.SlotLabel(slot, s and s.index and s.index.class.pages) or ("Slot " .. slot)
 end
 
+local function seedSlots(s, input)
+  s.pages = laidOut(s.index.class, s.knowsId)
+  for _, p in ipairs(s.pages) do
+    for i = 1, BUTTONS_PER_BAR do
+      s.laid[(p.page - 1) * BUTTONS_PER_BAR + i] = p
+    end
+  end
+  for slot = SIDE_FIRST_SLOT, SIDE_LAST_SLOT do
+    s.laid[slot] = s.laid[slot] or true
+  end
+  for slot = 1, 120 do
+    local a = input.actions[slot]
+    if s.laid[slot] then
+      local top = a and a.kind == "spell" and a.id and s.knownId[a.name]
+      s.out[slot] = (top and top ~= a.id) and { kind = "spell", name = a.name, id = top } or a
+    elseif a then
+      s.left[#s.left + 1] = { slot = slot, name = a.name, untouched = true }
+    end
+  end
+end
+
 local function newState(input)
   local index = Layout.Index(input.roles, input.class, input.spec, input.mode)
   local s = {
@@ -246,24 +269,7 @@ local function newState(input)
       lookup(index, a.name)
     end
   end
-  s.pages = laidOut(index.class, s.knowsId)
-  for _, p in ipairs(s.pages) do
-    for i = 1, BUTTONS_PER_BAR do
-      s.laid[(p.page - 1) * BUTTONS_PER_BAR + i] = p
-    end
-  end
-  for slot = SIDE_FIRST_SLOT, SIDE_LAST_SLOT do
-    s.laid[slot] = s.laid[slot] or true
-  end
-  for slot = 1, 120 do
-    local a = input.actions[slot]
-    if s.laid[slot] then
-      local top = a and a.kind == "spell" and a.id and s.knownId[a.name]
-      s.out[slot] = (top and top ~= a.id) and { kind = "spell", name = a.name, id = top } or a
-    elseif a then
-      s.left[#s.left + 1] = { slot = slot, name = a.name, untouched = true }
-    end
-  end
+  seedSlots(s, input)
   return s
 end
 
@@ -373,6 +379,46 @@ local function unplacedBehind(s, at, role, macro)
   end
 end
 
+local function wantCastKeys(s, page, base, cast)
+  local free, rest = {}, {}
+  for _, k in ipairs(CAST_KEYS) do
+    free[k] = true
+  end
+  for _, item in ipairs(cast) do
+    local at
+    for _, k in ipairs(CAST_KEYS) do
+      if free[k] and holds(s, base + k, spellAction(s, item)) then
+        at = k
+        break
+      end
+    end
+    if at then
+      free[at] = false
+      want(s, base + at, spellAction(s, item))
+    else
+      rest[#rest + 1] = item
+    end
+  end
+  for _, item in ipairs(rest) do
+    local at
+    for _, k in ipairs(CAST_KEYS) do
+      if free[k] and s.input.actions[base + k] == nil then
+        at = k
+        break
+      end
+    end
+    for _, k in ipairs(CAST_KEYS) do
+      if not at and free[k] then at = k end
+    end
+    if at then
+      free[at] = false
+      want(s, base + at, spellAction(s, item))
+    else
+      s.notPlaced[#s.notPlaced + 1] = { name = item.name, why = "keys 6 to 10 of the " .. page.label .. " are full" }
+    end
+  end
+end
+
 local function wants(s)
   for _, page in ipairs(s.pages) do
     local base = (page.page - 1) * BUTTONS_PER_BAR
@@ -409,43 +455,7 @@ local function wants(s)
         if pick then want(s, base + k, spellAction(s, pick)) end
       end
     end
-    local free, rest = {}, {}
-    for _, k in ipairs(CAST_KEYS) do
-      free[k] = true
-    end
-    for _, item in ipairs(cast) do
-      local at
-      for _, k in ipairs(CAST_KEYS) do
-        if free[k] and holds(s, base + k, spellAction(s, item)) then
-          at = k
-          break
-        end
-      end
-      if at then
-        free[at] = false
-        want(s, base + at, spellAction(s, item))
-      else
-        rest[#rest + 1] = item
-      end
-    end
-    for _, item in ipairs(rest) do
-      local at
-      for _, k in ipairs(CAST_KEYS) do
-        if free[k] and s.input.actions[base + k] == nil then
-          at = k
-          break
-        end
-      end
-      for _, k in ipairs(CAST_KEYS) do
-        if not at and free[k] then at = k end
-      end
-      if at then
-        free[at] = false
-        want(s, base + at, spellAction(s, item))
-      else
-        s.notPlaced[#s.notPlaced + 1] = { name = item.name, why = "keys 6 to 10 of the " .. page.label .. " are full" }
-      end
-    end
+    wantCastKeys(s, page, base, cast)
   end
 end
 
@@ -473,14 +483,30 @@ local function onBar(s, base, name)
   return false
 end
 
+local function reconcileVacated(s, base, vacated, placed, wantedAt, notPlaced)
+  for slot = base + 1, base + BUTTONS_PER_BAR do
+    local a = vacated[slot]
+    local id = identity(a)
+    if a and not placed[id] then
+      if s.out[slot] ~= nil then return notPlaced, a end
+      s.out[slot] = a
+    elseif a then
+      for to in pairs(wantedAt[id]) do
+        local d = identity(s.out[to]) == id and math.abs(to - slot)
+        if d and (not s.moved[slot] or d < math.abs(s.moved[slot] - slot)) then s.moved[slot] = to end
+      end
+    end
+  end
+  return notPlaced
+end
+
 local function tryBar(s, base, slots, stay)
-  local wantedAt, notPlaced = {}, {}
+  local wantedAt, notPlaced, vacated, placed = {}, {}, {}, {}
   for _, slot in ipairs(slots) do
     local id = identity(s.want[slot])
     wantedAt[id] = wantedAt[id] or {}
     wantedAt[id][slot] = true
   end
-  local vacated, placed = {}, {}
   for slot = base + 1, base + BUTTONS_PER_BAR do
     local a = s.out[slot]
     local id = identity(a)
@@ -529,20 +555,7 @@ local function tryBar(s, base, slots, stay)
       end
     end
   end
-  for slot = base + 1, base + BUTTONS_PER_BAR do
-    local a = vacated[slot]
-    local id = identity(a)
-    if a and not placed[id] then
-      if s.out[slot] ~= nil then return notPlaced, a end
-      s.out[slot] = a
-    elseif a then
-      for to in pairs(wantedAt[id]) do
-        local d = identity(s.out[to]) == id and math.abs(to - slot)
-        if d and (not s.moved[slot] or d < math.abs(s.moved[slot] - slot)) then s.moved[slot] = to end
-      end
-    end
-  end
-  return notPlaced
+  return reconcileVacated(s, base, vacated, placed, wantedAt, notPlaced)
 end
 
 local function placeAll(s)

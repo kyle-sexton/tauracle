@@ -283,9 +283,34 @@ end
 
 local function bindingName(command) return (string.gsub(command, "^MACRO ", "")) end
 
+local function placeLine(p)
+  local line = "  " .. slotLabel(p.slot) .. ": " .. (p.was or "empty") .. " -> " .. p.name
+  if p.move then line = line .. " (" .. p.was .. " moves to " .. slotLabel(p.move) .. ")" end
+  if p.kept then
+    line = line .. " (" .. p.was .. " stays on " .. slotLabel(p.kept) .. ")"
+  elseif p.drop then
+    line = line .. " (" .. p.name .. " does what " .. p.was .. " did)"
+  end
+  return line
+end
+
+local function appendBindingLines(lines, bindings)
+  if #bindings == 0 then return end
+  lines[#lines + 1] = "Mouse buttons:"
+  for _, b in ipairs(bindings) do
+    lines[#lines + 1] = "  "
+      .. CS.KeyLabel(b.key)
+      .. ": "
+      .. (b.unbind and "nothing" or b.label)
+      .. (b.was ~= "" and (" (was " .. bindingName(b.was) .. ")") or "")
+  end
+  if api.AccountBindings() then
+    lines[#lines + 1] = "Your key bindings are account-wide: the mouse buttons change on every character."
+  end
+end
+
 local function setupText(offer, read)
-  local lines = {}
-  local macros = {}
+  local lines, macros = {}, {}
   for i, name in ipairs(offer.list) do
     macros[i] = name .. (offer.isNew[name] and " (new)" or offer.isEdit[name] and " (updated)" or "")
   end
@@ -294,14 +319,7 @@ local function setupText(offer, read)
   local layout = offer.layout
   if #layout.places + #layout.clears > 0 then lines[#lines + 1] = "Buttons:" end
   for _, p in ipairs(layout.places) do
-    local line = "  " .. slotLabel(p.slot) .. ": " .. (p.was or "empty") .. " -> " .. p.name
-    if p.move then line = line .. " (" .. p.was .. " moves to " .. slotLabel(p.move) .. ")" end
-    if p.kept then
-      line = line .. " (" .. p.was .. " stays on " .. slotLabel(p.kept) .. ")"
-    elseif p.drop then
-      line = line .. " (" .. p.name .. " does what " .. p.was .. " did)"
-    end
-    lines[#lines + 1] = line
+    lines[#lines + 1] = placeLine(p)
   end
   for _, c in ipairs(layout.clears) do
     lines[#lines + 1] = "  " .. slotLabel(c.slot) .. ": " .. c.name .. " -> empty"
@@ -319,17 +337,7 @@ local function setupText(offer, read)
   if #read.diff.full > 0 then
     lines[#lines + 1] = "No free character macro slot for: " .. table.concat(read.diff.full, ", ")
   end
-  if #offer.bindings > 0 then lines[#lines + 1] = "Mouse buttons:" end
-  for _, b in ipairs(offer.bindings) do
-    lines[#lines + 1] = "  "
-      .. CS.KeyLabel(b.key)
-      .. ": "
-      .. (b.unbind and "nothing" or b.label)
-      .. (b.was ~= "" and (" (was " .. bindingName(b.was) .. ")") or "")
-  end
-  if #offer.bindings > 0 and api.AccountBindings() then
-    lines[#lines + 1] = "Your key bindings are account-wide: the mouse buttons change on every character."
-  end
+  appendBindingLines(lines, offer.bindings)
   return table.concat(lines, "\n")
 end
 
@@ -395,23 +403,7 @@ local function shown(offer, slot, was)
   return false
 end
 
-function CS:Apply(offer)
-  local before = snapshot()
-  renameFormer()
-  local deleted = {}
-  for _, name in ipairs(offer.obsolete) do
-    if api.DeleteMacro(name) then deleted[#deleted + 1] = name end
-  end
-  local read = self:Read()
-  local edits = applyEdits(read)
-  local created = {}
-  for _, m in ipairs(read.diff.create) do
-    if offer.names[m.name] and api.CreateMacro(m.name, m.body, m.icon) then
-      created[#created + 1] = m.name
-      read.current[m.name] = m.body
-      remember(m)
-    end
-  end
+local function applyLayout(offer, read)
   local layout = layoutFor(read, offer.names, offer.whole)
   for _, c in ipairs(layout.clears) do
     if shown(offer, c.slot, c.name) then api.ClearAction(c.slot) end
@@ -429,8 +421,11 @@ function CS:Apply(offer)
     end
     if ok and api.PlaceMacro(p.name, p.slot) then placed[#placed + 1] = p.name .. "@" .. p.slot end
   end
-  local bound, s = {}, state()
-  local keys = boundKeys(read)
+  return placed, moved
+end
+
+local function applyBindings(offer, read)
+  local bound, keys = {}, boundKeys(read)
   local bindsBefore, bindsAfter = {}, {}
   for _, b in ipairs(offer.bindings) do
     if bindsBefore[b.key] == nil then bindsBefore[b.key] = api.BindingAction(b.key) end
@@ -455,6 +450,29 @@ function CS:Apply(offer)
       bindsBefore[key] = nil
     end
   end
+  return bound, bindsBefore, bindsAfter
+end
+
+function CS:Apply(offer)
+  local before = snapshot()
+  renameFormer()
+  local deleted = {}
+  for _, name in ipairs(offer.obsolete) do
+    if api.DeleteMacro(name) then deleted[#deleted + 1] = name end
+  end
+  local read = self:Read()
+  local edits = applyEdits(read)
+  local created = {}
+  for _, m in ipairs(read.diff.create) do
+    if offer.names[m.name] and api.CreateMacro(m.name, m.body, m.icon) then
+      created[#created + 1] = m.name
+      read.current[m.name] = m.body
+      remember(m)
+    end
+  end
+  local placed, moved = applyLayout(offer, read)
+  local bound, bindsBefore, bindsAfter = applyBindings(offer, read)
+  local s = state()
   s.confirmed, s.declined = true, nil
   s.barsBefore, s.barsAfter = before, snapshot()
   s.bindsBefore, s.bindsAfter = bindsBefore, bindsAfter
@@ -642,72 +660,89 @@ function CS:Again()
   CS:Offer("again")
 end
 
+local function undoBars(s, hasBars)
+  local plan = hasBars and CS.Restore(s.barsBefore, s.barsAfter, api.ActionAt)
+    or { clears = {}, places = {}, changed = {}, skipped = {} }
+  for _, slot in ipairs(plan.clears) do
+    api.ClearAction(slot)
+  end
+  local restored, failed = {}, {}
+  for _, p in ipairs(plan.places) do
+    local list = api.PlaceSaved(p.action, p.slot) and restored or failed
+    list[#list + 1] = p.action.name .. "@" .. p.slot
+  end
+  for _, f in ipairs(plan.skipped) do
+    failed[#failed + 1] = f.name .. "@" .. f.slot
+  end
+  return plan, restored, failed
+end
+
+local function undoBindings(s)
+  local keys = CS.RestoreBindings(
+    type(s.bindsBefore) == "table" and s.bindsBefore or {},
+    type(s.bindsAfter) == "table" and s.bindsAfter or {},
+    api.BindingAction
+  )
+  local rebound, unbound, putBack = {}, {}, {}
+  local function took(ok, key, command)
+    local list = ok and rebound or unbound
+    list[#list + 1] = key .. "=" .. command
+    if ok then putBack[#putBack + 1] = key end
+  end
+  for _, key in ipairs(keys.clears) do
+    took(api.ClearBinding(key), key, "")
+  end
+  for _, b in ipairs(keys.sets) do
+    took(api.SetBinding(b.key, b.command), b.key, b.command)
+  end
+  if #rebound > 0 then api.SaveBindings() end
+  return keys, rebound, unbound, putBack
+end
+
+local function undoLoot(s, lootAfter)
+  local loot = CS.RestoreLoot(type(s.lootBefore) == "table" and s.lootBefore or {}, lootAfter or {}, api.GetCVar)
+  local cvars, cvarsFailed, lootBack = {}, {}, {}
+  for _, c in ipairs(loot.sets) do
+    local ok = api.SetCVar(c.name, c.value)
+    local list = ok and cvars or cvarsFailed
+    list[#list + 1] = c.name .. ":" .. c.value
+    if ok then lootBack[#lootBack + 1] = string.format("%s (%s %s)", LOOT_NAMES[c.name], c.name, c.value) end
+  end
+  return loot, cvars, cvarsFailed, lootBack
+end
+
+local function undoLines(plan, restored, failed, keys, putBack, unbound, loot, lootBack, cvarsFailed)
+  local lines = { string.format("Undid the last setup: %d slots put back.", #restored) }
+  if #failed > 0 then lines[#lines + 1] = "Could not put back: " .. table.concat(failed, ", ") end
+  if #plan.changed > 0 then lines[#lines + 1] = "Left as you changed them since: " .. join(plan.changed, slotLabel) end
+  if #putBack > 0 then lines[#lines + 1] = "Key bindings put back: " .. join(putBack, CS.KeyLabel, ", ") end
+  if #unbound > 0 then lines[#lines + 1] = "Could not put back the key bindings: " .. table.concat(unbound, ", ") end
+  if #keys.changed > 0 then
+    lines[#lines + 1] = "Key bindings left as you changed them since: " .. join(keys.changed, CS.KeyLabel, ", ")
+  end
+  if #lootBack > 0 then lines[#lines + 1] = "Loot settings put back: " .. table.concat(lootBack, ", ") end
+  if #cvarsFailed > 0 then
+    lines[#lines + 1] = "Could not put back the loot settings: " .. table.concat(cvarsFailed, ", ")
+  end
+  if #loot.changed > 0 then
+    lines[#lines + 1] = "Loot settings left as you changed them since: "
+      .. join(loot.changed, function(name) return LOOT_NAMES[name] end, ", ")
+  end
+  return lines
+end
+
 function CS:Undo()
   ns.CombatQueue:Run(function()
     local s = state()
     local hasBars = type(s.barsBefore) == "table" and type(s.barsAfter) == "table"
     local lootAfter = type(s.lootAfter) == "table" and s.lootAfter or nil
     if not hasBars and not lootAfter then return report({ "No setup to undo." }) end
-    local plan = hasBars and CS.Restore(s.barsBefore, s.barsAfter, api.ActionAt)
-      or { clears = {}, places = {}, changed = {}, skipped = {} }
-    for _, slot in ipairs(plan.clears) do
-      api.ClearAction(slot)
-    end
-    local restored, failed = {}, {}
-    for _, p in ipairs(plan.places) do
-      local list = api.PlaceSaved(p.action, p.slot) and restored or failed
-      list[#list + 1] = p.action.name .. "@" .. p.slot
-    end
-    local keys = CS.RestoreBindings(
-      type(s.bindsBefore) == "table" and s.bindsBefore or {},
-      type(s.bindsAfter) == "table" and s.bindsAfter or {},
-      api.BindingAction
-    )
-    local rebound, unbound, putBack = {}, {}, {}
-    local function took(ok, key, command)
-      local list = ok and rebound or unbound
-      list[#list + 1] = key .. "=" .. command
-      if ok then putBack[#putBack + 1] = key end
-    end
-    for _, key in ipairs(keys.clears) do
-      took(api.ClearBinding(key), key, "")
-    end
-    for _, b in ipairs(keys.sets) do
-      took(api.SetBinding(b.key, b.command), b.key, b.command)
-    end
-    if #rebound > 0 then api.SaveBindings() end
-    local loot = CS.RestoreLoot(type(s.lootBefore) == "table" and s.lootBefore or {}, lootAfter or {}, api.GetCVar)
-    local cvars, cvarsFailed, lootBack = {}, {}, {}
-    for _, c in ipairs(loot.sets) do
-      local ok = api.SetCVar(c.name, c.value)
-      local list = ok and cvars or cvarsFailed
-      list[#list + 1] = c.name .. ":" .. c.value
-      if ok then lootBack[#lootBack + 1] = string.format("%s (%s %s)", LOOT_NAMES[c.name], c.name, c.value) end
-    end
+    local plan, restored, failed = undoBars(s, hasBars)
+    local keys, rebound, unbound, putBack = undoBindings(s)
+    local loot, cvars, cvarsFailed, lootBack = undoLoot(s, lootAfter)
     s.barsBefore, s.barsAfter, s.bindsBefore, s.bindsAfter = nil, nil, nil, nil
     s.lootBefore, s.lootAfter = nil, nil
-    local lines = { string.format("Undid the last setup: %d slots put back.", #restored) }
-    for _, f in ipairs(plan.skipped) do
-      failed[#failed + 1] = f.name .. "@" .. f.slot
-    end
-    if #failed > 0 then lines[#lines + 1] = "Could not put back: " .. table.concat(failed, ", ") end
-    if #plan.changed > 0 then
-      lines[#lines + 1] = "Left as you changed them since: " .. join(plan.changed, slotLabel)
-    end
-    if #putBack > 0 then lines[#lines + 1] = "Key bindings put back: " .. join(putBack, CS.KeyLabel, ", ") end
-    if #unbound > 0 then lines[#lines + 1] = "Could not put back the key bindings: " .. table.concat(unbound, ", ") end
-    if #keys.changed > 0 then
-      lines[#lines + 1] = "Key bindings left as you changed them since: " .. join(keys.changed, CS.KeyLabel, ", ")
-    end
-    if #lootBack > 0 then lines[#lines + 1] = "Loot settings put back: " .. table.concat(lootBack, ", ") end
-    if #cvarsFailed > 0 then
-      lines[#lines + 1] = "Could not put back the loot settings: " .. table.concat(cvarsFailed, ", ")
-    end
-    if #loot.changed > 0 then
-      lines[#lines + 1] = "Loot settings left as you changed them since: "
-        .. join(loot.changed, function(name) return LOOT_NAMES[name] end, ", ")
-    end
-    report(lines)
+    report(undoLines(plan, restored, failed, keys, putBack, unbound, loot, lootBack, cvarsFailed))
     ns.Journal:Append("combat-setup", "undo", {
       restored = table.concat(restored, ","),
       cleared = #plan.clears,
@@ -799,18 +834,7 @@ local function changed(kind)
   queueQuiet()
 end
 
-local probedAt
-function CS:ProbeVitals(atLogin)
-  local now = api.Now()
-  if not atLogin and probedAt and now - probedAt < 60 then return end
-  if not (atLogin or eatBody and string.find(eatBody, "/use", 1, true)) then return end
-  if not state().confirmed then return end
-  probedAt = now
-  local _, _, healthHidden = api.PlayerHealth()
-  local _, _, manaHidden = api.PlayerMana()
-  local s = sated()
-  local items = api.BagConsumables()
-  local pick, need = picks(items)
+local function bagProbeText(items)
   local parts = {}
   for _, item in ipairs(items) do
     local said = CS.Restores(item.text)
@@ -823,25 +847,47 @@ function CS:ProbeVitals(atLogin)
       tostring(said.mana)
     )
   end
-  ns.Journal:Append("vitals-probe", atLogin and "login" or "minute", {
-    health = count("health", now),
-    mana = count("mana", now),
-    healthAgo = changedAt.health and now - changedAt.health or -1,
-    healthHidden = healthHidden == true,
-    manaHidden = manaHidden == true,
-    food = s.food == true,
-    drink = s.drink == true,
-    combat = api.InCombat(),
-    sync = lastSync,
-    line = eatBody and string.match(eatBody, "^[^\n]*") or "none",
-    foodItem = pick.food and pick.food.name or "none",
-    foodRestore = pick.food and pick.food.restore or -1,
-    foodMissing = need.food or "hidden",
-    drinkItem = pick.drink and pick.drink.name or "none",
-    drinkRestore = pick.drink and pick.drink.restore or -1,
-    drinkMissing = need.drink or "hidden",
-    bags = table.concat(parts, ","),
-  })
+  return table.concat(parts, ",")
+end
+
+local function probePick(pick, need, data)
+  data.foodItem = pick.food and pick.food.name or "none"
+  data.foodRestore = pick.food and pick.food.restore or -1
+  data.foodMissing = need.food or "hidden"
+  data.drinkItem = pick.drink and pick.drink.name or "none"
+  data.drinkRestore = pick.drink and pick.drink.restore or -1
+  data.drinkMissing = need.drink or "hidden"
+  return data
+end
+
+local probedAt
+function CS:ProbeVitals(atLogin)
+  local now = api.Now()
+  if not atLogin and probedAt and now - probedAt < 60 then return end
+  if not (atLogin or eatBody and string.find(eatBody, "/use", 1, true)) then return end
+  if not state().confirmed then return end
+  probedAt = now
+  local _, _, healthHidden = api.PlayerHealth()
+  local _, _, manaHidden = api.PlayerMana()
+  local s, items = sated(), api.BagConsumables()
+  local pick, need = picks(items)
+  ns.Journal:Append(
+    "vitals-probe",
+    atLogin and "login" or "minute",
+    probePick(pick, need, {
+      health = count("health", now),
+      mana = count("mana", now),
+      healthAgo = changedAt.health and now - changedAt.health or -1,
+      healthHidden = healthHidden == true,
+      manaHidden = manaHidden == true,
+      food = s.food == true,
+      drink = s.drink == true,
+      combat = api.InCombat(),
+      sync = lastSync,
+      line = eatBody and string.match(eatBody, "^[^\n]*") or "none",
+      bags = bagProbeText(items),
+    })
+  )
 end
 ns.Events:On("UNIT_HEALTH", function(unit)
   if unit == "player" then changed("health") end
