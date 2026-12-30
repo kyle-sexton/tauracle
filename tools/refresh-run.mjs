@@ -16,11 +16,10 @@ import { commitTree } from "./commit-tree.mjs";
 import { isGameRunning, localConfig, repoRoot } from "./config.mjs";
 import { DATA_ADDON } from "./data.mjs";
 import { blockedLine, takeSharedLock } from "./forever/lib/runlock.mjs";
-import { byCodeUnit } from "./order.mjs";
-import { pickResearch } from "./plan.mjs";
 import { printLine } from "./print.mjs";
 import { runProcess } from "./process.mjs";
 import { alertBody, clearAlertFallback, writeAlertFallback } from "./refresh/alert-fallback.mjs";
+import { copyBuildInputs } from "./refresh/build-inputs.mjs";
 import { failedStepLines } from "./refresh/failed-lines.mjs";
 import { BUSY_MS, remove } from "./refresh/files.mjs";
 import { listed } from "./refresh/git-paths.mjs";
@@ -29,15 +28,15 @@ import { sourceInstaller } from "./refresh/install-sources.mjs";
 import { freeName, refreshLanes } from "./refresh/lanes.mjs";
 import { branchMerger } from "./refresh/merge-branch.mjs";
 import { branchMover } from "./refresh/move-branch.mjs";
-import { repairPrompt, researchPrompt, reviewPrompt } from "./refresh/prompts.mjs";
 import { publicText, scrubPaths } from "./refresh/public-text.mjs";
 import { cutOffWork } from "./refresh/recover.mjs";
 import { refusedMerges } from "./refresh/refused-merge.mjs";
-import { commitRepair, laneHead, untrustedLane } from "./refresh/repair-lane.mjs";
+import { createRepairRunner } from "./refresh/run-repair.mjs";
+import { createResearchRunner } from "./refresh/run-research.mjs";
 import { stayAwake } from "./refresh/stay-awake.mjs";
 import { commitTester } from "./refresh/tested-commit.mjs";
 import { workBranchWatch } from "./refresh/work-branch.mjs";
-import { commitPaths, worktreeOutputs } from "./refresh/worktree-outputs.mjs";
+import { worktreeOutputs } from "./refresh/worktree-outputs.mjs";
 import {
   checkDue,
   liveContext,
@@ -46,24 +45,8 @@ import {
   refreshResearch,
   updateLedger,
 } from "./refresh.mjs";
-import {
-  claudeArgs,
-  claudeEnv,
-  claudeText,
-  repairArgs,
-  researchReport,
-  reviewArgs,
-  reviewVerdict,
-  withoutPageText,
-} from "./refresh-claude.mjs";
-import {
-  closePulls,
-  ensureLabel,
-  openPulls,
-  outputLines,
-  proposeRepair,
-  publish,
-} from "./refresh-main.mjs";
+import { claudeEnv, claudeText, withoutPageText } from "./refresh-claude.mjs";
+import { closePulls, ensureLabel, openPulls, outputLines, publish } from "./refresh-main.mjs";
 import { FACTIONS } from "./route.mjs";
 import { knownPath } from "./route-audit.mjs";
 import { liveOptions, retryBusy, writeAtomic } from "./web.mjs";
@@ -173,32 +156,7 @@ function copyModules(worktree, repo) {
     cpSync(from, to, { recursive: true });
 }
 
-const BUILD_INPUTS = [
-  "node_modules",
-  "addon/Tauracle/Vendor",
-  "data/quests",
-  "data/live/research",
-  "data/forever/store",
-  "data/forever/out",
-  "data/forever/state",
-  "data/web-cache/.raw/wago.tools",
-  ".work/questie-dump-reference",
-];
-
-export function copyBuildInputs(worktree, repo) {
-  const addons = readdirSync(join(repo, "addon"))
-    .filter((d) => d.startsWith("Tauracle_"))
-    .map((d) => `addon/${d}`);
-  for (const p of [...BUILD_INPUTS, ...addons])
-    if (existsSync(join(repo, p)))
-      cpSync(join(repo, p), join(worktree, p), { recursive: true, dereference: true });
-  const config = join(repo, "tauracle.config.json");
-  if (existsSync(config))
-    writeFileSync(
-      join(worktree, "tauracle.config.json"),
-      JSON.stringify({ wowRoot: JSON.parse(readFileSync(config, "utf8")).wowRoot }),
-    );
-}
+export { copyBuildInputs };
 
 async function hideResearch(worktree, git) {
   const files = JSON.parse(readFileSync(join(worktree, "data", "specs.json"), "utf8")).specs.map(
@@ -255,41 +213,48 @@ function skippedTests(text) {
   }));
 }
 
+const mayWaitRun = (r, at) => r.waits && at - Date.parse(r.start) < LOCK_WAIT_MS + HOUR;
+
+function resolveRunRecord(head, lines, runs, latest) {
+  const start = head.slice(RUN_MARK.length).split(" ")[0];
+  const id = / pid=(\d+)\s*$/.exec(head)?.[1] ?? null;
+  const waits = lines.some((l) => /^\S+ lock waits/.test(l));
+  let run = id === null ? null : latest.get(id);
+  if (waits || !run?.waits || run.ended || !mayWaitRun(run, Date.parse(start))) {
+    run = { start, waits, ended: false, reported: false, saw: [] };
+    runs.push(run);
+    if (id !== null) latest.set(id, run);
+  } else run.waits = false;
+  return { run, start, waits };
+}
+
+function applyRunEndLine(line, runs, latest, holder) {
+  const end = /^\S+ (done code=|paused |crashed: |lock (?!waits))(?:pid=(\d+) )?/.exec(line);
+  if (!end) return;
+  const by = end[2]
+    ? latest.get(end[2])
+    : end[1] === "lock "
+      ? runs.find((r) => r.waits && !r.ended)
+      : holder;
+  if (!by) return;
+  by.ended = true;
+  if (end[1] === "done code=") for (const r of by.saw) r.reported = true;
+}
+
 export function cutOffRun(logText, now = Date.now()) {
   const runs = [];
   const latest = new Map();
   let holder = null;
-  const mayWait = (r, at) => r.waits && at - Date.parse(r.start) < LOCK_WAIT_MS + HOUR;
   for (const text of runsIn(logText)) {
     const [head, ...lines] = text.split("\n");
-    const start = head.slice(RUN_MARK.length).split(" ")[0];
-    const id = / pid=(\d+)\s*$/.exec(head)?.[1] ?? null;
-    const waits = lines.some((l) => /^\S+ lock waits/.test(l));
-    let run = id === null ? null : latest.get(id);
-    if (waits || !run?.waits || run.ended || !mayWait(run, Date.parse(start))) {
-      run = { start, waits, ended: false, reported: false, saw: [] };
-      runs.push(run);
-      if (id !== null) latest.set(id, run);
-    } else run.waits = false;
+    const { run, start, waits } = resolveRunRecord(head, lines, runs, latest);
     if (!waits) {
       holder = run;
-      run.saw = runs.filter((r) => r !== run && !r.ended && !mayWait(r, Date.parse(start)));
+      run.saw = runs.filter((r) => r !== run && !r.ended && !mayWaitRun(r, Date.parse(start)));
     }
-    for (const line of lines) {
-      const end = /^\S+ (done code=|paused |crashed: |lock (?!waits))(?:pid=(\d+) )?/.exec(line);
-      const by = end
-        ? end[2]
-          ? latest.get(end[2])
-          : end[1] === "lock "
-            ? runs.find((r) => r.waits && !r.ended)
-            : holder
-        : null;
-      if (!by) continue;
-      by.ended = true;
-      if (end[1] === "done code=") for (const r of by.saw) r.reported = true;
-    }
+    for (const line of lines) applyRunEndLine(line, runs, latest, holder);
   }
-  return runs.filter((r) => !r.ended && !r.reported && !mayWait(r, now)).map((r) => r.start);
+  return runs.filter((r) => !r.ended && !r.reported && !mayWaitRun(r, now)).map((r) => r.start);
 }
 
 const issueGh =
@@ -433,6 +398,18 @@ async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date, keys 
   });
 }
 
+function formatCutOffNotes(cutOff) {
+  if (cutOff.length === 1)
+    return [
+      `An earlier run, started ${cutOff[0]}, stopped before its end, so its remaining steps never ran.`,
+    ];
+  if (cutOff.length)
+    return [
+      `Earlier runs, started ${cutOff.slice(0, -1).join(", ")} and ${cutOff.at(-1)}, stopped before their end, so their remaining steps never ran.`,
+    ];
+  return [];
+}
+
 export async function runRefresh(deps = {}) {
   const {
     ctx = liveContext(),
@@ -500,17 +477,7 @@ export async function runRefresh(deps = {}) {
   const failedSteps = new Set();
   const failingTests = new Set();
   const heldBranches = [];
-  const cutOff = deps.cutOff ?? [];
-  const openingNotes =
-    cutOff.length === 1
-      ? [
-          `An earlier run, started ${cutOff[0]}, stopped before its end, so its remaining steps never ran.`,
-        ]
-      : cutOff.length
-        ? [
-            `Earlier runs, started ${cutOff.slice(0, -1).join(", ")} and ${cutOff.at(-1)}, stopped before their end, so their remaining steps never ran.`,
-          ]
-        : [];
+  const openingNotes = formatCutOffNotes(deps.cutOff ?? []);
   const notes = [...openingNotes];
   const fail = (step, tests = []) => {
     code = 1;
@@ -728,56 +695,38 @@ export async function runRefresh(deps = {}) {
     return null;
   };
 
-  const joinPublished = async () => {
-    const { published } = readLedger(ctx.ledgerPath);
-    if (!published) return true;
-    const branch = await headBranch();
-    if (branch !== workBranch) {
-      joinWhy = offWork(branch);
-      log("publish", `waits: ${joinWhy}`);
-      return false;
-    }
-    const head = await headCommit();
-    if ((await git(["merge-base", "--is-ancestor", published, head])).code) {
-      await updateLedger(ctx, { published: undefined });
+  const mergeLocalSincePublished = async (theirs, published, head) => {
+    const joined = await mergeOnto(theirs, published, head);
+    if (joined.code) {
+      failTail(joined);
       log(
         "publish",
-        `${workBranch} here no longer holds ${published.slice(0, 7)}; the next sync merges ${upstream}`,
+        `failed: what was committed here since ${published.slice(0, 7)} conflicts with ${upstream}`,
       );
-      return true;
-    }
-    const theirs = await commitOf(upstream);
-    let target = theirs;
-    if (head !== published) {
-      const joined = await mergeOnto(theirs, published, head);
-      if (joined.code) {
-        failTail(joined);
-        log(
-          "publish",
-          `failed: what was committed here since ${published.slice(0, 7)} conflicts with ${upstream}`,
+      fail("publish");
+      const held = await holdPush();
+      if (held)
+        notes.push(
+          `What the main checkout committed since ${published.slice(0, 7)} conflicts with ${upstream}, so it is held on the local branch ${held}; ${workBranch} there is ${upstream} again.`,
         );
-        fail("publish");
-        const held = await holdPush();
-        if (held)
-          notes.push(
-            `What the main checkout committed since ${published.slice(0, 7)} conflicts with ${upstream}, so it is held on the local branch ${held}; ${workBranch} there is ${upstream} again.`,
-          );
-        return held !== null;
-      }
-      const made = await commitOnto(
-        theirs,
-        joined,
-        `chore(refresh): nightly work since ${published.slice(0, 7)}`,
-        trailers(),
-      );
-      if (made.code) {
-        failTail(made);
-        log("publish", `failed: commit-tree exit=${made.code}`);
-        fail("publish");
-        return false;
-      }
-      target = made.stdout.trim();
+      return { done: true, ok: held !== null };
     }
+    const made = await commitOnto(
+      theirs,
+      joined,
+      `chore(refresh): nightly work since ${published.slice(0, 7)}`,
+      trailers(),
+    );
+    if (made.code) {
+      failTail(made);
+      log("publish", `failed: commit-tree exit=${made.code}`);
+      fail("publish");
+      return { done: true, ok: false };
+    }
+    return { done: false, target: made.stdout.trim() };
+  };
+
+  const applyJoinedTarget = async (published, head, target) => {
     const same = (await commitOf(`${target}^{tree}`)) === (await commitOf(`${head}^{tree}`));
     const wait = same ? null : await mergeWaits();
     if (wait) {
@@ -803,38 +752,43 @@ export async function runRefresh(deps = {}) {
     return true;
   };
 
-  const sync = async () => {
-    const fetched = await git(["fetch", "origin", workBranch]);
-    if (fetched.code) {
-      failTail(fetched);
-      log("sync", `failed: fetch exit=${fetched.code}; the run goes on with what is here`);
+  const joinPublished = async () => {
+    const { published } = readLedger(ctx.ledgerPath);
+    if (!published) return true;
+    const branch = await headBranch();
+    if (branch !== workBranch) {
+      joinWhy = offWork(branch);
+      log("publish", `waits: ${joinWhy}`);
       return false;
     }
-    if (!(await joinPublished())) return false;
-    const count = async () =>
-      Number((await git(["rev-list", "--count", `${workBranch}..${upstream}`])).stdout);
-    let behind = await count();
-    if (behind > 0) {
-      const theirs = new Set(
-        outputLines(
-          await git(["log", "--first-parent", "--format=%T", `${workBranch}..${upstream}`]),
-        ),
+    const head = await headCommit();
+    if ((await git(["merge-base", "--is-ancestor", published, head])).code) {
+      await updateLedger(ctx, { published: undefined });
+      log(
+        "publish",
+        `${workBranch} here no longer holds ${published.slice(0, 7)}; the next sync merges ${upstream}`,
       );
-      const mine = outputLines(
-        await git(["log", "--format=%H %T", `${upstream}..${workBranch}`]),
-      ).map((l) => l.split(" "));
-      const squashed = mine.find(([, tree]) => theirs.has(tree))?.[0];
-      if (squashed) {
-        await updateLedger(ctx, { published: squashed });
-        log(
-          "sync",
-          `${upstream} holds ${squashed.slice(0, 7)} under another id, so it counts as published`,
-        );
-        if (!(await joinPublished())) return false;
-        behind = await count();
-      }
+      return true;
     }
-    if (!(behind > 0)) return false;
+    const theirs = await commitOf(upstream);
+    if (head === published) return applyJoinedTarget(published, head, theirs);
+    const merged = await mergeLocalSincePublished(theirs, published, head);
+    return merged.done ? merged.ok : applyJoinedTarget(published, head, merged.target);
+  };
+
+  const findSquashedPublish = async () => {
+    const theirs = new Set(
+      outputLines(
+        await git(["log", "--first-parent", "--format=%T", `${workBranch}..${upstream}`]),
+      ),
+    );
+    const mine = outputLines(
+      await git(["log", "--format=%H %T", `${upstream}..${workBranch}`]),
+    ).map((l) => l.split(" "));
+    return mine.find(([, tree]) => theirs.has(tree))?.[0];
+  };
+
+  const mergeBehindUpstream = async (behind) => {
     const wait = await mergeWaits();
     if (wait) {
       log("sync", `waits: ${behind} new commit(s) on ${upstream}; ${wait}`);
@@ -855,6 +809,32 @@ export async function runRefresh(deps = {}) {
     }
     log("sync", `${behind} new commit(s) of ${upstream} (${synced.how})`);
     return synced;
+  };
+
+  const sync = async () => {
+    const fetched = await git(["fetch", "origin", workBranch]);
+    if (fetched.code) {
+      failTail(fetched);
+      log("sync", `failed: fetch exit=${fetched.code}; the run goes on with what is here`);
+      return false;
+    }
+    if (!(await joinPublished())) return false;
+    const count = async () =>
+      Number((await git(["rev-list", "--count", `${workBranch}..${upstream}`])).stdout);
+    let behind = await count();
+    if (behind > 0) {
+      const squashed = await findSquashedPublish();
+      if (squashed) {
+        await updateLedger(ctx, { published: squashed });
+        log(
+          "sync",
+          `${upstream} holds ${squashed.slice(0, 7)} under another id, so it counts as published`,
+        );
+        if (!(await joinPublished())) return false;
+        behind = await count();
+      }
+    }
+    return behind > 0 ? mergeBehindUpstream(behind) : false;
   };
 
   const recover = cutOffWork({
@@ -884,6 +864,20 @@ export async function runRefresh(deps = {}) {
     noteOnce,
   });
 
+  const checkMergeScope = async (branch, before, tip) => {
+    const diff = tip
+      ? await git(["diff", "--name-only", "-z", "--no-renames", `${before}...${tip}`])
+      : refusal(`there is no ${branch}`);
+    const outside = listed(diff).filter((f) => !f.startsWith(RESEARCH_DIR));
+    if (!diff.code && !outside.length) return true;
+    if (diff.code) failTail(diff);
+    const why = diff.code
+      ? `not compared with ${workBranch} (exit=${diff.code})`
+      : `changes ${outside.join(", ")}, outside ${RESEARCH_DIR}`;
+    log("merge", `failed: ${branch} ${why}; the branch stays`);
+    return false;
+  };
+
   const merge = async ({ branch }) => {
     const why = await mergeWaits();
     if (why) {
@@ -891,18 +885,7 @@ export async function runRefresh(deps = {}) {
       return { outcome: "waiting", why };
     }
     const [tip, before] = [await commitOf(branch), await headCommit()];
-    const diff = tip
-      ? await git(["diff", "--name-only", "-z", "--no-renames", `${before}...${tip}`])
-      : refusal(`there is no ${branch}`);
-    const outside = listed(diff).filter((f) => !f.startsWith(RESEARCH_DIR));
-    if (diff.code || outside.length) {
-      if (diff.code) failTail(diff);
-      log(
-        "merge",
-        `failed: ${branch} ${diff.code ? `not compared with ${workBranch} (exit=${diff.code})` : `changes ${outside.join(", ")}, outside ${RESEARCH_DIR}`}; the branch stays`,
-      );
-      return { outcome: "failed" };
-    }
+    if (!(await checkMergeScope(branch, before, tip))) return { outcome: "failed" };
     const made = await mergeBranch({ name: branch, tip, before });
     if (made?.waits) {
       log("merge", `waits: ${made.waits}`);
@@ -1023,6 +1006,60 @@ export async function runRefresh(deps = {}) {
     log("push", `waits: ${why}`);
     await updateLedger(ctx, { pendingPush: true });
   };
+  const ensureTestedCommit = async () => {
+    const sha = await testedTip();
+    if (sha) return sha;
+    const wait = await mergeWaits();
+    const tested = wait ? null : await testCommit("push", await headCommit());
+    if (tested?.ok) return tested.sha;
+    log(
+      "push",
+      wait
+        ? `waits: ${workBranch} is not tested; ${wait}`
+        : `failed: ${tested.why} on ${workBranch}; its commits stay local`,
+    );
+    if (tested) fail("push", tested.names);
+    await updateLedger(ctx, { pendingPush: true });
+    return null;
+  };
+
+  const retryHeldAfterSync = async (r) => {
+    const synced = await sync();
+    if (stuck) {
+      await pushWaits("this checkout is stuck");
+      return { done: true };
+    }
+    if (!synced) return { done: false, result: r };
+    const tested = await testMerge("push", synced.merged);
+    if (!tested.ok) {
+      const back = await backTo({ at: synced.merged, back: synced.before });
+      log("push", `failed: ${tested.why} with origin's new commits; ${back.said}`);
+      fail("push", tested.names);
+      return { done: Boolean(stuck), result: r };
+    }
+    const next = await publishTip(tested.sha);
+    if (next.outcome === "waiting") {
+      await pushWaits(next.why);
+      return { done: true };
+    }
+    log("push", `${workBranch} with origin's new commits ${next.outcome}`);
+    return { done: false, result: next };
+  };
+
+  const finishHeldPublish = async (r, last) => {
+    fail("push");
+    if (r.url) notes.push(`The tested commits are not on ${workBranch} yet: ${r.why} (${r.url}).`);
+    if (last) {
+      await holdPush();
+      return;
+    }
+    log(
+      "push",
+      "failed: the commits stay local; the next run publishes once more, then holds them",
+    );
+    await updateLedger(ctx, { pendingPush: true, heldPublish: true });
+  };
+
   const push = async () => {
     const { published } = readLedger(ctx.ledgerPath);
     if (published && !(await joinPublished())) {
@@ -1031,58 +1068,19 @@ export async function runRefresh(deps = {}) {
       );
       return;
     }
-    let sha = await testedTip();
-    if (!sha) {
-      const wait = await mergeWaits();
-      const tested = wait ? null : await testCommit("push", await headCommit());
-      if (!tested?.ok) {
-        log(
-          "push",
-          wait
-            ? `waits: ${workBranch} is not tested; ${wait}`
-            : `failed: ${tested.why} on ${workBranch}; its commits stay local`,
-        );
-        if (tested) fail("push", tested.names);
-        await updateLedger(ctx, { pendingPush: true });
-        return;
-      }
-      sha = tested.sha;
-    }
+    const sha = await ensureTestedCommit();
+    if (!sha) return;
     const last = readLedger(ctx.ledgerPath).heldPublish && !pushes;
     let r = await publishTip(sha);
     if (r.outcome === "waiting") return pushWaits(r.why);
     log("push", `${workBranch} ${r.outcome}`);
     if (r.outcome === "held") {
-      const synced = await sync();
-      if (stuck) return pushWaits("this checkout is stuck");
-      if (synced) {
-        const tested = await testMerge("push", synced.merged);
-        if (tested.ok) {
-          r = await publishTip(tested.sha);
-          if (r.outcome === "waiting") return pushWaits(r.why);
-          log("push", `${workBranch} with origin's new commits ${r.outcome}`);
-        } else {
-          const back = await backTo({ at: synced.merged, back: synced.before });
-          log("push", `failed: ${tested.why} with origin's new commits; ${back.said}`);
-          fail("push", tested.names);
-          if (stuck) return;
-        }
-      }
+      const retried = await retryHeldAfterSync(r);
+      if (retried.done) return;
+      r = retried.result;
     }
-    if (r.outcome !== "held") {
-      await updateLedger(ctx, { pendingPush: undefined, heldPublish: undefined });
-      return;
-    }
-    fail("push");
-    if (r.url) notes.push(`The tested commits are not on ${workBranch} yet: ${r.why} (${r.url}).`);
-    if (last) await holdPush();
-    else {
-      log(
-        "push",
-        "failed: the commits stay local; the next run publishes once more, then holds them",
-      );
-      await updateLedger(ctx, { pendingPush: true, heldPublish: true });
-    }
+    if (r.outcome === "held") return finishHeldPublish(r, last);
+    await updateLedger(ctx, { pendingPush: undefined, heldPublish: undefined });
   };
 
   const land = async (entry) => {
@@ -1273,6 +1271,31 @@ export async function runRefresh(deps = {}) {
     if (sha) await passed(sha);
     return { committed };
   };
+  const holdAuditError = (holds) => {
+    if (holds.unread) return holds.unread;
+    const jump = Object.entries({ new: holds.added, dropped: holds.removed }).find(
+      ([, keys]) => keys.length > HOLD_CHANGE_MAX,
+    );
+    return jump ? `${jump[1].length} ${jump[0]} held accepts, more than ${HOLD_CHANGE_MAX}` : null;
+  };
+
+  const testAndTakeBuild = async ({
+    isBuilt,
+    start,
+    builtAt,
+    whyBuildStale,
+    refuse,
+    refuseStale,
+  }) => {
+    if (!isBuilt && !start.paths.length) return { ok: true, committed: true };
+    const tested = await npmTest("test", repo);
+    const late = await whyBuildStale();
+    if (late) return refuseStale(late);
+    if (!tested.ok) return refuse("test", { what: "npm test on the new data", ...tested });
+    const taken = await takeIn(start, builtAt, whyBuildStale);
+    return taken.stale ? refuseStale(taken.stale) : { ok: true, committed: taken.committed };
+  };
+
   const release = async (outputs) => {
     const build = await rebuild();
     const isBuilt = build.state === "built";
@@ -1280,9 +1303,6 @@ export async function runRefresh(deps = {}) {
     if (build.state === "failed")
       return { ok: false, start: await snapshotOutputs(outputs), step: "data", broke: build.broke };
     const { start, holds } = await withKnownHolds(outputs, isBuilt && knownHolds);
-    const jump = Object.entries({ new: holds.added, dropped: holds.removed }).find(
-      ([, keys]) => keys.length > HOLD_CHANGE_MAX,
-    );
     const refuse = (step, broke) => {
       if (isBuilt) {
         restoreBuild();
@@ -1301,269 +1321,113 @@ export async function runRefresh(deps = {}) {
     const early = await whyBuildStale();
     if (early) return refuseStale(early);
     if (holds.broke) return refuse("audit", holds.broke);
-    if (jump || holds.unread) {
-      const why =
-        holds.unread ?? `${jump[1].length} ${jump[0]} held accepts, more than ${HOLD_CHANGE_MAX}`;
-      log("audit", `failed: ${why}; the new build is not released`);
+    const holdWhy = holdAuditError(holds);
+    if (holdWhy) {
+      log("audit", `failed: ${holdWhy}; the new build is not released`);
       return refuse("audit");
     }
-    let committed = true;
-    if (isBuilt || start.paths.length) {
-      const tested = await npmTest("test", repo);
-      const late = await whyBuildStale();
-      if (late) return refuseStale(late);
-      if (!tested.ok) return refuse("test", { what: "npm test on the new data", ...tested });
-      const taken = await takeIn(start, build.builtAt, whyBuildStale);
-      if (taken.stale) return refuseStale(taken.stale);
-      committed = taken.committed;
-    }
+    const taken = await testAndTakeBuild({
+      isBuilt,
+      start,
+      builtAt: build.builtAt,
+      whyBuildStale,
+      refuse,
+      refuseStale,
+    });
+    if (!taken.ok) return taken;
     if (isBuilt) {
       dropLastGood();
       log("data", `released ${DATA_ADDON}, plan and routes`);
     }
-    return { ok: true, start, added: holds.added, committed };
+    return { ok: true, start, added: holds.added, committed: taken.committed };
   };
 
-  let repairs = 0;
-  const triedTests = new Set();
-  const repair = async ({ from, what, names, text }) => {
-    const skip = (why) => {
-      log("repair", `skipped: ${why}`);
-    };
-    if (repairs >= REPAIRS_MAX) return skip(`${REPAIRS_MAX} repairs ran already`);
-    if (names.length && names.every((n) => triedTests.has(n)))
-      return skip("a repair already failed on these tests");
-    if (deadline - now().getTime() < REPAIR_MS + HOUR) return skip("too little of the run is left");
-    const claude = await findClaudePath();
-    if (!claude) return skip("no claude executable");
-    repairs += 1;
-    for (const n of names) triedTests.add(n);
-    const opened = await openLane("-repair", from);
-    const { branch, worktree, code: failed } = opened;
-    if (failed) return skip(`${branch} has no worktree (exit=${failed})`);
-    const { env, lane } = untrustedLane(gitIn, worktree);
-    const base = await laneHead(lane);
-    const hold = async (why) => {
-      log("repair", `failed: ${why}; ${branch} is held`);
-      heldBranches.push(branch);
-      await dropWorktree(opened);
-    };
-    try {
-      await prepareRepair(worktree, repo);
-      await hideResearch(worktree, lane);
-    } catch (error) {
-      return hold(`its worktree is not ready: ${error.message}`);
-    }
-    const brief = (name, body) => {
-      const path = join(worktree, ".work", name);
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, body);
-      return path;
-    };
-    const tests = names.map((n) => `- ${n}`).join("\n") || "- none: the command itself fails";
-    log("repair", `${branch} for ${what}, ${names.length} failing test(s)`);
-    const repairTime = within(REPAIR_MS, HOUR);
-    const worked = await session(
-      "repair",
-      claude,
-      repairArgs(
-        brief(
-          "repair-prompt.md",
-          repairPrompt({
-            what,
-            ...windowFor(repairTime),
-            tests,
-            places:
-              failurePlaces(text)
-                .map((p) => `- ${p}`)
-                .join("\n") || "- none named",
-          }),
-        ),
-        claudeExtra,
-      ),
-      { cwd: worktree, timeout: repairTime },
-    );
-    const {
-      failed: refusal,
-      why,
-      tip,
-      changed,
-    } = await commitRepair({
-      lane,
-      worktree,
-      base,
-      what,
-      trailers: trailers(),
-    });
-    if (refusal) failTail(refusal);
-    if (why) return hold(why);
-    if (!changed.length) {
-      log("repair", `failed: claude (exit=${worked.code}) changed nothing`);
-      await removeLane(opened, base);
-      return undefined;
-    }
-    if (hasStore(worktree)) {
-      for (const [step, ...command] of [["data", "data.mjs"], ...BUILD_CHAIN]) {
-        if ((await tool(worktree, `repair-${step}`, command[0], command.slice(1), { env })).code)
-          return hold(`node tools/${command.join(" ")} fails on it`);
-      }
-    }
-    if (!(await npmTest("repair", worktree, { mustRun: names, env })).ok)
-      return hold("npm test fails on it");
-    const patch = await lane(["diff", base, tip]);
-    if (patch.code) return hold(`its changes cannot be shown (exit=${patch.code})`);
-    brief("repair.diff", patch.stdout);
-    const reviewTime = within(REVIEW_MS, HOUR);
-    const prompt = brief(
-      "review-prompt.md",
-      reviewPrompt({
-        what,
-        ...windowFor(reviewTime),
-        tests,
-        files: changed.map((f) => `- ${f}`).join("\n"),
-      }),
-    );
-    const judged = await session("review", claude, reviewArgs(prompt, claudeExtra), {
-      cwd: worktree,
-      timeout: reviewTime,
-    });
-    const verdict = judged.code
-      ? { sound: false, why: `the review ended with exit=${judged.code}` }
-      : reviewVerdict(judged.text);
-    if (!verdict.sound) return hold(`it is not judged sound: ${verdict.why}`);
-    const fetched = await git(["fetch", "origin", workBranch]);
-    if (fetched.code) {
-      failTail(fetched);
-      return hold(`${upstream} is not fetched (exit=${fetched.code})`);
-    }
-    const theirs = await commitOf(upstream);
-    const onto = await mergeOnto(theirs, base, tip);
-    if (onto.code) {
-      failTail(onto);
-      return hold(`it does not apply to ${upstream}`);
-    }
-    const message =
-      (await lane(["log", "-1", "--format=%B", tip])).stdout.trim() || `fix: repair ${what}`;
-    const made = await commitOnto(theirs, onto, message);
-    if (made.code) {
-      failTail(made);
-      return hold(`it is not committed onto ${upstream} (exit=${made.code})`);
-    }
-    const off = await whyOffWork();
-    if (off) return hold(off);
-    const pushed = await git(["push", "origin", `${made.stdout.trim()}:refs/heads/${branch}`]);
-    if (pushed.code) {
-      failTail(pushed);
-      return hold(`git push of ${branch} exit=${pushed.code}`);
-    }
-    const changedTests = changed.filter((f) => f.startsWith("tests/"));
-    const body = [
-      "## Summary",
-      "",
-      `A repair of ${what}, which a headless claude wrote in the nightly refresh of ${day()}. It changes:`,
-      "",
-      ...changed.map((f) => `- \`${f}\``),
-      "",
-      `The tests it fixes:`,
-      "",
-      tests,
-      "",
-      "## Evidence",
-      "",
-      `The full tests passed with it in the runner's worktree, and a second claude, shown the diff, judged it sound: ${verdict.why}`,
-      ...(changedTests.length
-        ? ["", `It changes tests; look at them: ${changedTests.join(", ")}.`]
-        : []),
-      "",
-      "Refs: #31",
-    ].join("\n");
-    const pr = await proposeRepair({
-      gh,
-      log,
-      sleep,
-      base: workBranch,
-      branch,
-      sha: made.stdout.trim(),
-      title: `fix(refresh): repair ${what}`,
-      body,
-    });
-    if (!pr.url) {
-      const dropped = await git(["push", "origin", "--delete", branch]);
-      return hold(`${pr.why}; its branch on origin is deleted (exit=${dropped.code})`);
-    }
-    const judgedSound = `A second claude judged it sound: ${verdict.why}${changedTests.length ? ` It changes tests; look at them: ${changedTests.join(", ")}.` : ""}`;
-    await dropWorktree(opened);
-    if (!pr.merged) {
-      log("repair", `failed: ${pr.why}; ${branch} waits for review in ${pr.url}`);
-      fail("repair");
-      const unlabeled = pr.labeled
-        ? ""
-        : ` The needs-review label is not on it (gh pr edit exit=${pr.labelCode}); add it there.`;
-      notes.push(
-        `A repair waits for review: ${pr.url} (${pr.why}). It changes ${changed.join(", ")}. ${judgedSound}${unlabeled}`,
-      );
-      return undefined;
-    }
-    log("repair", `${branch} merged in ${pr.url}`);
-    notes.push(`A repair merged: ${pr.url} (${changed.join(", ")}). ${judgedSound}`);
-    if (!(await dropBranch(branch, tip))) heldBranches.push(branch);
-    return "merged";
+  let settle;
+  const { repair, settleRepaired } = createRepairRunner({
+    repo,
+    workBranch,
+    upstream,
+    claudeExtra,
+    deadline,
+    REPAIRS_MAX,
+    REPAIR_MS,
+    REVIEW_MS,
+    HOUR,
+    BUILD_CHAIN,
+    now,
+    within,
+    windowFor,
+    day,
+    trailers,
+    log,
+    fail,
+    failTail,
+    notes,
+    heldBranches,
+    findClaudePath,
+    openLane,
+    dropWorktree,
+    dropBranch,
+    removeLane,
+    prepareRepair,
+    hideResearch,
+    hasStore,
+    tool,
+    npmTest,
+    session,
+    git,
+    gitIn,
+    gh,
+    sleep,
+    commitOf,
+    mergeOnto,
+    commitOnto,
+    whyOffWork,
+    failurePlaces,
+    mergeWaits,
+    sync,
+    takeHeldBack,
+    settle: (outputs) => settle(outputs),
+  });
+
+  const recoverFailedRelease = async (r, tests) => {
+    const { paths } = r.start;
+    const held = paths.length && !r.isStale ? await holdOutputs(r.start) : null;
+    const repaired =
+      r.broke && (held || !paths.length)
+        ? await repair({ from: held?.sha ?? workBranch, ...r.broke })
+        : undefined;
+    if (repaired === "merged" && (await settleRepaired(held, paths))?.fixed)
+      return { tests, fixed: true };
+    fail(r.step, tests);
+    return { tests, fixed: false };
   };
 
-  let rebuiltAfterRepair = false;
-  const settleRepaired = async (held, outputs) => {
-    if (rebuiltAfterRepair) return null;
-    rebuiltAfterRepair = true;
-    const wait = await mergeWaits();
-    if (wait) {
-      log("repair", `waits: ${workBranch} here takes the repair in at a later sync; ${wait}`);
-      return null;
-    }
-    if (!(await sync())) {
-      log("repair", `waits: ${workBranch} here takes the repair in at a later sync`);
-      return null;
-    }
-    if (held) {
-      const back = await takeHeldBack(held, outputs);
-      if (back.code) {
-        failTail(back);
-        log(
-          "repair",
-          `failed: ${held.branch}'s outputs are not put back (exit=${back.code}); they wait there`,
-        );
-        return null;
-      }
-      const again = await settle(outputs);
-      const landed =
-        again.fixed &&
-        !(await git(["diff", "--quiet", held.sha, "HEAD", "--", ...held.files])).code;
-      if (landed && (await dropBranch(held.branch, held.sha)))
-        heldBranches.splice(heldBranches.indexOf(held.branch), 1);
-      return again;
-    }
-    return settle([]);
-  };
-
-  const settle = async (outputs) => {
+  settle = async (outputs) => {
     const r = await release(outputs);
     const tests = r.broke?.names ?? [];
-    const { paths } = r.start;
-    if (!r.ok) {
-      const held = paths.length && !r.isStale ? await holdOutputs(r.start) : null;
-      const repaired =
-        r.broke && (held || !paths.length)
-          ? await repair({ from: held?.sha ?? workBranch, ...r.broke })
-          : undefined;
-      if (repaired === "merged" && (await settleRepaired(held, paths))?.fixed)
-        return { tests, fixed: true };
-      fail(r.step, tests);
-      return { tests, fixed: false };
-    }
-    if (!paths.length || !r.committed) return { tests, fixed: true };
+    if (!r.ok) return recoverFailedRelease(r, tests);
+    if (!r.start.paths.length || !r.committed) return { tests, fixed: true };
     await push();
     if (r.added.length)
       await reviewHolds({ run, repo, issueRepo, log, date: day(), keys: r.added });
     return { tests, fixed: true };
+  };
+
+  const earlierHeldBranches = async () => {
+    const found = await git([
+      "branch",
+      "--list",
+      "--format=%(refname:short)",
+      "refresh/*-push*",
+      "refresh/*-data*",
+      "refresh/*-outputs*",
+    ]);
+    if (found.code) return [];
+    return found.stdout
+      .split(/\r?\n/)
+      .map((b) => b.trim())
+      .filter((b) => b && !heldBranches.includes(b));
   };
 
   const startPublished = readLedger(ctx.ledgerPath).published;
@@ -1575,20 +1439,7 @@ export async function runRefresh(deps = {}) {
         `${workBranch} in the main checkout has still not caught up with ${upstream} since ${still.slice(0, 7)}, published by an earlier run: ${joinWhy ?? "no sync reached it"}; nothing more is published until it has.`,
       );
     }
-    const listed = await git([
-      "branch",
-      "--list",
-      "--format=%(refname:short)",
-      "refresh/*-push*",
-      "refresh/*-data*",
-      "refresh/*-outputs*",
-    ]);
-    const earlier = listed.code
-      ? []
-      : listed.stdout
-          .split(/\r?\n/)
-          .map((b) => b.trim())
-          .filter((b) => b && !heldBranches.includes(b));
+    const earlier = await earlierHeldBranches();
     if (earlier.length)
       noteOnce(
         `Local branches an earlier run held are still in the main checkout: ${earlier.map((b) => `\`${b}\``).join(", ")}; delete each once looked at.`,
@@ -1619,186 +1470,39 @@ export async function runRefresh(deps = {}) {
     fail,
   });
 
-  const vetResearch = (named, finished, refused) => {
-    const live = (f) => pickResearch({ research: `${RESEARCH_DIR}${f}` }, ctx).from === "live";
-    for (const f of touchedResearch()) {
-      let why = null;
-      if (!named.includes(f)) why = "no page of this run names it";
-      else if (finished && !finished.has(f)) why = "claude stopped before it was done with it";
-      else {
-        try {
-          if (textOf(join(ctx.liveDir, f)) !== null && !live(f))
-            why = "its asOf is older than the tracked file's";
-        } catch (error) {
-          why = error.message;
-        }
-      }
-      if (!why) continue;
-      undoResearch(f);
-      refused.add(f);
-      log("verify", `failed: claude's ${f} is put back: ${why}`);
-      fail("verify");
-    }
-    return named.filter(
-      (f) =>
-        !refused.has(f) &&
-        ![null, textOf(join(repo, RESEARCH_DIR, f))].includes(textOf(join(ctx.liveDir, f))) &&
-        live(f),
-    );
-  };
-
-  const readPages = async (claude, pages) => {
-    const named = [...new Set(pages.flatMap((p) => p.files.map((f) => basename(f))))].sort(
-      byCodeUnit,
-    );
-    const [done, unread, refused] = [new Set(), new Set(), new Set()];
-    let lane = null;
-    let runs = 0;
-    const tracked = new Map();
-    const place = (group) => {
-      for (const f of group)
-        if (!tracked.has(f)) tracked.set(f, textOf(join(lane.worktree, RESEARCH_DIR, f)));
-      for (const [f, text] of tracked) {
-        const to = join(lane.worktree, RESEARCH_DIR, f);
-        if (group.includes(f)) cpSync(join(ctx.liveDir, f), to);
-        else if (text === null) rmSync(to, { force: true });
-        else writeFileSync(to, text);
-      }
-    };
-    const tryFiles = (group) => {
-      runs += 1;
-      place(group);
-      return npmTest("verify", lane.worktree);
-    };
-    let baseline = null;
-    const passes = (r) =>
-      r.ok ||
-      (!(baseline?.ok ?? true) &&
-        r.names.length > 0 &&
-        r.names.every((n) => baseline.names.includes(n)));
-    let names = [];
-    let good = [];
-    let last = null;
-    for (let start = 1; start <= RESEARCH_STARTS && !good.length; start += 1) {
-      mkdirSync(dirname(promptPath), { recursive: true });
-      const researchTime = within(last ? RETRY_MS : RESEARCH_MS, 2 * HOUR);
-      const researchWindow = windowFor(researchTime);
-      writeFileSync(
-        promptPath,
-        researchPrompt({
-          repo,
-          date: day(),
-          ...researchWindow,
-          pages,
-          cacheRoot: ctx.cacheRoot,
-          failures: last?.text,
-        }),
-      );
-      log(
-        "claude",
-        `pages=${pages.length}${last ? ` start=${start}, with the failing tests` : ""}`,
-      );
-      const r = await session(
-        "claude",
-        claude,
-        claudeArgs(promptPath, claudeExtra, researchWindow),
-        {
-          cwd: repo,
-          timeout: researchTime,
-        },
-      );
-      const report = researchReport(r.text);
-      for (const f of report.files) done.add(f);
-      for (const url of report.unread) unread.add(url);
-      if (r.code) fail("claude");
-      names = vetResearch(named, r.code ? done : null, refused);
-      if (!names.length) break;
-      if (!lane) {
-        lane = await openLane("", workBranch);
-        if (!lane.code) prepareWorktree(lane.worktree, repo);
-      }
-      if (lane.code) break;
-      last = await tryFiles(names);
-      if (!passes(last)) baseline ??= await tryFiles([]);
-      if (passes(last)) good = names;
-      else if (r.code) break;
-    }
-    if (names.length && !good.length && !lane.code) {
-      fail("verify", last.names);
-      const halves = (group) =>
-        group.length < 2
-          ? []
-          : [group.slice(0, Math.ceil(group.length / 2)), group.slice(Math.ceil(group.length / 2))];
-      const blamed = names.filter((f) => last.text.includes(f));
-      const rest = names.filter((f) => !blamed.includes(f));
-      const queue = blamed.length && rest.length ? [rest] : halves(names);
-      while (queue.length && runs < RESEARCH_TESTS_MAX) {
-        const group = queue.shift();
-        if (passes(await tryFiles([...good, ...group]))) good = [...good, ...group];
-        else queue.unshift(...halves(group));
-      }
-    }
-    for (const f of names) {
-      if (good.includes(f)) continue;
-      undoResearch(f);
-      refused.add(f);
-      log(
-        "verify",
-        `failed: ${lane.code ? "no worktree to test" : "npm test fails with"} claude's ${f}; it is put back`,
-      );
-    }
-    if (lane && !lane.code) {
-      place(good);
-      if (good.length) {
-        const subject = `chore(research): refresh ${good.length > 3 ? `${good.length} files` : good.join(", ")} ${day()}`;
-        const committed = await commitPaths(
-          gitIn,
-          lane.worktree,
-          good.map((f) => `${RESEARCH_DIR}${f}`),
-          [subject, trailers()],
-        );
-        if (committed.code) {
-          failTail(committed);
-          log("verify", `failed: ${lane.branch} not committed (exit=${committed.code})`);
-          for (const f of good) {
-            undoResearch(f);
-            refused.add(f);
-          }
-          good = [];
-        }
-      } else {
-        await removeLane(lane, lane.base);
-      }
-    }
-    const open = (f) => refused.has(f) || !(good.includes(f) || done.has(f));
-    const cut = (keep) =>
-      pages
-        .map((p) => ({ url: p.url, files: p.files.filter((f) => keep(p, basename(f))) }))
-        .filter((p) => p.files.length);
-    const left = cut((p, f) => unread.has(p.url) || open(f));
-    if (unread.size) log("claude", `could not read ${[...unread].join(", ")}`);
-    if (left.length) {
-      log("claude", `failed: ${left.length} page(s) stay pending for the next run`);
-      fail("claude");
-    }
-    if (!good.length) {
-      if (!left.length) log("verify", "nothing to merge: no research file changed");
-      await setPending(ctx, left);
-      return undefined;
-    }
-    const entry = {
-      branch: lane.branch,
-      worktree: lane.worktree,
-      pages: cut((_p, f) => good.includes(f)),
-    };
-    await updateLedger(ctx, { pendingResearch: left, pendingMerge: entry });
-    const landed = await land(entry);
-    if (landed.outcome === "waiting") {
-      log("merge", `${lane.branch} waits for the next run`);
-      if (!gameRunning()) await node("plan", "plan.mjs");
-    }
-    return landed.tests && { entry, tests: landed.tests };
-  };
+  const { readPages } = createResearchRunner({
+    ctx,
+    repo,
+    workBranch,
+    promptPath,
+    claudeExtra,
+    RESEARCH_DIR,
+    RESEARCH_STARTS,
+    RESEARCH_MS,
+    RETRY_MS,
+    RESEARCH_TESTS_MAX,
+    HOUR,
+    within,
+    windowFor,
+    day,
+    trailers,
+    log,
+    fail,
+    failTail,
+    textOf,
+    touchedResearch,
+    undoResearch,
+    openLane,
+    prepareWorktree,
+    removeLane,
+    npmTest,
+    session,
+    gitIn,
+    land,
+    gameRunning,
+    node,
+    setPending,
+  });
 
   const finish = async (installed) => {
     await part("mend", mendBuild);
@@ -1807,6 +1511,130 @@ export async function runRefresh(deps = {}) {
       log("record", `installed=${installed}`);
     });
     await notify();
+  };
+
+  const fetchResearchPages = async () => {
+    const results = await research(ctx, { fetchOptions: fetchOptions() });
+    for (const r of results)
+      say(
+        `  url=${r.url} via=${r.via} changed=${r.changed ?? "-"}${r.error ? ` error=${r.error}` : ""}`,
+      );
+    const changed = results.filter((r) => r.changed).map((r) => ({ url: r.url, files: r.files }));
+    log(
+      "research",
+      `pages=${results.length} changed=${changed.length} errors=${results.filter((r) => r.error).length}`,
+    );
+    if (changed.length)
+      await updateLedger(ctx, (l) => ({
+        pendingResearch: mergePages(l.pendingResearch ?? [], changed),
+      }));
+  };
+
+  const runPendingResearch = async (earlier, waited) => {
+    const pages = readLedger(ctx.ledgerPath).pendingResearch ?? [];
+    if (!pages.length) {
+      log("claude", "not needed: no guide text changed");
+      return waited.suspect;
+    }
+    if (stuck) {
+      log("claude", `waits: this checkout is stuck; ${pages.length} page(s) stay pending`);
+      return waited.suspect;
+    }
+    if (waited.outcome !== "merged") {
+      log(
+        "claude",
+        `waits: ${earlier.pendingMerge?.branch} did not merge this run; ${pages.length} page(s) stay pending`,
+      );
+      return waited.suspect;
+    }
+    const claude = await part("claude", findClaudePath);
+    if (!claude) {
+      log(
+        "claude",
+        `skipped: no claude executable (where.exe claude found none); ${pages.length} page(s) stay pending`,
+      );
+      return waited.suspect;
+    }
+    const suspect = await part("claude", async () => {
+      keepResearch();
+      return readPages(claude, pages);
+    });
+    if (!readLedger(ctx.ledgerPath).pendingMerge) await part("research", restoreResearch);
+    return suspect;
+  };
+
+  const requeueMatchingSuspect = async (suspect, settled) => {
+    if (!suspect?.tests.length || !suspect.tests.every((t) => settled?.tests.includes(t))) return;
+    await part("merge", async () => {
+      const { entry } = suspect;
+      const mine = new Set(entry.pages.map((p) => p.url));
+      await updateLedger(ctx, (l) => ({
+        pendingMerge: entry,
+        pendingResearch: (l.pendingResearch ?? []).filter((p) => !mine.has(p.url)),
+      }));
+      log("merge", `${entry.branch} waits again: the same tests fail without it`);
+      if (settled.fixed) await land(entry);
+    });
+  };
+
+  const runAfterGame = async (installed, landWaiting) => {
+    if (!gameWaits || !(await part("game", () => waitForGame(deadline - HOUR - REPAIR_MS)))) return;
+    log("game", "Wow.exe closed; what waited for it runs now");
+    notes.splice(0, notes.length, ...openingNotes);
+    noteAgain();
+    await part("sync", sync);
+    const nextInstalled = installed || ((await part("build", install)) ?? false);
+    await part("merge", landWaiting);
+    await part("settle", () => settle([]));
+    if (readLedger(ctx.ledgerPath).pendingPush) await part("push", push);
+    await finish(nextInstalled);
+  };
+
+  const noteWaitingMerge = (earlier, waited, suspect) => {
+    if (
+      earlier.pendingMerge &&
+      readLedger(ctx.ledgerPath).pendingMerge?.branch === earlier.pendingMerge.branch &&
+      !suspect
+    ) {
+      notes.push(
+        `\`${earlier.pendingMerge.branch}\`, tested by an earlier run, still waits: ${waited.why}.`,
+      );
+    }
+  };
+
+  const runCheckAndInstall = async () => {
+    const check = (await part("check", () => {
+      if (!readLedger(ctx.ledgerPath).pendingMerge) restoreResearch();
+      return checkDue(ctx);
+    })) ?? { due: [], lines: [] };
+    log("check", `due=${check.due.join(",") || "none"} stale=${check.stale ?? "never"}`);
+    for (const l of check.lines) say(`  ${l}`);
+    const installDue = check.due.includes("sources") || check.due.includes("route");
+    const installed = !installDue || ((await part("build", install)) ?? false);
+    if (check.due.includes("research")) await part("research", fetchResearchPages);
+    return installed;
+  };
+
+  const runRefreshBody = async () => {
+    await part("sync", sync);
+    const installed = await runCheckAndInstall();
+    const earlier = readLedger(ctx.ledgerPath);
+    if (earlier.pendingPush && (await testedTip())) await part("push", push);
+    const landWaiting = async () => {
+      const entry = readLedger(ctx.ledgerPath).pendingMerge;
+      if (!entry) return { outcome: "merged" };
+      const landed = await land(entry);
+      return landed.tests ? { ...landed, suspect: { entry, tests: landed.tests } } : landed;
+    };
+    const waited = (await part("merge", landWaiting)) ?? { outcome: "failed" };
+    const suspect = await runPendingResearch(earlier, waited);
+    const settled = await part("settle", async () => settle(await writeOutputs()));
+    await requeueMatchingSuspect(suspect, settled);
+    if (earlier.pendingPush && !pushes && readLedger(ctx.ledgerPath).pendingPush)
+      await part("push", push);
+    noteWaitingMerge(earlier, waited, suspect);
+    await finish(installed);
+    await runAfterGame(installed, landWaiting);
   };
 
   if (existsSync(pausePath)) {
@@ -1824,108 +1652,7 @@ export async function runRefresh(deps = {}) {
     log("done", `code=${code}`);
     return { lines, code };
   }
-  await part("sync", sync);
-
-  const check = (await part("check", () => {
-    if (!readLedger(ctx.ledgerPath).pendingMerge) restoreResearch();
-    return checkDue(ctx);
-  })) ?? { due: [], lines: [] };
-  log("check", `due=${check.due.join(",") || "none"} stale=${check.stale ?? "never"}`);
-  for (const l of check.lines) say(`  ${l}`);
-
-  const installDue = check.due.includes("sources") || check.due.includes("route");
-  let installed = !installDue || ((await part("build", install)) ?? false);
-
-  if (check.due.includes("research")) {
-    await part("research", async () => {
-      const results = await research(ctx, { fetchOptions: fetchOptions() });
-      for (const r of results)
-        say(
-          `  url=${r.url} via=${r.via} changed=${r.changed ?? "-"}${r.error ? ` error=${r.error}` : ""}`,
-        );
-      const changed = results.filter((r) => r.changed).map((r) => ({ url: r.url, files: r.files }));
-      log(
-        "research",
-        `pages=${results.length} changed=${changed.length} errors=${results.filter((r) => r.error).length}`,
-      );
-      if (changed.length)
-        await updateLedger(ctx, (l) => ({
-          pendingResearch: mergePages(l.pendingResearch ?? [], changed),
-        }));
-    });
-  }
-
-  const earlier = readLedger(ctx.ledgerPath);
-  if (earlier.pendingPush && (await testedTip())) await part("push", push);
-  const landWaiting = async () => {
-    const entry = readLedger(ctx.ledgerPath).pendingMerge;
-    if (!entry) return { outcome: "merged" };
-    const landed = await land(entry);
-    return landed.tests ? { ...landed, suspect: { entry, tests: landed.tests } } : landed;
-  };
-  const waited = (await part("merge", landWaiting)) ?? { outcome: "failed" };
-  let { suspect } = waited;
-  const pages = readLedger(ctx.ledgerPath).pendingResearch ?? [];
-  const claude =
-    pages.length && waited.outcome === "merged" ? await part("claude", findClaudePath) : null;
-  if (!pages.length) log("claude", "not needed: no guide text changed");
-  else if (stuck)
-    log("claude", `waits: this checkout is stuck; ${pages.length} page(s) stay pending`);
-  else if (waited.outcome !== "merged")
-    log(
-      "claude",
-      `waits: ${earlier.pendingMerge?.branch} did not merge this run; ${pages.length} page(s) stay pending`,
-    );
-  else if (claude) {
-    suspect = await part("claude", async () => {
-      keepResearch();
-      return readPages(claude, pages);
-    });
-    if (!readLedger(ctx.ledgerPath).pendingMerge) await part("research", restoreResearch);
-  } else
-    log(
-      "claude",
-      `skipped: no claude executable (where.exe claude found none); ${pages.length} page(s) stay pending`,
-    );
-
-  const settled = await part("settle", async () => settle(await writeOutputs()));
-  if (suspect?.tests.length && suspect.tests.every((t) => settled?.tests.includes(t))) {
-    await part("merge", async () => {
-      const { entry } = suspect;
-      const mine = new Set(entry.pages.map((p) => p.url));
-      await updateLedger(ctx, (l) => ({
-        pendingMerge: entry,
-        pendingResearch: (l.pendingResearch ?? []).filter((p) => !mine.has(p.url)),
-      }));
-      log("merge", `${entry.branch} waits again: the same tests fail without it`);
-      if (settled.fixed) await land(entry);
-    });
-  }
-  if (earlier.pendingPush && !pushes && readLedger(ctx.ledgerPath).pendingPush)
-    await part("push", push);
-  if (
-    earlier.pendingMerge &&
-    readLedger(ctx.ledgerPath).pendingMerge?.branch === earlier.pendingMerge.branch &&
-    !suspect
-  ) {
-    notes.push(
-      `\`${earlier.pendingMerge.branch}\`, tested by an earlier run, still waits: ${waited.why}.`,
-    );
-  }
-
-  await finish(installed);
-
-  if (gameWaits && (await part("game", () => waitForGame(deadline - HOUR - REPAIR_MS)))) {
-    log("game", "Wow.exe closed; what waited for it runs now");
-    notes.splice(0, notes.length, ...openingNotes);
-    noteAgain();
-    await part("sync", sync);
-    if (!installed) installed = (await part("build", install)) ?? false;
-    await part("merge", landWaiting);
-    await part("settle", () => settle([]));
-    if (readLedger(ctx.ledgerPath).pendingPush) await part("push", push);
-    await finish(installed);
-  }
+  await runRefreshBody();
   log("done", `code=${code}`);
   return { lines, code };
 }

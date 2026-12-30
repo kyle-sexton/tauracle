@@ -463,6 +463,22 @@ const noRoutes =
     ? `missing ${GENERATED.filter((f) => !existsSync(f)).join(", ")} (node tools/route.mjs [--aggregate])`
     : false);
 
+function isOnFrame(p) {
+  if (p?.space !== "world" || p.zx == null) return true;
+  const w = frames.toWorld(p.uiMapId, p.zx, p.zy);
+  return Boolean(w && w.inst === p.instance && Math.hypot(w.x - p.x, w.y - p.y) <= 1);
+}
+
+function countOffFramePoints(route, off) {
+  for (const g of route.guides) {
+    for (const s of g.steps) {
+      for (const p of [s.point, ...(s.points ?? [])]) {
+        if (!isOnFrame(p)) off[p.uiMapId] = (off[p.uiMapId] ?? 0) + 1;
+      }
+    }
+  }
+}
+
 test(
   "RestedXP's own world and map pairs sit on the client frames once the compiler moves the Classic-frame map points (Mulgore, Redridge, Stormwind) onto them",
   skipIf(noRoutes),
@@ -473,14 +489,7 @@ test(
         `local ns = {}; assert(load(${JSON.stringify(readFileSync(join(addonRoot, `Tauracle_Route${faction}`, "Route.lua"), "utf8"))}))("x", ns); route = ns.GeneratedRoute`,
         ["route"],
       );
-      for (const g of route.guides)
-        for (const s of g.steps)
-          for (const p of [s.point, ...(s.points ?? [])]) {
-            if (p?.space !== "world" || p.zx == null) continue;
-            const w = frames.toWorld(p.uiMapId, p.zx, p.zy);
-            if (!(w && w.inst === p.instance && Math.hypot(w.x - p.x, w.y - p.y) <= 1))
-              off[p.uiMapId] = (off[p.uiMapId] ?? 0) + 1;
-          }
+      countOffFramePoints(route, off);
     }
     assert.deepEqual(Object.keys(off).map(Number).sort(byNumber), []);
   },

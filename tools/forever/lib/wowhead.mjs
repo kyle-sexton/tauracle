@@ -5,17 +5,23 @@ import { ParseError, parseListviews, parseMapperData } from "../../consensus.mjs
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 
+function skipQuoted(text, start, quote) {
+  for (let i = start + 1; i < text.length; i += 1) {
+    if (text[i] === "\\") i += 1;
+    else if (text[i] === quote) return i;
+  }
+  return text.length;
+}
+
 function valueEnd(text, start) {
   let depth = 0;
-  let quote = null;
   for (let i = start; i < text.length; i += 1) {
     const c = text[i];
-    if (quote) {
-      if (c === "\\") i += 1;
-      else if (c === quote) quote = null;
-    } else if (c === '"' || c === "'") quote = c;
-    else if (c === "[" || c === "{") depth += 1;
-    else if (c === "]" || c === "}") {
+    if (c === '"' || c === "'") {
+      i = skipQuoted(text, i, c);
+    } else if (c === "[" || c === "{") {
+      depth += 1;
+    } else if (c === "]" || c === "}") {
       depth -= 1;
       if (depth === 0) return i;
     }
@@ -23,26 +29,35 @@ function valueEnd(text, start) {
   throw new ParseError(`unterminated value at ${start}`);
 }
 
+function readStringToken(literal, i, quote) {
+  let j = i + 1;
+  let body = "";
+  for (; literal[j] !== quote; j += 1) {
+    if (literal[j] === "\\") {
+      body += literal[j + 1] === "'" ? "'" : literal[j] + literal[j + 1];
+      j += 1;
+    } else {
+      body += literal[j] === '"' ? '\\"' : literal[j];
+    }
+  }
+  return { text: `"${quote === '"' ? literal.slice(i + 1, j) : body}"`, next: j };
+}
+
 function toJson(literal) {
   let out = "";
   for (let i = 0; i < literal.length; i += 1) {
     const c = literal[i];
     if (c === '"' || c === "'") {
-      let j = i + 1;
-      let body = "";
-      for (; literal[j] !== c; j += 1) {
-        if (literal[j] === "\\") {
-          body += literal[j + 1] === "'" ? "'" : literal[j] + literal[j + 1];
-          j += 1;
-        } else body += literal[j] === '"' ? '\\"' : literal[j];
-      }
-      out += `"${c === '"' ? literal.slice(i + 1, j) : body}"`;
-      i = j;
+      const token = readStringToken(literal, i, c);
+      out += token.text;
+      i = token.next;
     } else if (/[A-Za-z_$]/.test(c) && /[{,]\s*$/.test(out)) {
       const name = /^[A-Za-z_$][\w$]*/.exec(literal.slice(i))[0];
       out += /^\s*:/.test(literal.slice(i + name.length)) ? `"${name}"` : name;
       i += name.length - 1;
-    } else out += c;
+    } else {
+      out += c;
+    }
   }
   return out;
 }
@@ -72,49 +87,56 @@ function callArgument(html, call) {
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const key = (name) => `(?:"${name}"|\\b${name})\\s*:\\s*`;
 
-function listviews(html) {
-  const views = {};
+function readScriptListviews(html, views) {
   const script = /<script type="application\/json" id="data\.page\.listPage\.listviews">/.exec(
     html,
   );
-  if (script) {
-    for (const v of jsonAt(html, script.index + script[0].length)) {
-      if (Array.isArray(v.data))
-        views[v.id] = {
-          rows: v.data,
-          note: v.note ?? null,
-          truncated: Boolean(v._truncated),
-          totalCount: v.totalCount ?? null,
-        };
-    }
+  if (!script) return;
+  for (const v of jsonAt(html, script.index + script[0].length)) {
+    if (Array.isArray(v.data))
+      views[v.id] = {
+        rows: v.data,
+        note: v.note ?? null,
+        truncated: Boolean(v._truncated),
+        totalCount: v.totalCount ?? null,
+      };
   }
+}
+
+function resolveListviewRows(call, html, at) {
+  if (call[at] === "[") return looseJsonAt(call, at);
+  const name = /^[A-Za-z_$][\w$]*/.exec(call.slice(at))?.[0];
+  const decl = name && new RegExp(`\\bvar ${escapeRegex(name)}\\s*=\\s*\\[`).exec(html);
+  if (decl && /^[A-Za-z_$][\w$]*\s*[,}]/.test(call.slice(at)))
+    return looseJsonAt(html, decl.index + decl[0].length - 1);
+  return null;
+}
+
+function parseListviewCall(call, html, views) {
+  const data = new RegExp(key("data")).exec(call);
+  if (!data) return;
+  const head = call.slice(0, data.index);
+  const id = new RegExp(`${key("id")}["']([^"']+)["']`).exec(head);
+  if (!id || views[id[1]]) return;
+  const rows = resolveListviewRows(call, html, data.index + data[0].length);
+  if (!rows) return;
+  const note = new RegExp(`${key("note")}"([^"]*)"`).exec(head)?.[1] ?? null;
+  const sprintf = new RegExp(`${key("note")}WH\\.sprintf\\([^,]+,\\s*(\\d+)`).exec(head);
+  const totalCount = new RegExp(`${key("totalCount")}(\\d+)`).exec(head)?.[1] ?? sprintf?.[1];
+  views[id[1]] = {
+    rows,
+    note,
+    truncated: new RegExp(`${key("_truncated")}(?:1|true)`).test(head),
+    totalCount: totalCount ? Number(totalCount) : null,
+  };
+}
+
+function listviews(html) {
+  const views = {};
+  readScriptListviews(html, views);
   for (const m of html.matchAll(/new Listview\(\{/g)) {
     const open = m.index + m[0].length - 1;
-    const call = html.slice(open, valueEnd(html, open) + 1);
-    const data = new RegExp(key("data")).exec(call);
-    if (!data) continue;
-    const head = call.slice(0, data.index);
-    const id = new RegExp(`${key("id")}["']([^"']+)["']`).exec(head);
-    if (!id || views[id[1]]) continue;
-    const at = data.index + data[0].length;
-    let rows = null;
-    if (call[at] === "[") rows = looseJsonAt(call, at);
-    else {
-      const name = /^[A-Za-z_$][\w$]*/.exec(call.slice(at))?.[0];
-      const decl = name && new RegExp(`\\bvar ${escapeRegex(name)}\\s*=\\s*\\[`).exec(html);
-      if (decl && /^[A-Za-z_$][\w$]*\s*[,}]/.test(call.slice(at)))
-        rows = looseJsonAt(html, decl.index + decl[0].length - 1);
-    }
-    if (!rows) continue;
-    const note = new RegExp(`${key("note")}"([^"]*)"`).exec(head)?.[1] ?? null;
-    const sprintf = new RegExp(`${key("note")}WH\\.sprintf\\([^,]+,\\s*(\\d+)`).exec(head);
-    const totalCount = new RegExp(`${key("totalCount")}(\\d+)`).exec(head)?.[1] ?? sprintf?.[1];
-    views[id[1]] = {
-      rows,
-      note,
-      truncated: new RegExp(`${key("_truncated")}(?:1|true)`).test(head),
-      totalCount: totalCount ? Number(totalCount) : null,
-    };
+    parseListviewCall(html.slice(open, valueEnd(html, open) + 1), html, views);
   }
   return views;
 }
@@ -187,6 +209,15 @@ const FIELDS = {
 };
 const NOT_EXTRA = new Set(["id", "name", "popularity", "envChange"]);
 
+function extraListFields(row, used) {
+  const extra = {};
+  if (row.displayName === row.name) used.add("displayName");
+  for (const [k, v] of Object.entries(row)) if (!used.has(k)) extra[k] = v;
+  if (row.envChange?.labels?.length) extra.envChangeLabels = row.envChange.labels;
+  if (row.envChange?.lines?.length) extra.envChangeLines = row.envChange.lines;
+  return extra;
+}
+
 export function listRecord(type, row) {
   const { popularity: _popularity, ...data } = row;
   const fields = { name: row.name };
@@ -198,11 +229,7 @@ export function listRecord(type, row) {
     if (value !== undefined) fields[field] = value;
   }
   if (row.envChange?.status) fields.envChange = row.envChange.status;
-  const extra = {};
-  if (row.displayName === row.name) used.add("displayName");
-  for (const [k, v] of Object.entries(row)) if (!used.has(k)) extra[k] = v;
-  if (row.envChange?.labels?.length) extra.envChangeLabels = row.envChange.labels;
-  if (row.envChange?.lines?.length) extra.envChangeLines = row.envChange.lines;
+  const extra = extraListFields(row, used);
   if (Object.keys(extra).length) fields.extra = extra;
   return { id: row.id, type, source: "wowhead-list", fields, hash: sha256(JSON.stringify(data)) };
 }
@@ -277,45 +304,59 @@ export function pageIdentity(html) {
   return m ? { type: m[1], id: Number(m[2]) } : null;
 }
 
+function parseNpcViews(views, fields, extra) {
+  if (views.drops) fields.loot = lootOf(views.drops);
+  if (views.sells) {
+    fields.sells = views.sells.map((r) => r.id);
+    extra.stock = views.sells.map((r) => {
+      const stock = r.avail ?? r.stock;
+      return {
+        itemId: r.id,
+        ...(stock !== undefined && { stock }),
+        ...(r.cost !== undefined && { cost: r.cost }),
+      };
+    });
+  }
+  for (const id of NPC_EXTRA_LOOT) if (views[id]) extra[id] = lootOf(views[id]);
+  const teaches = TEACHES.flatMap((view) =>
+    (views[view] ?? []).map((r) => ({
+      spellId: r.id,
+      ...(r.trainingcost != null && { cost: r.trainingcost }),
+      ...(r.learnedat > 0 && { skillAt: r.learnedat }),
+    })),
+  );
+  if (teaches.length) fields.teaches = teaches;
+}
+
+function parseItemViews(views, fields, extra) {
+  const sources = Object.entries(ITEM_SOURCES).flatMap(([view, kind]) =>
+    (views[view] ?? []).map((r) => withChance({ kind, id: r.id }, r)),
+  );
+  if (sources.length) fields.sources = sources;
+  const other = ITEM_OTHER_SOURCES.flatMap((view) =>
+    (views[view] ?? []).map((r) => withChance({ view, id: r.id }, r)),
+  );
+  if (other.length) extra.otherSources = other;
+}
+
+function parseObjectViews(views, fields, extra) {
+  if (views.contains) fields.contains = lootOf(views.contains);
+  for (const id of OBJECT_EXTRA_LOOT) if (views[id]) extra[id] = lootOf(views[id]);
+}
+
+const ENTITY_VIEW_PARSERS = {
+  npc: parseNpcViews,
+  object: parseObjectViews,
+  item: parseItemViews,
+};
+
 export function parseEntityPage(type, html) {
+  const parser = ENTITY_VIEW_PARSERS[type];
+  if (!parser) throw new ParseError(`no page parser for type ${type}`);
   const { rows: views, capped } = entityViews(html);
   const fields = {};
   const extra = {};
-  if (type === "npc") {
-    if (views.drops) fields.loot = lootOf(views.drops);
-    if (views.sells) {
-      fields.sells = views.sells.map((r) => r.id);
-      extra.stock = views.sells.map((r) => {
-        const stock = r.avail ?? r.stock;
-        return {
-          itemId: r.id,
-          ...(stock !== undefined && { stock }),
-          ...(r.cost !== undefined && { cost: r.cost }),
-        };
-      });
-    }
-    for (const id of NPC_EXTRA_LOOT) if (views[id]) extra[id] = lootOf(views[id]);
-    const teaches = TEACHES.flatMap((view) =>
-      (views[view] ?? []).map((r) => ({
-        spellId: r.id,
-        ...(r.trainingcost != null && { cost: r.trainingcost }),
-        ...(r.learnedat > 0 && { skillAt: r.learnedat }),
-      })),
-    );
-    if (teaches.length) fields.teaches = teaches;
-  } else if (type === "object") {
-    if (views.contains) fields.contains = lootOf(views.contains);
-    for (const id of OBJECT_EXTRA_LOOT) if (views[id]) extra[id] = lootOf(views[id]);
-  } else if (type === "item") {
-    const sources = Object.entries(ITEM_SOURCES).flatMap(([view, kind]) =>
-      (views[view] ?? []).map((r) => withChance({ kind, id: r.id }, r)),
-    );
-    if (sources.length) fields.sources = sources;
-    const other = ITEM_OTHER_SOURCES.flatMap((view) =>
-      (views[view] ?? []).map((r) => withChance({ view, id: r.id }, r)),
-    );
-    if (other.length) extra.otherSources = other;
-  } else throw new ParseError(`no page parser for type ${type}`);
+  parser(views, fields, extra);
   if (type !== "item") {
     const spawns = spawnsOf(html);
     if (spawns) fields.spawns = spawns;

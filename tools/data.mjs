@@ -244,46 +244,182 @@ const PATH_TOLERANCE = 1;
 
 const pathKey = (p) => `${p.uiMapId}:${JSON.stringify(p.points)}`;
 
-export function patrolsFrom({ waypoints = {}, areaToMap = new Map(), dangers = {}, records = [] }) {
-  const out = new Map();
-  const add = (id, path) => {
-    const list = out.get(id) ?? out.set(id, []).get(id);
-    if (!list.some((p) => pathKey(p) === pathKey(path))) list.push(path);
-  };
+function addPatrolPath(out, id, path) {
+  const list = out.get(id) ?? out.set(id, []).get(id);
+  if (!list.some((p) => pathKey(p) === pathKey(path))) list.push(path);
+}
+
+function addWaypointPatrols(out, waypoints, areaToMap) {
   for (const [id, byArea] of Object.entries(waypoints)) {
     for (const [area, paths] of Object.entries(byArea ?? {})) {
       const uiMapId = areaToMap.get(Number(area));
       if (!uiMapId) continue;
       for (const points of paths ?? [])
-        if (points?.length > 1) add(Number(id), { uiMapId, points });
+        if (points?.length > 1) addPatrolPath(out, Number(id), { uiMapId, points });
     }
   }
-  const questie = new Set([...out].flatMap(([id, list]) => list.map((p) => `${id}:${p.uiMapId}`)));
+}
+
+function indexRecordsByName(records) {
   const byName = new Map();
   for (const r of records) {
     const name = field(r, "name");
     if (typeof name === "string") (byName.get(name) ?? byName.set(name, []).get(name)).push(r);
   }
+  return byName;
+}
+
+function addDangerRowPatrols(out, uiMapId, row, byName, questie) {
+  if (!(row.path?.length > 1)) return;
+  const named = byName.get(mobName(row.name)) ?? [];
+  const there = named.filter((r) =>
+    (field(r, "spawns") ?? []).some((sp) => sp.uiMapId === uiMapId),
+  );
+  const points = row.path.map(([x, y]) => [
+    Math.round(x * 10000) / 100,
+    Math.round(y * 10000) / 100,
+  ]);
+  for (const r of there.length ? there : named)
+    if (!questie.has(`${r.id}:${uiMapId}`)) addPatrolPath(out, r.id, { uiMapId, points });
+}
+
+export function patrolsFrom({ waypoints = {}, areaToMap = new Map(), dangers = {}, records = [] }) {
+  const out = new Map();
+  addWaypointPatrols(out, waypoints, areaToMap);
+  const questie = new Set([...out].flatMap(([id, list]) => list.map((p) => `${id}:${p.uiMapId}`)));
+  const byName = indexRecordsByName(records);
   for (const byMap of Object.values(dangers)) {
     for (const [map, rows] of Object.entries(byMap ?? {})) {
       const uiMapId = Number(map);
-      for (const row of rows) {
-        if (!(row.path?.length > 1)) continue;
-        const named = byName.get(mobName(row.name)) ?? [];
-        const there = named.filter((r) =>
-          (field(r, "spawns") ?? []).some((sp) => sp.uiMapId === uiMapId),
-        );
-        const points = row.path.map(([x, y]) => [
-          Math.round(x * 10000) / 100,
-          Math.round(y * 10000) / 100,
-        ]);
-        for (const r of there.length ? there : named) {
-          if (!questie.has(`${r.id}:${uiMapId}`)) add(r.id, { uiMapId, points });
-        }
-      }
+      for (const row of rows) addDangerRowPatrols(out, uiMapId, row, byName, questie);
     }
   }
   return out;
+}
+
+function mobExclusionRule(r, name, { absent, summons, quested, patrols }) {
+  if (absent.has(r.id)) return "absent";
+  if (/^Summoned /.test(name)) return "summoned-name";
+  if (summons.has(name) || summons.has(name.replace(/ [IVX]+$/, ""))) return "summon-spell";
+  if (unwitnessed(r, quested) && !patrols.get(r.id)?.length) return "unwitnessed";
+  return null;
+}
+
+function isTrackableMobReact(react) {
+  return (
+    Array.isArray(react) &&
+    (react[0] === -1 || react[1] === -1 || (react.includes(0) && !react.includes(1)))
+  );
+}
+
+function recordMobPlacements(r, spawns, paths, pointsOn, pathsByMap) {
+  for (const s of spawns) {
+    if (typeof s.uiMapId !== "number" || typeof s.x !== "number" || typeof s.y !== "number")
+      continue;
+    pointsOn(s.uiMapId, r.id).add(`${Math.round(s.x * 10)},${Math.round(s.y * 10)}`);
+  }
+  for (const p of paths) {
+    pointsOn(p.uiMapId, r.id);
+    (pathsByMap.get(p.uiMapId) ?? pathsByMap.set(p.uiMapId, []).get(p.uiMapId)).push({
+      id: r.id,
+      points: p.points,
+    });
+  }
+}
+
+function packMapCells(uiMapId, ids, mapPoints) {
+  if (ids.length > DIGITS.length ** 2 - 1)
+    throw new Error(`map ${uiMapId} holds ${ids.length} mobs, more than two digits index`);
+  const cells = new Map();
+  for (let i = 0; i < ids.length; i++) {
+    const index = i + 1;
+    for (const xy of mapPoints.get(ids[i])) {
+      const [tx, ty] = xy.split(",").map(Number);
+      const cx = Math.floor(tx / (CELL * 10));
+      const cy = Math.floor(ty / (CELL * 10));
+      const key = cx * CELLS_PER_SIDE + cy;
+      const packed = digit2(index) + DIGITS[tx - cx * CELL * 10] + DIGITS[ty - cy * CELL * 10];
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push({ index, tx, ty, packed });
+    }
+  }
+  const out = {};
+  for (const key of [...cells.keys()].sort((a, b) => a - b)) {
+    out[key] = cells
+      .get(key)
+      .sort((a, b) => a.index - b.index || a.tx - b.tx || a.ty - b.ty)
+      .map((p) => p.packed)
+      .join("");
+  }
+  return out;
+}
+
+function packSinglePath(id, points, ids) {
+  const tenths = [];
+  for (const [x, y] of points) {
+    if (!(x >= 0 && x <= 100 && y >= 0 && y <= 100)) continue;
+    const t = [Math.round(x * 10), Math.round(y * 10)];
+    const last = tenths[tenths.length - 1];
+    if (!last || last[0] !== t[0] || last[1] !== t[1]) tenths.push(t);
+  }
+  const kept = simplify(tenths, PATH_TOLERANCE);
+  return kept.length > 1
+    ? digit2(ids.indexOf(id) + 1) + kept.map(([x, y]) => digit2(x) + digit2(y)).join("")
+    : null;
+}
+
+function packMapPaths(rawPaths, ids) {
+  const packedPaths = [];
+  for (const { id, points } of rawPaths.sort((a, b) => a.id - b.id)) {
+    const encoded = packSinglePath(id, points, ids);
+    if (encoded) packedPaths.push(encoded);
+  }
+  return packedPaths;
+}
+
+function resolveMobSpawns(r, sightings, paths, ctx, state) {
+  const walked =
+    oversighted(r, sightings) ||
+    (paths.length > 0 &&
+      Array.isArray(questiePoints(r)) &&
+      questiePoints(r).length < sightings.length);
+  if (walked) state.patrolPoints.push(r.id);
+  return walked && !ctx.alone.has(r.id)
+    ? witnessedSpawns(r, sightings, paths, ctx.yards)
+    : standingPoints(r, sightings, { grouped: ctx.grouped, alone: ctx.alone, yards: ctx.yards });
+}
+
+function processMobRecord(r, ctx, state) {
+  if (r.unresolved && MOB_FIELDS.some((f) => Object.hasOwn(r.unresolved, f))) {
+    state.skipped += 1;
+    return;
+  }
+  const react = reactOf(r);
+  if (!isTrackableMobReact(react)) return;
+  const [min, level] = mobLevels(r);
+  const name = field(r, "name") ?? "";
+  const paths = ctx.patrols.get(r.id) ?? [];
+  const sightings = field(r, "spawns") ?? [];
+  const rule = mobExclusionRule(r, name, ctx);
+  if (rule) {
+    if (sightings.length || paths.length) state.notStanding.push([r.id, rule]);
+    return;
+  }
+  const spawns = resolveMobSpawns(r, sightings, paths, ctx, state);
+  if (typeof level !== "number" || level <= 0 || (spawns.length === 0 && paths.length === 0))
+    return;
+  const cls = field(r, "extra.classification");
+  state.rows.push([
+    r.id,
+    min,
+    level,
+    CLASSIFICATIONS.has(cls) ? cls : 0,
+    reactCode(react[0]) * 4 + reactCode(react[1]),
+    familyOf(r),
+    name,
+    ...(ctx.grouped.has(r.id) ? [ctx.grouped.get(r.id)] : []),
+  ]);
+  recordMobPlacements(r, spawns, paths, state.pointsOn, state.pathsByMap);
 }
 
 export function compileMobs(
@@ -298,11 +434,6 @@ export function compileMobs(
     sizeOf = () => null,
   } = {},
 ) {
-  const yards = yardsApart(sizeOf);
-  let skipped = 0;
-  const rows = [];
-  const notStanding = [];
-  const patrolPoints = [];
   const byMap = new Map();
   const pointsOn = (uiMapId, id) => {
     if (!byMap.has(uiMapId)) byMap.set(uiMapId, new Map());
@@ -310,114 +441,25 @@ export function compileMobs(
     if (!points.has(id)) points.set(id, new Set());
     return points.get(id);
   };
-  const pathsByMap = new Map();
-  for (const r of [...records].sort((a, b) => a.id - b.id)) {
-    if (r.unresolved && MOB_FIELDS.some((f) => Object.hasOwn(r.unresolved, f))) {
-      skipped += 1;
-      continue;
-    }
-    const react = reactOf(r);
-    const [min, level] = mobLevels(r);
-    const name = field(r, "name") ?? "";
-    const rule = absent.has(r.id)
-      ? "absent"
-      : /^Summoned /.test(name)
-        ? "summoned-name"
-        : summons.has(name) || summons.has(name.replace(/ [IVX]+$/, ""))
-          ? "summon-spell"
-          : unwitnessed(r, quested) && !patrols.get(r.id)?.length
-            ? "unwitnessed"
-            : null;
-    if (
-      !Array.isArray(react) ||
-      !(react[0] === -1 || react[1] === -1 || (react.includes(0) && !react.includes(1)))
-    )
-      continue;
-    const paths = patrols.get(r.id) ?? [];
-    const sightings = field(r, "spawns") ?? [];
-    if (rule) {
-      if (sightings.length || paths.length) notStanding.push([r.id, rule]);
-      continue;
-    }
-    const walked =
-      oversighted(r, sightings) ||
-      (paths.length > 0 &&
-        Array.isArray(questiePoints(r)) &&
-        questiePoints(r).length < sightings.length);
-    if (walked) patrolPoints.push(r.id);
-    const spawns =
-      walked && !alone.has(r.id)
-        ? witnessedSpawns(r, sightings, paths, yards)
-        : standingPoints(r, sightings, { grouped, alone, yards });
-    if (typeof level !== "number" || level <= 0 || (spawns.length === 0 && paths.length === 0))
-      continue;
-    const cls = field(r, "extra.classification");
-    rows.push([
-      r.id,
-      min,
-      level,
-      CLASSIFICATIONS.has(cls) ? cls : 0,
-      reactCode(react[0]) * 4 + reactCode(react[1]),
-      familyOf(r),
-      name,
-      ...(grouped.has(r.id) ? [grouped.get(r.id)] : []),
-    ]);
-    for (const s of spawns) {
-      if (typeof s.uiMapId !== "number" || typeof s.x !== "number" || typeof s.y !== "number")
-        continue;
-      pointsOn(s.uiMapId, r.id).add(`${Math.round(s.x * 10)},${Math.round(s.y * 10)}`);
-    }
-    for (const p of paths) {
-      pointsOn(p.uiMapId, r.id);
-      (pathsByMap.get(p.uiMapId) ?? pathsByMap.set(p.uiMapId, []).get(p.uiMapId)).push({
-        id: r.id,
-        points: p.points,
-      });
-    }
-  }
+  const state = {
+    skipped: 0,
+    rows: [],
+    notStanding: [],
+    patrolPoints: [],
+    pathsByMap: new Map(),
+    pointsOn,
+  };
+  const ctx = { patrols, summons, absent, grouped, alone, quested, yards: yardsApart(sizeOf) };
+  for (const r of [...records].sort((a, b) => a.id - b.id)) processMobRecord(r, ctx, state);
   const maps = {};
   for (const uiMapId of [...byMap.keys()].sort((a, b) => a - b)) {
-    const ids = [...byMap.get(uiMapId).keys()].sort((a, b) => a - b);
-    if (ids.length > DIGITS.length ** 2 - 1)
-      throw new Error(`map ${uiMapId} holds ${ids.length} mobs, more than two digits index`);
-    const cells = new Map();
-    ids.forEach((id, i) => {
-      const index = i + 1;
-      for (const xy of byMap.get(uiMapId).get(id)) {
-        const [tx, ty] = xy.split(",").map(Number);
-        const cx = Math.floor(tx / (CELL * 10));
-        const cy = Math.floor(ty / (CELL * 10));
-        const key = cx * CELLS_PER_SIDE + cy;
-        const packed = digit2(index) + DIGITS[tx - cx * CELL * 10] + DIGITS[ty - cy * CELL * 10];
-        if (!cells.has(key)) cells.set(key, []);
-        cells.get(key).push({ index, tx, ty, packed });
-      }
-    });
-    const out = {};
-    for (const key of [...cells.keys()].sort((a, b) => a - b)) {
-      out[key] = cells
-        .get(key)
-        .sort((a, b) => a.index - b.index || a.tx - b.tx || a.ty - b.ty)
-        .map((p) => p.packed)
-        .join("");
-    }
-    const packedPaths = [];
-    for (const { id, points } of (pathsByMap.get(uiMapId) ?? []).sort((a, b) => a.id - b.id)) {
-      const tenths = [];
-      for (const [x, y] of points) {
-        if (!(x >= 0 && x <= 100 && y >= 0 && y <= 100)) continue;
-        const t = [Math.round(x * 10), Math.round(y * 10)];
-        const last = tenths[tenths.length - 1];
-        if (!last || last[0] !== t[0] || last[1] !== t[1]) tenths.push(t);
-      }
-      const kept = simplify(tenths, PATH_TOLERANCE);
-      if (kept.length > 1)
-        packedPaths.push(
-          digit2(ids.indexOf(id) + 1) + kept.map(([x, y]) => digit2(x) + digit2(y)).join(""),
-        );
-    }
-    maps[uiMapId] = { ids, cells: out, ...(packedPaths.length ? { paths: packedPaths } : {}) };
+    const mapPoints = byMap.get(uiMapId);
+    const ids = [...mapPoints.keys()].sort((a, b) => a - b);
+    const cells = packMapCells(uiMapId, ids, mapPoints);
+    const packedPaths = packMapPaths(state.pathsByMap.get(uiMapId) ?? [], ids);
+    maps[uiMapId] = { ids, cells, ...(packedPaths.length ? { paths: packedPaths } : {}) };
   }
+  const { rows, skipped, notStanding, patrolPoints } = state;
   return { rows, skipped, maps, notStanding, patrolPoints };
 }
 
@@ -619,6 +661,49 @@ async function mobOptions(
   };
 }
 
+async function compileDomainEntry(d, ctx) {
+  if (d.build) {
+    const result = await d.build({
+      storeDir: ctx.storeDir,
+      addonsDir: ctx.addonsDir,
+      zoneRows: ctx.zoneRows,
+      redrawn: ctx.redrawn,
+    });
+    if (result) return { d, ...result };
+    if (existsSync(join(ctx.outRoot, DATA_ADDON, d.file))) {
+      log(`domain ${d.name} kept its last build: no build input`);
+      return { d, kept: true };
+    }
+    log(`domain ${d.name} left out: no build input`);
+    return null;
+  }
+  if (d.optional && !existsSync(join(ctx.storeDir, `${d.type}.jsonl`))) {
+    log(`domain ${d.name} left out: no ${d.type}.jsonl in ${ctx.storeDir}`);
+    return null;
+  }
+  const records = d.read
+    ? await d.read(ctx.storeDir, { extractRoot: ctx.extractRoot, addonsDir: ctx.addonsDir })
+    : await readType(ctx.storeDir, d.type);
+  const options = d.options ? await d.options(records, ctx) : {};
+  return { d, ...d.compile(records, options) };
+}
+
+function writeCompiledDomain(dir, write, { d, rows, skipped, kept, licenses = [], ...rest }) {
+  if (!kept) write(d.file, d.render(rows, rest));
+  for (const file of licenses)
+    copyFileSync(file, join(dir, `LICENSE-${basename(dirname(file))}.txt`));
+  const bytes = statSync(join(dir, d.file)).size;
+  if (kept) return { kept, bytes };
+  return {
+    rows: rows.length,
+    skipped,
+    bytes,
+    ...(rest.disagreements ? { disagreements: rest.disagreements } : {}),
+    ...(rest.filled ? { filled: rest.filled } : {}),
+    ...(rest.notStanding ? { notStanding: rest.notStanding, patrolPoints: rest.patrolPoints } : {}),
+  };
+}
+
 export async function buildData({
   storeDir = defaultStoreDir,
   outRoot = addonRoot,
@@ -632,38 +717,22 @@ export async function buildData({
   if (!redrawn.size)
     log("no client map tables from tools/forever/db2.mjs: points on a zone's Classic map stand");
   const compiled = [];
-  let zoneRows = [];
+  const ctx = {
+    storeDir,
+    outRoot,
+    patrols,
+    addonsDir,
+    extractRoot,
+    redrawn,
+    sizeOf,
+    questRows,
+    zoneRows: [],
+  };
   for (const d of DOMAINS) {
-    if (d.build) {
-      const result = await d.build({ storeDir, addonsDir, zoneRows, redrawn });
-      if (result) compiled.push({ d, ...result });
-      else if (existsSync(join(outRoot, DATA_ADDON, d.file))) {
-        compiled.push({ d, kept: true });
-        log(`domain ${d.name} kept its last build: no build input`);
-      } else log(`domain ${d.name} left out: no build input`);
-      continue;
-    }
-    if (d.optional && !existsSync(join(storeDir, `${d.type}.jsonl`))) {
-      log(`domain ${d.name} left out: no ${d.type}.jsonl in ${storeDir}`);
-      continue;
-    }
-    const records = d.read
-      ? await d.read(storeDir, { extractRoot, addonsDir })
-      : await readType(storeDir, d.type);
-    const options = d.options
-      ? await d.options(records, {
-          storeDir,
-          addonsDir,
-          zoneRows,
-          redrawn,
-          patrols,
-          sizeOf,
-          questRows,
-        })
-      : {};
-    const result = d.compile(records, options);
-    if (d.name === "zones") zoneRows = result.rows;
-    compiled.push({ d, ...result });
+    const entry = await compileDomainEntry(d, ctx);
+    if (!entry) continue;
+    if (d.name === "zones") ctx.zoneRows = entry.rows;
+    compiled.push(entry);
   }
   const dir = join(outRoot, DATA_ADDON);
   mkdirSync(dir, { recursive: true });
@@ -673,23 +742,7 @@ export async function buildData({
   };
   const domains = {};
   write("Begin.lua", BEGIN_LUA);
-  for (const { d, rows, skipped, kept, licenses = [], ...rest } of compiled) {
-    if (!kept) write(d.file, d.render(rows, rest));
-    for (const file of licenses)
-      copyFileSync(file, join(dir, `LICENSE-${basename(dirname(file))}.txt`));
-    domains[d.name] = kept
-      ? { kept, bytes: statSync(join(dir, d.file)).size }
-      : {
-          rows: rows.length,
-          skipped,
-          bytes: statSync(join(dir, d.file)).size,
-          ...(rest.disagreements ? { disagreements: rest.disagreements } : {}),
-          ...(rest.filled ? { filled: rest.filled } : {}),
-          ...(rest.notStanding
-            ? { notStanding: rest.notStanding, patrolPoints: rest.patrolPoints }
-            : {}),
-        };
-  }
+  for (const entry of compiled) domains[entry.d.name] = writeCompiledDomain(dir, write, entry);
   write("End.lua", END_LUA);
   write(`${DATA_ADDON}.toc`, dataToc(["Begin.lua", ...compiled.map(({ d }) => d.file), "End.lua"]));
   return { domains };

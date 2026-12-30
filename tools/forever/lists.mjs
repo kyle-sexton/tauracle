@@ -92,6 +92,26 @@ async function readSlice(type, r, fetchList) {
 
 const capped = (s) => s.truncated || s.total >= CAP;
 
+function canReuseStoredLeaves(ids, stored) {
+  return (
+    !ids &&
+    Boolean(stored?.length) &&
+    stored[0][0] === 0 &&
+    stored.at(-1)[1] === null &&
+    stored.every(([lo], i) => i === 0 || lo === stored[i - 1][1])
+  );
+}
+
+function buildInitialQueue({ root, top, idCriterion, ids, stored, failed }) {
+  if (!capped(root)) return [];
+  if (idCriterion === null) {
+    failed.push({ id: null, slice: root.url, code: "NO_ID_FILTER" });
+    return [];
+  }
+  if (canReuseStoredLeaves(ids, stored)) return stored.map(([lo, hi]) => ({ lo, hi }));
+  return splitRange(top, root.rows, root.total);
+}
+
 export async function collectType(type, { fetchList, stored = null, ids = null, log = printLine }) {
   const { idCriterion } = TYPES[type];
   const via = {};
@@ -105,19 +125,7 @@ export async function collectType(type, { fetchList, stored = null, ids = null, 
   const root = await readSlice(type, top, fetchList);
   count(root);
   const expected = root.total;
-  let queue = [];
-  if (capped(root)) {
-    if (idCriterion === null) failed.push({ id: null, slice: root.url, code: "NO_ID_FILTER" });
-    else if (
-      !ids &&
-      stored?.length &&
-      stored[0][0] === 0 &&
-      stored.at(-1)[1] === null &&
-      stored.every(([lo], i) => i === 0 || lo === stored[i - 1][1])
-    )
-      queue = stored.map(([lo, hi]) => ({ lo, hi }));
-    else queue = splitRange(top, root.rows, root.total);
-  }
+  const queue = buildInitialQueue({ root, top, idCriterion, ids, stored, failed });
   const take = (s) => {
     leaves.push({ lo: s.lo, hi: s.hi, total: s.total, listed: s.rows.length });
     for (const row of s.rows) if (!rows.has(row.id)) rows.set(row.id, row);
@@ -177,6 +185,44 @@ export function listFetcher(opts, { max = Number.POSITIVE_INFINITY, dryRun = fal
   return Object.assign(fetchList, { spent });
 }
 
+function persistListResult({
+  type,
+  result,
+  text,
+  hash,
+  outPath,
+  manifestPath,
+  statePath,
+  manifest,
+  state,
+  ids,
+  now,
+}) {
+  writeAtomic(join(outPath, `${type}.jsonl`), text);
+  manifest.types[type] = {
+    expected: result.expected,
+    collected: result.rows.size,
+    missing: [],
+    missingCount: result.gap,
+    failed: result.failed,
+    hash,
+    slices: result.leaves.length,
+    sumOfSlices: result.sumOfSlices,
+    surplus: result.surplus,
+    ...(ids && { ids: `${ids.lo}-${ids.hi - 1}` }),
+  };
+  manifest.ranAt = now().toISOString();
+  writeAtomic(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  if (!ids && !result.failed.length) {
+    state.types[type] = {
+      leaves: result.leaves.map((l) => [l.lo, l.hi]),
+      expected: result.expected,
+      at: now().toISOString(),
+    };
+    writeAtomic(statePath, `${JSON.stringify(state, null, 2)}\n`);
+  }
+}
+
 export async function runLists({
   types,
   fetchList,
@@ -216,30 +262,20 @@ export async function runLists({
     log(
       `done ${type} expected=${result.expected} collected=${result.rows.size} slices=${result.leaves.length} sumOfSlices=${result.sumOfSlices} gap=${result.gap} surplus=${result.surplus} failed=${result.failed.length} credits=${fetchList.spent?.firecrawl ?? 0}`,
     );
-    if (dryRun) continue;
-    writeAtomic(join(outPath, `${type}.jsonl`), text);
-    manifest.types[type] = {
-      expected: result.expected,
-      collected: result.rows.size,
-      missing: [],
-      missingCount: result.gap,
-      failed: result.failed,
-      hash,
-      slices: result.leaves.length,
-      sumOfSlices: result.sumOfSlices,
-      surplus: result.surplus,
-      ...(ids && { ids: `${ids.lo}-${ids.hi - 1}` }),
-    };
-    manifest.ranAt = now().toISOString();
-    writeAtomic(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-    if (!ids && !result.failed.length) {
-      state.types[type] = {
-        leaves: result.leaves.map((l) => [l.lo, l.hi]),
-        expected: result.expected,
-        at: now().toISOString(),
-      };
-      writeAtomic(statePath, `${JSON.stringify(state, null, 2)}\n`);
-    }
+    if (!dryRun)
+      persistListResult({
+        type,
+        result,
+        text,
+        hash,
+        outPath,
+        manifestPath,
+        statePath,
+        manifest,
+        state,
+        ids,
+        now,
+      });
   }
   return { stopped, types: results };
 }

@@ -75,6 +75,219 @@ function checkMode({ prev, build, full = false, now, fullDays = FULL_DAYS }) {
   return now.getTime() - Date.parse(prev.fullAt) > fullDays * DAY_MS ? "full" : "gated";
 }
 
+function resolveTooltipInput({ type, inputs, ids, outRoot, idsArg }) {
+  if (inputs?.[type]) return inputs[type];
+  if (ids?.[type]) return { ids: [...new Set(ids[type])].sort((a, b) => a - b), from: "ids" };
+  return inputIds({ type, outRoot, idsArg });
+}
+
+function initTypeState({ state, type, idsArg, build, full, now }) {
+  const prev = state.types[type];
+  const last = idsArg ? (prev?.range?.ids === idsArg ? prev.range : null) : prev;
+  const resumeMark =
+    last && !last.complete && last.watermark != null ? last.watermark : Number.NEGATIVE_INFINITY;
+  const mode = checkMode({ prev, build, full, now: now() });
+  const pass = {
+    startedAt: resumeMark > Number.NEGATIVE_INFINITY ? last.startedAt : now().toISOString(),
+    watermark: resumeMark > Number.NEGATIVE_INFINITY ? resumeMark : null,
+    complete: false,
+  };
+  const st = {
+    ...prev,
+    hashes: prev?.hashes ?? {},
+    lists: prev?.lists ?? {},
+    range: idsArg ? { ids: idsArg, ...pass } : undefined,
+  };
+  const progress = idsArg ? st.range : Object.assign(st, pass);
+  state.types[type] = st;
+  return { st, progress, mode, resumeMark };
+}
+
+function tryReuseTooltip(ctx, id, unchanged) {
+  if (!unchanged) return false;
+  ctx.tally.skippedUnchanged += 1;
+  const kept = ctx.prior.get(id);
+  if (!kept || kept.hash !== ctx.st.hashes[id]) return false;
+  ctx.via.reused = (ctx.via.reused ?? 0) + 1;
+  ctx.records.set(id, kept);
+  return true;
+}
+
+async function fetchTooltipPage(ctx, id, age) {
+  try {
+    return await ctx.fetch(tooltipUrl(ctx.type, id), { ...ctx.opts, maxAgeDays: age });
+  } catch (error) {
+    if (!error.code) throw error;
+    ctx.failed.set(id, failureCode(error));
+    return null;
+  }
+}
+
+function parseAndStoreTooltip(ctx, id, page, key) {
+  try {
+    ctx.records.set(
+      id,
+      toRecord(ctx.type, id, rawBody(page.text), page.hash, { areas: ctx.areas }),
+    );
+  } catch (error) {
+    if (!(error instanceof ParseError)) throw error;
+    ctx.log(`parse failed type=${ctx.type} id=${id} reason="${error.message}"`);
+    ctx.failed.set(id, "PARSE");
+    return;
+  }
+  if (ctx.st.hashes[id] !== page.hash) ctx.changed += 1;
+  ctx.st.hashes[id] = page.hash;
+  if (key) ctx.st.lists[id] = key;
+  else delete ctx.st.lists[id];
+}
+
+async function processTooltipId(ctx, id) {
+  const known = ctx.st.hashes[id] !== undefined;
+  const key = ctx.listKey(id);
+  const unchanged = known && ctx.mode === "gated" && (ctx.st.lists[id] ?? null) === key;
+  if (tryReuseTooltip(ctx, id, unchanged)) return;
+  if (!unchanged) {
+    ctx.tally[known ? "checked" : "new"] += 1;
+    ctx.touched.push(id);
+  }
+  const recheck = ctx.recheckAll || (known && ctx.mode === "gated");
+  const age =
+    unchanged || id <= ctx.resumeMark ? Number.POSITIVE_INFINITY : recheck ? -1 : ctx.maxAgeDays;
+  const page = await fetchTooltipPage(ctx, id, age);
+  if (!page) return;
+  ctx.via[page.via] = (ctx.via[page.via] ?? 0) + 1;
+  parseAndStoreTooltip(ctx, id, page, key);
+}
+
+async function runTooltipWorkers(ctx) {
+  let next = 0;
+  let mark = 0;
+  const finished = new Set();
+  const advanceWatermark = (id) => {
+    finished.add(id);
+    while (mark < ctx.list.length && finished.has(ctx.list[mark])) mark += 1;
+    if (mark) ctx.progress.watermark = ctx.list[mark - 1];
+  };
+  const worker = async () => {
+    while (next < ctx.list.length) {
+      const id = ctx.list[next++];
+      await processTooltipId(ctx, id);
+      advanceWatermark(id);
+      ctx.handled += 1;
+      if (ctx.handled % STATE_EVERY === 0 && ctx.clock() - ctx.savedAt() >= STATE_MIN_MS)
+        ctx.saveState();
+      if (ctx.handled % PROGRESS_EVERY === 0)
+        ctx.log(
+          `progress ${ctx.type} done=${ctx.handled}/${ctx.list.length} via=${viaLine(ctx.via)} failed=${ctx.failed.size}`,
+        );
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(ctx.concurrency, ctx.list.length) }, worker));
+}
+
+function finalizeTooltipType(ctx) {
+  const { type, input, list, asked, records, failed, via, progress, st, mode, tally, touched } =
+    ctx;
+  progress.complete = list.length === input.ids.length;
+  if (progress.complete && !ctx.idsArg && mode === "full")
+    Object.assign(st, { fullAt: ctx.now().toISOString(), build: ctx.build });
+  ctx.saveState();
+  const { text, hash } = jsonlText(records.values());
+  writeAtomic(join(ctx.outDir, `${type}.jsonl`), text);
+  const ran = { collected: list.filter((id) => records.has(id)).length, failed: failed.size };
+  const recorded = ctx.idsArg ? ctx.manifest.types[type] : undefined;
+  for (const { id, code } of recorded?.failed ?? []) if (!asked.has(id)) failed.set(id, code);
+  const failedIds = [...failed.keys()].sort((a, b) => a - b);
+  const whole = ctx.idsArg ? inputIds({ type, outRoot: ctx.outRoot }) : input;
+  const named = new Set([...(whole ?? input).ids, ...records.keys(), ...failedIds]).size;
+  ctx.manifest.types[type] = {
+    expected: whole ? named : Math.max(named, recorded?.expected ?? 0),
+    collected: records.size,
+    ...missingOf(failedIds),
+    failed: failedIds.map((id) => ({ id, code: failed.get(id) })),
+    hash,
+    from: whole?.from ?? recorded?.from ?? input.from,
+    complete: ctx.idsArg ? (recorded?.complete ?? false) : st.complete,
+  };
+  if (!progress.complete)
+    ctx.log(
+      `stopped type=${type} reason="--max ${ctx.max}" pending=${input.ids.length - list.length}`,
+    );
+  const deltaRequests = ctx.requests() - ctx.before;
+  ctx.log(
+    `done ${type} expected=${input.ids.length} collected=${ran.collected} failed=${ran.failed} via=${viaLine(via)} requests=${deltaRequests} changed=${ctx.changed} ms=${ctx.clock() - ctx.started} mode=${mode} skipped-unchanged=${tally.skippedUnchanged} checked=${tally.checked} new=${tally.new}`,
+  );
+  return {
+    requests: deltaRequests,
+    mode,
+    ...tally,
+    touched: touched.sort((a, b) => a - b),
+    hashes: new Map([...records].map(([id, r]) => [id, r.hash])),
+  };
+}
+
+async function runTooltipType(type, runCtx) {
+  const input = resolveTooltipInput({
+    type,
+    inputs: runCtx.inputs,
+    ids: runCtx.ids,
+    outRoot: runCtx.outRoot,
+    idsArg: runCtx.idsArg,
+  });
+  if (!input) {
+    runCtx.log(
+      `skipped type=${type} reason="no id list: no wowhead-list or db2 jsonl and no --ids"`,
+    );
+    return null;
+  }
+  if (runCtx.dryRun) {
+    runCtx.log(`plan type=${type} ids=${input.ids.length} from=${input.from}`);
+    return null;
+  }
+  const { st, progress, mode, resumeMark } = initTypeState({
+    state: runCtx.state,
+    type,
+    idsArg: runCtx.idsArg,
+    build: runCtx.build,
+    full: runCtx.full,
+    now: runCtx.now,
+  });
+  const listHashes = input.listHashes ?? new Map();
+  const prior =
+    mode === "gated" || runCtx.idsArg ? readJsonl(join(runCtx.outDir, `${type}.jsonl`)) : new Map();
+  const list = runCtx.max
+    ? input.ids
+        .filter((id) => id <= resumeMark)
+        .concat(input.ids.filter((id) => id > resumeMark).slice(0, runCtx.max))
+    : input.ids;
+  const asked = new Set(list);
+  const ctx = {
+    ...runCtx,
+    type,
+    input,
+    st,
+    progress,
+    mode,
+    resumeMark,
+    list,
+    asked,
+    prior,
+    listKey: (id) => listHashes.get(id)?.slice(0, 16) ?? null,
+    recheckAll: mode === "full" && Boolean(runCtx.build),
+    tally: { skippedUnchanged: 0, checked: 0, new: 0 },
+    touched: [],
+    records: new Map(runCtx.idsArg ? [...prior].filter(([id]) => !asked.has(id)) : []),
+    failed: new Map(),
+    via: {},
+    changed: 0,
+    handled: 0,
+    started: runCtx.clock(),
+    before: runCtx.requests(),
+  };
+  await runTooltipWorkers(ctx);
+  return finalizeTooltipType(ctx);
+}
+
 export async function runTooltips({
   types = TYPES,
   inputs,
@@ -97,9 +310,9 @@ export async function runTooltips({
   const outDir = join(outRoot, SOURCE);
   const manifestPath = join(outDir, "manifest.json");
   const now = web.now ?? (() => new Date(clock()));
-  let requests = 0;
+  let reqCount = 0;
   const counted = async (url, init) => {
-    requests += 1;
+    reqCount += 1;
     return web.plain(url, init);
   };
   const plain = withBackoff(counted, {
@@ -119,164 +332,39 @@ export async function runTooltips({
     build: readJson(join(outRoot, "db2", "manifest.json"), {}).build ?? null,
     ranAt: now().toISOString(),
   };
-  let savedAt = clock();
+  let savedAtMs = clock();
   const saveState = () => {
     writeAtomic(statePath, `${JSON.stringify(state)}\n`);
-    savedAt = clock();
+    savedAtMs = clock();
+  };
+  const runCtx = {
+    inputs,
+    ids,
+    idsArg,
+    outRoot,
+    outDir,
+    state,
+    manifest,
+    opts,
+    areas,
+    build,
+    full,
+    maxAgeDays,
+    max,
+    dryRun,
+    clock,
+    now,
+    log,
+    fetch,
+    concurrency,
+    saveState,
+    savedAt: () => savedAtMs,
+    requests: () => reqCount,
   };
   const counts = {};
-
   for (const type of types) {
-    const input =
-      inputs?.[type] ??
-      (ids?.[type]
-        ? { ids: [...new Set(ids[type])].sort((a, b) => a - b), from: "ids" }
-        : inputIds({ type, outRoot, idsArg }));
-    if (!input) {
-      log(`skipped type=${type} reason="no id list: no wowhead-list or db2 jsonl and no --ids"`);
-      continue;
-    }
-    if (dryRun) {
-      log(`plan type=${type} ids=${input.ids.length} from=${input.from}`);
-      continue;
-    }
-    const started = clock();
-    const before = requests;
-    const prev = state.types[type];
-    const last = idsArg ? (prev?.range?.ids === idsArg ? prev.range : null) : prev;
-    const resumeMark =
-      last && !last.complete && last.watermark != null ? last.watermark : Number.NEGATIVE_INFINITY;
-    const mode = checkMode({ prev, build, full, now: now() });
-    const pass = {
-      startedAt: resumeMark > Number.NEGATIVE_INFINITY ? last.startedAt : now().toISOString(),
-      watermark: resumeMark > Number.NEGATIVE_INFINITY ? resumeMark : null,
-      complete: false,
-    };
-    const st = {
-      ...prev,
-      hashes: prev?.hashes ?? {},
-      lists: prev?.lists ?? {},
-      range: idsArg ? { ids: idsArg, ...pass } : undefined,
-    };
-    const progress = idsArg ? st.range : Object.assign(st, pass);
-    state.types[type] = st;
-    const listHashes = input.listHashes ?? new Map();
-    const listKey = (id) => listHashes.get(id)?.slice(0, 16) ?? null;
-    const prior = mode === "gated" || idsArg ? readJsonl(join(outDir, `${type}.jsonl`)) : new Map();
-    const tally = { skippedUnchanged: 0, checked: 0, new: 0 };
-    const touched = [];
-    const recheckAll = mode === "full" && Boolean(build);
-    const list = max
-      ? input.ids
-          .filter((id) => id <= resumeMark)
-          .concat(input.ids.filter((id) => id > resumeMark).slice(0, max))
-      : input.ids;
-    const asked = new Set(list);
-    const records = new Map(idsArg ? [...prior].filter(([id]) => !asked.has(id)) : []);
-    const failed = new Map();
-    const via = {};
-    let changed = 0;
-    let handled = 0;
-    const finished = new Set();
-    let mark = 0;
-
-    const one = async (id) => {
-      const url = tooltipUrl(type, id);
-      const known = st.hashes[id] !== undefined;
-      const unchanged = known && mode === "gated" && (st.lists[id] ?? null) === listKey(id);
-      if (unchanged) {
-        tally.skippedUnchanged += 1;
-        const kept = prior.get(id);
-        if (kept && kept.hash === st.hashes[id]) {
-          via.reused = (via.reused ?? 0) + 1;
-          records.set(id, kept);
-          return;
-        }
-      } else {
-        tally[known ? "checked" : "new"] += 1;
-        touched.push(id);
-      }
-      const recheck = recheckAll || (known && mode === "gated");
-      const age =
-        unchanged || id <= resumeMark ? Number.POSITIVE_INFINITY : recheck ? -1 : maxAgeDays;
-      let page;
-      try {
-        page = await fetch(url, { ...opts, maxAgeDays: age });
-      } catch (error) {
-        if (!error.code) throw error;
-        failed.set(id, failureCode(error));
-        return;
-      }
-      via[page.via] = (via[page.via] ?? 0) + 1;
-      try {
-        records.set(id, toRecord(type, id, rawBody(page.text), page.hash, { areas }));
-      } catch (error) {
-        if (!(error instanceof ParseError)) throw error;
-        log(`parse failed type=${type} id=${id} reason="${error.message}"`);
-        failed.set(id, "PARSE");
-        return;
-      }
-      if (st.hashes[id] !== page.hash) changed += 1;
-      st.hashes[id] = page.hash;
-      const key = listKey(id);
-      if (key) st.lists[id] = key;
-      else delete st.lists[id];
-    };
-
-    let next = 0;
-    const worker = async () => {
-      while (next < list.length) {
-        const id = list[next++];
-        await one(id);
-        finished.add(id);
-        while (mark < list.length && finished.has(list[mark])) mark += 1;
-        if (mark) progress.watermark = list[mark - 1];
-        handled += 1;
-        if (handled % STATE_EVERY === 0 && clock() - savedAt >= STATE_MIN_MS) saveState();
-        if (handled % PROGRESS_EVERY === 0)
-          log(
-            `progress ${type} done=${handled}/${list.length} via=${viaLine(via)} failed=${failed.size}`,
-          );
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, worker));
-    progress.complete = list.length === input.ids.length;
-    if (progress.complete && !idsArg && mode === "full")
-      Object.assign(st, { fullAt: now().toISOString(), build });
-    saveState();
-
-    const { text, hash } = jsonlText(records.values());
-    writeAtomic(join(outDir, `${type}.jsonl`), text);
-    const ran = {
-      collected: list.filter((id) => records.has(id)).length,
-      failed: failed.size,
-    };
-    const recorded = idsArg ? manifest.types[type] : undefined;
-    for (const { id, code } of recorded?.failed ?? []) if (!asked.has(id)) failed.set(id, code);
-    const failedIds = [...failed.keys()].sort((a, b) => a - b);
-    const whole = idsArg ? inputIds({ type, outRoot }) : input;
-    const named = new Set([...(whole ?? input).ids, ...records.keys(), ...failedIds]).size;
-    manifest.types[type] = {
-      expected: whole ? named : Math.max(named, recorded?.expected ?? 0),
-      collected: records.size,
-      ...missingOf(failedIds),
-      failed: failedIds.map((id) => ({ id, code: failed.get(id) })),
-      hash,
-      from: whole?.from ?? recorded?.from ?? input.from,
-      complete: idsArg ? (recorded?.complete ?? false) : st.complete,
-    };
-    if (!progress.complete)
-      log(`stopped type=${type} reason="--max ${max}" pending=${input.ids.length - list.length}`);
-    counts[type] = {
-      requests: requests - before,
-      mode,
-      ...tally,
-      touched: touched.sort((a, b) => a - b),
-      hashes: new Map([...records].map(([id, r]) => [id, r.hash])),
-    };
-    log(
-      `done ${type} expected=${input.ids.length} collected=${ran.collected} failed=${ran.failed} via=${viaLine(via)} requests=${requests - before} changed=${changed} ms=${clock() - started} mode=${mode} skipped-unchanged=${tally.skippedUnchanged} checked=${tally.checked} new=${tally.new}`,
-    );
+    const result = await runTooltipType(type, runCtx);
+    if (result) counts[type] = result;
   }
   if (!dryRun) writeAtomic(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   return Object.defineProperty(manifest, "counts", { value: counts, enumerable: false });

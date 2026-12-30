@@ -121,36 +121,42 @@ export function loadUiMapFrames(where) {
 
 const pointKey = (p) => `${p.uiMapId}:${p.x}:${p.y}`;
 
-export function zonePositions(candidates, maps, { pointsOf, withPoints, identity = () => "" }) {
-  const isZone = (p) => !maps.wide(p.uiMapId);
+function collectZonePoints(candidates, isZone, pointsOf, identity) {
   const zoneBy = new Map();
   for (const value of Object.values(candidates)) {
     const id = identity(value);
     if (id === null) continue;
     const list = zoneBy.get(id) ?? new Map();
-    for (const p of (pointsOf(value) ?? []).filter(isZone))
+    for (const p of (pointsOf(value) ?? []).filter(isZone)) {
       if (!list.has(pointKey(p))) list.set(pointKey(p), p);
+    }
     zoneBy.set(id, list);
   }
+  return zoneBy;
+}
+
+function pickZoneValue({ source, value, isZone, pointsOf, withPoints, identity, zoneBy }) {
+  const points = pointsOf(value) ?? [];
+  const own = points.filter(isZone);
+  if (own.length === points.length) return { value, status: "own" };
+  if (own.length) return { value: withPoints(value, own), status: "own" };
+  const id = identity(value);
+  const shared = id === null ? [] : [...zoneBy.get(id).values()];
+  if (shared.length) return { value: withPoints(value, shared), status: "borrowed", source };
+  return { value, status: "wideOnly", source };
+}
+
+export function zonePositions(candidates, maps, { pointsOf, withPoints, identity = () => "" }) {
+  const isZone = (p) => !maps.wide(p.uiMapId);
+  const zoneBy = collectZonePoints(candidates, isZone, pointsOf, identity);
   const out = {};
   const wideOnly = new Set();
   const borrowed = new Set();
   for (const [source, value] of Object.entries(candidates)) {
-    const points = pointsOf(value) ?? [];
-    const own = points.filter(isZone);
-    if (own.length === points.length) out[source] = value;
-    else if (own.length) out[source] = withPoints(value, own);
-    else {
-      const id = identity(value);
-      const shared = id === null ? [] : [...zoneBy.get(id).values()];
-      if (shared.length) {
-        out[source] = withPoints(value, shared);
-        borrowed.add(source);
-      } else {
-        out[source] = value;
-        wideOnly.add(source);
-      }
-    }
+    const picked = pickZoneValue({ source, value, isZone, pointsOf, withPoints, identity, zoneBy });
+    out[source] = picked.value;
+    if (picked.status === "borrowed") borrowed.add(source);
+    else if (picked.status === "wideOnly") wideOnly.add(source);
   }
   return { candidates: out, wideOnly, borrowed };
 }

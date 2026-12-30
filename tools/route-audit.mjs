@@ -106,18 +106,20 @@ const framesLua = (frames) =>
     ),
   );
 
+function addQuestieNpc(npcs, n) {
+  const had = npcs.get(n.id) ?? npcs.set(n.id, []).get(n.id);
+  had.push(...(n.points ?? []));
+  for (const line of n.paths ?? [])
+    had.push(...(line.points ?? []).map(([x, y]) => ({ uiMapId: line.uiMapId, x, y })));
+}
+
 export function questieIndex(dir) {
   const npcs = new Map();
   const quests = new Map();
   if (!existsSync(dir)) return { npcs, quests };
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".json"))) {
     const data = JSON.parse(readFileSync(join(dir, f), "utf8"));
-    for (const n of data.npcs ?? []) {
-      const had = npcs.get(n.id) ?? npcs.set(n.id, []).get(n.id);
-      had.push(...(n.points ?? []));
-      for (const line of n.paths ?? [])
-        had.push(...(line.points ?? []).map(([x, y]) => ({ uiMapId: line.uiMapId, x, y })));
-    }
+    for (const n of data.npcs ?? []) addQuestieNpc(npcs, n);
     for (const q of data.quests ?? []) if (!quests.has(q.id)) quests.set(q.id, q);
   }
   return { npcs, quests };
@@ -125,27 +127,38 @@ export function questieIndex(dir) {
 
 const yards = (a, b) => (a && b && a.inst === b.inst ? Math.hypot(a.x - b.x, a.y - b.y) : null);
 
+function objectiveIndexFor(objs, finding) {
+  const index = finding.onlyObjective ?? finding.objective;
+  if (!finding.objectiveKind) return index;
+  const same = objs.findIndex(
+    (o) => o.kind === finding.objectiveKind && (o.id ?? null) === (finding.objectiveId ?? null),
+  );
+  return same >= 0 ? same + 1 : index;
+}
+
+function objectivePointsForFinding(q, finding) {
+  const index = finding.onlyObjective ?? finding.objective;
+  const objs = q?.objectives ?? [];
+  const at = objectiveIndexFor(objs, finding);
+  const main = objs.flatMap((o, i) => (!at || at === i + 1 ? (o.points ?? []) : []));
+  const extra = (q?.extraObjectives ?? []).flatMap((o) =>
+    !index || o.index === index ? (o.points ?? []) : [],
+  );
+  return [...main, ...extra];
+}
+
+function findingPoints(finding, questie) {
+  if (finding.kind.startsWith("giver-off"))
+    return (finding.npcIds ?? []).flatMap((id) => questie.npcs.get(id) ?? []);
+  if (finding.kind.startsWith("objective-off"))
+    return objectivePointsForFinding(questie.quests.get(finding.questId), finding);
+  return [];
+}
+
 export function majority(finding, questie, frames, limit) {
-  const pts = [];
-  if (finding.kind.startsWith("giver-off")) {
-    for (const id of finding.npcIds ?? []) pts.push(...(questie.npcs.get(id) ?? []));
-  } else if (finding.kind.startsWith("objective-off")) {
-    const q = questie.quests.get(finding.questId);
-    const index = finding.onlyObjective ?? finding.objective;
-    const same = finding.objectiveKind
-      ? (q?.objectives ?? []).findIndex(
-          (o) =>
-            o.kind === finding.objectiveKind && (o.id ?? null) === (finding.objectiveId ?? null),
-        )
-      : -1;
-    const at = same >= 0 ? same + 1 : index;
-    (q?.objectives ?? []).forEach((o, i) => {
-      if (!at || at === i + 1) pts.push(...(o.points ?? []));
-    });
-    for (const o of q?.extraObjectives ?? [])
-      if (!index || o.index === index) pts.push(...(o.points ?? []));
-  }
-  const worlds = pts.map((p) => frames.toWorld(p.uiMapId, p.x, p.y)).filter(Boolean);
+  const worlds = findingPoints(finding, questie)
+    .map((p) => frames.toWorld(p.uiMapId, p.x, p.y))
+    .filter(Boolean);
   const near = (w) => worlds.some((p) => (yards(p, w) ?? Number.POSITIVE_INFINITY) <= limit);
   const withGuide = near(finding.nearWorld);
   const withData = near(finding.dataWorld);
@@ -232,6 +245,40 @@ async function load(lua, file, chunk, args) {
   await lua.doString(`assert(load(__src, ${JSON.stringify(`@${chunk}`)}))(${args}); __src = nil`);
 }
 
+function assertAuditFiles(addons, faction, aggregate, routes) {
+  if (routes) return;
+  const dataAddon = join(addons, "Tauracle_Data");
+  const routeDir = join(addons, `Tauracle_Route${faction}`);
+  const need = [
+    join(routeDir, "Route.lua"),
+    ...(aggregate ? [join(routeDir, "Aggregate.lua")] : []),
+    join(dataAddon, "Quests.lua"),
+    join(addons, "Tauracle", "Generated", "Plan.lua"),
+  ];
+  for (const f of need)
+    if (!existsSync(f))
+      throw new Error(
+        `missing ${f} (node tools/route.mjs [--aggregate], tools/data.mjs, tools/plan.mjs)`,
+      );
+}
+
+async function loadAuditRoutes(lua, routeDir, faction, { routes, aggregate }) {
+  await lua.doString("__routes = {}; __scratch = {}; __arrows = {}");
+  const routeFiles = routes || aggregate ? ["Route.lua", "Aggregate.lua"] : ["Route.lua"];
+  for (const f of routeFiles)
+    if (existsSync(join(routeDir, f)))
+      await load(lua, join(routeDir, f), `Tauracle_Route${faction}/${f}`, '"x", __scratch');
+  const aggregateGuidesLua = `__scratch.GeneratedAggregate.factions[${JSON.stringify(faction)}]`;
+  await lua.doString(
+    `__arrows = { route = __scratch.GeneratedRoute and __scratch.GeneratedRoute.guides, aggregate = __scratch.GeneratedAggregate and ${aggregateGuidesLua} }`,
+  );
+  const shipped = [
+    '{ source = "route", guides = __scratch.GeneratedRoute.guides }',
+    ...(aggregate ? [`{ source = "aggregate", guides = ${aggregateGuidesLua} }`] : []),
+  ];
+  await lua.doString(`__routes = ${routes || `{ ${shipped.join(", ")} }`}`);
+}
+
 export async function auditFaction(
   faction,
   {
@@ -248,20 +295,9 @@ export async function auditFaction(
     throw new Error(
       "missing the client map frames: data/forever/out/db2/manifest.json and its UiMap and UiMapAssignment CSVs in the raw web cache (node tools/forever/db2.mjs)",
     );
+  assertAuditFiles(addons, faction, aggregate, routes);
   const dataAddon = join(addons, "Tauracle_Data");
   const routeDir = join(addons, `Tauracle_Route${faction}`);
-  const need = [
-    join(routeDir, "Route.lua"),
-    ...(aggregate ? [join(routeDir, "Aggregate.lua")] : []),
-    join(dataAddon, "Quests.lua"),
-    join(addons, "Tauracle", "Generated", "Plan.lua"),
-  ];
-  if (!routes)
-    for (const f of need)
-      if (!existsSync(f))
-        throw new Error(
-          `missing ${f} (node tools/route.mjs [--aggregate], tools/data.mjs, tools/plan.mjs)`,
-        );
   const lua = await createEngine();
   try {
     await lua.doString("__addon_ns = {}");
@@ -269,33 +305,15 @@ export async function auditFaction(
       await load(lua, join(dataAddon, f), `Tauracle_Data/${f}`, '"Tauracle_Data", {}');
     for (const f of ADDON_FILES)
       await load(lua, join(addons, "Tauracle", f), `Tauracle/${f}`, '"Tauracle", __addon_ns');
-    await lua.doString("__routes = {}; __scratch = {}; __arrows = {}");
-    for (const f of routes || aggregate ? ["Route.lua", "Aggregate.lua"] : ["Route.lua"])
-      if (existsSync(join(routeDir, f)))
-        await load(lua, join(routeDir, f), `Tauracle_Route${faction}/${f}`, '"x", __scratch');
-    const aggregateGuidesLua = `__scratch.GeneratedAggregate.factions[${JSON.stringify(faction)}]`;
+    await loadAuditRoutes(lua, routeDir, faction, { routes, aggregate });
+    const raceTokens = RACES.filter(([, , f]) => f === faction).map(([, , , token]) => token);
     await lua.doString(
-      `__arrows = { route = __scratch.GeneratedRoute and __scratch.GeneratedRoute.guides, aggregate = __scratch.GeneratedAggregate and ${aggregateGuidesLua} }`,
-    );
-    const shipped = [
-      '{ source = "route", guides = __scratch.GeneratedRoute.guides }',
-      ...(aggregate ? [`{ source = "aggregate", guides = ${aggregateGuidesLua} }`] : []),
-    ];
-    await lua.doString(`__routes = ${routes || `{ ${shipped.join(", ")} }`}`);
-    await lua.doString(
-      `__frames = ${framesLua(frames)}; __faction = ${JSON.stringify(faction)}; __races = ${toLua(RACES.filter(([, , f]) => f === faction).map(([, , , token]) => token))}`,
+      `__frames = ${framesLua(frames)}; __faction = ${JSON.stringify(faction)}; __races = ${toLua(raceTokens)}`,
     );
     await lua.doString(
       `__limits = { npc = ${NPC_YARDS}, objective = ${OBJECTIVE_YARDS}, crossing = ${CROSSING_YARDS} }`,
     );
-    await lua.doString(
-      `__fixture = ${
-        fixture
-          ? `function(ns) ${fixture}
-end`
-          : "nil"
-      }`,
-    );
+    await lua.doString(`__fixture = ${fixture ? `function(ns) ${fixture}\nend` : "nil"}`);
     lua.global.set("__factionRaces", factionRaces(faction));
     lua.global.set("__knownRaces", factionRaces("Alliance") + factionRaces("Horde"));
     lua.global.set("__threat", threat);
@@ -313,35 +331,38 @@ end`
   }
 }
 
+function questChoiceKind(f, letter) {
+  if (f.seasonal) return "quest-event";
+  if (f.absent) return "quest-unwitnessed";
+  if (["A", "H"].includes(f.faction) && f.faction !== letter) return "quest-faction-store";
+  return null;
+}
+
+function collectGuideChoices(guide, gi, letter, facts) {
+  const out = [];
+  for (let si = 0; si < guide.steps.length; si++) {
+    for (const e of guide.steps[si].elements) {
+      if (e.kind !== "accept" || !e.questId) continue;
+      const f = facts.quests.get(e.questId) ?? {};
+      const kind = questChoiceKind(f, letter);
+      if (kind)
+        out.push({
+          kind,
+          guide: guide.name ?? guide.variant,
+          gi: gi + 1,
+          step: si + 1,
+          element: "accept",
+          questId: e.questId,
+          storeFaction: f.faction,
+        });
+    }
+  }
+  return out;
+}
+
 export function questChoice(guides, faction, facts) {
   const letter = faction === "Horde" ? "H" : "A";
-  const out = [];
-  guides.forEach((guide, gi) => {
-    guide.steps.forEach((step, si) => {
-      for (const e of step.elements) {
-        if (e.kind !== "accept" || !e.questId) continue;
-        const f = facts.quests.get(e.questId) ?? {};
-        const kind = f.seasonal
-          ? "quest-event"
-          : f.absent
-            ? "quest-unwitnessed"
-            : ["A", "H"].includes(f.faction) && f.faction !== letter
-              ? "quest-faction-store"
-              : null;
-        if (kind)
-          out.push({
-            kind,
-            guide: guide.name ?? guide.variant,
-            gi: gi + 1,
-            step: si + 1,
-            element: "accept",
-            questId: e.questId,
-            storeFaction: f.faction,
-          });
-      }
-    });
-  });
-  return out;
+  return guides.flatMap((guide, gi) => collectGuideChoices(guide, gi, letter, facts));
 }
 
 export const questOrder = (guides) =>
@@ -399,6 +420,56 @@ export const writeKnownLists = (root, lists) =>
     })),
   );
 
+function countFindingsByKind(list) {
+  const byKind = {};
+  for (const r of list) {
+    const k = `${r.source}:${r.kind}${r.wrong ? `:${r.wrong}` : ""}`;
+    byKind[k] = (byKind[k] ?? 0) + 1;
+  }
+  return byKind;
+}
+
+function recordKnownUpdate(faction, found, values, writes, changes) {
+  const was = readPlainFile(repoRoot, knownPath(faction));
+  if (values.known) {
+    writes.push({ faction, was, known: [...found].sort(byCodeUnit) });
+    return;
+  }
+  if (!values["known-holds"]) return;
+  if (!was) throw new Error(`missing ${knownPath(faction)}`);
+  const merged = mergeHolds(JSON.parse(was.toString()).known, found);
+  if (merged.added.length || merged.removed.length)
+    writes.push({ faction, was, known: merged.known });
+  for (const k of merged.added) changes.push(`held-added ${faction} ${k}`);
+  for (const k of merged.removed) changes.push(`held-removed ${faction} ${k}`);
+}
+
+async function runFactionAudit(
+  faction,
+  { addons, frames, facts, outDir, values, writes, changes },
+) {
+  const { findings, stats } = await auditFaction(faction, { addons, frames });
+  findings.push(...(await staleness(faction, { addons })));
+  const aggregate = await aggregateGuides(faction, addons);
+  findings.push(
+    ...[...questChoice(aggregate, faction, facts), ...questOrder(aggregate)].map((r) => ({
+      ...r,
+      source: "aggregate",
+    })),
+  );
+  const settled = settle(findings, questieIndex(join(repoRoot, "data", "quests", faction)), frames);
+  const list = misdirecting(settled);
+  stats.guideOnly = settled.length - list.length;
+  stats.byKind = countFindingsByKind(list);
+  writeFileSync(join(outDir, `${faction}.json`), JSON.stringify(list, null, 1));
+  recordKnownUpdate(faction, new Set(list.map(findingKey)), values, writes, changes);
+  if (!values.json)
+    printLine(
+      `${faction}: steps=${stats.steps} quest elements=${stats.elements} aimed=${stats.aimed} errors=${stats.errors} misdirecting=${list.length} ${JSON.stringify(stats.byKind)} guide-only=${stats.guideOnly} -> ${join(outDir, `${faction}.json`)}`,
+    );
+  return list.length;
+}
+
 async function main() {
   const { values } = parseArgs({
     options: {
@@ -415,51 +486,20 @@ async function main() {
   const outDir = values.out ?? join(repoRoot, ".work", "route-audit");
   mkdirSync(outDir, { recursive: true });
   const frames = defaultFrames();
+  const facts = await readForeverFacts(defaultStoreDir);
   let total = 0;
   const writes = [];
   const changes = [];
-  let facts;
-  for (const faction of factions) {
-    const { findings, stats } = await auditFaction(faction, { addons, frames });
-    findings.push(...(await staleness(faction, { addons })));
-    const aggregate = await aggregateGuides(faction, addons);
-    facts ??= await readForeverFacts(defaultStoreDir);
-    findings.push(
-      ...[...questChoice(aggregate, faction, facts), ...questOrder(aggregate)].map((r) => ({
-        ...r,
-        source: "aggregate",
-      })),
-    );
-    const settled = settle(
-      findings,
-      questieIndex(join(repoRoot, "data", "quests", faction)),
+  for (const faction of factions)
+    total += await runFactionAudit(faction, {
+      addons,
       frames,
-    );
-    const list = misdirecting(settled);
-    stats.guideOnly = settled.length - list.length;
-    stats.byKind = {};
-    for (const r of list) {
-      const k = `${r.source}:${r.kind}${r.wrong ? `:${r.wrong}` : ""}`;
-      stats.byKind[k] = (stats.byKind[k] ?? 0) + 1;
-    }
-    total += list.length;
-    writeFileSync(join(outDir, `${faction}.json`), JSON.stringify(list, null, 1));
-    const found = new Set(list.map(findingKey));
-    const was = readPlainFile(repoRoot, knownPath(faction));
-    if (values.known) writes.push({ faction, was, known: [...found].sort(byCodeUnit) });
-    else if (values["known-holds"]) {
-      if (!was) throw new Error(`missing ${knownPath(faction)}`);
-      const merged = mergeHolds(JSON.parse(was.toString()).known, found);
-      if (merged.added.length || merged.removed.length)
-        writes.push({ faction, was, known: merged.known });
-      for (const k of merged.added) changes.push(`held-added ${faction} ${k}`);
-      for (const k of merged.removed) changes.push(`held-removed ${faction} ${k}`);
-    }
-    if (values.json) continue;
-    printLine(
-      `${faction}: steps=${stats.steps} quest elements=${stats.elements} aimed=${stats.aimed} errors=${stats.errors} misdirecting=${list.length} ${JSON.stringify(stats.byKind)} guide-only=${stats.guideOnly} -> ${join(outDir, `${faction}.json`)}`,
-    );
-  }
+      facts,
+      outDir,
+      values,
+      writes,
+      changes,
+    });
   writeKnownLists(repoRoot, writes);
   for (const line of changes) printLine(line);
   process.exitCode = total && !values["known-holds"] ? 1 : 0;

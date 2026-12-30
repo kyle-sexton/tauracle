@@ -51,6 +51,16 @@ const REQUESTS_AT_PAGE_SIZE_2 = {
 const FULL_PULL = Object.values(REQUESTS_AT_PAGE_SIZE_2).reduce((sum, n) => sum + n);
 const LEVELS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
 
+function routeKey(u) {
+  const path = u.pathname.slice("/api/v1".length);
+  const q = Object.fromEntries(u.searchParams);
+  const rest = Object.entries(q)
+    .filter(([k]) => k !== "limit" && k !== "offset")
+    .sort(([a], [b]) => a.localeCompare(b));
+  const key = rest.length ? `${path}?${rest.map(([k, v]) => `${k}=${v}`).join("&")}` : path;
+  return { path, q, key };
+}
+
 function fakeApi(fixture = FIXTURE) {
   const calls = [];
   const state = {
@@ -69,48 +79,43 @@ function fakeApi(fixture = FIXTURE) {
       meta: { build: state.build, total: rows.length, next, attribution: fixture.attribution },
     };
   };
-  const transport = async (url, init = {}) => {
-    calls.push({ url, headers: { ...init.headers } });
-    if (state.reply) {
-      const r = state.reply(url, calls.length);
-      if (r) return r;
-    }
-    const u = new URL(url);
-    assert.equal(u.origin + u.pathname.slice(0, 7), "https://api.foreverdb.net/api/v1");
-    const path = u.pathname.slice("/api/v1".length);
-    const q = Object.fromEntries(u.searchParams);
-    const rest = Object.entries(q)
-      .filter(([k]) => k !== "limit" && k !== "offset")
-      .sort(([a], [b]) => a.localeCompare(b));
-    const key = rest.length ? `${path}?${rest.map(([k, v]) => `${k}=${v}`).join("&")}` : path;
-    const etag = state.etags[url];
-    const json = (body) => ({ status: 200, text: JSON.stringify(body), etag });
-    if (etag && init.headers?.["If-None-Match"] === etag) return { status: 304, text: "", etag };
+  const resolveBody = (path, q, key) => {
     if (path === "/meta")
-      return json({ data: { build: state.build, levelCap: 60 }, meta: { build: state.build } });
+      return { data: { build: state.build, levelCap: 60 }, meta: { build: state.build } };
     if (state.lists[key]) {
       const { slice, meta } = page(state.lists[key], q);
-      return json({ data: slice, meta });
+      return { data: slice, meta };
     }
     if (state.details[key])
-      return json({
+      return {
         data: state.details[key],
         meta: { build: state.build, attribution: fixture.attribution },
-      });
+      };
     const bis = /^\/bis\/([^/]+)$/.exec(path);
-    if (bis && fixture.bis[decodeURIComponent(bis[1])]) {
-      const spec = fixture.bis[decodeURIComponent(bis[1])];
-      return json({
+    const spec = bis && fixture.bis[decodeURIComponent(bis[1])];
+    if (spec)
+      return {
         data: { ...spec, mode: q.mode, level: Number(q.level), hideHardToGet: q.easy === "1" },
         meta: { build: state.build, attribution: fixture.attribution },
-      });
-    }
+      };
     const paged = fixture.pagedDetails[key];
-    if (paged) {
-      const { slice, meta } = page(paged.items, q);
-      return json({ data: { ...paged.data, [paged.rows]: slice }, meta });
-    }
-    return { status: 404, text: '{"error":"not_found"}' };
+    if (!paged) return null;
+    const { slice, meta } = page(paged.items, q);
+    return { data: { ...paged.data, [paged.rows]: slice }, meta };
+  };
+  const transport = async (url, init = {}) => {
+    calls.push({ url, headers: { ...init.headers } });
+    const override = state.reply?.(url, calls.length);
+    if (override) return override;
+    const u = new URL(url);
+    assert.equal(u.origin + u.pathname.slice(0, 7), "https://api.foreverdb.net/api/v1");
+    const { path, q, key } = routeKey(u);
+    const etag = state.etags[url];
+    if (etag && init.headers?.["If-None-Match"] === etag) return { status: 304, text: "", etag };
+    const body = resolveBody(path, q, key);
+    return body
+      ? { status: 200, text: JSON.stringify(body), etag }
+      : { status: 404, text: '{"error":"not_found"}' };
   };
   return { calls, state, transport };
 }

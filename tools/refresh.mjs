@@ -163,8 +163,7 @@ function firecrawlHost(ctx, host, memo) {
   return memo.get(host);
 }
 
-export function researchTargets(ctx) {
-  const ledger = readLedger(ctx.ledgerPath);
+function collectDueResearchUrls(ctx, ledger) {
   const byUrl = new Map();
   for (const s of specStates(ctx, ledger).filter((x) => x.due)) {
     const file =
@@ -178,20 +177,28 @@ export function researchTargets(ctx) {
       byUrl.set(src.url, t);
     }
   }
+  return [...byUrl.values()];
+}
+
+function remainingDailyCredits(ctx, ledger) {
+  const web = ledger.web ?? {};
+  const cap = (ctx.limits ?? LIMITS).dailyCap;
+  if (cap == null) return Number.POSITIVE_INFINITY;
+  const used = web.day === today(ctx.now) ? (web.creditsToday ?? 0) : 0;
+  return Math.max(0, cap - used);
+}
+
+export function researchTargets(ctx) {
+  const ledger = readLedger(ctx.ledgerPath);
+  const all = collectDueResearchUrls(ctx, ledger);
   const memo = new Map();
   const viaFirecrawl = (t) =>
     t.cache ? t.cache.via === "firecrawl" : firecrawlHost(ctx, slug(t.url).host, memo);
-  const all = [...byUrl.values()];
   const plain = all.filter((t) => !viaFirecrawl(t));
   const firecrawl = all
     .filter(viaFirecrawl)
     .sort((a, b) => (a.cache?.fetchedAt ?? "").localeCompare(b.cache?.fetchedAt ?? ""));
-  const web = ledger.web ?? {};
-  const cap = (ctx.limits ?? LIMITS).dailyCap;
-  const left =
-    cap == null
-      ? Number.POSITIVE_INFINITY
-      : Math.max(0, cap - (web.day === today(ctx.now) ? (web.creditsToday ?? 0) : 0));
+  const left = remainingDailyCredits(ctx, ledger);
   return {
     plain,
     rotation: firecrawl.slice(0, left),

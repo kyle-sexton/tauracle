@@ -62,6 +62,47 @@ const assertBuilt = (dir, text) => {
   for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), "utf8"), text, f);
 };
 
+async function runRealPlan(ctx, dir) {
+  const { refused } = await writePlan({
+    specsPath: ctx.specsPath,
+    repo: dir,
+    liveDir: ctx.liveDir,
+    now: ctx.now,
+    dest: join(dir, "addon", "Tauracle", "Generated", "Plan.lua"),
+  });
+  return { code: refused.length ? 1 : 0, stdout: "", stderr: refused.join("\n") };
+}
+
+function resolveStep(file, args, opts, checkouts) {
+  if (file === process.execPath) return basename(args[0]);
+  if (file === "npm") return `npm test ${checkouts[opts.cwd].slice(1) || "main"}`;
+  if (file === "git") return `git${checkouts[args[1]]} ${args.slice(2).join(" ")}`;
+  if (file === "gh") return `gh ${args.join(" ")}`;
+  if (args[1].includes("/repair-prompt.md")) return "repair claude";
+  if (args[1].includes("/review-prompt.md")) return "review claude";
+  return "claude";
+}
+
+function applyStepEffects({ step, args, opts, dir, state, store }) {
+  const added = step.match(/^git worktree add -b \S+ (\S+) /);
+  if (added) {
+    for (const f of ["research", "specs.json"])
+      cpSync(join(dir, "data", f), join(added[1], "data", f), { recursive: true });
+  }
+  const switched = step.match(/^git switch (?:-C )?(\S+)$/);
+  if (switched) state.out["git symbolic-ref"] = `${switched[1]}\n`;
+  if (store && step === "data.mjs" && opts.cwd === dir) {
+    state.compiled = true;
+    write(join(args[args.indexOf("--out") + 1], "Tauracle_Data", "Zones.lua"), "new");
+  }
+  if (!state.compiled || opts.cwd !== dir) return;
+  if (step === "plan.mjs") write(join(dir, "addon", "Tauracle", "Generated", "Plan.lua"), "new");
+  if (step === "route.mjs") {
+    const outFile = args.includes("--aggregate") ? "Aggregate.lua" : "Route.lua";
+    write(join(dir, "addon", "Tauracle_RouteHorde", outFile), "new");
+  }
+}
+
 function sandbox(t, options = {}) {
   const {
     game = false,
@@ -146,70 +187,16 @@ function sandbox(t, options = {}) {
       if (store) write(join(path, "data", "forever", "store", "zone.jsonl"), "");
     },
     run: async (file, args, opts = {}) => {
-      const step =
-        file === process.execPath
-          ? basename(args[0])
-          : file === "npm"
-            ? `npm test ${checkouts[opts.cwd].slice(1) || "main"}`
-            : file === "git"
-              ? `git${checkouts[args[1]]} ${args.slice(2).join(" ")}`
-              : file === "gh"
-                ? `gh ${args.join(" ")}`
-                : args[1].includes("/repair-prompt.md")
-                  ? "repair claude"
-                  : args[1].includes("/review-prompt.md")
-                    ? "review claude"
-                    : "claude";
-      calls.push({
-        step,
-        file,
-        args,
-        cwd: opts.cwd,
-        env: opts.env,
-        timeout: opts.timeout,
-      });
-      const added = step.match(/^git worktree add -b \S+ (\S+) /);
-      if (added)
-        for (const f of ["research", "specs.json"])
-          cpSync(join(dir, "data", f), join(added[1], "data", f), { recursive: true });
-      const switched = step.match(/^git switch (?:-C )?(\S+)$/);
-      if (switched) state.out["git symbolic-ref"] = `${switched[1]}\n`;
-      if (store && step === "data.mjs" && opts.cwd === dir) {
-        state.compiled = true;
-        write(join(args[args.indexOf("--out") + 1], "Tauracle_Data", "Zones.lua"), "new");
-      }
-      if (realPlan && step === "plan.mjs") {
-        const { refused } = await writePlan({
-          specsPath: ctx.specsPath,
-          repo: dir,
-          liveDir: ctx.liveDir,
-          now: ctx.now,
-          dest: join(dir, "addon", "Tauracle", "Generated", "Plan.lua"),
-        });
-        return { code: refused.length ? 1 : 0, stdout: "", stderr: refused.join("\n") };
-      }
-      const builds = state.compiled && opts.cwd === dir;
-      if (builds && step === "plan.mjs")
-        write(join(dir, "addon", "Tauracle", "Generated", "Plan.lua"), "new");
-      if (builds && step === "route.mjs")
-        write(
-          join(
-            dir,
-            "addon",
-            "Tauracle_RouteHorde",
-            args.includes("--aggregate") ? "Aggregate.lua" : "Route.lua",
-          ),
-          "new",
-        );
+      const step = resolveStep(file, args, opts, checkouts);
+      calls.push({ step, file, args, cwd: opts.cwd, env: opts.env, timeout: opts.timeout });
+      applyStepEffects({ step, args, opts, dir, state, store });
+      if (realPlan && step === "plan.mjs") return runRealPlan(ctx, dir);
       if (file === "git")
         assert.ok(args[0] === "-C" && args[1] in checkouts, "every git call names its checkout");
-      if (step === "claude")
-        return {
-          code: state.claudeCode,
-          stdout:
-            onClaude(ctx, calls.filter((c) => c.step === "claude").length) ?? state.claudeSays,
-          stderr: "",
-        };
+      if (step === "claude") {
+        const n = calls.filter((c) => c.step === "claude").length;
+        return { code: state.claudeCode, stdout: onClaude(ctx, n) ?? state.claudeSays, stderr: "" };
+      }
       const code = pick(state.fail, step, opts.cwd) ?? 0;
       return {
         code,

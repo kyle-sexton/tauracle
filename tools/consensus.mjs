@@ -1,10 +1,22 @@
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { addonRoot, configPath, localConfig, repoRoot } from "./config.mjs";
 import { maxPagesArg, questIdArg } from "./consensus-args.mjs";
+import {
+  areaMap,
+  byKindId,
+  itemSources,
+  NotFoundError,
+  ParseError,
+  parseListviews,
+  parseMapperData,
+  parseQuestPage,
+  parseTooltip,
+  pct,
+  round,
+} from "./consensus-wowhead.mjs";
 import { foreverRoot } from "./forever/build.mjs";
 import { objectivePlaces } from "./forever/eglink.mjs";
 import { loadEvidence, placedBySources } from "./forever/evidence.mjs";
@@ -37,7 +49,6 @@ const authorityName = (source, candidate) =>
 const AUTHORITY = loadAuthority();
 
 const RADIUS = 3;
-const MIN_SOURCE_SHARE = 0.01;
 const MAX_SOURCE_PAGES = 3;
 const PROGRESS_EVERY = 50;
 export const RETRY_DAYS = 7;
@@ -56,254 +67,16 @@ const DAY = 86400000;
 const TOOLTIP = "https://nether.wowhead.com/forever/tooltip/quest";
 const FOREVERDB = "https://api.foreverdb.net/api/v1/quests";
 
-export class ParseError extends Error {}
-
-export class NotFoundError extends Error {}
-
-const round = (n) => Number(n.toFixed(4));
-const pct = ([x, y], uiMapId) => ({ uiMapId, x: round(x / 100), y: round(y / 100) });
-const ENTITIES = {
-  "&nbsp;": " ",
-  "&amp;": "&",
-  "&quot;": '"',
-  "&#39;": "'",
-  "&#039;": "'",
-  "&lt;": "<",
-  "&gt;": ">",
+export {
+  areaMap,
+  itemSources,
+  NotFoundError,
+  ParseError,
+  parseListviews,
+  parseMapperData,
+  parseQuestPage,
+  parseTooltip,
 };
-const decode = (s) => s.replace(/&(?:nbsp|amp|quot|#0?39|lt|gt);/g, (m) => ENTITIES[m]);
-const stripTags = (html) => {
-  let text = html.replace(/<br\s*\/?>/gi, "\n");
-  let prev;
-  do {
-    prev = text;
-    text = text.replace(/<[^>]+>/g, "");
-  } while (text !== prev);
-  return text;
-};
-const plain = (html) =>
-  decode(stripTags(html))
-    .replace(/[ \t]+/g, " ")
-    .replace(/ *\n */g, "\n")
-    .trim();
-const hash = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
-
-function jsonAt(text, start) {
-  let depth = 0;
-  let inString = false;
-  for (let i = start; i < text.length; i += 1) {
-    const c = text[i];
-    if (inString) {
-      if (c === "\\") i += 1;
-      else if (c === '"') inString = false;
-    } else if (c === '"') inString = true;
-    else if (c === "[" || c === "{") depth += 1;
-    else if (c === "]" || c === "}") {
-      depth -= 1;
-      if (depth === 0) return JSON.parse(text.slice(start, i + 1));
-    }
-  }
-  throw new ParseError(`unterminated JSON at ${start}`);
-}
-
-export function areaMap(lua) {
-  const map = new Map();
-  for (const m of lua.matchAll(/^\s*\[(\d+)\]\s*=\s*(\d+)\s*,/gm))
-    if (Number(m[2])) map.set(Number(m[1]), Number(m[2]));
-  return map;
-}
-
-export function parseTooltip(json) {
-  let data;
-  try {
-    data = JSON.parse(/^```(?:json)?\n([\s\S]*)\n```$/.exec(json.trim())?.[1] ?? json);
-  } catch {
-    throw new ParseError("Wowhead tooltip is not JSON");
-  }
-  if (data?.error === "Entity not found") throw new NotFoundError("tooltip: Entity not found");
-  if (typeof data?.name !== "string" || typeof data.tooltip !== "string")
-    throw new ParseError("Wowhead tooltip has no name and tooltip");
-  const body = plain(data.tooltip.replace(/^<table>.*?<\/table>/, ""));
-  const [text, reqs = ""] = body.split(/\n?Requirements:\n?/);
-  const requirements = reqs
-    .split("\n")
-    .map((l) => /^-\s*(.+?)(?:\s+x\s+(\d+))?$/.exec(l.trim()))
-    .filter(Boolean)
-    .map((m) => ({ name: m[1], count: m[2] ? Number(m[2]) : null }));
-  return {
-    name: data.name,
-    text: text.trim(),
-    requirements,
-    hash: hash(JSON.stringify([data.name, text.trim(), requirements])),
-  };
-}
-
-const LINK_KINDS = {
-  item: "item",
-  npc: "npc",
-  object: "object",
-  faction: "reputation",
-  spell: "spell",
-};
-const MAPPER_KINDS = { 1: "npc", 2: "object" };
-
-function topRows(html, start) {
-  const rows = [];
-  const tag = /<(\/?)(table|tr)\b[^>]*>/g;
-  tag.lastIndex = start;
-  let depth = 0;
-  let open = -1;
-  for (let m = tag.exec(html); m; m = tag.exec(html)) {
-    const [, close, name] = m;
-    if (name === "table") depth += close ? -1 : 1;
-    else if (depth === 1 && !close) open = m.index;
-    else if (depth === 1 && close && open >= 0) {
-      rows.push(html.slice(open, m.index));
-      open = -1;
-    }
-    if (depth === 0) break;
-  }
-  return rows;
-}
-
-function objectiveRow(row) {
-  const td = row.slice(row.indexOf("<td"));
-  if (/\(Provided\)|>Provided</.test(td) || /class="money/.test(td)) return null;
-  const qty = /data-icon-list-quantity="(\d+)"/.exec(row);
-  const count = qty ? Number(qty[1]) : null;
-  if (/id="npcgroup-\d+"/.test(td)) {
-    const heading =
-      /<a class="disclosure[^"]*"[^>]*>([\s\S]*?)<\/a>\s*(?:&nbsp;|\s)*\((\d+)\)/.exec(td);
-    const group = [...new Set([...td.matchAll(/\/npc=(\d+)/g)].map((m) => Number(m[1])))];
-    return {
-      kind: "npc",
-      id: null,
-      name: heading ? plain(heading[1]) : "",
-      count: heading ? Number(heading[2]) : count,
-      group,
-    };
-  }
-  const link = /<a href="[^"]*\/(item|npc|object|faction|spell)=(\d+)[^"]*"[^>]*>([^<]+)<\/a>/.exec(
-    td,
-  );
-  if (link)
-    return { kind: LINK_KINDS[link[1]], id: Number(link[2]), name: decode(link[3]).trim(), count };
-  const name = plain(
-    td.replace(/<span class="icon-list-quantity-wrapper"[\s\S]*?<\/span>\s*\)?\s*<\/span>/, ""),
-  )
-    .replace(/\s*\(\d+\)\s*$/, "")
-    .trim();
-  const icon = /<a href="[^"]*\/(item|npc|object|faction|spell)=(\d+)[^"]*"/.exec(row);
-  if (icon) return { kind: LINK_KINDS[icon[1]], id: Number(icon[2]), name, count };
-  return name ? { kind: "event", id: null, name, count } : null;
-}
-
-const addedEnds = (info) =>
-  new Set(
-    (info.envChange?.lines ?? [])
-      .map((l) => /^Quest givers: adds Ends at (.+)$/.exec(l)?.[1])
-      .filter(Boolean),
-  );
-
-export function parseQuestPage(html, areas) {
-  const g = /\$\.extend\(g_quests\[(\d+)\],\s*/.exec(html);
-  if (!g) throw new ParseError("not a Wowhead quest page: no g_quests entry");
-  const info = jsonAt(html, g.index + g[0].length);
-  const h1 = html.indexOf("<h1");
-  const description = html.indexOf(">Description<", h1);
-  const table = html.indexOf('<table class="icon-list">', h1);
-  const objectives = [];
-  if (table >= 0 && (description < 0 || table < description)) {
-    const grouped = new Set();
-    for (const row of topRows(html, table)) {
-      const o = objectiveRow(row);
-      if (!o || (o.kind === "npc" && grouped.has(o.id))) continue;
-      for (const id of o.group ?? []) grouped.add(id);
-      objectives.push(o);
-    }
-  }
-  const listed = { start: [], end: [] };
-  const sources = [];
-  const mapper = /new Mapper\(/.exec(html);
-  if (mapper) {
-    const data = jsonAt(html, mapper.index + mapper[0].length);
-    for (const [area, zone] of Object.entries(data.objectives ?? {})) {
-      const uiMapId = areas.get(Number(area));
-      for (const p of (zone.levels ?? []).flat()) {
-        const points = uiMapId
-          ? (p.coords ?? (p.coord ? [p.coord] : [])).map((c) => pct(c, uiMapId))
-          : [];
-        const kind = MAPPER_KINDS[p.type] ?? "npc";
-        if (p.point === "start" || p.point === "end") {
-          const list = listed[p.point];
-          const prior = list.find((e) => e.id === p.id);
-          if (prior) prior.points.push(...points);
-          else list.push({ kind, id: p.id, name: p.name, points });
-        } else if (p.item || p.point === "requirement" || p.point === "sourcerequirement") {
-          sources.push({ kind, id: p.id, name: p.name, item: p.item ?? null, points });
-        }
-      }
-    }
-  }
-  const added = listed.end.find((e) => addedEnds(info).has(e.name));
-  const ends = { start: listed.start[0] ?? null, end: added ?? listed.end[0] ?? null };
-  for (const [which, icon] of [
-    ["start", "quest-start"],
-    ["end", "quest-end"],
-  ]) {
-    if (ends[which]) continue;
-    const m = new RegExp(
-      `\\[icon name=${icon}\\][^\\[]*\\[url=\\\\?/forever\\\\?/(npc|object|item)=(\\d+)[^\\]]*\\]([^\\[]+)\\[`,
-    ).exec(html);
-    if (m) ends[which] = { kind: LINK_KINDS[m[1]], id: Number(m[2]), name: m[3], points: [] };
-  }
-  return {
-    id: Number(g[1]),
-    name: info.name,
-    objectives,
-    start: ends.start,
-    end: ends.end,
-    sources,
-    ...(added && ends.end === added && { endAdded: true }),
-  };
-}
-
-export function parseMapperData(html) {
-  const m = /g_mapperData\s*=\s*/.exec(html);
-  if (!m && /\$\.extend\(g_(?:npcs|objects)\[\d+\]/.test(html)) return [];
-  if (!m) throw new ParseError("page has no g_mapperData");
-  const data = jsonAt(html, m.index + m[0].length);
-  return Object.values(data)
-    .flat()
-    .flatMap((z) =>
-      (z.coords ?? []).filter(([x, y]) => x !== 0 || y !== 0).map((c) => pct(c, z.uiMapId)),
-    );
-}
-
-export function parseListviews(html) {
-  const views = {};
-  const starts = [...html.matchAll(/new Listview\(\{/g)].map((m) => m.index);
-  starts.forEach((s, i) => {
-    const call = html.slice(s, starts[i + 1] ?? html.length);
-    const id = /\bid:\s*'([^']+)'/.exec(call);
-    const data = /\bdata:\s*\[/.exec(call);
-    if (id && data) views[id[1]] = jsonAt(call, data.index + data[0].length - 1);
-  });
-  return views;
-}
-
-const SOURCE_VIEWS = { "contained-in-object": "object", "dropped-by": "npc" };
-
-export function itemSources(html) {
-  const views = parseListviews(html);
-  return Object.entries(SOURCE_VIEWS)
-    .flatMap(([view, kind]) =>
-      (views[view] ?? [])
-        .filter((r) => r.count > 0 && r.outof > 0 && r.count / r.outof >= MIN_SOURCE_SHARE)
-        .map((r) => ({ kind, id: r.id, name: r.name })),
-    )
-    .sort(byKindId);
-}
 
 const fdbPoint = (end) => {
   const e = end.location && typeof end.location === "object" ? end.location : end;
@@ -353,12 +126,6 @@ const QUESTIE_KINDS = { creature: "npc", killcredit: "npc" };
 const GAME_KINDS = { monster: "npc" };
 const norm = textKey;
 const sameName = (a, b) => sameValue("name", a ?? "", b ?? "");
-const byKindId = (a, b) =>
-  a.kind < b.kind
-    ? -1
-    : a.kind > b.kind
-      ? 1
-      : (a.id ?? 0) - (b.id ?? 0) || norm(a.name).localeCompare(norm(b.name));
 const objectiveKey = (o) => `${o.kind}:${o.id}`;
 const points = (list) =>
   (list ?? [])
@@ -712,6 +479,42 @@ const sharesWord = (a, b) => {
   return [...nameWords(a)].some((w) => words.has(w));
 };
 
+function matchMissingIdObjective(o, ctx) {
+  const { questie, givers, spawnless, tooltip, free, freeAll, used, copy } = ctx;
+  const credited = givers.some(
+    (g) => objectiveKey(g) === objectiveKey(o) && g.name && !sharesWord(g.name, o.name),
+  )
+    ? freeAll((x) => x.id != null && TARGET_KINDS.has(x.kind) && sharesWord(x.name, o.name))
+    : [];
+  if (credited.length === 1) {
+    used.add(credited[0]);
+    return copy(questie[credited[0]], o);
+  }
+  const i = free((x) => x.id == null && sameName(x.name, o.name));
+  if (i < 0 || tooltipRows(tooltip, o.name) > 1) return o;
+  used.add(i);
+  return spawnless.includes(objectiveKey(o)) ? copy(questie[i], o) : o;
+}
+
+function resolvePageObjective(o, k, ctx) {
+  const { questie, free, used, filled, copy } = ctx;
+  if (o.group) {
+    const i = free(
+      (x) =>
+        x.kind === "npc" &&
+        x.id != null &&
+        (o.group.includes(x.id) || x.group?.some((m) => o.group.includes(m))),
+    );
+    const { group: _, ...rest } = o;
+    if (i >= 0) used.add(i);
+    filled.add(k);
+    return i >= 0 ? { ...copy(questie[i], o), name: o.name } : { ...rest, kind: "event" };
+  }
+  if (o.id != null && !questie.some((x) => x.id === o.id && x.kind === o.kind))
+    return matchMissingIdObjective(o, ctx);
+  return o;
+}
+
 export function pageObjectives(
   rows,
   questie = [],
@@ -744,35 +547,8 @@ export function pageObjectives(
     const i = o.id == null ? -1 : free((x) => x.id === o.id && x.kind === o.kind);
     if (i >= 0) used.add(i);
   }
-  out.forEach((o, k) => {
-    if (o.group) {
-      const i = free(
-        (x) =>
-          x.kind === "npc" &&
-          x.id != null &&
-          (o.group.includes(x.id) || x.group?.some((m) => o.group.includes(m))),
-      );
-      const { group: _, ...rest } = o;
-      out[k] = i >= 0 ? { ...copy(questie[i], o), name: o.name } : { ...rest, kind: "event" };
-      if (i >= 0) used.add(i);
-      filled.add(k);
-    } else if (o.id != null && !questie.some((x) => x.id === o.id && x.kind === o.kind)) {
-      const credited = givers.some(
-        (g) => objectiveKey(g) === objectiveKey(o) && g.name && !sharesWord(g.name, o.name),
-      )
-        ? freeAll((x) => x.id != null && TARGET_KINDS.has(x.kind) && sharesWord(x.name, o.name))
-        : [];
-      if (credited.length === 1) {
-        used.add(credited[0]);
-        out[k] = copy(questie[credited[0]], o);
-        return;
-      }
-      const i = free((x) => x.id == null && sameName(x.name, o.name));
-      if (i < 0 || tooltipRows(tooltip, o.name) > 1) return;
-      used.add(i);
-      if (spawnless.includes(objectiveKey(o))) out[k] = copy(questie[i], o);
-    }
-  });
+  const ctx = { questie, givers, spawnless, tooltip, free, freeAll, used, filled, copy };
+  for (let k = 0; k < out.length; k++) out[k] = resolvePageObjective(out[k], k, ctx);
   const open = () => out.map((_, k) => k).filter((k) => page[k].id == null && !filled.has(k));
   const pair = (k, i) => {
     used.add(i);
@@ -918,6 +694,119 @@ const byMapOver = (points, baseline = []) => [
   ...baseline.filter((p) => !points.some((w) => w.uiMapId === p.uiMapId)),
 ];
 
+function wowheadLocationCandidate(key, o, { item, sold, made, ctx }) {
+  const spot = ctx.wowhead?.spots?.[key];
+  if (spot?.points?.length && !sold) {
+    const refs = [o, ...(item?.sources ?? []), ...(o.kind === "item" ? ctx.holders(o.id) : [])];
+    return {
+      value: ctx.placed(spot.points, refs, ctx.q?.locations[key]),
+      url: spot.url,
+      checkedAt: spot.checkedAt,
+    };
+  }
+  if (made?.length)
+    return { value: made, url: pageUrl("item", o.id), checkedAt: ctx.wowhead.checkedAt };
+  return undefined;
+}
+
+function buildItemSourceField(id, item, sold, q, qs) {
+  return {
+    wowhead:
+      item?.sources?.length && !sold
+        ? { value: item.sources, url: item.url, checkedAt: item.checkedAt }
+        : undefined,
+    questie: q?.itemSources[id] && { value: q.itemSources[id], ...qs },
+  };
+}
+
+function addSingleObjectiveField(fields, key, o, { ownPlaced, keyedSize, ctx }) {
+  const { q, g, gm, qs, wowhead, players, evidence } = ctx;
+  const isItem = o.kind === "item";
+  const item = isItem ? wowhead?.items?.[o.id] : undefined;
+  const sold = isItem && q?.vendorItems.includes(o.id);
+  const sourced = isItem && (item?.sources?.length > 0 || q?.itemSources[o.id]?.length > 0);
+  const allowFallback = !ownPlaced && !sold && !sourced;
+  const made = isItem && q && wowhead && allowFallback ? madeAt(o.id, q, evidence) : null;
+  fields[`location:${key}`] = {
+    game: g?.poi && keyedSize === 1 ? { value: g.poi, ...gm } : undefined,
+    wowhead: wowheadLocationCandidate(key, o, { item, sold, made, ctx }),
+    questie: q?.locations[key] && { value: q.locations[key], ...qs },
+    players:
+      allowFallback && players?.spots[key]
+        ? { value: players.spots[key], file: PLAYERS_FILE, checkedAt: players.checkedAt }
+        : undefined,
+  };
+  if (isItem) fields[`itemSource:${o.id}`] = buildItemSourceField(o.id, item, sold, q, qs);
+}
+
+function addObjectiveFields(fields, ctx) {
+  const { questie, g, named } = ctx;
+  const ownPlaced =
+    Boolean(questie?.objectives?.length) && questie.objectives.every((o) => o.points?.length);
+  const keyed = new Map();
+  for (const o of [...named, ...(g?.objectives ?? [])])
+    if (o.id != null) keyed.set(objectiveKey(o), o);
+  for (const [key, o] of [...keyed].sort(([a], [b]) => a.localeCompare(b)))
+    addSingleObjectiveField(fields, key, o, { ownPlaced, keyedSize: keyed.size, ctx });
+}
+
+function formatDecisionLine(questId, field, kind, d, candidates) {
+  const values = Object.entries(candidates)
+    .filter(([, c]) => c?.value != null)
+    .map(([s, c]) => `${s}=${show(kind, c.value)}`)
+    .join(" ");
+  return `quest=${questId} field=${field} ${d.disagree.length ? "disagree" : "differs"} winner=${d.winner}${d.override ? " override=yes" : ""}${d.tieBreak ? ` tiebreak="${d.tieBreak}"` : ""}${d.unresolved ? " unresolved=yes" : ""}${d.lowConfidence ? " lowConfidence=yes" : ""} ${values}`;
+}
+
+function applyFieldDecision(questId, field, candidates, ctx) {
+  const { q, wowhead, uiMaps, tooltip, seenAt, lines, overrides } = ctx;
+  const d = decide(
+    field,
+    Object.fromEntries(Object.entries(candidates).filter(([, c]) => c)),
+    AUTHORITY,
+    uiMaps,
+    seenAt(field),
+  );
+  if (!d) return;
+  const kind = fieldKind(field);
+  if (d.disagree.length || d.override || d.tieBreak)
+    lines.push(formatDecisionLine(questId, field, kind, d, candidates));
+  if (!d.override) return;
+  if (kind === "objectives" && !d.unresolved) {
+    const t = retarget(
+      withIdless(d.override, q?.objectives, tooltip),
+      q,
+      wowhead?.spawnless,
+      questId,
+    );
+    lines.push(...t.lines);
+    overrides[field] = t.override;
+  } else if (kind === "location" && d.winner === "wowhead" && !d.override.lowConfidence) {
+    overrides[field] = {
+      ...d.override,
+      value: byMapOver(d.override.value, candidates.questie?.value),
+    };
+  } else overrides[field] = d.override;
+}
+
+function addEndFields(fields, { wowhead, q, foreverdb, itemSpots, wh, qs, onMaps }) {
+  for (const end of ["start", "end"]) {
+    fields[end] = {
+      wowhead: wowhead?.[end] && {
+        value: onMaps(placedItem(wowhead[end], itemSpots), q?.[end]?.points),
+        ...wh,
+      },
+      questie: q?.[end] && { value: q[end], ...qs },
+      foreverdb: foreverdb?.[end] && {
+        value: placedItem(foreverdb[end], itemSpots),
+        seen: end === "end" && wowhead?.endAdded ? false : foreverdb.seen,
+        url: foreverdb.url,
+        checkedAt: foreverdb.checkedAt,
+      },
+    };
+  }
+}
+
 export function decideQuest({
   questId,
   wowhead,
@@ -946,10 +835,9 @@ export function decideQuest({
   const wh = wowhead ? { url: wowhead.url, checkedAt: wowhead.checkedAt } : null;
   const gm = game ? { file: observedFile, checkedAt: seenDate(game.seenAt) } : null;
   const qs = questie ? { file: "data/quests (QuestieDB)", checkedAt: null } : null;
-  const fields = {};
-  const placed = (points, refs, near = []) =>
+  const placed = (pts, refs, near = []) =>
     onNewMaps(
-      points,
+      pts,
       [
         ...refs.flatMap((e) =>
           e?.id != null && TARGET_KINDS.has(e.kind) ? evidence.placesOf(e.kind, e.id) : [],
@@ -967,115 +855,34 @@ export function decideQuest({
     e?.points?.length
       ? { ...e, points: placed(e.points, e.kind === "item" ? (e.from ?? []) : [e], near) }
       : e;
-  fields.objectives = {
-    game: g && { value: g.objectives, ...gm },
-    wowhead: listed.length > 0 && { value: listed, ...wh },
-    questie: q && { value: q.objectives, ...qs },
+  const fields = {
+    objectives: {
+      game: g && { value: g.objectives, ...gm },
+      wowhead: listed.length > 0 && { value: listed, ...wh },
+      questie: q && { value: q.objectives, ...qs },
+    },
   };
-  for (const end of ["start", "end"]) {
-    fields[end] = {
-      wowhead: wowhead?.[end] && {
-        value: onMaps(placedItem(wowhead[end], itemSpots), q?.[end]?.points),
-        ...wh,
-      },
-      questie: q?.[end] && { value: q[end], ...qs },
-      foreverdb: foreverdb?.[end] && {
-        value: placedItem(foreverdb[end], itemSpots),
-        seen: end === "end" && wowhead?.endAdded ? false : foreverdb.seen,
-        url: foreverdb.url,
-        checkedAt: foreverdb.checkedAt,
-      },
-    };
-  }
-  const ownPlaced =
-    Boolean(questie?.objectives?.length) && questie.objectives.every((o) => o.points?.length);
-  const keyed = new Map();
-  for (const o of [...named, ...(g?.objectives ?? [])])
-    if (o.id != null) keyed.set(objectiveKey(o), o);
-  for (const [key, o] of [...keyed].sort(([a], [b]) => a.localeCompare(b))) {
-    const spot = wowhead?.spots?.[key];
-    const isItem = o.kind === "item";
-    const item = isItem ? wowhead?.items?.[o.id] : undefined;
-    const sold = isItem && q?.vendorItems.includes(o.id);
-    const sourced = isItem && (item?.sources?.length > 0 || q?.itemSources[o.id]?.length > 0);
-    const made =
-      isItem && q && wowhead && !ownPlaced && !sold && !sourced ? madeAt(o.id, q, evidence) : null;
-    fields[`location:${key}`] = {
-      game: g?.poi && keyed.size === 1 ? { value: g.poi, ...gm } : undefined,
-      wowhead:
-        spot?.points?.length && !sold
-          ? {
-              value: placed(
-                spot.points,
-                [o, ...(item?.sources ?? []), ...(isItem ? holders(o.id) : [])],
-                q?.locations[key],
-              ),
-              url: spot.url,
-              checkedAt: spot.checkedAt,
-            }
-          : made?.length
-            ? { value: made, url: pageUrl("item", o.id), checkedAt: wowhead.checkedAt }
-            : undefined,
-      questie: q?.locations[key] && { value: q.locations[key], ...qs },
-      players:
-        !ownPlaced && !sold && !sourced && players?.spots[key]
-          ? { value: players.spots[key], file: PLAYERS_FILE, checkedAt: players.checkedAt }
-          : undefined,
-    };
-    if (isItem) {
-      fields[`itemSource:${o.id}`] = {
-        wowhead:
-          item?.sources?.length && !sold
-            ? { value: item.sources, url: item.url, checkedAt: item.checkedAt }
-            : undefined,
-        questie: q?.itemSources[o.id] && { value: q.itemSources[o.id], ...qs },
-      };
-    }
-  }
+  addEndFields(fields, { wowhead, q, foreverdb, itemSpots, wh, qs, onMaps });
+  addObjectiveFields(fields, {
+    questie,
+    q,
+    g,
+    gm,
+    qs,
+    wowhead,
+    players,
+    evidence,
+    placed,
+    holders,
+    named,
+  });
   const seenAt = (field) => (e) =>
     [...evidence.seenAt(e.kind, e.id), ...evidence.guideAt(questId, field)].map(unit);
   const lines = [];
   const overrides = {};
-  for (const [field, candidates] of Object.entries(fields)) {
-    const d = decide(
-      field,
-      Object.fromEntries(Object.entries(candidates).filter(([, c]) => c)),
-      AUTHORITY,
-      uiMaps,
-      seenAt(field),
-    );
-    if (!d) continue;
-    const kind = fieldKind(field);
-    if (d.disagree.length || d.override || d.tieBreak) {
-      const values = Object.entries(candidates)
-        .filter(([, c]) => c?.value != null)
-        .map(([s, c]) => `${s}=${show(kind, c.value)}`)
-        .join(" ");
-      lines.push(
-        `quest=${questId} field=${field} ${d.disagree.length ? "disagree" : "differs"} winner=${d.winner}${d.override ? " override=yes" : ""}${d.tieBreak ? ` tiebreak="${d.tieBreak}"` : ""}${d.unresolved ? " unresolved=yes" : ""}${d.lowConfidence ? " lowConfidence=yes" : ""} ${values}`,
-      );
-    }
-    if (d.override && kind === "objectives" && !d.unresolved) {
-      const t = retarget(
-        withIdless(d.override, q?.objectives, tooltip),
-        q,
-        wowhead?.spawnless,
-        questId,
-      );
-      lines.push(...t.lines);
-      overrides[field] = t.override;
-    } else if (
-      d.override &&
-      kind === "location" &&
-      d.winner === "wowhead" &&
-      !d.override.lowConfidence
-    ) {
-      overrides[field] = {
-        ...d.override,
-        value: byMapOver(d.override.value, candidates.questie?.value),
-      };
-    } else if (d.override) overrides[field] = d.override;
-  }
+  const decisionCtx = { q, wowhead, uiMaps, tooltip, seenAt, lines, overrides };
+  for (const [field, candidates] of Object.entries(fields))
+    applyFieldDecision(questId, field, candidates, decisionCtx);
   const ordered = overrides.objectives ? null : inClientOrder(q?.objectives, players?.order);
   if (ordered)
     overrides.objectives = {
@@ -1088,15 +895,18 @@ export function decideQuest({
   return { lines, overrides: spotsOnce(overrides) };
 }
 
+const compareJsonKeys = (a, b) =>
+  /^\d+$/.test(a) && /^\d+$/.test(b) ? Number(a) - Number(b) : a < b ? -1 : a > b ? 1 : 0;
+
 export function stableJson(value) {
   const sort = (v) => {
     if (Array.isArray(v)) return v.map(sort);
-    if (v && typeof v === "object") {
-      const keys = Object.keys(v).sort((a, b) =>
-        /^\d+$/.test(a) && /^\d+$/.test(b) ? Number(a) - Number(b) : a < b ? -1 : a > b ? 1 : 0,
+    if (v && typeof v === "object")
+      return Object.fromEntries(
+        Object.keys(v)
+          .sort(compareJsonKeys)
+          .map((k) => [k, sort(v[k])]),
       );
-      return Object.fromEntries(keys.map((k) => [k, sort(v[k])]));
-    }
     return v;
   };
   return `${JSON.stringify(sort(value), null, 2)}\n`;
@@ -1106,109 +916,79 @@ const questUrl = (id) => `${WOWHEAD}/quest=${id}`;
 const pageUrl = (kind, id) => `${WOWHEAD}/${kind}=${id}`;
 const headerDate = (text) => /^fetchedAt: (.+)$/m.exec(text)?.[1] ?? null;
 
-export async function runConsensus(deps) {
-  const {
-    questIds,
-    questie,
-    observed = {},
-    questieVersion,
-    state = {},
-    existing = {},
-    read,
-    cached,
-    foreverdb = null,
-    areas,
-    maxPages = Number.POSITIVE_INFINITY,
-    merge = false,
-    now = () => null,
-    players = null,
-    every = PROGRESS_EVERY,
-    progress = null,
-    checkpoint = null,
-    tooltipMaxAgeDays = 1,
-    tooltipFresh = null,
-    uiMaps = null,
-    evidence,
-  } = deps;
-  const lines = [];
-  const overrides = merge ? { ...existing } : {};
-  const nextState = { ...state };
-  let code = 0;
-  let pagesRead = 0;
-  let credits = 0;
-  const spent = (got) => {
-    if (got.via === "firecrawl") credits += 1;
-    return got;
-  };
-  let failures = 0;
-  const readPages = new Set();
-  const failedNow = new Map();
-  if (!foreverdb)
-    lines.push(
-      'skipped source=foreverdb reason="no ForeverDB quests from tools/forever/foreverdb.mjs"',
-    );
-  if (!uiMaps)
-    lines.push(
-      'skipped rule=zone-positions reason="no UiMap table from tools/forever/db2.mjs; continent points stand"',
-    );
+function isWaitingOnFailure(recorded, quest, now) {
+  const sameInputs =
+    recorded &&
+    !quest.changed &&
+    recorded.tooltipHash === quest.inputs.tooltipHash &&
+    recorded.questieVersion === quest.inputs.questieVersion;
+  return (
+    sameInputs &&
+    failureClass(recorded) === "permanent" &&
+    Date.parse(now()) - Date.parse(recorded.at) < RETRY_DAYS * DAY
+  );
+}
 
+function skipIfRecordedFailure(quest, url, run, now) {
+  const recorded = run.failedNow.get(url) ?? quest.prior?.failed?.[pageId(url)];
+  const waits = isWaitingOnFailure(recorded, quest, now);
+  if (!run.failedNow.has(url) && !waits) return false;
+  quest.failed[pageId(url)] = recorded;
+  quest.unread = true;
+  const retryMsg = waits
+    ? `tried again after ${RETRY_DAYS} days or when the quest's inputs change`
+    : "tried again next run";
+  run.lines.push(
+    `quest=${quest.questId} skipped source=wowhead page=${url} reason="failed ${recorded.at}: ${recorded.reason}; ${retryMsg}"`,
+  );
+  return true;
+}
+
+function recordPageError(quest, url, error, run, now) {
+  quest.unread = true;
+  run.lines.push(
+    `quest=${quest.questId} skipped source=wowhead page=${url} reason="${error.message}"`,
+  );
+  if (STOPPED.test(error.message)) return;
+  run.failures += 1;
+  const record = {
+    at: now(),
+    reason: portableReason(error.message),
+    ...(error.code && { code: error.code }),
+    ...(error.transient && { transient: true }),
+    ...quest.inputs,
+  };
+  run.failedNow.set(url, record);
+  quest.failed[pageId(url)] = record;
+}
+
+function createConsensusFetcher(deps, run) {
+  const { read, cached, maxPages, now } = deps;
   const page = async (quest, url, force) => {
-    const { questId } = quest;
-    const fresh = force && !readPages.has(url);
+    const fresh = force && !run.readPages.has(url);
     if (!fresh && cached(url, true))
-      return spent(await read(url, { raw: true, maxAgeDays: Number.POSITIVE_INFINITY }));
-    const recorded = failedNow.get(url) ?? quest.prior?.failed?.[pageId(url)];
-    const sameInputs =
-      recorded &&
-      !quest.changed &&
-      recorded.tooltipHash === quest.inputs.tooltipHash &&
-      recorded.questieVersion === quest.inputs.questieVersion;
-    const waits =
-      sameInputs &&
-      failureClass(recorded) === "permanent" &&
-      Date.parse(now()) - Date.parse(recorded.at) < RETRY_DAYS * DAY;
-    if (failedNow.has(url) || waits) {
-      quest.failed[pageId(url)] = recorded;
+      return run.spent(await read(url, { raw: true, maxAgeDays: Number.POSITIVE_INFINITY }));
+    if (skipIfRecordedFailure(quest, url, run, now)) return null;
+    if (run.pagesRead >= maxPages) {
       quest.unread = true;
-      lines.push(
-        `quest=${questId} skipped source=wowhead page=${url} reason="failed ${recorded.at}: ${recorded.reason}; ${waits ? `tried again after ${RETRY_DAYS} days or when the quest's inputs change` : "tried again next run"}"`,
-      );
-      return null;
-    }
-    if (pagesRead >= maxPages) {
-      quest.unread = true;
-      lines.push(
-        `quest=${questId} skipped source=wowhead page=${url} reason="page budget of ${maxPages} spent"`,
+      run.lines.push(
+        `quest=${quest.questId} skipped source=wowhead page=${url} reason="page budget of ${maxPages} spent"`,
       );
       return null;
     }
     try {
       const got = await read(url, { raw: true, maxAgeDays: 0 });
-      if (got.via !== "cache") pagesRead += 1;
-      readPages.add(url);
-      return spent(got);
+      if (got.via !== "cache") run.pagesRead += 1;
+      run.readPages.add(url);
+      return run.spent(got);
     } catch (error) {
-      quest.unread = true;
-      lines.push(`quest=${questId} skipped source=wowhead page=${url} reason="${error.message}"`);
-      if (!STOPPED.test(error.message)) {
-        failures += 1;
-        const record = {
-          at: now(),
-          reason: portableReason(error.message),
-          ...(error.code && { code: error.code }),
-          ...(error.transient && { transient: true }),
-          ...quest.inputs,
-        };
-        failedNow.set(url, record);
-        quest.failed[pageId(url)] = record;
-      }
+      recordPageError(quest, url, error, run, now);
       return null;
     }
   };
-
   const sourceSpots = async (quest, what, from, force) => {
     if (from.length > MAX_SOURCE_PAGES)
-      lines.push(
+      run.lines.push(
         `quest=${quest.questId} skipped source=wowhead ${what} pages=${from.length - MAX_SOURCE_PAGES} reason="only the first ${MAX_SOURCE_PAGES} source pages are read"`,
       );
     const spots = [];
@@ -1223,7 +1003,6 @@ export async function runConsensus(deps) {
     }
     return spots;
   };
-
   const itemSpots = async (quest, itemId, what, force) => {
     const itemPage = await page(quest, pageUrl("item", itemId), force);
     if (!itemPage) return null;
@@ -1231,177 +1010,249 @@ export async function runConsensus(deps) {
     const spots = await sourceSpots(quest, what, from, force);
     return { from: from.slice(0, MAX_SOURCE_PAGES), points: spots.flatMap((s) => s.points) };
   };
+  return { page, sourceSpots, itemSpots };
+}
 
-  const ids = [...new Set(questIds)].sort((a, b) => a - b);
+async function readQuestTooltip(questId, deps, run) {
+  try {
+    const t = run.spent(
+      await deps.read(`${TOOLTIP}/${questId}`, {
+        raw: false,
+        maxAgeDays: deps.tooltipFresh?.has(questId) ? 0 : deps.tooltipMaxAgeDays,
+      }),
+    );
+    return { tip: parseTooltip(rawBody(t.text)), absent: false };
+  } catch (error) {
+    if (error instanceof ParseError) throw error;
+    const code =
+      error.code === "RECENTLY_FAILED" ? (error.failure?.code ?? "") : (error.code ?? "");
+    const absent = error instanceof NotFoundError || NOT_FOUND_CODE.test(code);
+    run.lines.push(
+      absent
+        ? `quest=${questId} skipped source=wowhead reason="Wowhead has no quest ${questId} (${portableReason(error.message)})"`
+        : `quest=${questId} skipped source=wowhead-tooltip reason="${error.message}"`,
+    );
+    return { tip: null, absent };
+  }
+}
+
+async function enrichObjectiveSpot(wowhead, o, quest, force, fetcher) {
+  const key = objectiveKey(o);
+  const mapped = wowhead.sources.filter(
+    (s) => (o.kind === "item" ? s.item === o.name : s.id === o.id) && s.points.length,
+  );
+  if (mapped.length)
+    wowhead.spots[key] = {
+      points: mapped.flatMap((s) => s.points),
+      url: wowhead.url,
+      checkedAt: wowhead.checkedAt,
+    };
+  let from = [];
+  if (o.kind === "item") {
+    const itemPage = await fetcher.page(quest, pageUrl("item", o.id), force);
+    if (itemPage) {
+      const sources = itemSources(rawBody(itemPage.text));
+      wowhead.items[o.id] = {
+        sources,
+        url: pageUrl("item", o.id),
+        checkedAt: headerDate(itemPage.text),
+      };
+      from = sources;
+    }
+  } else if ((o.kind === "npc" || o.kind === "object") && o.id != null) from = [o];
+  if (mapped.length || !from.length) return;
+  const spots = await fetcher.sourceSpots(quest, `objective=${key}`, from, force);
+  const found = spots.filter((s) => s.points.length);
+  if (found.length)
+    wowhead.spots[key] = {
+      points: found.flatMap((s) => s.points),
+      url: found[0].url,
+      checkedAt: found[0].checkedAt,
+    };
+  else if (TARGET_KINDS.has(o.kind) && spots.length === Math.min(from.length, MAX_SOURCE_PAGES))
+    wowhead.spawnless.push(key);
+}
+
+async function fetchWowheadQuest(questId, { quest, force, absent, areas }, fetcher) {
+  const got = absent ? null : await fetcher.page(quest, questUrl(questId), force);
+  if (!got) return { got: null, wowhead: null };
+  const wowhead = {
+    ...parseQuestPage(rawBody(got.text), areas),
+    url: questUrl(questId),
+    checkedAt: headerDate(got.text),
+    items: {},
+    spots: {},
+    spawnless: [],
+  };
+  if (wowhead.id !== questId)
+    throw new Error(`quest page ${questUrl(questId)} is quest ${wowhead.id}`);
+  for (const o of wowhead.objectives) await enrichObjectiveSpot(wowhead, o, quest, force, fetcher);
+  return { got, wowhead };
+}
+
+async function readForeverDbQuest(questId, deps, run) {
+  if (!deps.foreverdb) return null;
+  try {
+    const text = await deps.foreverdb(questId);
+    return text == null
+      ? null
+      : { ...parseForeverDb(text), url: `${FOREVERDB}/${questId}`, checkedAt: deps.now() };
+  } catch (error) {
+    if (error instanceof ParseError) throw error;
+    run.lines.push(`quest=${questId} skipped source=foreverdb reason="${error.message}"`);
+    return null;
+  }
+}
+
+async function collectEndItemSpots(quest, wowhead, fdb, forceItemPages, fetcher) {
+  const aside = { ...quest };
+  const items = {};
+  for (const [which, e] of [
+    ["start", wowhead?.start],
+    ["end", wowhead?.end],
+    ["start", fdb?.start],
+    ["end", fdb?.end],
+  ]) {
+    if (e?.kind !== "item" || e.points.length || e.id in items) continue;
+    const spots = await fetcher.itemSpots(aside, e.id, `${which}=item:${e.id}`, forceItemPages);
+    if (spots) items[e.id] = spots;
+  }
+  return items;
+}
+
+function buildQuestContext(questId, tip, deps) {
+  const prior = deps.state[questId];
+  const isNew = !deps.cached(questUrl(questId), true);
+  const redone = !isNew && tip && prior && prior.tooltipHash !== tip.hash;
+  const changed =
+    redone || (!isNew && tip && prior && prior.questieVersion !== deps.questieVersion);
+  const force = isNew || Boolean(redone);
+  const why = isNew ? "new" : redone ? "tooltip-changed" : changed ? "questie-changed" : "cached";
+  const quest = {
+    questId,
+    prior,
+    changed: Boolean(changed),
+    inputs: { tooltipHash: tip?.hash ?? null, questieVersion: deps.questieVersion },
+    failed: {},
+    unread: false,
+  };
+  return { prior, force, why, quest };
+}
+
+function saveQuestResult({ questId, quest, prior, got, tip, why, sources, decided }, deps, run) {
+  const { failed: _, ...kept } = prior ?? {};
+  const entry = got && tip ? { tooltipHash: tip.hash, questieVersion: deps.questieVersion } : kept;
+  if (Object.keys(quest.failed).length) entry.failed = quest.failed;
+  if (Object.keys(entry).length) run.nextState[questId] = entry;
+  else delete run.nextState[questId];
+  run.lines.push(...decided.lines);
+  const n = Object.keys(decided.overrides).length;
+  run.lines.push(
+    `quest=${questId} page=${sources.wowhead ? why : "none"} sources=${sources.names || "none"} overrides=${n}`,
+  );
+  if (quest.unread && deps.existing[questId]) run.overrides[questId] = deps.existing[questId];
+  else if (n) run.overrides[questId] = decided.overrides;
+  else delete run.overrides[questId];
+}
+
+async function processConsensusQuest(questId, deps, run, fetcher) {
+  const row = deps.questie.get(questId) ?? null;
+  const game = deps.observed[questId] ?? null;
+  const { tip, absent } = await readQuestTooltip(questId, deps, run);
+  const { prior, force, why, quest } = buildQuestContext(questId, tip, deps);
+  const { got, wowhead } = await fetchWowheadQuest(
+    questId,
+    { quest, force, absent, areas: deps.areas },
+    fetcher,
+  );
+  const fdb = await readForeverDbQuest(questId, deps, run);
+  const items = await collectEndItemSpots(quest, wowhead, fdb, got ? force : false, fetcher);
+  const decided = decideQuest({
+    questId,
+    wowhead,
+    game,
+    questie: row,
+    foreverdb: fdb,
+    players: deps.players?.get(questId) ?? null,
+    itemSpots: items,
+    uiMaps: deps.uiMaps,
+    tooltip: tip?.requirements ?? null,
+    evidence: deps.evidence,
+  });
+  const names = ["game", "wowhead", "questie", "foreverdb"]
+    .filter((_s, i) => [game, wowhead, row, fdb][i])
+    .join(",");
+  saveQuestResult(
+    { questId, quest, prior, got, tip, why, sources: { wowhead, names }, decided },
+    deps,
+    run,
+  );
+}
+
+export async function runConsensus(rawDeps) {
+  const deps = {
+    observed: {},
+    state: {},
+    existing: {},
+    foreverdb: null,
+    maxPages: Number.POSITIVE_INFINITY,
+    merge: false,
+    now: () => null,
+    players: null,
+    every: PROGRESS_EVERY,
+    progress: null,
+    checkpoint: null,
+    tooltipMaxAgeDays: 1,
+    tooltipFresh: null,
+    uiMaps: null,
+    ...rawDeps,
+  };
+  const run = {
+    lines: [],
+    overrides: deps.merge ? { ...deps.existing } : {},
+    nextState: { ...deps.state },
+    code: 0,
+    pagesRead: 0,
+    credits: 0,
+    failures: 0,
+    readPages: new Set(),
+    failedNow: new Map(),
+    spent(got) {
+      if (got.via === "firecrawl") run.credits += 1;
+      return got;
+    },
+  };
+  if (!deps.foreverdb)
+    run.lines.push(
+      'skipped source=foreverdb reason="no ForeverDB quests from tools/forever/foreverdb.mjs"',
+    );
+  if (!deps.uiMaps)
+    run.lines.push(
+      'skipped rule=zone-positions reason="no UiMap table from tools/forever/db2.mjs; continent points stand"',
+    );
+  const fetcher = createConsensusFetcher(deps, run);
+  const ids = [...new Set(deps.questIds)].sort((a, b) => a - b);
   let done = 0;
   for (const questId of ids) {
     try {
-      const row = questie.get(questId) ?? null;
-      const game = observed[questId] ?? null;
-      let tip = null;
-      let absent = false;
-      try {
-        const t = spent(
-          await read(`${TOOLTIP}/${questId}`, {
-            raw: false,
-            maxAgeDays: tooltipFresh?.has(questId) ? 0 : tooltipMaxAgeDays,
-          }),
-        );
-        tip = parseTooltip(rawBody(t.text));
-      } catch (error) {
-        if (error instanceof ParseError) throw error;
-        absent =
-          error instanceof NotFoundError ||
-          NOT_FOUND_CODE.test(
-            error.code === "RECENTLY_FAILED" ? (error.failure?.code ?? "") : (error.code ?? ""),
-          );
-        lines.push(
-          absent
-            ? `quest=${questId} skipped source=wowhead reason="Wowhead has no quest ${questId} (${portableReason(error.message)})"`
-            : `quest=${questId} skipped source=wowhead-tooltip reason="${error.message}"`,
-        );
-      }
-      const prior = state[questId];
-      const isNew = !cached(questUrl(questId), true);
-      const redone = !isNew && tip && prior && prior.tooltipHash !== tip.hash;
-      const changed = redone || (!isNew && tip && prior && prior.questieVersion !== questieVersion);
-      const force = isNew || Boolean(redone);
-      const why = isNew
-        ? "new"
-        : redone
-          ? "tooltip-changed"
-          : changed
-            ? "questie-changed"
-            : "cached";
-      const quest = {
-        questId,
-        prior,
-        changed: Boolean(changed),
-        inputs: { tooltipHash: tip?.hash ?? null, questieVersion },
-        failed: {},
-        unread: false,
-      };
-      let wowhead = null;
-      const got = absent ? null : await page(quest, questUrl(questId), force);
-      if (got) {
-        wowhead = {
-          ...parseQuestPage(rawBody(got.text), areas),
-          url: questUrl(questId),
-          checkedAt: headerDate(got.text),
-          items: {},
-          spots: {},
-          spawnless: [],
-        };
-        if (wowhead.id !== questId)
-          throw new Error(`quest page ${questUrl(questId)} is quest ${wowhead.id}`);
-        for (const o of wowhead.objectives) {
-          const key = objectiveKey(o);
-          const mapped = wowhead.sources.filter(
-            (s) => (o.kind === "item" ? s.item === o.name : s.id === o.id) && s.points.length,
-          );
-          if (mapped.length)
-            wowhead.spots[key] = {
-              points: mapped.flatMap((s) => s.points),
-              url: wowhead.url,
-              checkedAt: wowhead.checkedAt,
-            };
-          let from = [];
-          if (o.kind === "item") {
-            const itemPage = await page(quest, pageUrl("item", o.id), force);
-            if (itemPage) {
-              const sources = itemSources(rawBody(itemPage.text));
-              wowhead.items[o.id] = {
-                sources,
-                url: pageUrl("item", o.id),
-                checkedAt: headerDate(itemPage.text),
-              };
-              from = sources;
-            }
-          } else if ((o.kind === "npc" || o.kind === "object") && o.id != null) from = [o];
-          if (mapped.length || !from.length) continue;
-          const spots = await sourceSpots(quest, `objective=${key}`, from, force);
-          const found = spots.filter((s) => s.points.length);
-          if (found.length)
-            wowhead.spots[key] = {
-              points: found.flatMap((s) => s.points),
-              url: found[0].url,
-              checkedAt: found[0].checkedAt,
-            };
-          else if (
-            TARGET_KINDS.has(o.kind) &&
-            spots.length === Math.min(from.length, MAX_SOURCE_PAGES)
-          )
-            wowhead.spawnless.push(key);
-        }
-      }
-      let fdb = null;
-      if (foreverdb) {
-        try {
-          const text = await foreverdb(questId);
-          fdb =
-            text == null
-              ? null
-              : { ...parseForeverDb(text), url: `${FOREVERDB}/${questId}`, checkedAt: now() };
-        } catch (error) {
-          if (error instanceof ParseError) throw error;
-          lines.push(`quest=${questId} skipped source=foreverdb reason="${error.message}"`);
-        }
-      }
-      const aside = { ...quest };
-      const forceItemPages = got ? force : false;
-      const items = {};
-      for (const [which, e] of [
-        ["start", wowhead?.start],
-        ["end", wowhead?.end],
-        ["start", fdb?.start],
-        ["end", fdb?.end],
-      ]) {
-        if (e?.kind !== "item" || e.points.length || e.id in items) continue;
-        const spots = await itemSpots(aside, e.id, `${which}=item:${e.id}`, forceItemPages);
-        if (spots) items[e.id] = spots;
-      }
-      const { failed: _, ...kept } = prior ?? {};
-      const entry = got && tip ? { tooltipHash: tip.hash, questieVersion } : kept;
-      if (Object.keys(quest.failed).length) entry.failed = quest.failed;
-      if (Object.keys(entry).length) nextState[questId] = entry;
-      else delete nextState[questId];
-      const decided = decideQuest({
-        questId,
-        wowhead,
-        game,
-        questie: row,
-        foreverdb: fdb,
-        players: players?.get(questId) ?? null,
-        itemSpots: items,
-        uiMaps,
-        tooltip: tip?.requirements ?? null,
-        evidence,
-      });
-      lines.push(...decided.lines);
-      const n = Object.keys(decided.overrides).length;
-      lines.push(
-        `quest=${questId} page=${wowhead ? why : "none"} sources=${["game", "wowhead", "questie", "foreverdb"].filter((_s, i) => [game, wowhead, row, fdb][i]).join(",") || "none"} overrides=${n}`,
-      );
-      if (quest.unread && existing[questId]) overrides[questId] = existing[questId];
-      else if (n) overrides[questId] = decided.overrides;
-      else delete overrides[questId];
+      await processConsensusQuest(questId, deps, run, fetcher);
     } catch (error) {
-      if (existing[questId]) overrides[questId] = existing[questId];
-      code = 1;
-      lines.push(`quest=${questId} failed reason="${error.message}"`);
+      if (deps.existing[questId]) run.overrides[questId] = deps.existing[questId];
+      run.code = 1;
+      run.lines.push(`quest=${questId} failed reason="${error.message}"`);
     }
     done += 1;
-    if (done % every === 0 || done === ids.length) {
-      progress?.(
-        `progress done=${done}/${ids.length} pages=${pagesRead} credits=${credits} failed=${failures}`,
+    if (done % deps.every === 0 || done === ids.length) {
+      deps.progress?.(
+        `progress done=${done}/${ids.length} pages=${run.pagesRead} credits=${run.credits} failed=${run.failures}`,
       );
-      checkpoint?.({ overrides, state: nextState });
+      deps.checkpoint?.({ overrides: run.overrides, state: run.nextState });
     }
   }
-  lines.push(
-    `done quests=${new Set(questIds).size} overrides=${Object.keys(overrides).length} pages=${pagesRead} failed=${failures} code=${code}`,
+  run.lines.push(
+    `done quests=${new Set(deps.questIds).size} overrides=${Object.keys(run.overrides).length} pages=${run.pagesRead} failed=${run.failures} code=${run.code}`,
   );
-  return { lines, overrides, state: nextState, code };
+  return { lines: run.lines, overrides: run.overrides, state: run.nextState, code: run.code };
 }
 
 const questieVersionOf = (toc) => /^## Version:\s*(\S+)/m.exec(toc)?.[1] ?? "unknown";
@@ -1442,10 +1293,7 @@ async function main() {
   await consensusMain(cli);
 }
 
-async function consensusMain(cli) {
-  const path = cli.config ?? configPath;
-  const config = localConfig(path);
-  const addons = config.wowRoot ? join(config.wowRoot, "Interface", "AddOns") : null;
+function findQuestieDir(cli, addons, path) {
   const vendored = join(addonRoot, "Tauracle_QuestieDB");
   const questieDir =
     cli.questie ?? (existsSync(vendored) ? vendored : addons && join(addons, "QuestieDB"));
@@ -1453,6 +1301,11 @@ async function consensusMain(cli) {
     throw new Error(
       `no QuestieDB: neither ${vendored} nor the install named by wowRoot in ${path}`,
     );
+  return questieDir;
+}
+
+async function loadQuestieInputs(cli, addons, path) {
+  const questieDir = findQuestieDir(cli, addons, path);
   const toc = ["Tauracle_QuestieDB.toc", "QuestieDB_Forever.toc", "QuestieDB.toc"]
     .map((f) => join(questieDir, f))
     .find((p) => existsSync(p));
@@ -1470,36 +1323,39 @@ async function consensusMain(cli) {
     for (const [id, items] of await questieSourceItems(addons))
       if (questie.has(id)) questie.set(id, { ...questie.get(id), ...items });
   }
-  const observedPath = cli.observed ?? join(repoRoot, "data", "observed", "quests.json");
-  const observed = readJson(observedPath, {});
-  if (!existsSync(observedPath)) printLine(`skipped source=game reason="no ${observedPath}"`);
+  return { questieVersion, areas, maps, questie };
+}
+
+function resolveTargetQuestIds({ cli, addons, path, maps, questie, observed }) {
   if (cli.all && cli.quest !== undefined) throw new Error("--all and --quest exclude each other");
-  let questIds;
-  if (cli.quest === undefined) {
-    if (!addons)
-      throw new Error(
-        `wowRoot missing in ${path}: the route's quest ids come from the installed RXPGuides`,
-      );
-    const tally = {};
-    const route = routeIds(addons, maps, tally);
-    if (tally.negative)
-      printLine(
-        `route ids normalized kind=negative elements=${tally.negative} (skip-if-missing form, read as the positive id)`,
-      );
-    if (tally.invalid)
-      printLine(`route ids dropped kind=invalid elements=${tally.invalid} (no integer quest id)`);
-    if (cli.all) {
-      questIds = allQuestIds({ questie, route, observed });
-      printLine(
-        `inputs all questie=${questie.size} route=${route.length} observed=${Object.keys(observed).length} quests=${questIds.length}`,
-      );
-    } else {
-      questIds = [...new Set([...route, ...Object.keys(observed).map(Number)])];
-      printLine(
-        `inputs route=${route.length} observed=${Object.keys(observed).length} quests=${questIds.length}`,
-      );
-    }
-  } else questIds = [questIdArg(cli.quest)];
+  if (cli.quest !== undefined) return [questIdArg(cli.quest)];
+  if (!addons)
+    throw new Error(
+      `wowRoot missing in ${path}: the route's quest ids come from the installed RXPGuides`,
+    );
+  const tally = {};
+  const route = routeIds(addons, maps, tally);
+  if (tally.negative)
+    printLine(
+      `route ids normalized kind=negative elements=${tally.negative} (skip-if-missing form, read as the positive id)`,
+    );
+  if (tally.invalid)
+    printLine(`route ids dropped kind=invalid elements=${tally.invalid} (no integer quest id)`);
+  if (cli.all) {
+    const questIds = allQuestIds({ questie, route, observed });
+    printLine(
+      `inputs all questie=${questie.size} route=${route.length} observed=${Object.keys(observed).length} quests=${questIds.length}`,
+    );
+    return questIds;
+  }
+  const questIds = [...new Set([...route, ...Object.keys(observed).map(Number)])];
+  printLine(
+    `inputs route=${route.length} observed=${Object.keys(observed).length} quests=${questIds.length}`,
+  );
+  return questIds;
+}
+
+function createConsensusWebReader(cli, config) {
   const webCache = cli["web-cache"];
   const live = {
     ...liveOptions(config),
@@ -1522,10 +1378,10 @@ async function consensusMain(cli) {
       budget,
     });
   };
-  const uiMaps = loadUiMapTypes({
-    db2Dir: join(foreverRoot, "out", "db2"),
-    rawCacheRoot: live.rawCacheRoot,
-  });
+  return { live, dryRun, cached, read };
+}
+
+function loadConsensusEvidence(cli, live) {
   const collected = cli.players ? dirname(cli.players) : join(foreverRoot, "out");
   const placed = placedBySources(collected);
   const evidence = {
@@ -1536,6 +1392,24 @@ async function consensusMain(cli) {
     printLine(
       'skipped rule=old-maps reason="no UiMapAssignment table from tools/forever/db2.mjs; page points on a zone\'s Classic map stand"',
     );
+  return evidence;
+}
+
+async function consensusMain(cli) {
+  const path = cli.config ?? configPath;
+  const config = localConfig(path);
+  const addons = config.wowRoot ? join(config.wowRoot, "Interface", "AddOns") : null;
+  const { questieVersion, areas, maps, questie } = await loadQuestieInputs(cli, addons, path);
+  const observedPath = cli.observed ?? join(repoRoot, "data", "observed", "quests.json");
+  const observed = readJson(observedPath, {});
+  if (!existsSync(observedPath)) printLine(`skipped source=game reason="no ${observedPath}"`);
+  const questIds = resolveTargetQuestIds({ cli, addons, path, maps, questie, observed });
+  const { live, dryRun, cached, read } = createConsensusWebReader(cli, config);
+  const uiMaps = loadUiMapTypes({
+    db2Dir: join(foreverRoot, "out", "db2"),
+    rawCacheRoot: live.rawCacheRoot,
+  });
+  const evidence = loadConsensusEvidence(cli, live);
   const answers = questAnswers(cli.foreverdb);
   const foreverdb = answers && (async (id) => answers(id));
   const outDir = cli.out ?? join(repoRoot, "data", "overrides");

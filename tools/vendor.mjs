@@ -15,7 +15,7 @@ import { readGlobals } from "./lua.mjs";
 import { byCodeUnit } from "./order.mjs";
 import { printLine } from "./print.mjs";
 import { phaseLua } from "./questie-phases.mjs";
-import { zoneIds } from "./route.mjs";
+import { zoneIds } from "./route-zones.mjs";
 
 const LIBS = [
   "LibStub/LibStub.lua",
@@ -221,57 +221,99 @@ export async function readRXPTrainerList(src) {
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+function skipQuotedString(src, start) {
+  const quote = src[start];
+  for (let i = start + 1; i < src.length; i++) {
+    if (src[i] === "\\") i++;
+    else if (src[i] === quote) return i;
+  }
+  return src.length;
+}
+
 export function tableLiteral(src, name) {
   const start = new RegExp(`${escapeRegex(name)}\\s*=\\s*\\{`).exec(src);
   if (!start) return null;
+  const open = start.index + start[0].length - 1;
   let depth = 0;
-  let quote = null;
-  for (let i = start.index + start[0].length - 1; i < src.length; i++) {
+  for (let i = open; i < src.length; i++) {
     const c = src[i];
-    if (quote) {
-      if (c === "\\") i++;
-      else if (c === quote) quote = null;
-    } else if (c === '"' || c === "'") quote = c;
+    if (c === '"' || c === "'") i = skipQuotedString(src, i);
     else if (c === "{") depth++;
-    else if (c === "}" && --depth === 0) return src.slice(start.index + start[0].length - 1, i + 1);
+    else if (c === "}" && --depth === 0) return src.slice(open, i + 1);
   }
   return null;
 }
 
 const RACE_TOKENS = { "Night Elf": "NightElf" };
+const fraction = (v) => Math.round(v * 100) / 10000;
+
+function parseLinePath(numbers) {
+  const path = [];
+  for (let i = 0; i + 1 < numbers.length; i += 2) {
+    if (Number.isFinite(numbers[i]) && Number.isFinite(numbers[i + 1]))
+      path.push([fraction(numbers[i]), fraction(numbers[i + 1])]);
+  }
+  return path;
+}
+
+function parseDangerPart(part, zones, seen) {
+  const m = /^\s*\.(pin|line)\s+([^,]+),(.*)$/.exec(part);
+  if (!m) return { place: null, unresolved: 0 };
+  const uiMapId = zones.get(m[2].trim());
+  if (uiMapId === undefined) return { place: null, unresolved: 1 };
+  const numbers = m[3].split(",").map((s) => Number.parseFloat(s));
+  const [x, y] = numbers;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return { place: null, unresolved: 0 };
+  const key = `${uiMapId}:${x}:${y}`;
+  if (seen.has(key)) return { place: null, unresolved: 0 };
+  seen.add(key);
+  const path = m[1] === "line" ? parseLinePath(numbers) : [];
+  return {
+    unresolved: 0,
+    place: {
+      uiMapId,
+      x: fraction(x),
+      y: fraction(y),
+      ...(m[1] === "line" ? { patrol: true, ...(path.length > 1 ? { path } : {}) } : {}),
+    },
+  };
+}
 
 export function dangerPlaces(location, zones) {
   const places = [];
   const seen = new Set();
   let unresolved = 0;
   for (const part of location.split(/[;\r\n]+/)) {
-    const m = /^\s*\.(pin|line)\s+([^,]+),(.*)$/.exec(part);
-    if (!m) continue;
-    const uiMapId = zones.get(m[2].trim());
-    const numbers = m[3].split(",").map((s) => Number.parseFloat(s));
-    const [x, y] = numbers;
-    if (uiMapId === undefined) {
-      unresolved++;
-      continue;
-    }
-    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-    const key = `${uiMapId}:${x}:${y}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const fraction = (v) => Math.round(v * 100) / 10000;
-    const path = [];
-    for (let i = 0; i + 1 < numbers.length; i += 2) {
-      if (Number.isFinite(numbers[i]) && Number.isFinite(numbers[i + 1]))
-        path.push([fraction(numbers[i]), fraction(numbers[i + 1])]);
-    }
-    places.push({
-      uiMapId,
-      x: fraction(x),
-      y: fraction(y),
-      ...(m[1] === "line" ? { patrol: true, ...(path.length > 1 ? { path } : {}) } : {}),
-    });
+    const parsed = parseDangerPart(part, zones, seen);
+    unresolved += parsed.unresolved;
+    if (parsed.place) places.push(parsed.place);
   }
   return { places, unresolved };
+}
+
+function addFactionDangers(dangers, faction, byZone, zones) {
+  let count = 0;
+  let unresolved = 0;
+  const mobs = Object.values(byZone)
+    .flatMap((zone) => Object.entries(zone))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const [name, list] of mobs) {
+    for (const mob of list) {
+      const found = dangerPlaces(mob.Location ?? "", zones);
+      unresolved += found.unresolved;
+      for (const { uiMapId, ...place } of found.places) {
+        const row = { name, min: mob.MinLevel, max: mob.MaxLevel, class: mob.Classification };
+        if (mob.Movement) row.move = mob.Movement;
+        if (mob.Notes) row.notes = mob.Notes;
+        Object.assign(row, place);
+        dangers[faction] ??= {};
+        dangers[faction][uiMapId] ??= [];
+        dangers[faction][uiMapId].push(row);
+        count++;
+      }
+    }
+  }
+  return { count, unresolved };
 }
 
 export async function readRXPDangers(addonsDir) {
@@ -293,25 +335,9 @@ export async function readRXPDangers(addonsDir) {
   let count = 0;
   let unresolved = 0;
   for (const [faction, byZone] of Object.entries(__mobs ?? {})) {
-    const mobs = Object.values(byZone)
-      .flatMap((zone) => Object.entries(zone))
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    for (const [name, list] of mobs) {
-      for (const mob of list) {
-        const found = dangerPlaces(mob.Location ?? "", zones);
-        unresolved += found.unresolved;
-        for (const { uiMapId, ...place } of found.places) {
-          const row = { name, min: mob.MinLevel, max: mob.MaxLevel, class: mob.Classification };
-          if (mob.Movement) row.move = mob.Movement;
-          if (mob.Notes) row.notes = mob.Notes;
-          Object.assign(row, place);
-          dangers[faction] ??= {};
-          dangers[faction][uiMapId] ??= [];
-          dangers[faction][uiMapId].push(row);
-          count++;
-        }
-      }
-    }
+    const added = addFactionDangers(dangers, faction, byZone, zones);
+    count += added.count;
+    unresolved += added.unresolved;
   }
   return { dangers, count, unresolved };
 }
@@ -343,6 +369,26 @@ const entries = (t) =>
 
 const withStoredAxesSwapped = ({ wx, wy, name }) => ({ x: wy, y: wx, name });
 
+function buildFactionFlights(nodes, zoneNodes) {
+  const names = Object.fromEntries(
+    entries(nodes)
+      .filter(([, n]) => n?.name)
+      .map(([id, n]) => [id, n.name]),
+  );
+  const times = Object.fromEntries(Object.values(names).map((name) => [name, {}]));
+  for (const [id, node] of entries(nodes)) {
+    for (const [to, seconds] of entries(node)) {
+      if (to === "name" || typeof seconds !== "number" || !names[to] || !names[id]) continue;
+      times[names[id]][names[to]] = seconds;
+    }
+  }
+  const factionZones = {};
+  for (const [uiMapId, id] of entries(zoneNodes)) {
+    if (names[id]) factionZones[uiMapId] = names[id];
+  }
+  return { names, times, factionZones };
+}
+
 export async function rxpTravel(dir) {
   const chunk = (file) => {
     const body = readLua(dir, file);
@@ -371,26 +417,10 @@ export async function rxpTravel(dir) {
   const healers = {};
   const masters = {};
   for (const [faction, nodes] of entries(__fp)) {
-    const names = Object.fromEntries(
-      entries(nodes)
-        .filter(([, n]) => n?.name)
-        .map(([id, n]) => [id, n.name]),
-    );
+    const { names, times, factionZones } = buildFactionFlights(nodes, __zones?.[faction]);
     masters[faction] = names;
-    const times = Object.fromEntries(Object.values(names).map((name) => [name, {}]));
     flights[faction] = times;
-    for (const [id, node] of entries(nodes)) {
-      for (const [to, seconds] of entries(node)) {
-        if (to === "name" || typeof seconds !== "number" || !names[to] || !names[id]) continue;
-        times[names[id]][names[to]] = seconds;
-      }
-    }
-    for (const [uiMapId, id] of entries(__zones?.[faction])) {
-      if (names[id]) {
-        zones[faction] ??= {};
-        zones[faction][uiMapId] = names[id];
-      }
-    }
+    if (Object.keys(factionZones).length) zones[faction] = factionZones;
   }
   for (const [instance, list] of Object.entries(__healers ?? {})) {
     healers[instance] = entries(list).map(([, h]) => withStoredAxesSwapped(h));
@@ -467,6 +497,56 @@ function foldSupersede(path, byClass, data) {
   }
 }
 
+function mergeClassData(classes, byClass, data) {
+  for (const [token, d] of Object.entries(classes ?? {})) {
+    if (d.spellsByLevel) byClass[token] = d.spellsByLevel;
+    if (d.overriddenGroups) data.overridden[token] = d.overriddenGroups;
+    if (d.petAbilityIds) Object.assign(data.petAbilities, d.petAbilityIds);
+    if (d.tomesByLevel)
+      data.tomes = {
+        byLevel: d.tomesByLevel,
+        taught: d.tomeTaughtSpells ?? {},
+      };
+  }
+}
+
+async function readWhatsTrainingWeapons(root, dir) {
+  const shared = join(root, "Classes", "WeaponSkills.lua");
+  if (!existsSync(shared)) return {};
+  const camelot = join(dir, "WeaponSkills.lua");
+  const chunk = [
+    WT_STUB,
+    wtBody(shared),
+    existsSync(camelot) ? wtBody(camelot) : "",
+    "__skills = __wt.WeaponSkills",
+    "__zones = __wt.zoneUiMapIds",
+  ].join("\n");
+  const { __skills, __zones } = await readGlobals(chunk, ["__skills", "__zones"]);
+  const weapons = {};
+  for (const [id, s] of Object.entries(__skills)) {
+    const trainers = {};
+    for (const [side, list] of Object.entries(s.trainers ?? {})) {
+      trainers[side] = list
+        .filter((t) => !t.groupedOnly)
+        .map((t) => ({
+          npc: t.npc,
+          name: t.name,
+          area: t.zone,
+          uiMapId: __zones[t.zone],
+          x: t.x,
+          y: t.y,
+        }));
+    }
+    weapons[id] = {
+      classes: s.classes,
+      ...(s.level ? { level: s.level } : {}),
+      ...(s.cost ? { cost: s.cost } : {}),
+      trainers,
+    };
+  }
+  return weapons;
+}
+
 export async function readWhatsTraining(addonsDir, supersedePath) {
   const root = join(addonsDir, "WhatsTraining");
   const dir = join(root, "Classes", "Camelot");
@@ -480,60 +560,20 @@ export async function readWhatsTraining(addonsDir, supersedePath) {
     weapons: {},
     ranks: {},
   };
-  for (const file of readdirSync(dir)
+  const files = readdirSync(dir)
     .filter((f) => f.endsWith(".lua") && f !== "WeaponSkills.lua")
-    .sort()) {
+    .sort();
+  for (const file of files) {
     const out =
       "__out = { classes = __wt.ClassData, quests = __wt.QuestSpells, factions = __wt.TrainerFactions }";
     const { __out } = await readGlobals(`${WT_STUB}\n${wtBody(join(dir, file))}\n${out}`, [
       "__out",
     ]);
-    for (const [token, d] of Object.entries(__out.classes ?? {})) {
-      if (d.spellsByLevel) byClass[token] = d.spellsByLevel;
-      if (d.overriddenGroups) data.overridden[token] = d.overriddenGroups;
-      if (d.petAbilityIds) Object.assign(data.petAbilities, d.petAbilityIds);
-      if (d.tomesByLevel)
-        data.tomes = {
-          byLevel: d.tomesByLevel,
-          taught: d.tomeTaughtSpells ?? {},
-        };
-    }
+    mergeClassData(__out.classes, byClass, data);
     if (__out.quests) data.questSpells = __out.quests;
     if (__out.factions) data.factions = __out.factions;
   }
-  const shared = join(root, "Classes", "WeaponSkills.lua");
-  if (existsSync(shared)) {
-    const camelot = join(dir, "WeaponSkills.lua");
-    const chunk = [
-      WT_STUB,
-      wtBody(shared),
-      existsSync(camelot) ? wtBody(camelot) : "",
-      "__skills = __wt.WeaponSkills",
-      "__zones = __wt.zoneUiMapIds",
-    ].join("\n");
-    const { __skills, __zones } = await readGlobals(chunk, ["__skills", "__zones"]);
-    for (const [id, s] of Object.entries(__skills)) {
-      const trainers = {};
-      for (const [side, list] of Object.entries(s.trainers ?? {})) {
-        trainers[side] = list
-          .filter((t) => !t.groupedOnly)
-          .map((t) => ({
-            npc: t.npc,
-            name: t.name,
-            area: t.zone,
-            uiMapId: __zones[t.zone],
-            x: t.x,
-            y: t.y,
-          }));
-      }
-      data.weapons[id] = {
-        classes: s.classes,
-        ...(s.level ? { level: s.level } : {}),
-        ...(s.cost ? { cost: s.cost } : {}),
-        trainers,
-      };
-    }
-  }
+  data.weapons = await readWhatsTrainingWeapons(root, dir);
   data.ranks = await whatsTrainingRanks(root);
   foldSupersede(supersedePath, byClass, data);
   return { byClass, data };

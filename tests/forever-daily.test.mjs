@@ -43,29 +43,37 @@ function world(t) {
     }));
     return `<script>Filter.init(${JSON.stringify({ page: "npcs", activeFilters: [] })});</script>\n<script>new Listview(${JSON.stringify({ id: "npcs", template: "npc", data }).slice(0, -1)},"extraCols":[Listview.extraCols.popularity]});</script>`;
   };
-  const plain = async (url, init = {}) => {
-    const u = new URL(url);
-    if (u.hostname === "raw.githubusercontent.com") {
-      const { level } = site.open;
-      if (site.open.down && !u.pathname.endsWith("/index.json")) return { status: 500, text: "" };
-      if (u.pathname.endsWith("/index.json"))
-        return {
-          status: 200,
-          text: JSON.stringify({
-            products: {
-              wowf: {
-                [site.version]: {
-                  "quests.enUS": { records: 1, sources: level, lastCollectedOn: "2026-12-04" },
-                },
-              },
-            },
-          }),
-        };
+  const plainGitHub = (u) => {
+    const { level } = site.open;
+    if (site.open.down && !u.pathname.endsWith("/index.json")) return { status: 500, text: "" };
+    if (u.pathname.endsWith("/index.json"))
       return {
         status: 200,
-        text: JSON.stringify({ quests: { 1: { title: "Open", level, minLevel: 1 } } }),
+        text: JSON.stringify({
+          products: {
+            wowf: {
+              [site.version]: {
+                "quests.enUS": { records: 1, sources: level, lastCollectedOn: "2026-12-04" },
+              },
+            },
+          },
+        }),
       };
-    }
+    return {
+      status: 200,
+      text: JSON.stringify({ quests: { 1: { title: "Open", level, minLevel: 1 } } }),
+    };
+  };
+  const plainWowhead = (u, init) => {
+    const text = npcBody(Number(u.pathname.split("/").pop()));
+    const etag = `W/"${createHash("sha256").update(text).digest("hex").slice(0, 8)}:${site.version}"`;
+    return init.headers?.["If-None-Match"] === etag
+      ? { status: 304, text: "", etag }
+      : { status: 200, text, etag };
+  };
+  const plain = async (url, init = {}) => {
+    const u = new URL(url);
+    if (u.hostname === "raw.githubusercontent.com") return plainGitHub(u);
     if (u.hostname === "www.curseforge.com")
       return {
         status: 200,
@@ -86,13 +94,7 @@ function world(t) {
           wowf: [{ version: site.version, build_config: site.key, created_at: "2026-12-01" }],
         }),
       };
-    if (u.hostname === "nether.wowhead.com") {
-      const text = npcBody(Number(u.pathname.split("/").pop()));
-      const etag = `W/"${createHash("sha256").update(text).digest("hex").slice(0, 8)}:${site.version}"`;
-      return init.headers?.["If-None-Match"] === etag
-        ? { status: 304, text: "", etag }
-        : { status: 200, text, etag };
-    }
+    if (u.hostname === "nether.wowhead.com") return plainWowhead(u, init);
     return { status: 403, text: "Forbidden" };
   };
   const firecrawl = async (url) => (url.endsWith("/npcs") ? listHtml() : NPC_PAGE);

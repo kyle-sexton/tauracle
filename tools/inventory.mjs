@@ -98,23 +98,30 @@ function detectLicense(dir) {
   return { file, name: best ? best.name : "unrecognized" };
 }
 
+function readAddonStates(listPath) {
+  const states = new Map();
+  for (const line of readFileSync(listPath, "utf8").split(/\r?\n/)) {
+    const m = /^\s*(.+?)\s*:\s*(enabled|disabled)\s*$/i.exec(line);
+    if (m) states.set(m[1].toLowerCase(), m[2].toLowerCase());
+  }
+  return states;
+}
+
+function readRealmCharacters(realmDir, realm, out) {
+  for (const character of subdirs(realmDir)) {
+    const listPath = join(realmDir, character, "AddOns.txt");
+    if (existsSync(listPath)) out[`${realm}/${character}`] = readAddonStates(listPath);
+  }
+}
+
 function readCharacters(wtfDir) {
   const accountRoot = join(wtfDir, "Account");
   const out = {};
   if (!existsSync(accountRoot)) return out;
   for (const account of subdirs(accountRoot)) {
-    for (const realm of subdirs(join(accountRoot, account))) {
-      for (const character of subdirs(join(accountRoot, account, realm))) {
-        const list = join(accountRoot, account, realm, character, "AddOns.txt");
-        if (!existsSync(list)) continue;
-        const states = new Map();
-        for (const line of readFileSync(list, "utf8").split(/\r?\n/)) {
-          const m = /^\s*(.+?)\s*:\s*(enabled|disabled)\s*$/i.exec(line);
-          if (m) states.set(m[1].toLowerCase(), m[2].toLowerCase());
-        }
-        out[`${realm}/${character}`] = states;
-      }
-    }
+    const accountDir = join(accountRoot, account);
+    for (const realm of subdirs(accountDir))
+      readRealmCharacters(join(accountDir, realm), realm, out);
   }
   return out;
 }

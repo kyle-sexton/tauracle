@@ -39,15 +39,17 @@ function journalTurnIns(entries) {
   return ids(out);
 }
 
+function addMatchedIds(out, text, pattern) {
+  for (const m of String(text ?? "").matchAll(pattern)) out.add(Number(m[1]));
+}
+
 function knownSpells(character, entries) {
   const out = new Set();
   for (const slot of luaValues(character?.combatSetup?.barsAfter))
     if (slot?.kind === "spell" && slot.id) out.add(Number(slot.id));
   for (const e of entries) {
-    if (e.kind === "macro-branch")
-      for (const m of String(e.data?.stances ?? "").matchAll(/(\d+)=/g)) out.add(Number(m[1]));
-    if (e.kind === "trainer-skip")
-      for (const m of String(e.data?.spells ?? "").matchAll(/>(\d+)/g)) out.add(Number(m[1]));
+    if (e.kind === "macro-branch") addMatchedIds(out, e.data?.stances, /(\d+)=/g);
+    if (e.kind === "trainer-skip") addMatchedIds(out, e.data?.spells, />(\d+)/g);
   }
   return ids(out);
 }

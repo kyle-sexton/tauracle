@@ -92,80 +92,87 @@ export function taxiNodes(out) {
   );
 }
 
+function decodeHalf(h) {
+  const exp = (h >> 10) & 0x1f;
+  const mant = h & 0x3ff;
+  const v =
+    exp === 0
+      ? mant * 2 ** -24
+      : exp === 31
+        ? mant
+          ? Number.NaN
+          : Number.POSITIVE_INFINITY
+        : (mant + 1024) * 2 ** (exp - 25);
+  return h & 0x8000 ? -v : v;
+}
+
+function readCborNeed(buf, state, n) {
+  if (state.at + n > buf.length)
+    throw typed("BAD_CBOR", `CBOR ends at ${buf.length}, needs ${state.at + n}`);
+}
+
+function readCborLength(buf, state, info) {
+  if (info < 24) return info;
+  const size = { 24: 1, 25: 2, 26: 4, 27: 8 }[info];
+  if (!size) throw typed("BAD_CBOR", `CBOR length code ${info} at ${state.at}`);
+  readCborNeed(buf, state, size);
+  const n = size === 8 ? Number(buf.readBigUInt64BE(state.at)) : buf.readUIntBE(state.at, size);
+  state.at += size;
+  return n;
+}
+
+function readCborSimple(buf, state, info) {
+  if (info === 20) return false;
+  if (info === 21) return true;
+  if (info === 22 || info === 23) return null;
+  const size = { 25: 2, 26: 4, 27: 8 }[info];
+  if (!size) throw typed("BAD_CBOR", `CBOR simple value ${info} at ${state.at - 1}`);
+  readCborNeed(buf, state, size);
+  const v =
+    size === 2
+      ? decodeHalf(buf.readUInt16BE(state.at))
+      : size === 4
+        ? buf.readFloatBE(state.at)
+        : buf.readDoubleBE(state.at);
+  state.at += size;
+  return v;
+}
+
+function readCborItem(buf, state) {
+  readCborNeed(buf, state, 1);
+  const head = buf[state.at];
+  state.at += 1;
+  const major = head >> 5;
+  const info = head & 0x1f;
+  if (major === 7) return readCborSimple(buf, state, info);
+  if (info === 31) throw typed("BAD_CBOR", `CBOR indefinite length at ${state.at - 1}`);
+  const n = readCborLength(buf, state, info);
+  if (major === 0) return n;
+  if (major === 1) return -1 - n;
+  if (major === 2 || major === 3) {
+    readCborNeed(buf, state, n);
+    const text = buf.toString("utf8", state.at, state.at + n);
+    state.at += n;
+    return text;
+  }
+  if (major === 4) return Array.from({ length: n }, () => readCborItem(buf, state));
+  if (major === 5) {
+    const out = {};
+    for (let i = 0; i < n; i += 1) {
+      const key = readCborItem(buf, state);
+      out[String(key)] = readCborItem(buf, state);
+    }
+    return out;
+  }
+  return readCborItem(buf, state);
+}
+
 export function decodeCbor(bytes) {
   const buf = Buffer.from(bytes);
-  let at = 0;
-  const need = (n) => {
-    if (at + n > buf.length) throw typed("BAD_CBOR", `CBOR ends at ${buf.length}, needs ${at + n}`);
-  };
-  const length = (info) => {
-    if (info < 24) return info;
-    const size = { 24: 1, 25: 2, 26: 4, 27: 8 }[info];
-    if (!size) throw typed("BAD_CBOR", `CBOR length code ${info} at ${at}`);
-    need(size);
-    const n = size === 8 ? Number(buf.readBigUInt64BE(at)) : buf.readUIntBE(at, size);
-    at += size;
-    return n;
-  };
-  const half = (h) => {
-    const exp = (h >> 10) & 0x1f;
-    const mant = h & 0x3ff;
-    const v =
-      exp === 0
-        ? mant * 2 ** -24
-        : exp === 31
-          ? mant
-            ? Number.NaN
-            : Number.POSITIVE_INFINITY
-          : (mant + 1024) * 2 ** (exp - 25);
-    return h & 0x8000 ? -v : v;
-  };
-  const item = () => {
-    need(1);
-    const head = buf[at];
-    at += 1;
-    const major = head >> 5;
-    const info = head & 0x1f;
-    if (major === 7) {
-      if (info === 20) return false;
-      if (info === 21) return true;
-      if (info === 22 || info === 23) return null;
-      const size = { 25: 2, 26: 4, 27: 8 }[info];
-      if (!size) throw typed("BAD_CBOR", `CBOR simple value ${info} at ${at - 1}`);
-      need(size);
-      const v =
-        size === 2
-          ? half(buf.readUInt16BE(at))
-          : size === 4
-            ? buf.readFloatBE(at)
-            : buf.readDoubleBE(at);
-      at += size;
-      return v;
-    }
-    if (info === 31) throw typed("BAD_CBOR", `CBOR indefinite length at ${at - 1}`);
-    const n = length(info);
-    if (major === 0) return n;
-    if (major === 1) return -1 - n;
-    if (major === 2 || major === 3) {
-      need(n);
-      const text = buf.toString("utf8", at, at + n);
-      at += n;
-      return text;
-    }
-    if (major === 4) return Array.from({ length: n }, item);
-    if (major === 5) {
-      const out = {};
-      for (let i = 0; i < n; i += 1) {
-        const key = item();
-        out[String(key)] = item();
-      }
-      return out;
-    }
-    return item();
-  };
-  const value = item();
-  if (at !== buf.length)
-    throw typed("BAD_CBOR", `CBOR has ${buf.length - at} bytes after its value`);
+  const state = { at: 0 };
+  const value = readCborItem(buf, state);
+  if (state.at !== buf.length)
+    throw typed("BAD_CBOR", `CBOR has ${buf.length - state.at} bytes after its value`);
   return value;
 }
 

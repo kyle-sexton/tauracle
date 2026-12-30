@@ -22,84 +22,45 @@ function levelText(a, playerLevel) {
   return `${shown} (${d >= 0 ? "+" : ""}${d})`;
 }
 
+const TIMELINE_FORMATTERS = {
+  hit: (e) =>
+    `${e.who ?? "?"} hit you${e.what && e.what !== "melee" ? ` with ${e.what}` : ""} for ${e.amount ?? "?"}${e.over ? ` (overkill ${e.over})` : ""}`,
+  heal: (e) => `healed ${e.amount ?? "?"} by ${e.what ?? "?"}${e.who ? ` (${e.who})` : ""}`,
+  cast: (e) => `you cast ${e.what}${e.who ? ` on ${e.who}` : ""}`,
+  failed: (e) => `your ${e.what} failed${e.over ? `: ${e.over}` : ""}`,
+  interrupted: (e) => `${e.who ?? "?"} interrupted your ${e.what ?? "cast"}`,
+  debuff: (e) => `${e.what} on you${e.who ? ` from ${e.who}` : ""}`,
+  faded: (e) => `${e.what} faded`,
+  died: () => "you died",
+};
+
 function timelineLine(e) {
   const t = `${e.t.toFixed(1).padStart(6)} s`;
-  switch (e.k) {
-    case "hit":
-      return `${t}  ${e.who ?? "?"} hit you${e.what && e.what !== "melee" ? ` with ${e.what}` : ""} for ${e.amount ?? "?"}${e.over ? ` (overkill ${e.over})` : ""}`;
-    case "heal":
-      return `${t}  healed ${e.amount ?? "?"} by ${e.what ?? "?"}${e.who ? ` (${e.who})` : ""}`;
-    case "cast":
-      return `${t}  you cast ${e.what}${e.who ? ` on ${e.who}` : ""}`;
-    case "failed":
-      return `${t}  your ${e.what} failed${e.over ? `: ${e.over}` : ""}`;
-    case "interrupted":
-      return `${t}  ${e.who ?? "?"} interrupted your ${e.what ?? "cast"}`;
-    case "debuff":
-      return `${t}  ${e.what} on you${e.who ? ` from ${e.who}` : ""}`;
-    case "faded":
-      return `${t}  ${e.what} faded`;
-    case "died":
-      return `${t}  you died`;
-    default:
-      return `${t}  ${e.k} ${e.who ?? ""} ${e.what ?? ""}`.trimEnd();
-  }
+  const formatter = TIMELINE_FORMATTERS[e.k];
+  const body = formatter ? formatter(e) : `${e.k} ${e.who ?? ""} ${e.what ?? ""}`.trimEnd();
+  return `${t}  ${body}`;
 }
 
-export function formatDeath(entry, clock) {
-  const d = entry.data ?? {};
-  const r = d.record;
-  const head = `Death at ${clock(entry.time)}, level ${d.level ?? "?"}, route step ${d.step ?? "none"}`;
-  if (!r) return [head, "  No retrospective: this death was saved before the death recorder."];
-  const where = [r.zone, r.subzone].filter(Boolean).join(", ") || "?";
-  const who = [r.class, r.spec, r.form && `in ${r.form}`].filter(Boolean).join(" ");
-  const group =
-    r.group?.kind && r.group.kind !== "solo" ? `${r.group.kind} of ${r.group.size}` : "solo";
-  const out = [
-    `${head}, ${where}`,
-    `  ${who || "?"}, ${group}, health ${r.healthMax ?? "?"}, mana ${r.manaMax ?? "?"}`,
-  ];
-  out.push(`  Verdict: ${r.verdict ?? "?"}`);
-  out.push(`  Causes: ${list(r.causes).join(", ") || "none found"}`);
-  const k = r.killer;
-  if (k) {
-    const by = k.env
-      ? (KILLER_ENV[k.env] ?? k.env.toLowerCase())
-      : `${k.name ?? "?"}${k.spell && k.spell !== "melee" ? ` ${k.spell}` : ""}`;
-    out.push(
-      `  Killing blow: ${by} ${k.amount ?? "?"}${k.overkill ? ` (overkill ${k.overkill})` : ""}`,
-    );
-  }
-  if (r.seconds != null)
-    out.push(
-      `  Fight: ${r.seconds} s from the first hit; took ${r.taken ?? 0} in ${r.hits ?? 0} hits; healed ${r.healed ?? 0}`,
-    );
-  const attackers = list(r.attackers);
-  if (attackers.length) {
-    out.push("  Attackers:");
-    for (const a of attackers) {
-      const rank = a.rank && a.rank !== "normal" ? ` ${a.rank}` : "";
-      const from = a.from === "db" ? ", level from QuestieDB" : "";
-      out.push(
-        `    ${a.name} ${levelText(a, r.level)}${rank}: ${a.damage} in ${a.hits} hit${a.hits === 1 ? "" : "s"}, biggest ${a.biggest}${a.spell && a.spell !== "melee" ? ` (${a.spell})` : ""}, joined at ${a.first} s${from}`,
-      );
-    }
-  }
-  const p = r.pressed ?? {};
-  const casts = list(r.casts).map(
-    (c) => `${c.name} x${c.n}${c.failed ? ` (${c.failed} failed)` : ""}`,
-  );
-  out.push(
-    `  Pressed: Panic ${p.panic ?? 0}, Heal ${p.heal ?? 0}; casts: ${casts.join(", ") || "none"}`,
-  );
-  const debuffs = list(r.debuffs).map((x) => (x.from ? `${x.name} (${x.from})` : x.name));
-  if (debuffs.length) out.push(`  Debuffs: ${debuffs.join(", ")}`);
-  const members = list(r.group?.members).map(
-    (m) =>
-      `${m.class ?? "?"} ${m.level ?? "?"}${m.dead ? " dead" : m.health == null ? "" : ` ${m.health}%`}`,
-  );
-  if (members.length) out.push(`  Group: ${members.join(", ")}`);
-  if (r.healerYards != null) out.push(`  Spirit healer: ${r.healerYards} yards`);
+function formatKillerLine(k) {
+  const by = k.env
+    ? (KILLER_ENV[k.env] ?? k.env.toLowerCase())
+    : `${k.name ?? "?"}${k.spell && k.spell !== "melee" ? ` ${k.spell}` : ""}`;
+  return `  Killing blow: ${by} ${k.amount ?? "?"}${k.overkill ? ` (overkill ${k.overkill})` : ""}`;
+}
+
+function formatAttackerLine(a, playerLevel) {
+  const rank = a.rank && a.rank !== "normal" ? ` ${a.rank}` : "";
+  const from = a.from === "db" ? ", level from QuestieDB" : "";
+  const spell = a.spell && a.spell !== "melee" ? ` (${a.spell})` : "";
+  return `    ${a.name} ${levelText(a, playerLevel)}${rank}: ${a.damage} in ${a.hits} hit${a.hits === 1 ? "" : "s"}, biggest ${a.biggest}${spell}, joined at ${a.first} s${from}`;
+}
+
+function formatMember(m) {
+  const status = m.dead ? " dead" : m.health == null ? "" : ` ${m.health}%`;
+  return `${m.class ?? "?"} ${m.level ?? "?"}${status}`;
+}
+
+function appendDeathTimeline(out, r) {
   const timeline = list(r.timeline);
   if (timeline.length) {
     out.push("  Timeline:");
@@ -107,6 +68,50 @@ export function formatDeath(entry, clock) {
   } else if (!r.log) {
     out.push("  Timeline: no combat log events reached Tauracle in this fight.");
   }
+}
+
+function formatDeathMeta(r, head) {
+  const where = [r.zone, r.subzone].filter(Boolean).join(", ") || "?";
+  const who = [r.class, r.spec, r.form && `in ${r.form}`].filter(Boolean).join(" ");
+  const group =
+    r.group?.kind && r.group.kind !== "solo" ? `${r.group.kind} of ${r.group.size}` : "solo";
+  return [
+    `${head}, ${where}`,
+    `  ${who || "?"}, ${group}, health ${r.healthMax ?? "?"}, mana ${r.manaMax ?? "?"}`,
+    `  Verdict: ${r.verdict ?? "?"}`,
+    `  Causes: ${list(r.causes).join(", ") || "none found"}`,
+  ];
+}
+
+function formatPressedLine(r) {
+  const p = r.pressed ?? {};
+  const casts = list(r.casts).map(
+    (c) => `${c.name} x${c.n}${c.failed ? ` (${c.failed} failed)` : ""}`,
+  );
+  return `  Pressed: Panic ${p.panic ?? 0}, Heal ${p.heal ?? 0}; casts: ${casts.join(", ") || "none"}`;
+}
+
+export function formatDeath(entry, clock) {
+  const d = entry.data ?? {};
+  const r = d.record;
+  const head = `Death at ${clock(entry.time)}, level ${d.level ?? "?"}, route step ${d.step ?? "none"}`;
+  if (!r) return [head, "  No retrospective: this death was saved before the death recorder."];
+  const out = formatDeathMeta(r, head);
+  if (r.killer) out.push(formatKillerLine(r.killer));
+  if (r.seconds != null)
+    out.push(
+      `  Fight: ${r.seconds} s from the first hit; took ${r.taken ?? 0} in ${r.hits ?? 0} hits; healed ${r.healed ?? 0}`,
+    );
+  const attackers = list(r.attackers);
+  if (attackers.length)
+    out.push("  Attackers:", ...attackers.map((a) => formatAttackerLine(a, r.level)));
+  out.push(formatPressedLine(r));
+  const debuffs = list(r.debuffs).map((x) => (x.from ? `${x.name} (${x.from})` : x.name));
+  if (debuffs.length) out.push(`  Debuffs: ${debuffs.join(", ")}`);
+  const members = list(r.group?.members).map(formatMember);
+  if (members.length) out.push(`  Group: ${members.join(", ")}`);
+  if (r.healerYards != null) out.push(`  Spirit healer: ${r.healerYards} yards`);
+  appendDeathTimeline(out, r);
   return out;
 }
 

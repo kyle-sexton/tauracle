@@ -118,15 +118,7 @@ export const forClass = (row, classId) => {
   return !(mask > 0) || (mask & ALL_CLASSES) === ALL_CLASSES || (mask & (1 << (classId - 1))) !== 0;
 };
 
-export function clientItem(row) {
-  const f = row.fields;
-  const e = f.extra ?? {};
-  const stats = {};
-  const lines = [{ left: f.name }];
-  for (const [name, value] of Object.entries(f.stats ?? {})) {
-    if (API_STAT[name]) stats[API_STAT[name]] = value;
-    else lines.push({ left: `+${value} ${name}` });
-  }
+function applyExtraStats(e, stats, lines) {
   const damage = e.damage ?? (e.dmgmax1 && { min: e.dmgmin1, max: e.dmgmax1 });
   if (damage && e.speed) {
     stats.ITEM_MOD_DAMAGE_PER_SECOND_SHORT = Math.fround((damage.min + damage.max) / 2 / e.speed);
@@ -138,6 +130,9 @@ export function clientItem(row) {
   if (e.atkpwr) stats.ITEM_MOD_ATTACK_POWER_SHORT = e.atkpwr;
   if (e.splpwr && !e.splheal) stats.ITEM_MOD_SPELL_POWER_SHORT = e.splpwr;
   if (e.rgdatkpwr) stats.ITEM_MOD_RANGED_ATTACK_POWER_SHORT = e.rgdatkpwr;
+}
+
+function appendTooltipLines(row, e, lines) {
   if (e.blockamount) lines.push({ left: `${e.blockamount} Block` });
   if (e.unique) lines.push({ left: "Unique" });
   if (!Object.keys(CLASS_NAME).every((id) => forClass(row, id))) {
@@ -148,14 +143,31 @@ export function clientItem(row) {
         .join(", ")}`,
     });
   }
-  if (SKILL_NAME[e.reqskill])
+  if (SKILL_NAME[e.reqskill]) {
     lines.push({ left: `Requires ${SKILL_NAME[e.reqskill]} (${e.reqskillrank ?? 1})` });
+  }
   if (e.randomEnchantment) lines.push({ left: RANDOM });
-  for (const text of e.effects ?? []) lines.push({ left: text });
-  if (e.manargn && !(e.effects ?? []).some((t) => /mana per 5/i.test(t)))
+  const effects = e.effects ?? [];
+  for (const text of effects) lines.push({ left: text });
+  if (e.manargn && !effects.some((t) => /mana per 5/i.test(t))) {
     lines.push({ left: `Equip: Restores ${e.manargn} mana per 5 sec.` });
-  if (e.healthrgn && !(e.effects ?? []).some((t) => /health (per|every) 5/i.test(t)))
+  }
+  if (e.healthrgn && !effects.some((t) => /health (per|every) 5/i.test(t))) {
     lines.push({ left: `Equip: Restores ${e.healthrgn} health per 5 sec.` });
+  }
+}
+
+export function clientItem(row) {
+  const f = row.fields;
+  const e = f.extra ?? {};
+  const stats = {};
+  const lines = [{ left: f.name }];
+  for (const [name, value] of Object.entries(f.stats ?? {})) {
+    if (API_STAT[name]) stats[API_STAT[name]] = value;
+    else lines.push({ left: `+${value} ${name}` });
+  }
+  applyExtraStats(e, stats, lines);
+  appendTooltipLines(row, e, lines);
   return {
     id: row.id,
     name: f.name,

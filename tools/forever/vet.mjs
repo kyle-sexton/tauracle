@@ -25,11 +25,7 @@ export class AuthorityError extends Error {
 const isObject = (v) => v && typeof v === "object" && !Array.isArray(v);
 const isName = (v) => typeof v === "string" && v.length > 0;
 
-function checkRule(rule, at, fail) {
-  if (!isObject(rule)) fail(at, "must be an object");
-  for (const k of Object.keys(rule))
-    if (!RULE_KEYS.includes(k))
-      fail(`${at}.${k}`, `unknown key (allowed: ${RULE_KEYS.join(", ")})`);
+function checkTiers(rule, at, fail) {
   if (!Array.isArray(rule.order) || !rule.order.length)
     fail(`${at}.order`, "must be a non-empty array of tiers");
   const tiers = rule.order.map((tier, i) => {
@@ -43,6 +39,23 @@ function checkRule(rule, at, fail) {
     if (seen.has(name)) fail(`${at}.order`, `source "${name}" is listed twice`);
     seen.add(name);
   }
+  return { tiers, seen };
+}
+
+function checkTiebreak(t, tat, seen, fail) {
+  if (!isObject(t)) fail(tat, "must be an object");
+  for (const k of Object.keys(t))
+    if (!TIEBREAK_KEYS.includes(k))
+      fail(`${tat}.${k}`, `unknown key (allowed: ${TIEBREAK_KEYS.join(", ")})`);
+  if (t.kind !== "witness") fail(`${tat}.kind`, 'must be "witness"');
+  for (const k of ["witness", "prefer", "over"])
+    if (!seen.has(t[k])) fail(`${tat}.${k}`, `${JSON.stringify(t[k])} is not in the order`);
+  if (!isName(t.flag)) fail(`${tat}.flag`, "must name the witness candidate's flag");
+  if (new Set([t.witness, t.prefer, t.over]).size !== 3)
+    fail(tat, "witness, prefer and over must be three different sources");
+}
+
+function checkRuleOptions(rule, at, seen, fail) {
   if (rule.agreement !== undefined && typeof rule.agreement !== "boolean")
     fail(`${at}.agreement`, "must be true or false");
   if (
@@ -58,19 +71,17 @@ function checkRule(rule, at, fail) {
     fail(`${at}.baseline`, `"${rule.baseline}" is not in the order`);
   if (rule.tiebreak !== undefined && !Array.isArray(rule.tiebreak))
     fail(`${at}.tiebreak`, "must be an array");
-  (rule.tiebreak ?? []).forEach((t, i) => {
-    const tat = `${at}.tiebreak[${i}]`;
-    if (!isObject(t)) fail(tat, "must be an object");
-    for (const k of Object.keys(t))
-      if (!TIEBREAK_KEYS.includes(k))
-        fail(`${tat}.${k}`, `unknown key (allowed: ${TIEBREAK_KEYS.join(", ")})`);
-    if (t.kind !== "witness") fail(`${tat}.kind`, 'must be "witness"');
-    for (const k of ["witness", "prefer", "over"])
-      if (!seen.has(t[k])) fail(`${tat}.${k}`, `${JSON.stringify(t[k])} is not in the order`);
-    if (!isName(t.flag)) fail(`${tat}.flag`, "must name the witness candidate's flag");
-    if (new Set([t.witness, t.prefer, t.over]).size !== 3)
-      fail(tat, "witness, prefer and over must be three different sources");
-  });
+}
+
+function checkRule(rule, at, fail) {
+  if (!isObject(rule)) fail(at, "must be an object");
+  for (const k of Object.keys(rule))
+    if (!RULE_KEYS.includes(k))
+      fail(`${at}.${k}`, `unknown key (allowed: ${RULE_KEYS.join(", ")})`);
+  const { tiers, seen } = checkTiers(rule, at, fail);
+  checkRuleOptions(rule, at, seen, fail);
+  for (const [i, t] of (rule.tiebreak ?? []).entries())
+    checkTiebreak(t, `${at}.tiebreak[${i}]`, seen, fail);
   return Object.freeze({
     tiers: Object.freeze(tiers.map((t) => Object.freeze([...t]))),
     agreement: rule.agreement ?? true,
@@ -148,6 +159,30 @@ export function bySourceRank(rule) {
   };
 }
 
+function resolveTopTier({ rule, ranked, topTier, winner, agree, differ }) {
+  if (!topTier.some((s) => s !== winner && differ(winner, s))) return { winner, basis: null };
+  if (!rule.agreement) return { winner, basis: "preference" };
+  const support = (s) =>
+    ranked.filter((o) => o !== s && !rule.uncounted.includes(o) && agree(s, o)).length;
+  const scored = topTier.map((s) => [s, support(s)]);
+  const best = Math.max(...scored.map(([, n]) => n));
+  const leaders = scored.filter(([, n]) => n === best).map(([s]) => s);
+  const nextWinner = leaders[0];
+  const tied = leaders.length > 1 && leaders.some((s) => differ(nextWinner, s));
+  return { winner: nextWinner, basis: tied ? "preference" : "agreement" };
+}
+
+function applyTiebreak({ rule, candidates, winner, agree, differ }) {
+  for (const t of rule.tiebreak) {
+    const flag = candidates[t.witness]?.[t.flag];
+    const flagged = typeof flag === "boolean" && flag;
+    if (winner !== t.over || !(t.prefer in candidates) || !flagged) continue;
+    if (differ(t.over, t.prefer) && agree(t.witness, t.prefer) && differ(t.witness, t.over))
+      return { winner: t.prefer, tieBreak: t.label, basis: "tiebreak" };
+  }
+  return null;
+}
+
 export function decide(rule, candidates, compare) {
   const ranked = Object.keys(candidates)
     .filter((s) => placeOf(rule, s))
@@ -159,33 +194,18 @@ export function decide(rule, candidates, compare) {
     const [t] = placeOf(rule, s);
     return t < rule.tiers.length ? t : `unlisted:${s}`;
   };
-  let winner = ranked[0];
-  let basis = null;
-  const topTier = ranked.filter((s) => tierOf(s) === tierOf(winner));
-  if (topTier.some((s) => s !== winner && differ(winner, s))) {
-    if (rule.agreement) {
-      const support = (s) =>
-        ranked.filter((o) => o !== s && !rule.uncounted.includes(o) && agree(s, o)).length;
-      const scored = topTier.map((s) => [s, support(s)]);
-      const best = Math.max(...scored.map(([, n]) => n));
-      const leaders = scored.filter(([, n]) => n === best).map(([s]) => s);
-      winner = leaders[0];
-      const tied = leaders.length > 1 && leaders.some((s) => differ(winner, s));
-      basis = tied ? "preference" : "agreement";
-    } else basis = "preference";
-  }
+  const topTier = ranked.filter((s) => tierOf(s) === tierOf(ranked[0]));
+  let { winner, basis } = resolveTopTier({
+    rule,
+    ranked,
+    topTier,
+    winner: ranked[0],
+    agree,
+    differ,
+  });
   let tieBreak = null;
-  for (const t of rule.tiebreak) {
-    const flag = candidates[t.witness]?.[t.flag];
-    const flagged = typeof flag === "boolean" && flag;
-    if (winner !== t.over || !(t.prefer in candidates) || !flagged) continue;
-    if (differ(t.over, t.prefer) && agree(t.witness, t.prefer) && differ(t.witness, t.over)) {
-      winner = t.prefer;
-      tieBreak = t.label;
-      basis = "tiebreak";
-      break;
-    }
-  }
+  const broken = applyTiebreak({ rule, candidates, winner, agree, differ });
+  if (broken) ({ winner, tieBreak, basis } = broken);
   const disagree = ranked.filter((s) => s !== winner && differ(winner, s));
   basis ??= ranked.length === 1 ? "single" : disagree.length ? "authority" : "unanimous";
   const base = rule.baseline;

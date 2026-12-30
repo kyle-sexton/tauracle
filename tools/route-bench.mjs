@@ -252,56 +252,56 @@ const f0 = (v) => (Number.isFinite(v) ? Math.round(v).toString() : "-");
 const riskText = (m) =>
   `${f1(m.overHold)} pulls over the hold limit, ${f1(m.overSolo)} over the solo limit, ${f1(m.deaths)} deaths expected (${f1(m.deathHours)} h counted), fullest log ${m.fullest}`;
 
+function bandsForRun(run) {
+  if (run.from >= 30) return [[run.from, run.to - 1]];
+  if (run.to > 30) return [...BANDS, [30, run.to - 1]];
+  return BANDS;
+}
+
+function formatRunLines(key, source, run, rules) {
+  const lines = bandRows(run, bandsForRun(run)).map(
+    (r) =>
+      `${key} | ${r.band} | ${source} | ${f1(r.hours)} | ${f0(r.xpPerHour)} | ${r.turnins} | ${r.zones} | ${r.crossings} | ${r.flights} | ${f1(r.perStop)} | ${r.held}/${r.accepts} | ${f0(100 * r.grindShare)} | ${f0(100 * r.travelShare)}`,
+  );
+  const d = dropped(run);
+  lines.push(
+    `${key} | ${source} accepted and never turned in ${d.orphans.length} (${d.orphans.slice(0, 10).join(" ")}); accepted after their turn-in band ${d.skipped.length} (${d.skipped.slice(0, 10).join(" ")})`,
+  );
+  if (rules)
+    lines.push(
+      `${key} | ${source} ${riskText({ ...bandRows(run, [[run.from, run.to - 1]])[0], fullest: run.fullest })}`,
+    );
+  if (run.ended)
+    lines.push(
+      `${key} | ${source} ran out of steps at ${run.ended}${run.stuck ? `, stuck on ${run.stuck}` : ""}`,
+    );
+  else if (run.stuck) lines.push(`${key} | ${source} stuck on ${run.stuck}`);
+  return lines;
+}
+
+function formatQuestChoiceLine(key, pair) {
+  const c = questChoice(pair.route, pair.aggregate);
+  const top = (list) =>
+    list
+      .slice(0, 5)
+      .map((q) => `${q.questId}@${q.level}:${f0(q.perHour)}`)
+      .join(" ");
+  return `${key} | quests: both ${c.both}, RestedXP only ${c.routeOnly}, aggregate only ${c.aggregateOnly}; missing high-value ${c.missingHighValue.length} (${top(c.missingHighValue)}); extra low-value ${c.extraLowValue.length} (${top(c.extraLowValue)})`;
+}
+
 export function formatRuns(faction, runs, rules) {
-  const lines = [];
   const pairs = new Map();
   for (const run of runs) {
     const key = `${run.race} ${run.class}`;
     pairs.set(key, { ...(pairs.get(key) ?? {}), [run.source]: run });
   }
-  lines.push(
+  const lines = [
     `${faction} | band | source | hours | xp/h | turn-ins | zones | crossings | flights | turn-ins/stop | held | grind% | travel%`,
-  );
+  ];
   for (const [key, pair] of pairs) {
-    for (const source of ["route", "aggregate"]) {
-      const run = pair[source];
-      if (!run) continue;
-      const bands =
-        run.from >= 30
-          ? [[run.from, run.to - 1]]
-          : run.to > 30
-            ? [...BANDS, [30, run.to - 1]]
-            : BANDS;
-      for (const r of bandRows(run, bands)) {
-        lines.push(
-          `${key} | ${r.band} | ${source} | ${f1(r.hours)} | ${f0(r.xpPerHour)} | ${r.turnins} | ${r.zones} | ${r.crossings} | ${r.flights} | ${f1(r.perStop)} | ${r.held}/${r.accepts} | ${f0(100 * r.grindShare)} | ${f0(100 * r.travelShare)}`,
-        );
-      }
-      const d = dropped(run);
-      lines.push(
-        `${key} | ${source} accepted and never turned in ${d.orphans.length} (${d.orphans.slice(0, 10).join(" ")}); accepted after their turn-in band ${d.skipped.length} (${d.skipped.slice(0, 10).join(" ")})`,
-      );
-      if (rules)
-        lines.push(
-          `${key} | ${source} ${riskText({ ...bandRows(run, [[run.from, run.to - 1]])[0], fullest: run.fullest })}`,
-        );
-      if (run.ended)
-        lines.push(
-          `${key} | ${source} ran out of steps at ${run.ended}${run.stuck ? `, stuck on ${run.stuck}` : ""}`,
-        );
-      else if (run.stuck) lines.push(`${key} | ${source} stuck on ${run.stuck}`);
-    }
-    if (pair.route && pair.aggregate) {
-      const c = questChoice(pair.route, pair.aggregate);
-      const top = (list) =>
-        list
-          .slice(0, 5)
-          .map((q) => `${q.questId}@${q.level}:${f0(q.perHour)}`)
-          .join(" ");
-      lines.push(
-        `${key} | quests: both ${c.both}, RestedXP only ${c.routeOnly}, aggregate only ${c.aggregateOnly}; missing high-value ${c.missingHighValue.length} (${top(c.missingHighValue)}); extra low-value ${c.extraLowValue.length} (${top(c.extraLowValue)})`,
-      );
-    }
+    for (const source of ["route", "aggregate"])
+      if (pair[source]) lines.push(...formatRunLines(key, source, pair[source], rules));
+    if (pair.route && pair.aggregate) lines.push(formatQuestChoiceLine(key, pair));
   }
   return lines.join("\n");
 }
@@ -366,51 +366,58 @@ const formatSummary = (faction, s, rules) =>
     )
     .join("\n");
 
-async function main() {
-  const { values } = parseArgs({
-    options: {
-      faction: { type: "string" },
-      from: { type: "string" },
-      to: { type: "string" },
-      source: { type: "string" },
-      json: { type: "boolean" },
-      out: { type: "string" },
-      addons: { type: "string" },
-      map: { type: "string" },
-      all: { type: "boolean" },
-      "kill-seconds": { type: "string" },
-      "walk-speed": { type: "string" },
-      groups: { type: "boolean" },
-      "as-played": { type: "boolean" },
-      holds: { type: "boolean" },
-      "log-limit": { type: "string" },
-      chains: { type: "boolean" },
-      pace: { type: "boolean" },
-      "mount-level": { type: "string" },
-      "death-seconds": { type: "string" },
-      "death-share": { type: "string" },
-      ahead: { type: "string" },
-    },
-  });
-  const number = (v) => (v === undefined ? undefined : Number(v));
+const CLI_OPTIONS = {
+  faction: { type: "string" },
+  from: { type: "string" },
+  to: { type: "string" },
+  source: { type: "string" },
+  json: { type: "boolean" },
+  out: { type: "string" },
+  addons: { type: "string" },
+  map: { type: "string" },
+  all: { type: "boolean" },
+  "kill-seconds": { type: "string" },
+  "walk-speed": { type: "string" },
+  groups: { type: "boolean" },
+  "as-played": { type: "boolean" },
+  holds: { type: "boolean" },
+  "log-limit": { type: "string" },
+  chains: { type: "boolean" },
+  pace: { type: "boolean" },
+  "mount-level": { type: "string" },
+  "death-seconds": { type: "string" },
+  "death-share": { type: "string" },
+  ahead: { type: "string" },
+};
+
+const optNumber = (v) => (v === undefined ? undefined : Number(v));
+
+function parseBenchConfig(values) {
   const given = {
     ...(values["as-played"] ? AS_PLAYED : {}),
     ...rulesOn({
       holds: values.holds,
-      logLimit: number(values["log-limit"]),
+      logLimit: optNumber(values["log-limit"]),
       chains: values.chains,
       pace: values.pace,
-      deathSeconds: number(values["death-seconds"]),
-      ahead: number(values.ahead),
+      deathSeconds: optNumber(values["death-seconds"]),
+      ahead: optNumber(values.ahead),
     }),
   };
-  const rules = Object.keys(given).length ? given : undefined;
-  const model = {
-    mountLevel: number(values["mount-level"]),
-    deathShare: number(values["death-share"]),
+  return {
+    rules: Object.keys(given).length ? given : undefined,
+    model: {
+      mountLevel: optNumber(values["mount-level"]),
+      deathShare: optNumber(values["death-share"]),
+    },
+    factions: values.faction ? [values.faction] : ["Horde", "Alliance"],
+    outDir: values.out ?? join(repoRoot, ".work", "route-bench"),
   };
-  const factions = values.faction ? [values.faction] : ["Horde", "Alliance"];
-  const outDir = values.out ?? join(repoRoot, ".work", "route-bench");
+}
+
+async function main() {
+  const { values } = parseArgs({ options: CLI_OPTIONS });
+  const { rules, model, factions, outDir } = parseBenchConfig(values);
   mkdirSync(outDir, { recursive: true });
   if (rules && !values.json) printLine(formatRules(rules, model));
   const frames = defaultFrames();

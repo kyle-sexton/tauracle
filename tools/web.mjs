@@ -182,6 +182,38 @@ async function withFileLock(ledgerPath, body) {
 const BALANCE_MAX_AGE_MS = 60000;
 const BALANCE_RECHECK_MARGIN = 1000;
 
+async function resolveRemainingCredits(web, at, limits, remainingCredits) {
+  const isFresh =
+    web.balanceAt != null && at - web.balanceAt < BALANCE_MAX_AGE_MS && at >= web.balanceAt;
+  if (isFresh && web.remaining - limits.floor > BALANCE_RECHECK_MARGIN) return web.remaining;
+  let remaining;
+  try {
+    remaining = await remainingCredits();
+  } catch (error) {
+    throw typed("CREDIT_CHECK", `firecrawl credit check failed: ${error.message}`, {
+      cause: error,
+    });
+  }
+  web.balanceAt = at;
+  return remaining;
+}
+
+function assertCreditBudget(remaining, budget, web, limits) {
+  if (remaining <= limits.floor)
+    throw typed(
+      "FLOOR",
+      `firecrawl credits ${remaining} are at or below the floor ${limits.floor}`,
+    );
+  if (
+    budget === "research" &&
+    limits.researchBudget != null &&
+    web.researchUsed >= limits.researchBudget
+  )
+    throw typed("RESEARCH_BUDGET", `research budget of ${limits.researchBudget} credits is spent`);
+  if (budget !== "research" && limits.dailyCap != null && web.creditsToday >= limits.dailyCap)
+    throw typed("DAILY_CAP", `daily cap of ${limits.dailyCap} credits is spent`);
+}
+
 async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits }) {
   return withLock(ledgerPath, async () => {
     const ledger = existsSync(ledgerPath) ? JSON.parse(readFileSync(ledgerPath, "utf8")) : {};
@@ -189,37 +221,8 @@ async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits
     const web = ledger.web ?? {};
     if (web.day !== day) Object.assign(web, { day, creditsToday: 0 });
     web.researchUsed ??= 0;
-    let remaining;
-    const at = now().getTime();
-    const fresh =
-      web.balanceAt != null && at - web.balanceAt < BALANCE_MAX_AGE_MS && at >= web.balanceAt;
-    if (fresh && web.remaining - limits.floor > BALANCE_RECHECK_MARGIN) remaining = web.remaining;
-    else {
-      try {
-        remaining = await remainingCredits();
-      } catch (error) {
-        throw typed("CREDIT_CHECK", `firecrawl credit check failed: ${error.message}`, {
-          cause: error,
-        });
-      }
-      web.balanceAt = at;
-    }
-    if (remaining <= limits.floor)
-      throw typed(
-        "FLOOR",
-        `firecrawl credits ${remaining} are at or below the floor ${limits.floor}`,
-      );
-    if (
-      budget === "research" &&
-      limits.researchBudget != null &&
-      web.researchUsed >= limits.researchBudget
-    )
-      throw typed(
-        "RESEARCH_BUDGET",
-        `research budget of ${limits.researchBudget} credits is spent`,
-      );
-    if (budget !== "research" && limits.dailyCap != null && web.creditsToday >= limits.dailyCap)
-      throw typed("DAILY_CAP", `daily cap of ${limits.dailyCap} credits is spent`);
+    const remaining = await resolveRemainingCredits(web, now().getTime(), limits, remainingCredits);
+    assertCreditBudget(remaining, budget, web, limits);
     if (budget === "research") web.researchUsed += 1;
     else web.creditsToday += 1;
     Object.assign(web, {
@@ -309,6 +312,120 @@ const ENTITY_NOT_FOUND = /^\s*\{\s*"error"\s*:\s*"Entity not found"\s*\}\s*$/;
 const fresh = (at, maxAgeDays, now) =>
   maxAgeDays !== undefined && at && now() - new Date(at) <= maxAgeDays * DAY_MS;
 
+function assertNotRecentlyFailed(record, force, opts) {
+  const failure = record?.failure;
+  const retryDays = opts.limits?.failureRetryDays ?? LIMITS.failureRetryDays;
+  if (
+    !failure ||
+    force ||
+    failureClass(failure) !== "permanent" ||
+    opts.now() - new Date(failure.at) >= retryDays * DAY_MS
+  )
+    return;
+  const after = new Date(new Date(failure.at).getTime() + retryDays * DAY_MS).toISOString();
+  throw typed(
+    "RECENTLY_FAILED",
+    `failed ${failure.at} (${failure.reason}); not retried before ${after}`,
+    { via: "recently-failed", failure },
+  );
+}
+
+function conditionalValidators(cachedText, record, rel) {
+  const validators = {};
+  if (cachedText && record?.via === "plain" && record.path === rel) {
+    if (record.etag) validators["If-None-Match"] = record.etag;
+    if (record.lastModified) validators["If-Modified-Since"] = record.lastModified;
+  }
+  return validators;
+}
+
+function createBackoff(url, opts) {
+  const retries = opts.retries ?? RETRY.delaysMs.length;
+  const sleep = opts.sleep ?? pause;
+  const log = opts.log ?? (() => {});
+  return async (attempt, code, retryAfter) => {
+    const ms = attempt < retries ? retryDelay(attempt, retryAfter, opts.now) : null;
+    if (ms === null) return false;
+    log(`retry url=${url} code=${code} attempt=${attempt + 2} waitMs=${ms}`);
+    await sleep(ms);
+    return true;
+  };
+}
+
+async function fetchPlainWithRetries(url, opts, validators, fallback, backoff) {
+  for (let attempt = 0; ; attempt += 1) {
+    const plain = await plainRequest(url, opts, validators);
+    const code = plain.failure?.code;
+    const retryable =
+      code &&
+      failureClass(plain.failure) === "transient" &&
+      (!fallback || PLAIN_BEFORE_FALLBACK.test(code));
+    if (!retryable || !(await backoff(attempt, code, plain.retryAfter))) return plain;
+  }
+}
+
+async function reserveCreditWithBackoff(opts, backoff) {
+  for (let check = 0; ; check += 1) {
+    try {
+      await reserveCredit(opts);
+      return;
+    } catch (error) {
+      if (error.code !== "CREDIT_CHECK" || !(await backoff(check, error.code))) throw error;
+    }
+  }
+}
+
+function firecrawlFailure(error) {
+  const reached = error.reached ?? true;
+  return {
+    reached,
+    failure: {
+      code: "FIRECRAWL",
+      reason: error.message,
+      ...(reached ? {} : { transient: true }),
+    },
+  };
+}
+
+async function fetchFirecrawlWithRetries(url, raw, opts, backoff, recordFailure) {
+  let reserved = false;
+  for (let attempt = 0; ; attempt += 1) {
+    if (!reserved) {
+      await reserveCreditWithBackoff(opts, backoff);
+      reserved = true;
+    }
+    try {
+      return await opts.firecrawl(url, raw ? "rawHtml" : "markdown");
+    } catch (error) {
+      const { reached, failure } = firecrawlFailure(error);
+      if (failureClass(failure) === "transient" && (await backoff(attempt, "FIRECRAWL"))) {
+        reserved = !reached;
+        continue;
+      }
+      await recordFailure(failure);
+      throw typed("FIRECRAWL", error.message, {
+        cause: error,
+        ...(reached ? {} : { transient: true }),
+      });
+    }
+  }
+}
+
+async function fetchResponseBody(url, opts, { plain, fallback, raw, backoff, recordFailure }) {
+  if (plain.ok) return { via: "plain", body: plain.text };
+  const failed = plain.failure ?? {
+    code: "HTTP_304",
+    reason: "HTTP 304 to an unconditional request",
+    status: 304,
+  };
+  if (!fallback || NOT_FOUND.test(failed.code)) {
+    await recordFailure(failed);
+    throw typed(failed.code, `${url}: ${failed.reason}`);
+  }
+  const body = await fetchFirecrawlWithRetries(url, raw, opts, backoff, recordFailure);
+  return { via: "firecrawl", body };
+}
+
 export async function fetchPage(url, opts) {
   const { now, maxAgeDays, raw = false, force = false } = opts;
   const { rel, path, recordPath } = locate(url, opts);
@@ -322,53 +439,17 @@ export async function fetchPage(url, opts) {
     return { via: "cache", path, text: cachedText, hash: hashOf(cachedText), changed: false };
   if (opts.cacheOnly) throw typed("CACHE_MISS", "not cached (cache only reads no network)");
 
-  const failure = record?.failure;
-  const retryDays = opts.limits?.failureRetryDays ?? LIMITS.failureRetryDays;
-  if (
-    failure &&
-    !force &&
-    failureClass(failure) === "permanent" &&
-    now() - new Date(failure.at) < retryDays * DAY_MS
-  ) {
-    const after = new Date(new Date(failure.at).getTime() + retryDays * DAY_MS).toISOString();
-    throw typed(
-      "RECENTLY_FAILED",
-      `failed ${failure.at} (${failure.reason}); not retried before ${after}`,
-      { via: "recently-failed", failure },
-    );
-  }
+  assertNotRecentlyFailed(record, force, opts);
   const recordFailure = (f) =>
     updateRecord(recordPath, (prev) => ({
       ...(prev ?? { url }),
       failure: { at: now().toISOString(), ...f },
     }));
-  const retries = opts.retries ?? RETRY.delaysMs.length;
-  const sleep = opts.sleep ?? pause;
-  const log = opts.log ?? (() => {});
-  const backoff = async (attempt, code, retryAfter) => {
-    const ms = attempt < retries ? retryDelay(attempt, retryAfter, now) : null;
-    if (ms === null) return false;
-    log(`retry url=${url} code=${code} attempt=${attempt + 2} waitMs=${ms}`);
-    await sleep(ms);
-    return true;
-  };
-
-  const validators = {};
-  if (cachedText && record?.via === "plain" && record.path === rel) {
-    if (record.etag) validators["If-None-Match"] = record.etag;
-    if (record.lastModified) validators["If-Modified-Since"] = record.lastModified;
-  }
+  const backoff = createBackoff(url, opts);
+  const validators = conditionalValidators(cachedText, record, rel);
   const fallback = !opts.plainOnly && typeof opts.firecrawl === "function";
-  let plain;
-  for (let attempt = 0; ; attempt += 1) {
-    plain = await plainRequest(url, opts, validators);
-    const code = plain.failure?.code;
-    const retryable =
-      code &&
-      failureClass(plain.failure) === "transient" &&
-      (!fallback || PLAIN_BEFORE_FALLBACK.test(code));
-    if (!retryable || !(await backoff(attempt, code, plain.retryAfter))) break;
-  }
+  const plain = await fetchPlainWithRetries(url, opts, validators, fallback, backoff);
+
   if (plain.notModified && Object.keys(validators).length) {
     await updateRecord(recordPath, (prev) => {
       const { failure: _cleared, ...kept } = prev;
@@ -382,52 +463,13 @@ export async function fetchPage(url, opts) {
     return { via: "not-modified", path, text: cachedText, hash: record.hash, changed: false };
   }
 
-  let via = "plain";
-  let body;
-  if (plain.ok) body = plain.text;
-  else {
-    const failed = plain.failure ?? {
-      code: `HTTP_304`,
-      reason: "HTTP 304 to an unconditional request",
-      status: 304,
-    };
-    if (!fallback || NOT_FOUND.test(failed.code)) {
-      await recordFailure(failed);
-      throw typed(failed.code, `${url}: ${failed.reason}`);
-    }
-    via = "firecrawl";
-    let reserved = false;
-    for (let attempt = 0; ; attempt += 1) {
-      for (let check = 0; !reserved; check += 1) {
-        try {
-          await reserveCredit(opts);
-          reserved = true;
-        } catch (error) {
-          if (error.code !== "CREDIT_CHECK" || !(await backoff(check, error.code))) throw error;
-        }
-      }
-      try {
-        body = await opts.firecrawl(url, raw ? "rawHtml" : "markdown");
-        break;
-      } catch (error) {
-        const reached = error.reached ?? true;
-        const scrapeFailure = {
-          code: "FIRECRAWL",
-          reason: error.message,
-          ...(reached ? {} : { transient: true }),
-        };
-        if (failureClass(scrapeFailure) === "transient" && (await backoff(attempt, "FIRECRAWL"))) {
-          reserved = !reached;
-          continue;
-        }
-        await recordFailure(scrapeFailure);
-        throw typed("FIRECRAWL", error.message, {
-          cause: error,
-          ...(reached ? {} : { transient: true }),
-        });
-      }
-    }
-  }
+  const { via, body } = await fetchResponseBody(url, opts, {
+    plain,
+    fallback,
+    raw,
+    backoff,
+    recordFailure,
+  });
   const fetchedAt = now().toISOString();
   const hash = sha256(body);
   const guideHash = raw ? hash.slice(0, 16) : textHash(body);

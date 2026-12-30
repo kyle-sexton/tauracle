@@ -78,16 +78,19 @@ export async function walk(
 
 const pt = (p) => (p ? `${p.uiMapId}:${(p.x * 100).toFixed(1)},${(p.y * 100).toFixed(1)}` : "-");
 
+function formatQuest(s) {
+  if (s.questId) return ` ${s.kind} ${s.questId} ${s.questName ?? "?"} [${s.questLevel ?? "?"}]`;
+  if (s.kind) return ` ${s.kind}${s.location ? ` ${s.location}` : ""}`;
+  return "";
+}
+
 export function formatStep(s, i) {
   if (s.ended) return `${i + 1}. route ended at ${s.level}`;
   if (s.error) return `${i + 1}. error at ${s.level}: ${s.error}`;
-  const quest = s.questId
-    ? ` ${s.kind} ${s.questId} ${s.questName ?? "?"} [${s.questLevel ?? "?"}]`
-    : s.kind
-      ? ` ${s.kind}${s.location ? ` ${s.location}` : ""}`
-      : "";
+  const quest = formatQuest(s);
   const arrow = s.aim ? `${s.aim.name ?? "point"} @${pt(s.aim)}` : `pin @${pt(s.pin)}`;
-  return `${i + 1}. L${s.level} ${s.id}${s.inserted ? " (inserted)" : ""}:${quest} | ${s.zone ?? "?"} | arrow ${arrow} | ${s.plan?.kind ?? "-"}${s.plan?.to ? ` to ${s.plan.to}` : ""} | ${Math.round(s.yards ?? 0)} yd | ${s.text}`;
+  const plan = `${s.plan?.kind ?? "-"}${s.plan?.to ? ` to ${s.plan.to}` : ""}`;
+  return `${i + 1}. L${s.level} ${s.id}${s.inserted ? " (inserted)" : ""}:${quest} | ${s.zone ?? "?"} | arrow ${arrow} | ${plan} | ${Math.round(s.yards ?? 0)} yd | ${s.text}`;
 }
 
 if (import.meta.main) {

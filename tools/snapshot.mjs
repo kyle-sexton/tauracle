@@ -16,7 +16,7 @@ import { readJournal } from "./journal.mjs";
 import { readGlobals } from "./lua.mjs";
 import { byCodeUnit } from "./order.mjs";
 import { printLine } from "./print.mjs";
-import { questieVersion, SOURCE_FILES, TAURACLE_FILES } from "./questie.mjs";
+import { questieVersion, SOURCE_FILES, TAURACLE_FILES } from "./questie-files.mjs";
 
 export function writeSnapshots(dumpEntries, outDir) {
   const byMap = new Map();

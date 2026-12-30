@@ -46,6 +46,29 @@ test("every class names its pages, page 1 or a stance page each, with the forms 
   }
 });
 
+function checkSpecPages(cls, pages, entry) {
+  for (const [tab, list] of Object.entries(entry.specPages ?? {})) {
+    assert.ok(cls !== "shared" && list.length > 0, `${cls} ${entry.name} specPages ${tab}`);
+    for (const p of list) {
+      assert.ok(pages.has(p) && p !== "all", `${cls} ${entry.name} specPages ${tab} page ${p}`);
+    }
+  }
+}
+
+function checkSpellEntry(cls, pages, entry) {
+  if (typeof entry === "string") return;
+  for (const p of entry.pages ?? []) {
+    assert.ok(cls === "shared" ? p === "all" : pages.has(p), `${cls} ${entry.name} page ${p}`);
+  }
+  for (const r of Object.values(entry.spec ?? {})) {
+    assert.ok(ROLES.includes(r), `${cls} ${entry.name} spec role ${r}`);
+  }
+  checkSpecPages(cls, pages, entry);
+  for (const tab of Object.keys({ ...entry.spec, ...entry.specPages })) {
+    assert.ok(tabsOf[cls]?.includes(tab), `${cls} ${entry.name} names talent tab ${tab}`);
+  }
+}
+
 test("every role group is a known role, cites its basis, and its spells name only the class's pages", () => {
   const groups = [["shared", data.shared], ...Object.entries(data.classes)];
   for (const [cls, c] of groups) {
@@ -53,24 +76,7 @@ test("every role group is a known role, cites its basis, and its spells name onl
     for (const [role, g] of Object.entries(c.roles)) {
       assert.ok(ROLES.includes(role), `${cls} ${role}`);
       assert.ok(cited(g.basis), `${cls} ${role} basis "${g.basis}"`);
-      for (const e of g.spells) {
-        for (const p of typeof e === "string" ? [] : (e.pages ?? []))
-          assert.ok(cls === "shared" ? p === "all" : pages.has(p), `${cls} ${nameOf(e)} page ${p}`);
-        for (const r of Object.values(typeof e === "string" ? {} : (e.spec ?? {})))
-          assert.ok(ROLES.includes(r), `${cls} ${nameOf(e)} spec role ${r}`);
-        for (const [tab, list] of Object.entries(
-          typeof e === "string" ? {} : (e.specPages ?? {}),
-        )) {
-          assert.ok(cls !== "shared" && list.length > 0, `${cls} ${nameOf(e)} specPages ${tab}`);
-          for (const p of list)
-            assert.ok(
-              pages.has(p) && p !== "all",
-              `${cls} ${nameOf(e)} specPages ${tab} page ${p}`,
-            );
-        }
-        for (const tab of Object.keys(typeof e === "string" ? {} : { ...e.spec, ...e.specPages }))
-          assert.ok(tabsOf[cls]?.includes(tab), `${cls} ${nameOf(e)} names talent tab ${tab}`);
-      }
+      for (const entry of g.spells) checkSpellEntry(cls, pages, entry);
     }
   }
   for (const g of Object.values(data.items)) assert.ok(cited(g.basis));

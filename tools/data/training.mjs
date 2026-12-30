@@ -49,16 +49,7 @@ function sideOf(react) {
   return serves.length === 1 ? serves[0] : 0;
 }
 
-export function compileTraining({
-  spells = [],
-  npcs = [],
-  talents = [],
-  wtSpells = [],
-  wtClasses = [],
-}) {
-  const store = new Map(spells.map((r) => [r.id, r]));
-  const wt = new Map(wtSpells.map((r) => [r.id, r.fields?.extra ?? {}]));
-  const npcById = new Map(npcs.map((r) => [r.id, r]));
+function indexTeachers(npcs) {
   const teachers = new Map();
   for (const r of npcs) {
     for (const t of field(r, "teaches") ?? []) {
@@ -70,13 +61,11 @@ export function compileTraining({
       });
     }
   }
-  const paid = (id) => (teachers.get(id) ?? []).filter((t) => Number.isFinite(t.cost));
-  const disagreements = [];
-  const disagree = (d) => disagreements.push(d);
-  const skipped = [...store.values()].filter(
-    (r) => r.unresolved && Object.hasOwn(r.unresolved, "classMask"),
-  ).length;
+  return teachers;
+}
 
+function indexTrainingLookups(spells, talents) {
+  const store = new Map(spells.map((r) => [r.id, r]));
   const byNameRank = new Map();
   for (const r of store.values()) {
     const rank = field(r, "rank");
@@ -88,7 +77,6 @@ export function compileTraining({
     const first = luaFirst(field(t, "extra.ranks"));
     if (first) talentFirst.set(`${field(t, "classes")}:${field(t, "name")}`, first);
   }
-
   const named = (id) => (store.has(id) ? field(store.get(id), "name") : undefined);
   const firstRank = (id, first) => {
     const s = store.get(id);
@@ -97,86 +85,97 @@ export function compileTraining({
       return undefined;
     return byNameRank.get(`${field(s, "classMask")}:${name}:1`);
   };
+  return { store, byNameRank, talentFirst, named, firstRank };
+}
 
-  const rows = [];
-  for (const [token, classId] of Object.entries(CLASS_IDS)) {
-    const bit = 2 ** (classId - 1);
-    const questTaught = (id) => Boolean(wt.get(id)?.questTaught?.[token]);
-    const differ = (kind, spellId, sides) => disagree({ kind, class: token, spellId, ...sides });
-    const ids = new Set();
-    for (const r of store.values()) {
-      const mask = field(r, "classMask");
-      if (!(mask & bit) || (mask & ALL_CLASSES) === ALL_CLASSES || paid(r.id).length === 0)
-        continue;
-      if (!wt.get(r.id)?.trainer?.[token] && questTaught(r.id)) {
-        differ("quest-taught", r.id, { store: "trainer", whatstraining: "quest" });
-        continue;
-      }
-      ids.add(r.id);
+function collectClassSpellIds(token, bit, ctx, differ) {
+  const ids = new Set();
+  for (const r of ctx.store.values()) {
+    const mask = field(r, "classMask");
+    if (!(mask & bit) || (mask & ALL_CLASSES) === ALL_CLASSES || ctx.paid(r.id).length === 0)
+      continue;
+    if (!ctx.wt.get(r.id)?.trainer?.[token] && ctx.wt.get(r.id)?.questTaught?.[token]) {
+      differ("quest-taught", r.id, { store: "trainer", whatstraining: "quest" });
+      continue;
     }
-    for (const [id, extra] of wt) if (extra.trainer?.[token]) ids.add(id);
-    for (const id of [...ids].sort((a, b) => a - b)) {
-      const s = store.get(id);
-      const w = wt.get(id)?.trainer?.[token];
-      const offers = paid(id);
-      const taught = Boolean(s && field(s, "classMask") & bit) && offers.length > 0;
-      if (!w) differ("store-only", id, { store: field(s, "name") });
-      else if (!taught)
-        differ("whatstraining-only", id, { whatstraining: s ? field(s, "name") : null });
-      const storeLevel = s && field(s, "level") > 0 ? field(s, "level") : undefined;
-      const level = (taught ? storeLevel : undefined) ?? w?.level ?? storeLevel;
-      if (storeLevel !== undefined && w && w.level !== storeLevel)
-        differ("level", id, { store: storeLevel, whatstraining: w.level });
-      const costs = offers.map((t) => t.cost);
-      const distinct = [...new Set(costs)];
-      if (distinct.length > 1)
-        differ("trainer-costs", id, { store: distinct.sort((a, b) => a - b) });
-      const storeCost = taught ? mode(costs) : undefined;
-      const cost = storeCost ?? w?.cost ?? 0;
-      if (storeCost !== undefined && w?.cost !== undefined && w.cost !== storeCost)
-        differ("cost", id, { store: storeCost, whatstraining: w.cost });
-      const sides = new Set(offers.map((t) => t.side));
-      const storeSide = taught ? (sides.size === 1 ? [...sides][0] : 0) : undefined;
-      const wtSide = w?.faction ? SIDES[w.faction] : 0;
-      const side = storeSide ?? wtSide;
-      if (storeSide !== undefined && w && storeSide !== wtSide)
-        differ("side", id, { store: storeSide, whatstraining: wtSide });
-      const storeRaces = s ? field(s, "extra.races") : undefined;
-      const races = w ? w.races : storeRaces?.length ? storeRaces : undefined;
-      if (storeRaces?.length && w && !sameList(storeRaces, w.races ?? [])) {
-        differ("races", id, { store: storeRaces, whatstraining: w.races ?? [] });
-      }
-      let requiredIds = w?.requiredIds;
-      let requiredTalentId = w?.requiredTalentId;
-      const own = w?.requiredTalentId ? firstRank(id, w.requiredTalentId) : undefined;
-      if (own) {
-        differ("first-rank", id, { store: own, whatstraining: w.requiredTalentId });
-        requiredIds = requiredIds?.map((r) => (r === w.requiredTalentId ? own : r));
-        requiredTalentId = undefined;
-      }
-      if (!w && s) {
-        const rank = field(s, "rank");
-        const previous =
-          Number.isInteger(rank) && rank > 1
-            ? byNameRank.get(`${field(s, "classMask")}:${field(s, "name")}:${rank - 1}`)
-            : undefined;
-        if (previous) requiredIds = [previous];
-        const talent = talentFirst.get(`${bit}:${field(s, "name")}`);
-        if (talent && talent !== id) requiredTalentId = talent;
-      }
-      rows.push([token, id, level ?? 0, cost, side, races, requiredIds, requiredTalentId]);
-    }
+    ids.add(r.id);
   }
+  for (const [id, extra] of ctx.wt) if (extra.trainer?.[token]) ids.add(id);
+  return [...ids].sort((a, b) => a - b);
+}
 
-  const tables = {
-    groups: {},
-    pets: {},
-    quests: {},
-    factions: {},
-    weapons: {},
-    tomes: [],
-    ranks: {},
-  };
+function resolveCostAndSide(id, taught, offers, w, differ) {
+  const costs = offers.map((t) => t.cost);
+  const distinct = [...new Set(costs)];
+  if (distinct.length > 1) differ("trainer-costs", id, { store: distinct.sort((a, b) => a - b) });
+  const storeCost = taught ? mode(costs) : undefined;
+  const cost = storeCost ?? w?.cost ?? 0;
+  if (storeCost !== undefined && w?.cost !== undefined && w.cost !== storeCost)
+    differ("cost", id, { store: storeCost, whatstraining: w.cost });
+
+  const sides = new Set(offers.map((t) => t.side));
+  const storeSide = taught ? (sides.size === 1 ? [...sides][0] : 0) : undefined;
+  const wtSide = w?.faction ? SIDES[w.faction] : 0;
+  const side = storeSide ?? wtSide;
+  if (storeSide !== undefined && w && storeSide !== wtSide)
+    differ("side", id, { store: storeSide, whatstraining: wtSide });
+  return { cost, side };
+}
+
+function resolveRequirements(id, s, w, bit, ctx) {
+  let requiredIds = w?.requiredIds;
+  let requiredTalentId = w?.requiredTalentId;
+  const own = w?.requiredTalentId ? ctx.firstRank(id, w.requiredTalentId) : undefined;
+  if (own) {
+    ctx.differ("first-rank", id, { store: own, whatstraining: w.requiredTalentId });
+    requiredIds = requiredIds?.map((r) => (r === w.requiredTalentId ? own : r));
+    requiredTalentId = undefined;
+  }
+  if (!w && s) {
+    const rank = field(s, "rank");
+    const previous =
+      Number.isInteger(rank) && rank > 1
+        ? ctx.byNameRank.get(`${field(s, "classMask")}:${field(s, "name")}:${rank - 1}`)
+        : undefined;
+    if (previous) requiredIds = [previous];
+    const talent = ctx.talentFirst.get(`${bit}:${field(s, "name")}`);
+    if (talent && talent !== id) requiredTalentId = talent;
+  }
+  return { requiredIds, requiredTalentId };
+}
+
+function resolveLevel(id, s, taught, w, differ) {
+  const storeLevel = s && field(s, "level") > 0 ? field(s, "level") : undefined;
+  const level = (taught ? storeLevel : undefined) ?? w?.level ?? storeLevel;
+  if (storeLevel !== undefined && w && w.level !== storeLevel)
+    differ("level", id, { store: storeLevel, whatstraining: w.level });
+  return level ?? 0;
+}
+
+function resolveRaces(id, s, w, differ) {
+  const storeRaces = s ? field(s, "extra.races") : undefined;
+  const races = w ? w.races : storeRaces?.length ? storeRaces : undefined;
+  if (storeRaces?.length && w && !sameList(storeRaces, w.races ?? []))
+    differ("races", id, { store: storeRaces, whatstraining: w.races ?? [] });
+  return races;
+}
+
+function compileClassSpellRow(token, bit, id, ctx) {
+  const s = ctx.store.get(id);
+  const w = ctx.wt.get(id)?.trainer?.[token];
+  const offers = ctx.paid(id);
+  const taught = Boolean(s && field(s, "classMask") & bit) && offers.length > 0;
+  if (!w) ctx.differ("store-only", id, { store: field(s, "name") });
+  else if (!taught)
+    ctx.differ("whatstraining-only", id, { whatstraining: s ? field(s, "name") : null });
+  const level = resolveLevel(id, s, taught, w, ctx.differ);
+  const { cost, side } = resolveCostAndSide(id, taught, offers, w, ctx.differ);
+  const races = resolveRaces(id, s, w, ctx.differ);
+  const { requiredIds, requiredTalentId } = resolveRequirements(id, s, w, bit, ctx);
+  return [token, id, level, cost, side, races, requiredIds, requiredTalentId];
+}
+
+function addClassTables(tables, wtClasses, { named, firstRank }) {
   for (const r of wtClasses) {
     const token = r.fields?.name;
     const extra = r.fields?.extra ?? {};
@@ -189,44 +188,92 @@ export function compileTraining({
     if (extra.trainerFactions) tables.factions[token] = extra.trainerFactions;
     if (extra.tomes?.length) tables.tomes = extra.tomes;
   }
-  for (const [, id] of rows) {
-    const s = store.get(id);
-    if (
-      s &&
+}
+
+function addProfessionRank(tables, id, p, paid, disagree) {
+  const costs = paid(id).map((t) => t.cost);
+  const storeCost = p.source === "trainer" && costs.length ? mode(costs) : undefined;
+  if (storeCost !== undefined && p.cost !== undefined && storeCost !== p.cost)
+    disagree({ kind: "rank-cost", spellId: id, store: storeCost, whatstraining: p.cost });
+  tables.ranks[p.skillLine] ??= [];
+  tables.ranks[p.skillLine].push({
+    spell: id,
+    skill: p.skill,
+    rank: p.rank,
+    source: p.source,
+    cost: storeCost ?? p.cost,
+    level: p.level,
+    item: p.item,
+    quests: p.quests,
+  });
+}
+
+function isPetRowSpell(s) {
+  return Boolean(
+    s &&
       (field(s, "extra.cat") === PET_CATEGORY ||
-        (field(s, "extra.skill") ?? []).includes(BEAST_TRAINING))
-    )
-      tables.pets[id] = true;
+        (field(s, "extra.skill") ?? []).includes(BEAST_TRAINING)),
+  );
+}
+
+function addWtExtraEntry(tables, id, extra, ctx) {
+  if (extra.petAbility) tables.pets[id] = true;
+  for (const [token, entries] of Object.entries(extra.questTaught ?? {})) {
+    tables.quests[token] ??= {};
+    tables.quests[token][id] = entries;
   }
-  for (const [id, extra] of [...wt].sort((a, b) => a[0] - b[0])) {
-    if (extra.petAbility) tables.pets[id] = true;
-    for (const [token, entries] of Object.entries(extra.questTaught ?? {})) {
-      tables.quests[token] ??= {};
-      tables.quests[token][id] = entries;
-    }
-    if (extra.weaponSkill) tables.weapons[id] = weaponOf(id, extra.weaponSkill, npcById, disagree);
-    if (extra.profession) {
-      const p = extra.profession;
-      const costs = paid(id).map((t) => t.cost);
-      const storeCost = p.source === "trainer" && costs.length ? mode(costs) : undefined;
-      if (storeCost !== undefined && p.cost !== undefined && storeCost !== p.cost)
-        disagree({ kind: "rank-cost", spellId: id, store: storeCost, whatstraining: p.cost });
-      tables.ranks[p.skillLine] ??= [];
-      tables.ranks[p.skillLine].push({
-        spell: id,
-        skill: p.skill,
-        rank: p.rank,
-        source: p.source,
-        cost: storeCost ?? p.cost,
-        level: p.level,
-        item: p.item,
-        quests: p.quests,
-      });
-    }
-  }
+  if (extra.weaponSkill)
+    tables.weapons[id] = weaponOf(id, extra.weaponSkill, ctx.npcById, ctx.disagree);
+  if (extra.profession) addProfessionRank(tables, id, extra.profession, ctx.paid, ctx.disagree);
+}
+
+function buildTrainingTables(rows, wtClasses, ctx) {
+  const tables = {
+    groups: {},
+    pets: {},
+    quests: {},
+    factions: {},
+    weapons: {},
+    tomes: [],
+    ranks: {},
+  };
+  addClassTables(tables, wtClasses, ctx);
+  for (const [, id] of rows) if (isPetRowSpell(ctx.store.get(id))) tables.pets[id] = true;
+  for (const [id, extra] of [...ctx.wt].sort((a, b) => a[0] - b[0]))
+    addWtExtraEntry(tables, id, extra, ctx);
   for (const list of Object.values(tables.ranks))
     list.sort((a, b) => a.skill - b.skill || a.spell - b.spell);
-  return { rows, skipped, tables, disagreements };
+  return tables;
+}
+
+export function compileTraining({
+  spells = [],
+  npcs = [],
+  talents = [],
+  wtSpells = [],
+  wtClasses = [],
+}) {
+  const wt = new Map(wtSpells.map((r) => [r.id, r.fields?.extra ?? {}]));
+  const npcById = new Map(npcs.map((r) => [r.id, r]));
+  const teachers = indexTeachers(npcs);
+  const paid = (id) => (teachers.get(id) ?? []).filter((t) => Number.isFinite(t.cost));
+  const disagreements = [];
+  const disagree = (d) => disagreements.push(d);
+  const lookups = indexTrainingLookups(spells, talents);
+  const skipped = [...lookups.store.values()].filter(
+    (r) => r.unresolved && Object.hasOwn(r.unresolved, "classMask"),
+  ).length;
+  const baseCtx = { ...lookups, wt, npcById, paid, disagree };
+
+  const rows = [];
+  for (const [token, classId] of Object.entries(CLASS_IDS)) {
+    const bit = 2 ** (classId - 1);
+    const differ = (kind, spellId, sides) => disagree({ kind, class: token, spellId, ...sides });
+    const classCtx = { ...baseCtx, differ };
+    for (const id of collectClassSpellIds(token, bit, baseCtx, differ))
+      rows.push(compileClassSpellRow(token, bit, id, classCtx));
+  }
+  return { rows, skipped, tables: buildTrainingTables(rows, wtClasses, baseCtx), disagreements };
 }
 
 function luaFirst(list) {
@@ -263,11 +310,7 @@ function weaponOf(id, w, npcById, disagree) {
   return { classes: w.classes, level: w.level, cost: w.cost, masters };
 }
 
-export async function readTraining(
-  storeDir,
-  { extractRoot = join(storeDir, ".."), addonsDir } = {},
-) {
-  const wtDir = join(extractRoot, "out", WT);
+async function ensureWhatsTraining(wtDir, storeDir, extractRoot, addonsDir) {
   if (addonsDir && existsSync(join(addonsDir, "WhatsTraining"))) {
     const { extractAll } = await import("../forever/extract.mjs");
     const { failed } = await extractAll({
@@ -283,13 +326,57 @@ export async function readTraining(
       );
   }
   if (!["spell", "class"].every((type) => existsSync(join(wtDir, `${type}.jsonl`)))) {
+    const outArg = extractRoot === join(storeDir, "..") ? "" : ` --out ${extractRoot}`;
     throw Object.assign(
       new Error(
-        `no WhatsTraining records in ${wtDir}: run node tools/forever/extract.mjs --source whatstraining${extractRoot === join(storeDir, "..") ? "" : ` --out ${extractRoot}`}`,
+        `no WhatsTraining records in ${wtDir}: run node tools/forever/extract.mjs --source whatstraining${outArg}`,
       ),
       { code: "NO_WHATSTRAINING" },
     );
   }
+}
+
+async function readTrainingSpells(storeDir) {
+  const spells = [];
+  for await (const r of readJsonl(join(storeDir, "spell.jsonl"))) {
+    if (!r.fields?.classMask && r.fields?.extra?.trainingcost === undefined) continue;
+    const { name, level, rank, classMask } = r.fields;
+    const { races, cat, skill } = r.fields.extra ?? {};
+    spells.push({
+      id: r.id,
+      fields: { name, level, rank, classMask, extra: { races, cat, skill } },
+      ...(r.unresolved ? { unresolved: r.unresolved } : {}),
+    });
+  }
+  return spells;
+}
+
+async function readTrainingNpcs(storeDir, masters) {
+  const npcs = [];
+  const npcPath = join(storeDir, "npc.jsonl");
+  if (!existsSync(npcPath)) return npcs;
+  for await (const r of readJsonl(npcPath)) {
+    if (!r.fields?.teaches && !masters.has(r.id)) continue;
+    const { name, teaches, spawns } = r.fields;
+    npcs.push({
+      id: r.id,
+      fields: {
+        name,
+        teaches,
+        spawns: masters.has(r.id) ? spawns : undefined,
+        extra: { react: r.fields.extra?.react },
+      },
+    });
+  }
+  return npcs;
+}
+
+export async function readTraining(
+  storeDir,
+  { extractRoot = join(storeDir, ".."), addonsDir } = {},
+) {
+  const wtDir = join(extractRoot, "out", WT);
+  await ensureWhatsTraining(wtDir, storeDir, extractRoot, addonsDir);
   const wtSpells = await Array.fromAsync(readJsonl(join(wtDir, "spell.jsonl")));
   const wtClasses = await Array.fromAsync(readJsonl(join(wtDir, "class.jsonl")));
   const masters = new Set(
@@ -299,34 +386,8 @@ export async function readTraining(
         .map((m) => m.npc),
     ),
   );
-  const spells = [];
-  for await (const r of readJsonl(join(storeDir, "spell.jsonl"))) {
-    if (r.fields?.classMask || r.fields?.extra?.trainingcost !== undefined) {
-      const { name, level, rank, classMask } = r.fields;
-      const { races, cat, skill } = r.fields.extra ?? {};
-      spells.push({
-        id: r.id,
-        fields: { name, level, rank, classMask, extra: { races, cat, skill } },
-        ...(r.unresolved ? { unresolved: r.unresolved } : {}),
-      });
-    }
-  }
-  const npcs = [];
-  if (existsSync(join(storeDir, "npc.jsonl"))) {
-    for await (const r of readJsonl(join(storeDir, "npc.jsonl"))) {
-      if (!r.fields?.teaches && !masters.has(r.id)) continue;
-      const { name, teaches, spawns } = r.fields;
-      npcs.push({
-        id: r.id,
-        fields: {
-          name,
-          teaches,
-          spawns: masters.has(r.id) ? spawns : undefined,
-          extra: { react: r.fields.extra?.react },
-        },
-      });
-    }
-  }
+  const spells = await readTrainingSpells(storeDir);
+  const npcs = await readTrainingNpcs(storeDir, masters);
   const talentPath = join(storeDir, "talent.jsonl");
   const talents = existsSync(talentPath) ? await Array.fromAsync(readJsonl(talentPath)) : [];
   return { spells, npcs, talents, wtSpells, wtClasses };

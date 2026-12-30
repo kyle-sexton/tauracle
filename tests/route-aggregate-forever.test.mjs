@@ -35,7 +35,7 @@ const leveling = {
   },
 };
 const at = (uiMapId, x = 0.5, y = 0.5) => ({ uiMapId, x, y });
-const quest = (id, level, starts, ends, objectives = [], extra = {}) => ({
+const quest = ({ id, level, starts, ends, mobPoints = [], ...extra }) => ({
   id,
   name: `Quest ${id}`,
   level,
@@ -44,7 +44,7 @@ const quest = (id, level, starts, ends, objectives = [], extra = {}) => ({
   classes: 0,
   starts,
   ends,
-  objectives: objectives.map((points, i) => ({
+  objectives: mobPoints.map((points, i) => ({
     kind: "creature",
     id: id * 10 + i,
     name: `Mob ${id}`,
@@ -56,25 +56,53 @@ const quest = (id, level, starts, ends, objectives = [], extra = {}) => ({
 const xp = new Map();
 
 const QUESTS = [
-  quest(1, 30, [at(1424)], [at(1424)], [[at(1424, 0.4, 0.4)]]),
-  quest(2, 30, [at(1424)], [at(1424)], [[at(1424)]]),
-  quest(3, 30, [at(1424)], [at(1424)], [[at(1424)]], { sort: 3277 }),
-  quest(4, 31, [at(1424)], [at(1424)], [[at(1424)]]),
-  quest(5, 31, [at(1424)], [at(1424)], [[at(1424)]]),
-  quest(6, 31, [at(1424)], [at(1424)], [[at(1424)]]),
-  quest(7, 31, [at(1413)], [at(1413)], [[at(1413)]]),
-  quest(8, 33, [at(1454)], [at(1454)], [[at(1443)]]),
-  quest(9, 33, [at(1454)], [at(1454)]),
-  quest(10, 33, [at(1443)], [at(1443)], [[at(1443)]], { preQuestSingle: [9] }),
-  quest(11, 30, [at(1424)], [at(1413)], [[at(1424)]]),
-  quest(12, 32, [at(1424), at(1454)], [at(1413)]),
-  quest(13, 33, [at(1443)], [at(1443)], [[at(1443)]]),
-  quest(17, 30, [at(1424)], [at(1424)], [[at(1424)]]),
-  quest(14, 30, [at(1453)], [at(1424)], [[at(1424)]]),
-  quest(15, 33, [at(1443)], [at(1443)], [], {
+  quest({
+    id: 1,
+    level: 30,
+    starts: [at(1424)],
+    ends: [at(1424)],
+    mobPoints: [[at(1424, 0.4, 0.4)]],
+  }),
+  quest({ id: 2, level: 30, starts: [at(1424)], ends: [at(1424)], mobPoints: [[at(1424)]] }),
+  quest({
+    id: 3,
+    level: 30,
+    starts: [at(1424)],
+    ends: [at(1424)],
+    mobPoints: [[at(1424)]],
+    sort: 3277,
+  }),
+  quest({ id: 4, level: 31, starts: [at(1424)], ends: [at(1424)], mobPoints: [[at(1424)]] }),
+  quest({ id: 5, level: 31, starts: [at(1424)], ends: [at(1424)], mobPoints: [[at(1424)]] }),
+  quest({ id: 6, level: 31, starts: [at(1424)], ends: [at(1424)], mobPoints: [[at(1424)]] }),
+  quest({ id: 7, level: 31, starts: [at(1413)], ends: [at(1413)], mobPoints: [[at(1413)]] }),
+  quest({ id: 8, level: 33, starts: [at(1454)], ends: [at(1454)], mobPoints: [[at(1443)]] }),
+  quest({ id: 9, level: 33, starts: [at(1454)], ends: [at(1454)] }),
+  quest({
+    id: 10,
+    level: 33,
+    starts: [at(1443)],
+    ends: [at(1443)],
+    mobPoints: [[at(1443)]],
+    preQuestSingle: [9],
+  }),
+  quest({ id: 11, level: 30, starts: [at(1424)], ends: [at(1413)], mobPoints: [[at(1424)]] }),
+  quest({ id: 12, level: 32, starts: [at(1424), at(1454)], ends: [at(1413)] }),
+  quest({ id: 13, level: 33, starts: [at(1443)], ends: [at(1443)], mobPoints: [[at(1443)]] }),
+  quest({ id: 17, level: 30, starts: [at(1424)], ends: [at(1424)], mobPoints: [[at(1424)]] }),
+  quest({ id: 14, level: 30, starts: [at(1453)], ends: [at(1424)], mobPoints: [[at(1424)]] }),
+  quest({
+    id: 15,
+    level: 33,
+    starts: [at(1443)],
+    ends: [at(1443)],
     objectives: [{ kind: "reputation", id: 93, elite: false, points: [] }],
   }),
-  quest(16, 33, [at(1443)], [at(1443)], [], {
+  quest({
+    id: 16,
+    level: 33,
+    starts: [at(1443)],
+    ends: [at(1443)],
     objectives: [
       { kind: "reputation", id: 93, elite: false, points: [] },
       { kind: "creature", id: 160, name: "Mob 16", elite: false, points: [at(1443, 0.6, 0.6)] },
@@ -211,12 +239,19 @@ test("a city quest whose item drops on both continents tells no zone of its own:
     ],
   };
   const chain = [
-    quest(101, 33, city, city),
-    quest(102, 33, city, city, [], { preQuestSingle: [101] }),
-    quest(103, 33, city, city, [], { preQuestSingle: [102] }),
-    quest(104, 33, city, city, [], { preQuestSingle: [103], ...cloth }),
-    quest(105, 33, city, city, [], { preQuestSingle: [104] }),
-    quest(106, 33, city, [at(1443)], [[at(1443)]], { preQuestSingle: [105] }),
+    quest({ id: 101, level: 33, starts: city, ends: city }),
+    quest({ id: 102, level: 33, starts: city, ends: city, preQuestSingle: [101] }),
+    quest({ id: 103, level: 33, starts: city, ends: city, preQuestSingle: [102] }),
+    quest({ id: 104, level: 33, starts: city, ends: city, preQuestSingle: [103], ...cloth }),
+    quest({ id: 105, level: 33, starts: city, ends: city, preQuestSingle: [104] }),
+    quest({
+      id: 106,
+      level: 33,
+      starts: city,
+      ends: [at(1443)],
+      mobPoints: [[at(1443)]],
+      preQuestSingle: [105],
+    }),
   ];
   const { factions } = aggregateOf(chain);
   for (const q of [101, 102, 103, 104, 105, 106])
@@ -229,7 +264,11 @@ test("a city quest whose item drops on both continents tells no zone of its own:
 
 test("a reward's step names the container only on the side whose quest data has it", () => {
   const spot = [at(1424)];
-  const trapped = quest(20, 30, spot, spot, [], {
+  const trapped = quest({
+    id: 20,
+    level: 30,
+    starts: spot,
+    ends: spot,
     objectives: [
       {
         kind: "item",
@@ -241,7 +280,11 @@ test("a reward's step names the container only on the side whose quest data has 
       },
     ],
   });
-  const stew = quest(21, 30, spot, spot, [], {
+  const stew = quest({
+    id: 21,
+    level: 30,
+    starts: spot,
+    ends: spot,
     objectives: [{ kind: "item", id: 500, name: "Stew", elite: false, points: spot }],
   });
   const { factions } = buildAggregate({
@@ -282,7 +325,7 @@ test("an object comes after the items its quest lists before it, however near it
     points: [at(1443, x)],
   });
   const order = (...objectives) =>
-    aggregateOf([quest(1, 33, [at(1443)], [at(1443)], [], { objectives })])
+    aggregateOf([quest({ id: 1, level: 33, starts: [at(1443)], ends: [at(1443)], objectives })])
       .factions.Horde.flatMap((g) => g.steps)
       .filter((s) => s.elements[0].kind === "complete")
       .map((s) => s.elements[0].objective);
@@ -300,7 +343,7 @@ test("the accepts of a class quest chain go once another quest the character can
   const ORC = 2;
   const TAUREN = 32;
   const lesson = (id, races, classes, extra = {}) =>
-    quest(id, 30, [at(1424)], [at(1424)], [], { races, classes, ...extra });
+    quest({ id, level: 30, starts: [at(1424)], ends: [at(1424)], races, classes, ...extra });
   const quests = [
     lesson(401, 0, HUNTER),
     lesson(402, 0, HUNTER, { preQuestSingle: [401] }),
@@ -341,8 +384,8 @@ test("the accepts of a class quest chain go once another quest the character can
 
 test("a quest repeatable only so its start item can be had again is routed when the store says it hands that item", () => {
   const tome = [
-    quest(201, 30, [at(1424)], [at(1424)], [], { special: 1 }),
-    quest(202, 30, [at(1424)], [at(1424)], [], { preQuestSingle: [201] }),
+    quest({ id: 201, level: 30, starts: [at(1424)], ends: [at(1424)], special: 1 }),
+    quest({ id: 202, level: 30, starts: [at(1424)], ends: [at(1424)], preQuestSingle: [201] }),
   ];
   const run = (handsStartItem) =>
     aggregateOf(tome, {
@@ -360,8 +403,12 @@ test("a quest repeatable only so its start item can be had again is routed when 
 test("a quest started by an item only a quest hands out waits for the item in hand, follows that quest, and a reward quest that waits on it is reported", () => {
   const hill = [at(1424)];
   const tomeQuests = [
-    quest(301, 30, hill, hill, [], { special: 1 }),
-    quest(302, 30, hill, hill, [], {
+    quest({ id: 301, level: 30, starts: hill, ends: hill, special: 1 }),
+    quest({
+      id: 302,
+      level: 30,
+      starts: hill,
+      ends: hill,
       startItem: {
         id: 9001,
         name: "Tome",
@@ -369,7 +416,11 @@ test("a quest started by an item only a quest hands out waits for the item in ha
         rewardOf: [301],
       },
     }),
-    quest(303, 30, hill, hill, [], {
+    quest({
+      id: 303,
+      level: 30,
+      starts: hill,
+      ends: hill,
       startItem: {
         id: 9002,
         name: "Ring",
@@ -377,7 +428,7 @@ test("a quest started by an item only a quest hands out waits for the item in ha
         rewardOf: [304],
       },
     }),
-    quest(304, 30, hill, hill, [], { preQuestSingle: [303] }),
+    quest({ id: 304, level: 30, starts: hill, ends: hill, preQuestSingle: [303] }),
   ];
   const { factions, report } = aggregateOf(tomeQuests, {
     ...facts,
@@ -430,9 +481,15 @@ test("a far zone's trip is weighed without the class quests kept there: they nei
           uiMapId: 0,
           npcs: [],
           quests: [
-            quest(1, 10, durotar, durotar),
-            quest(2, 10, mulgore, mulgore, [], { classes: keptAs === "class" ? 1 : 0 }),
-            quest(3, 10, mulgore, mulgore),
+            quest({ id: 1, level: 10, starts: durotar, ends: durotar }),
+            quest({
+              id: 2,
+              level: 10,
+              starts: mulgore,
+              ends: mulgore,
+              classes: keptAs === "class" ? 1 : 0,
+            }),
+            quest({ id: 3, level: 10, starts: mulgore, ends: mulgore }),
           ],
         },
       ],

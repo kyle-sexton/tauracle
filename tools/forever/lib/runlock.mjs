@@ -73,6 +73,54 @@ const readHolder = (path) => {
   }
 };
 
+function clearStaleLock(path, pid, alive) {
+  if (!existsSync(path)) return null;
+  const holder = readHolder(path);
+  if (holder?.pid && holder.pid !== pid && alive(holder.pid, holder)) {
+    return {
+      ok: false,
+      holder: { pid: holder.pid, since: holder.startedAt ?? null, cmd: holder.argv?.join(" ") },
+    };
+  }
+  rmSync(path, { force: true });
+  return null;
+}
+
+function findActiveRunner(scan, log) {
+  try {
+    const runners = scan();
+    if (!runners.length) return null;
+    return {
+      ok: false,
+      holder: { pid: runners[0].pid, since: runners[0].since, cmd: runners[0].cmd },
+    };
+  } catch (error) {
+    log(`lock scan failed reason="${error.message}"; taking the lock without it`);
+    return null;
+  }
+}
+
+function tryAcquireOnce({ path, pid, now, alive, scan, env, argv, log }) {
+  const blocked = clearStaleLock(path, pid, alive) ?? findActiveRunner(scan, log);
+  if (blocked) return blocked;
+  try {
+    const text = `${JSON.stringify({ pid, startedAt: now().toISOString(), argv })}\n`;
+    writeFileSync(path, text, { flag: "wx" });
+  } catch (error) {
+    if (error.code === "EEXIST") return null;
+    throw error;
+  }
+  env[LOCK_ENV] = String(pid);
+  return {
+    ok: true,
+    inherited: false,
+    release: () => {
+      if (readHolder(path)?.pid === pid) rmSync(path, { force: true });
+      if (env[LOCK_ENV] === String(pid)) delete env[LOCK_ENV];
+    },
+  };
+}
+
 export function takeSharedLock(options = {}) {
   const {
     path = LOCK_PATH,
@@ -92,43 +140,8 @@ export function takeSharedLock(options = {}) {
   }
   mkdirSync(dirname(path), { recursive: true });
   for (let i = 0; i < 2; i += 1) {
-    if (existsSync(path)) {
-      const holder = readHolder(path);
-      if (holder?.pid && holder.pid !== pid && alive(holder.pid, holder))
-        return {
-          ok: false,
-          holder: { pid: holder.pid, since: holder.startedAt ?? null, cmd: holder.argv?.join(" ") },
-        };
-      rmSync(path, { force: true });
-    }
-    let runners;
-    try {
-      runners = scan();
-    } catch (error) {
-      log(`lock scan failed reason="${error.message}"; taking the lock without it`);
-      runners = [];
-    }
-    if (runners.length)
-      return {
-        ok: false,
-        holder: { pid: runners[0].pid, since: runners[0].since, cmd: runners[0].cmd },
-      };
-    try {
-      const text = `${JSON.stringify({ pid, startedAt: now().toISOString(), argv })}\n`;
-      writeFileSync(path, text, { flag: "wx" });
-    } catch (error) {
-      if (error.code === "EEXIST") continue;
-      throw error;
-    }
-    env[LOCK_ENV] = String(pid);
-    return {
-      ok: true,
-      inherited: false,
-      release: () => {
-        if (readHolder(path)?.pid === pid) rmSync(path, { force: true });
-        if (env[LOCK_ENV] === String(pid)) delete env[LOCK_ENV];
-      },
-    };
+    const result = tryAcquireOnce({ path, pid, now, alive, scan, env, argv, log });
+    if (result) return result;
   }
   const holder = readHolder(path);
   return { ok: false, holder: { pid: holder?.pid ?? null, since: holder?.startedAt ?? null } };

@@ -95,33 +95,42 @@ export function kills(entries, { mobXp, mobLevels, killSamples }) {
   };
 }
 
-export function playedLevels(tracking, leveling) {
-  const rows = new Map();
+function addTrackingLevels(rows, tracking) {
   for (const profile of Object.values(tracking?.profiles ?? {})) {
     for (const [level, row] of Object.entries(profile.levels ?? {})) {
       const { started, finished } = row.timestamp ?? {};
-      if (Number.isFinite(started) && Number.isFinite(finished))
-        rows.set(Number(level), {
-          from: started <= 1 ? 1 : Number(level),
-          to: Number(level),
-          seconds: finished - started,
-          deaths: row.deaths ?? 0,
-          grouped: row.groupExperience ?? 0,
-        });
+      if (!Number.isFinite(started) || !Number.isFinite(finished)) continue;
+      rows.set(Number(level), {
+        from: started <= 1 ? 1 : Number(level),
+        to: Number(level),
+        seconds: finished - started,
+        deaths: row.deaths ?? 0,
+        grouped: row.groupExperience ?? 0,
+      });
     }
   }
+}
+
+function addLevelingLevels(rows, leveling) {
+  const snapLevel = leveling?.snap?.level ?? 0;
   for (const [key, l] of Object.entries(leveling?.levels ?? {})) {
     const level = Number(key);
     const whole = l.quest + l.kill + l.other >= XP_TO_LEVEL[level];
-    if (!rows.has(level) && whole && level < (leveling.snap?.level ?? 0))
-      rows.set(level, {
-        from: level,
-        to: level,
-        seconds: l.seconds,
-        deaths: l.deaths,
-        grouped: null,
-      });
+    if (rows.has(level) || !whole || level >= snapLevel) continue;
+    rows.set(level, {
+      from: level,
+      to: level,
+      seconds: l.seconds,
+      deaths: l.deaths,
+      grouped: null,
+    });
   }
+}
+
+export function playedLevels(tracking, leveling) {
+  const rows = new Map();
+  addTrackingLevels(rows, tracking);
+  addLevelingLevels(rows, leveling);
   return [...rows.values()].sort((a, b) => a.to - b.to);
 }
 

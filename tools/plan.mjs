@@ -130,15 +130,7 @@ const macroOf =
     ...(doneIcon ? { doneIcon } : {}),
   });
 
-export function buildPlan(character, research, shared, items) {
-  const own = shared?.classes?.[research.class] ?? {};
-  const common = [
-    ...(shared?.macros ?? []),
-    ...(own.macros ?? []).filter((m) => !m.specs || m.specs.includes(research.spec)),
-  ];
-  const macros = [...(research.macros ?? []), ...common];
-  const buffs = research.buffs ?? own.buffs;
-  const buffsFrom = research.buffs ? research : shared;
+function buildUsableGear(research) {
   const types = research.weapons.map((w) => w.type).filter((type) => !/^General/.test(type));
   const weapons = [
     ...new Set([
@@ -157,62 +149,33 @@ export function buildPlan(character, research, shared, items) {
     ...new Set(["Cloth", ...research.armor].map((a) => ARMOR_SUBCLASS[a])),
   ];
   if (RELIC[research.class] !== undefined) armor.push(RELIC[research.class]);
-  const plan = {
-    leveling: typeof character.leveling === "boolean" && character.leveling,
-    tab: character.tab,
-    primaryForTab: typeof character.primaryForTab === "boolean" && character.primaryForTab,
-    scale: { class: character.classId, spec: character.specId, name: character.scaleName },
-    usable: { armor: armor.sort((a, b) => a - b), weapons },
-    talentBuild: research.talents.map(({ level, talent, tree, rank }) => ({
-      level,
-      talent,
-      tree,
-      rank,
-    })),
-    sourcePriority: {
-      ItemValue: { Score: ["Pawn"] },
-      QuestSource: { QuestsOn: ["TauracleData"] },
-      RouteSource: { StepsFor: ["RestedXP", "Aggregate"] },
-    },
-    citations: {
-      scale: [
-        "Pawn ClassicHawsJon.lua, Forever scales curated by HawsJon",
-        ...cite(
-          research,
-          research.statPriority.map((s) => s.source),
-        ),
-      ],
-      usable: cite(
+  return { armor: armor.sort((a, b) => a - b), weapons };
+}
+
+function buildPlanCitations({ research, shared, macros, common, buffs, buffsFrom }) {
+  const citations = {
+    scale: [
+      "Pawn ClassicHawsJon.lua, Forever scales curated by HawsJon",
+      ...cite(
         research,
-        research.weapons.map((w) => w.source),
+        research.statPriority.map((s) => s.source),
       ),
-      talentBuild: cite(
-        research,
-        research.talents.map((t) => t.source),
-      ),
-      sourcePriority: [
-        "design T4: one source per field until the audit finds a better one",
-        "plan D16: RestedXP first, the aggregate route for every level RestedXP has no guide for",
-      ],
-    },
-    researchAsOf: research.asOf,
-    ...(macros.length ? { macros: macros.map(macroOf(items)) } : {}),
-    ...(buffs
-      ? {
-          buffs: buffs.map(({ spells, names, self, modes }) => ({
-            spells,
-            names,
-            ...(self ? { self } : {}),
-            ...(modes ? { modes } : {}),
-          })),
-        }
-      : {}),
-    ...(research.comboPoints
-      ? { comboPoints: { finisherAt: research.comboPoints.finisherAt } }
-      : {}),
+    ],
+    usable: cite(
+      research,
+      research.weapons.map((w) => w.source),
+    ),
+    talentBuild: cite(
+      research,
+      research.talents.map((t) => t.source),
+    ),
+    sourcePriority: [
+      "design T4: one source per field until the audit finds a better one",
+      "plan D16: RestedXP first, the aggregate route for every level RestedXP has no guide for",
+    ],
   };
   if (macros.length)
-    plan.citations.macros = [
+    citations.macros = [
       ...cite(
         research,
         (research.macros ?? []).map((m) => m.source),
@@ -225,13 +188,55 @@ export function buildPlan(character, research, shared, items) {
         : []),
     ];
   if (buffs)
-    plan.citations.buffs = cite(
+    citations.buffs = cite(
       buffsFrom,
       buffs.map((b) => b.source),
     );
-  if (research.comboPoints)
-    plan.citations.comboPoints = cite(research, [research.comboPoints.source]);
-  return plan;
+  if (research.comboPoints) citations.comboPoints = cite(research, [research.comboPoints.source]);
+  return citations;
+}
+
+const formatBuff = ({ spells, names, self, modes }) => ({
+  spells,
+  names,
+  ...(self ? { self } : {}),
+  ...(modes ? { modes } : {}),
+});
+
+export function buildPlan(character, research, shared, items) {
+  const own = shared?.classes?.[research.class] ?? {};
+  const common = [
+    ...(shared?.macros ?? []),
+    ...(own.macros ?? []).filter((m) => !m.specs || m.specs.includes(research.spec)),
+  ];
+  const macros = [...(research.macros ?? []), ...common];
+  const buffs = research.buffs ?? own.buffs;
+  const buffsFrom = research.buffs ? research : shared;
+  return {
+    leveling: typeof character.leveling === "boolean" && character.leveling,
+    tab: character.tab,
+    primaryForTab: typeof character.primaryForTab === "boolean" && character.primaryForTab,
+    scale: { class: character.classId, spec: character.specId, name: character.scaleName },
+    usable: buildUsableGear(research),
+    talentBuild: research.talents.map(({ level, talent, tree, rank }) => ({
+      level,
+      talent,
+      tree,
+      rank,
+    })),
+    sourcePriority: {
+      ItemValue: { Score: ["Pawn"] },
+      QuestSource: { QuestsOn: ["TauracleData"] },
+      RouteSource: { StepsFor: ["RestedXP", "Aggregate"] },
+    },
+    citations: buildPlanCitations({ research, shared, macros, common, buffs, buffsFrom }),
+    researchAsOf: research.asOf,
+    ...(macros.length ? { macros: macros.map(macroOf(items)) } : {}),
+    ...(buffs ? { buffs: buffs.map(formatBuff) } : {}),
+    ...(research.comboPoints
+      ? { comboPoints: { finisherAt: research.comboPoints.finisherAt } }
+      : {}),
+  };
 }
 
 const lua = (v, indent = "") => {

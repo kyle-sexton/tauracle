@@ -116,6 +116,75 @@ function delta(before, after) {
   return { requests, credits: after.credits - before.credits };
 }
 
+function skipReason(step, { steps, noConsensus, results, ctx, last, full, now }) {
+  if (!steps[step.name]) return "no implementation";
+  if (noConsensus && step.name === "consensus") return "run by the caller";
+  if (step.coveredBy && results[step.coveredBy]?.ran && results[step.coveredBy].code === 0)
+    return `covered by ${step.coveredBy}`;
+  if (step.gate === "build" && !full) {
+    if (!ctx.build) return "build unknown";
+    if (!ctx.buildChanged && last?.code === 0 && last.build === ctx.build)
+      return `build ${ctx.build} unchanged`;
+  }
+  if (
+    step.gate === "weekly" &&
+    !full &&
+    last?.code === 0 &&
+    now().getTime() - Date.parse(last.at) < WEEK_MS
+  )
+    return `weekly, last ${last.at}`;
+  return null;
+}
+
+async function invokeDailyStep(step, steps, ctx, log) {
+  let out;
+  try {
+    out = (await steps[step.name](ctx)) ?? {};
+  } catch (error) {
+    out = { code: 1, note: `error code=${error.code ?? "ERROR"} message="${error.message}"` };
+    log(`step ${step.name} stack ${JSON.stringify(error.stack ?? String(error))}`);
+  }
+  if (out.code)
+    for (const source of STEP_SOURCES[step.name] ?? [])
+      ctx.unread[source] = out.note || `step ${step.name} failed`;
+  Object.assign(ctx.unread, out.unread);
+  return out;
+}
+
+async function runDailyStep({ step, steps, ctx, counts, clock, now, log, state, statePath }) {
+  const before = snapshot(counts);
+  const started = clock();
+  const out = await invokeDailyStep(step, steps, ctx, log);
+  const d = delta(before, counts);
+  for (const [host, n] of Object.entries(out.requests ?? {}))
+    d.requests[host] = (d.requests[host] ?? 0) + n;
+  const r = {
+    ran: true,
+    code: out.code ?? 0,
+    requests: d.requests,
+    credits: d.credits + (out.credits ?? 0),
+    skipped: out.skipped ?? 0,
+    ms: clock() - started,
+  };
+  const total = sum(Object.values(r.requests));
+  const hosts = Object.entries(r.requests)
+    .map(([h, n]) => `${h}:${n}`)
+    .join(",");
+  log(
+    `step ${step.name} gate=${step.gate} cost=${step.costClass} exit=${r.code} requests=${total}${hosts ? ` (${hosts})` : ""} credits=${r.credits} skipped=${r.skipped} ms=${r.ms}${out.note ? ` ${out.note}` : ""}`,
+  );
+  state.steps[step.name] = {
+    at: now().toISOString(),
+    build: ctx.build,
+    code: r.code,
+    ms: r.ms,
+    requests: total,
+    credits: r.credits,
+  };
+  writeJsonAtomic(statePath, state);
+  return r;
+}
+
 export async function runDaily(options) {
   const {
     steps,
@@ -132,23 +201,15 @@ export async function runDaily(options) {
   const ctx = { build: null, buildChanged: false, full, noConsensus, shared: {}, unread: {}, now };
   const results = {};
   for (const step of table) {
-    const last = state.steps[step.name];
-    let reason = null;
-    if (!steps[step.name]) reason = "no implementation";
-    else if (noConsensus && step.name === "consensus") reason = "run by the caller";
-    else if (step.coveredBy && results[step.coveredBy]?.ran && results[step.coveredBy].code === 0)
-      reason = `covered by ${step.coveredBy}`;
-    else if (step.gate === "build" && !full) {
-      if (!ctx.build) reason = "build unknown";
-      else if (!ctx.buildChanged && last?.code === 0 && last.build === ctx.build)
-        reason = `build ${ctx.build} unchanged`;
-    } else if (
-      step.gate === "weekly" &&
-      !full &&
-      last?.code === 0 &&
-      now().getTime() - Date.parse(last.at) < WEEK_MS
-    )
-      reason = `weekly, last ${last.at}`;
+    const reason = skipReason(step, {
+      steps,
+      noConsensus,
+      results,
+      ctx,
+      last: state.steps[step.name],
+      full,
+      now,
+    });
     if (reason) {
       results[step.name] = {
         ran: false,
@@ -162,47 +223,17 @@ export async function runDaily(options) {
       log(`step ${step.name} gate=${step.gate} cost=${step.costClass} skipped reason="${reason}"`);
       continue;
     }
-    const before = snapshot(counts);
-    const started = clock();
-    let out;
-    try {
-      out = (await steps[step.name](ctx)) ?? {};
-    } catch (error) {
-      out = { code: 1, note: `error code=${error.code ?? "ERROR"} message="${error.message}"` };
-      log(`step ${step.name} stack ${JSON.stringify(error.stack ?? String(error))}`);
-    }
-    if (out.code)
-      for (const source of STEP_SOURCES[step.name] ?? [])
-        ctx.unread[source] = out.note || `step ${step.name} failed`;
-    Object.assign(ctx.unread, out.unread);
-    const d = delta(before, counts);
-    for (const [host, n] of Object.entries(out.requests ?? {}))
-      d.requests[host] = (d.requests[host] ?? 0) + n;
-    const r = {
-      ran: true,
-      code: out.code ?? 0,
-      requests: d.requests,
-      credits: d.credits + (out.credits ?? 0),
-      skipped: out.skipped ?? 0,
-      ms: clock() - started,
-    };
-    results[step.name] = r;
-    const total = sum(Object.values(r.requests));
-    const hosts = Object.entries(r.requests)
-      .map(([h, n]) => `${h}:${n}`)
-      .join(",");
-    log(
-      `step ${step.name} gate=${step.gate} cost=${step.costClass} exit=${r.code} requests=${total}${hosts ? ` (${hosts})` : ""} credits=${r.credits} skipped=${r.skipped} ms=${r.ms}${out.note ? ` ${out.note}` : ""}`,
-    );
-    state.steps[step.name] = {
-      at: now().toISOString(),
-      build: ctx.build,
-      code: r.code,
-      ms: r.ms,
-      requests: total,
-      credits: r.credits,
-    };
-    writeJsonAtomic(statePath, state);
+    results[step.name] = await runDailyStep({
+      step,
+      steps,
+      ctx,
+      counts,
+      clock,
+      now,
+      log,
+      state,
+      statePath,
+    });
   }
   const failed = Object.entries(results)
     .filter(([, r]) => r.code !== 0)
