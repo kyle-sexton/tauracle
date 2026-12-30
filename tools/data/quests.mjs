@@ -340,6 +340,80 @@ export function objectiveCounts(record, row, rows) {
   return Object.keys(out).length ? out : undefined;
 }
 
+function buildQuestRow(key, row, { q, store, areaToMap, win }) {
+  const id = Number(key);
+  const s = store.quest?.get(id);
+  const r = { ...row };
+  if (r.triggerEnd) r.triggerEnd = [at(r.triggerEnd, 1), onMaps(at(r.triggerEnd, 2), areaToMap)];
+  if (r.extraObjectives) {
+    r.extraObjectives = list(r.extraObjectives).map((o) => [
+      at(o, 1) ? onMaps(at(o, 1), areaToMap) : undefined,
+      at(o, 2),
+      at(o, 3),
+      at(o, 4),
+    ]);
+  }
+  r.name = win("quest", "name", text(storeWinner(s, "name"))) ?? r.name;
+  r.questLevel = win("quest", "questLevel", positive(questLevelOf(s, "level"))) ?? r.questLevel;
+  r.requiredLevel =
+    win("quest", "requiredLevel", positive(questLevelOf(s, "minLevel"))) ?? r.requiredLevel;
+  const questieXp = q.xp?.[key];
+  const storeXp = win("quest", "xp", positive(storeWinner(s, "extra.xp")));
+  r.xp =
+    storeXp === undefined
+      ? questieXp
+        ? [at(questieXp, 1), at(questieXp, 2)]
+        : undefined
+      : [r.questLevel, storeXp];
+  return [id, r];
+}
+
+function buildNpcRow(key, row, { store, areaToMap, entrances, cleanNames, win }) {
+  const id = Number(key);
+  const s = store.npc?.get(id);
+  const r = { ...row };
+  const name = win("npc", "name", text(storeWinner(s, "name"))) ?? r.name;
+  r.name = cleanNames ? shownName(name) : name;
+  r.minLevel = win("npc", "minLevel", positive(storeWinner(s, "minLevel"))) ?? r.minLevel;
+  r.maxLevel = win("npc", "maxLevel", positive(storeWinner(s, "level"))) ?? r.maxLevel;
+  const listed = onMaps(r.spawns, areaToMap, entrances);
+  r.spawns = packedSpawns(
+    homeSpawn(s, r, listed) ?? win("npc", "spawns", storeSpawns(s)) ?? listed,
+  );
+  r.waypoints = packedPaths(r.waypoints, areaToMap);
+  if (
+    r.spawns &&
+    FLIGHT_MASTER_TITLE.test(r.subName ?? "") &&
+    !hasBit(r.npcFlags ?? 0, FLIGHT_MASTER)
+  ) {
+    r.npcFlags = win("npc", "npcFlags", (r.npcFlags ?? 0) + FLIGHT_MASTER);
+  }
+  return [id, r];
+}
+
+function buildObjectRow(key, row, { store, areaToMap, entrances, win }) {
+  const id = Number(key);
+  const s = store.object?.get(id);
+  const r = { ...row };
+  r.name = win("object", "name", text(storeWinner(s, "name"))) ?? r.name;
+  r.spawns = packedSpawns(
+    win("object", "spawns", storeSpawns(s)) ?? onMaps(r.spawns, areaToMap, entrances),
+  );
+  return [id, r];
+}
+
+function buildItemRow(key, row, { store, win }) {
+  const id = Number(key);
+  const s = store.item?.get(id);
+  const r = {
+    ...row,
+    name: win("item", "name", text(storeWinner(s, "name"))) ?? row.name,
+  };
+  const listed = questItemObjects(s, list(r.objectDrops));
+  if (listed) r.objectDrops = win("item", "objectDrops", listed);
+  return [id, r];
+}
+
 function factionRows(
   q,
   { store, areaToMap, stats, entrances, cycles = [], places = true, cleanNames = true },
@@ -349,75 +423,22 @@ function factionRows(
     stats[`${kind}.${field}`] = (stats[`${kind}.${field}`] ?? 0) + 1;
     return value;
   };
+  const ctx = { q, store, areaToMap, entrances, cleanNames, win };
   const out = { quest: new Map(), npc: new Map(), object: new Map(), item: new Map() };
   for (const [key, row] of Object.entries(q.quest ?? {})) {
-    const id = Number(key);
-    const s = store.quest?.get(id);
-    const r = { ...row };
-    if (r.triggerEnd) r.triggerEnd = [at(r.triggerEnd, 1), onMaps(at(r.triggerEnd, 2), areaToMap)];
-    if (r.extraObjectives) {
-      r.extraObjectives = list(r.extraObjectives).map((o) => [
-        at(o, 1) ? onMaps(at(o, 1), areaToMap) : undefined,
-        at(o, 2),
-        at(o, 3),
-        at(o, 4),
-      ]);
-    }
-    r.name = win("quest", "name", text(storeWinner(s, "name"))) ?? r.name;
-    r.questLevel = win("quest", "questLevel", positive(questLevelOf(s, "level"))) ?? r.questLevel;
-    r.requiredLevel =
-      win("quest", "requiredLevel", positive(questLevelOf(s, "minLevel"))) ?? r.requiredLevel;
-    const questieXp = q.xp?.[key];
-    const storeXp = win("quest", "xp", positive(storeWinner(s, "extra.xp")));
-    r.xp =
-      storeXp === undefined
-        ? questieXp
-          ? [at(questieXp, 1), at(questieXp, 2)]
-          : undefined
-        : [r.questLevel, storeXp];
+    const [id, r] = buildQuestRow(key, row, ctx);
     out.quest.set(id, r);
   }
   for (const [key, row] of Object.entries(q.npc ?? {})) {
-    const id = Number(key);
-    const s = store.npc?.get(id);
-    const r = { ...row };
-    const name = win("npc", "name", text(storeWinner(s, "name"))) ?? r.name;
-    r.name = cleanNames ? shownName(name) : name;
-    r.minLevel = win("npc", "minLevel", positive(storeWinner(s, "minLevel"))) ?? r.minLevel;
-    r.maxLevel = win("npc", "maxLevel", positive(storeWinner(s, "level"))) ?? r.maxLevel;
-    const listed = onMaps(r.spawns, areaToMap, entrances);
-    r.spawns = packedSpawns(
-      homeSpawn(s, r, listed) ?? win("npc", "spawns", storeSpawns(s)) ?? listed,
-    );
-    r.waypoints = packedPaths(r.waypoints, areaToMap);
-    if (
-      r.spawns &&
-      FLIGHT_MASTER_TITLE.test(r.subName ?? "") &&
-      !hasBit(r.npcFlags ?? 0, FLIGHT_MASTER)
-    ) {
-      r.npcFlags = win("npc", "npcFlags", (r.npcFlags ?? 0) + FLIGHT_MASTER);
-    }
+    const [id, r] = buildNpcRow(key, row, ctx);
     out.npc.set(id, r);
   }
   for (const [key, row] of Object.entries(q.object ?? {})) {
-    const id = Number(key);
-    const s = store.object?.get(id);
-    const r = { ...row };
-    r.name = win("object", "name", text(storeWinner(s, "name"))) ?? r.name;
-    r.spawns = packedSpawns(
-      win("object", "spawns", storeSpawns(s)) ?? onMaps(r.spawns, areaToMap, entrances),
-    );
+    const [id, r] = buildObjectRow(key, row, ctx);
     out.object.set(id, r);
   }
   for (const [key, row] of Object.entries(q.item ?? {})) {
-    const id = Number(key);
-    const s = store.item?.get(id);
-    const r = {
-      ...row,
-      name: win("item", "name", text(storeWinner(s, "name"))) ?? row.name,
-    };
-    const listed = questItemObjects(s, list(r.objectDrops));
-    if (listed) r.objectDrops = win("item", "objectDrops", listed);
+    const [id, r] = buildItemRow(key, row, ctx);
     out.item.set(id, r);
   }
   startItems(out, store, win, cycles);
@@ -550,50 +571,60 @@ export function handedStartItem(record) {
   };
 }
 
+function rewardSourcesForItem(itemId, handed, out, cycles) {
+  return handed.rewards.filter((id) => {
+    const reward = out.quest.get(id);
+    if (!reward) return false;
+    const loops = [...list(reward.preQuestSingle), ...list(reward.preQuestGroup)].includes(
+      handed.questId,
+    );
+    if (loops) cycles.push({ item: itemId, quest: handed.questId, reward: id });
+    return !loops;
+  });
+}
+
+function attachStartItem(itemId, s, { out, win, cycles }) {
+  const item = out.item.get(itemId);
+  const handed = handedStartItem(s);
+  const quest = handed && out.quest.get(handed.questId);
+  if (!item || !quest) return;
+  if (![1, 2, 3].some((i) => list(at(quest.startedBy, i)).length)) {
+    quest.startedBy = win("quest", "startedBy", { 3: [itemId] });
+    if (!positive(item.startQuest)) item.startQuest = handed.questId;
+  }
+  if (
+    !list(at(quest.startedBy, 3)).includes(itemId) ||
+    ITEM_SOURCE_FIELDS.some((f) => list(item[f]).length)
+  )
+    return;
+  const rewards = rewardSourcesForItem(itemId, handed, out, cycles);
+  if (rewards.length) item.rewardOf = win("item", "rewardOf", rewards);
+}
+
 function startItems(out, store, win, cycles) {
   for (const [itemId, s] of store.item ?? new Map()) {
-    const item = out.item.get(itemId);
-    const handed = handedStartItem(s);
-    const quest = handed && out.quest.get(handed.questId);
-    if (!item || !quest) continue;
-    if (![1, 2, 3].some((i) => list(at(quest.startedBy, i)).length)) {
-      quest.startedBy = win("quest", "startedBy", { 3: [itemId] });
-      if (!positive(item.startQuest)) item.startQuest = handed.questId;
-    }
-    if (
-      !list(at(quest.startedBy, 3)).includes(itemId) ||
-      ITEM_SOURCE_FIELDS.some((f) => list(item[f]).length)
-    )
-      continue;
-    const rewards = handed.rewards.filter((id) => {
-      const reward = out.quest.get(id);
-      if (!reward) return false;
-      const loops = [...list(reward.preQuestSingle), ...list(reward.preQuestGroup)].includes(
-        handed.questId,
-      );
-      if (loops) cycles.push({ item: itemId, quest: handed.questId, reward: id });
-      return !loops;
-    });
-    if (rewards.length) item.rewardOf = win("item", "rewardOf", rewards);
+    attachStartItem(itemId, s, { out, win, cycles });
   }
+}
+
+function addQuestReferences(r, objects, items) {
+  const o = r.objectives;
+  const sb = r.startedBy;
+  const fb = r.finishedBy;
+  for (const x of list(at(o, 2))) objects.add(at(x, 1));
+  for (const x of list(at(sb, 2))) objects.add(x);
+  for (const x of list(at(fb, 2))) objects.add(x);
+  for (const x of list(at(o, 3))) items.add(at(x, 1));
+  for (const x of list(at(o, 6))) items.add(at(x, 3));
+  for (const x of list(at(sb, 3))) items.add(x);
+  items.add(r.sourceItemId);
+  for (const x of list(r.requiredSourceItems)) items.add(x);
 }
 
 function keptIds(rows, extraObjectIds) {
   const objects = new Set(extraObjectIds);
   const items = new Set();
-  for (const r of rows.quest.values()) {
-    const o = r.objectives;
-    const sb = r.startedBy;
-    const fb = r.finishedBy;
-    for (const x of list(at(o, 2))) objects.add(at(x, 1));
-    for (const x of list(at(sb, 2))) objects.add(x);
-    for (const x of list(at(fb, 2))) objects.add(x);
-    for (const x of list(at(o, 3))) items.add(at(x, 1));
-    for (const x of list(at(o, 6))) items.add(at(x, 3));
-    for (const x of list(at(sb, 3))) items.add(x);
-    items.add(r.sourceItemId);
-    for (const x of list(r.requiredSourceItems)) items.add(x);
-  }
+  for (const r of rows.quest.values()) addQuestReferences(r, objects, items);
   for (const [id, r] of rows.item) {
     if (positive(r.startQuest) || list(r.vendors).length) items.add(id);
   }
@@ -609,6 +640,61 @@ function keptIds(rows, extraObjectIds) {
 }
 
 const same = (a, b) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+function mergeSharedRow(kind, id, rows, names, delta) {
+  const row = {};
+  for (const field of FIELDS[kind]) {
+    if (rows.every((r) => same(r[field], rows[0][field]))) {
+      row[field] = rows[0][field];
+      continue;
+    }
+    names.forEach((f, i) => {
+      if (rows[i][field] != null)
+        (delta[f][kind].get(id) ?? delta[f][kind].set(id, {}).get(id))[field] = rows[i][field];
+    });
+  }
+  return row;
+}
+
+function splitKindAcrossFactions(kind, { names, perFaction, kept, base, delta }) {
+  base[kind] = new Map();
+  for (const f of names) delta[f][kind] = new Map();
+  const ids = new Set(
+    kept
+      .flatMap((k) => [...k[kind]])
+      .filter((id) => names.some((f) => perFaction[f][kind].has(id))),
+  );
+  for (const id of [...ids].sort((a, b) => a - b)) {
+    const rows = names.map((f, i) =>
+      kept[i][kind].has(id) ? perFaction[f][kind].get(id) : undefined,
+    );
+    if (rows.every(Boolean)) {
+      base[kind].set(id, mergeSharedRow(kind, id, rows, names, delta));
+    } else {
+      names.forEach((f, i) => {
+        if (rows[i]) delta[f][kind].set(id, { ...rows[i] });
+      });
+    }
+  }
+}
+
+function collectDrops(firstDrops, storeNpc, stats) {
+  const drops = new Map();
+  for (const [item, byNpc] of entries(firstDrops))
+    drops.set(Number(item), new Map(entries(byNpc).map(([n, r]) => [Number(n), r])));
+  for (const [npcId, record] of storeNpc ?? new Map()) {
+    const loot = storeWinner(record, "loot");
+    if (!Array.isArray(loot)) continue;
+    for (const { itemId, chance } of loot) {
+      const byNpc = drops.get(itemId);
+      if (byNpc && typeof chance === "number" && chance > 0) {
+        byNpc.set(npcId, chance);
+        stats["drop.rate"] = (stats["drop.rate"] ?? 0) + 1;
+      }
+    }
+  }
+  return drops;
+}
 
 export function compileQuests({
   factions,
@@ -639,52 +725,9 @@ export function compileQuests({
   const kept = names.map((f) => keptIds(perFaction[f], extraObjectIds));
   const base = {};
   const delta = Object.fromEntries(names.map((f) => [f, {}]));
-  for (const kind of KINDS) {
-    base[kind] = new Map();
-    for (const f of names) delta[f][kind] = new Map();
-    const ids = new Set(
-      kept
-        .flatMap((k) => [...k[kind]])
-        .filter((id) => names.some((f) => perFaction[f][kind].has(id))),
-    );
-    for (const id of [...ids].sort((a, b) => a - b)) {
-      const rows = names.map((f, i) =>
-        kept[i][kind].has(id) ? perFaction[f][kind].get(id) : undefined,
-      );
-      if (rows.every(Boolean)) {
-        const row = {};
-        for (const field of FIELDS[kind]) {
-          if (rows.every((r) => same(r[field], rows[0][field]))) row[field] = rows[0][field];
-          else
-            names.forEach((f, i) => {
-              if (rows[i][field] != null)
-                (delta[f][kind].get(id) ?? delta[f][kind].set(id, {}).get(id))[field] =
-                  rows[i][field];
-            });
-        }
-        base[kind].set(id, row);
-      } else {
-        names.forEach((f, i) => {
-          if (rows[i]) delta[f][kind].set(id, { ...rows[i] });
-        });
-      }
-    }
-  }
+  for (const kind of KINDS) splitKindAcrossFactions(kind, { names, perFaction, kept, base, delta });
   const first = factions[names[0]].first ?? {};
-  const drops = new Map();
-  for (const [item, byNpc] of entries(factions[names[0]].drops))
-    drops.set(Number(item), new Map(entries(byNpc).map(([n, r]) => [Number(n), r])));
-  for (const [npcId, record] of store.npc ?? new Map()) {
-    const loot = storeWinner(record, "loot");
-    if (!Array.isArray(loot)) continue;
-    for (const { itemId, chance } of loot) {
-      const byNpc = drops.get(itemId);
-      if (byNpc && typeof chance === "number" && chance > 0) {
-        byNpc.set(npcId, chance);
-        stats["drop.rate"] = (stats["drop.rate"] ?? 0) + 1;
-      }
-    }
-  }
+  const drops = collectDrops(factions[names[0]].drops, store.npc, stats);
   return {
     rows: [...new Set([...base.quest.keys(), ...names.flatMap((f) => [...delta[f].quest.keys()])])],
     skipped: 0,
@@ -782,31 +825,39 @@ const STORE_PATHS = [
 ];
 const CONFLICT_PATHS = new Set(["level", "minLevel", "spawns", "objectives"]);
 
+function setNestedValue(root, dotPath, value) {
+  const parts = dotPath.split(".");
+  let target = root;
+  for (let i = 0; i < parts.length - 1; i += 1) {
+    target[parts[i]] ??= {};
+    target = target[parts[i]];
+  }
+  target[parts.at(-1)] = value;
+}
+
+function projectStoreRecord(r) {
+  const fields = {};
+  const sources = {};
+  const unresolved = {};
+  for (const p of STORE_PATHS) {
+    const value = valueAt(r.fields, p);
+    if (value !== undefined) setNestedValue(fields, p, value);
+    if (r.sources?.[p]) sources[p] = r.sources[p];
+    if (r.unresolved && Object.hasOwn(r.unresolved, p)) unresolved[p] = true;
+  }
+  const conflicts = (r.conflicts ?? []).filter((c) => CONFLICT_PATHS.has(c.field));
+  return Object.keys(sources).length
+    ? { fields, sources, unresolved, ...(conflicts.length && { conflicts }) }
+    : null;
+}
+
 export async function storeRecords(storeDir, type) {
   const path = join(storeDir, `${type}.jsonl`);
   const out = new Map();
   if (!existsSync(path)) return out;
   for await (const r of readJsonl(path)) {
-    const fields = {};
-    const sources = {};
-    const unresolved = {};
-    for (const p of STORE_PATHS) {
-      const value = valueAt(r.fields, p);
-      if (value !== undefined) {
-        const parts = p.split(".");
-        let target = fields;
-        for (let i = 0; i < parts.length - 1; i += 1) {
-          target[parts[i]] ??= {};
-          target = target[parts[i]];
-        }
-        target[parts.at(-1)] = value;
-      }
-      if (r.sources?.[p]) sources[p] = r.sources[p];
-      if (r.unresolved && Object.hasOwn(r.unresolved, p)) unresolved[p] = true;
-    }
-    const conflicts = (r.conflicts ?? []).filter((c) => CONFLICT_PATHS.has(c.field));
-    if (Object.keys(sources).length)
-      out.set(r.id, { fields, sources, unresolved, ...(conflicts.length && { conflicts }) });
+    const projected = projectStoreRecord(r);
+    if (projected) out.set(r.id, projected);
   }
   return out;
 }

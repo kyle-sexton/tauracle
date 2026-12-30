@@ -8,10 +8,11 @@ import { tocMetadata } from "./forever/extract/lib.mjs";
 import { createEngine, globalAsJson } from "./lua.mjs";
 import { byCodeUnit } from "./order.mjs";
 import { printLine } from "./print.mjs";
-import { FACTIONS, questDataDir } from "./route.mjs";
+import { questieVersion, SOURCE_FILES, TAURACLE_FILES, TOC } from "./questie-files.mjs";
+import { FACTIONS, questDataDir } from "./route-zones.mjs";
 import { questRows, writeQuestData } from "./snapshot.mjs";
 
-const TOC = "QuestieDB_Forever.toc";
+export { questieVersion, SOURCE_FILES, TAURACLE_FILES };
 
 const STUBS = `
 unpack = table.unpack
@@ -175,9 +176,6 @@ export async function stubEngine({
   return lua;
 }
 
-export const questieVersion = (addonsDir) =>
-  tocMetadata(readFileSync(join(addonsDir, "QuestieDB", TOC), "utf8")).get("Version") ?? null;
-
 export async function loadQuestieDB(addonsDir, { faction, className = "DRUID" } = {}) {
   if (!FACTIONS.includes(faction))
     throw new Error(`QuestieDB loads for one of ${FACTIONS.join(", ")}, not ${faction}`);
@@ -196,14 +194,6 @@ export async function loadQuestieDB(addonsDir, { faction, className = "DRUID" } 
   const missing = await globalAsJson(lua, "__missing");
   return { lua, build: meta.get("Version") ?? null, missing };
 }
-
-export const TAURACLE_FILES = ["Core/Boot.lua", "Core/ClientApi/Base.lua"];
-export const SOURCE_FILES = [
-  "Sources/Quests/Port.lua",
-  "Sources/QuestieDB/Adapter.lua",
-  "Sources/TauracleData/Adapter.lua",
-  "Features/Quests/Dump.lua",
-];
 
 const HOST = `
 __tauracle_said, __tauracle_errors, __tauracle_frames = {}, {}, {}
@@ -436,6 +426,49 @@ const mapFiles = (dir) =>
     .filter((f) => /^\d+\.json$/.test(f))
     .sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10));
 
+function compareRowFields(result, map, kind, a, e) {
+  result.rows += 1;
+  for (const field of new Set([...Object.keys(a), ...Object.keys(e)])) {
+    const how = difference(a[field], e[field]);
+    if (!how) continue;
+    if (how === "value") {
+      result.unexplained.push({
+        map,
+        kind,
+        id: a.id,
+        field,
+        actual: a[field],
+        expected: e[field],
+      });
+      continue;
+    }
+    const fieldKey = `${kind}.${field}`;
+    result.fields[fieldKey] ??= { float: 0, order: 0 };
+    result.fields[fieldKey][how] += 1;
+  }
+}
+
+function compareMapKind(result, map, kind, actualList, expectedList) {
+  const rows = new Map(expectedList.map((r) => [r.id, r]));
+  const ids = actualList.map((r) => r.id);
+  for (const id of [
+    ...ids.filter((id) => !rows.has(id)),
+    ...[...rows.keys()].filter((id) => !ids.includes(id)),
+  ])
+    result.unexplained.push({ map, kind, id });
+  if (
+    !isDeepStrictEqual(
+      ids.filter((id) => rows.has(id)),
+      [...rows.keys()].filter((id) => ids.includes(id)),
+    )
+  )
+    result.unexplained.push({ map, kind, field: "(row order)" });
+  for (const a of actualList) {
+    const e = rows.get(a.id);
+    if (e) compareRowFields(result, map, kind, a, e);
+  }
+}
+
 export function compareQuestDirs(actualDir, expectedDir) {
   const result = { maps: 0, rows: 0, fields: {}, unexplained: [] };
   const actualMaps = mapFiles(actualDir);
@@ -450,43 +483,7 @@ export function compareQuestDirs(actualDir, expectedDir) {
     const actual = JSON.parse(readFileSync(join(actualDir, map), "utf8"));
     const expected = JSON.parse(readFileSync(join(expectedDir, map), "utf8"));
     for (const kind of ["quests", "npcs"]) {
-      const rows = new Map((expected[kind] ?? []).map((r) => [r.id, r]));
-      const ids = (actual[kind] ?? []).map((r) => r.id);
-      for (const id of [
-        ...ids.filter((id) => !rows.has(id)),
-        ...[...rows.keys()].filter((id) => !ids.includes(id)),
-      ])
-        result.unexplained.push({ map, kind, id });
-      if (
-        !isDeepStrictEqual(
-          ids.filter((id) => rows.has(id)),
-          [...rows.keys()].filter((id) => ids.includes(id)),
-        )
-      )
-        result.unexplained.push({ map, kind, field: "(row order)" });
-      for (const a of actual[kind] ?? []) {
-        const e = rows.get(a.id);
-        if (!e) continue;
-        result.rows += 1;
-        for (const field of new Set([...Object.keys(a), ...Object.keys(e)])) {
-          const how = difference(a[field], e[field]);
-          if (!how) continue;
-          if (how === "value") {
-            result.unexplained.push({
-              map,
-              kind,
-              id: a.id,
-              field,
-              actual: a[field],
-              expected: e[field],
-            });
-            continue;
-          }
-          const fieldKey = `${kind}.${field}`;
-          result.fields[fieldKey] ??= { float: 0, order: 0 };
-          result.fields[fieldKey][how] += 1;
-        }
-      }
+      compareMapKind(result, map, kind, actual[kind] ?? [], expected[kind] ?? []);
     }
   }
   return result;

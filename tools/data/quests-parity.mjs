@@ -82,6 +82,22 @@ function firstDifference(a, b, path = "") {
   return path || "(value)";
 }
 
+function collectParityDifferences(out) {
+  const differences = [];
+  let compared = 0;
+  for (const kind of ["quests", "npcs", "items", "flags"]) {
+    const rows = kind === "flags" ? { "": out[kind] } : out[kind];
+    for (const [id, methods] of Object.entries(rows ?? {})) {
+      for (const [method, { a, b }] of Object.entries(methods ?? {})) {
+        compared += 1;
+        const path = firstDifference(a, b);
+        if (path) differences.push({ kind, id: id || method, method, path });
+      }
+    }
+  }
+  return { compared, differences };
+}
+
 export async function questParity({
   addonsDir,
   faction = "Horde",
@@ -128,19 +144,7 @@ export async function questParity({
     ours.FLIGHT_MASTER = ours.FLIGHT_MASTER.filter(
       (n) => flagged.has(n.id) || !FLIGHT_MASTER_TITLE.test(n.subName ?? ""),
     );
-    const differences = [];
-    let compared = 0;
-    for (const kind of ["quests", "npcs", "items", "flags"]) {
-      const rows = kind === "flags" ? { "": out[kind] } : out[kind];
-      for (const [id, methods] of Object.entries(rows ?? {})) {
-        for (const [method, { a, b }] of Object.entries(methods ?? {})) {
-          compared += 1;
-          const path = firstDifference(a, b);
-          if (path) differences.push({ kind, id: id || method, method, path });
-        }
-      }
-    }
-    return { compared, differences, maps: out.maps };
+    return { ...collectParityDifferences(out), maps: out.maps };
   } finally {
     lua.global.close();
     rmSync(dir, { recursive: true, force: true });
