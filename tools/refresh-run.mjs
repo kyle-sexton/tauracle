@@ -7,6 +7,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -18,6 +19,7 @@ import { blockedLine, takeSharedLock } from "./forever/lib/runlock.mjs";
 import { printLine } from "./print.mjs";
 import { runProcess } from "./process.mjs";
 import { alertBody, clearAlertFallback, writeAlertFallback } from "./refresh/alert-fallback.mjs";
+import { copyBuildInputs } from "./refresh/build-inputs.mjs";
 import { failedStepLines } from "./refresh/failed-lines.mjs";
 import { BUSY_MS, remove } from "./refresh/files.mjs";
 import { listed } from "./refresh/git-paths.mjs";
@@ -154,32 +156,7 @@ function copyModules(worktree, repo) {
     cpSync(from, to, { recursive: true });
 }
 
-const BUILD_INPUTS = [
-  "node_modules",
-  "addon/Tauracle/Vendor",
-  "data/quests",
-  "data/live/research",
-  "data/forever/store",
-  "data/forever/out",
-  "data/forever/state",
-  "data/web-cache/.raw/wago.tools",
-  ".work/questie-dump-reference",
-];
-
-export function copyBuildInputs(worktree, repo) {
-  const addons = readdirSync(join(repo, "addon"))
-    .filter((d) => d.startsWith("Tauracle_"))
-    .map((d) => `addon/${d}`);
-  for (const p of [...BUILD_INPUTS, ...addons])
-    if (existsSync(join(repo, p)))
-      cpSync(join(repo, p), join(worktree, p), { recursive: true, dereference: true });
-  const config = join(repo, "tauracle.config.json");
-  if (existsSync(config))
-    writeFileSync(
-      join(worktree, "tauracle.config.json"),
-      JSON.stringify({ wowRoot: JSON.parse(readFileSync(config, "utf8")).wowRoot }),
-    );
-}
+export { copyBuildInputs };
 
 async function hideResearch(worktree, git) {
   const files = JSON.parse(readFileSync(join(worktree, "data", "specs.json"), "utf8")).specs.map(
