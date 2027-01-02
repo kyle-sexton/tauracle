@@ -109,11 +109,7 @@ export function cutOffWork({
   };
 
   const keepUnfinished = async (path) => {
-    const { failed, why } = await commitUnfinished({
-      gitIn,
-      worktree: path,
-      workBranch,
-    });
+    const { failed, why } = await commitUnfinished({ gitIn, worktree: path, workBranch });
     if (!why) return true;
     if (failed) failTail(failed);
     log(step, `failed: ${path} stays uncommitted: ${why}`);

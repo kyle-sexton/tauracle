@@ -113,13 +113,7 @@ export function runProcess(
     const child = execFile(
       file,
       args,
-      {
-        cwd,
-        shell,
-        env: { ...env, ...NO_PROMPTS, PATH },
-        maxBuffer: 1 << 28,
-        windowsHide: true,
-      },
+      { cwd, shell, env: { ...env, ...NO_PROMPTS, PATH }, maxBuffer: 1 << 28, windowsHide: true },
       (error, stdout, stderr) => {
         clearTimeout(timer);
         clearTimeout(killTimer);

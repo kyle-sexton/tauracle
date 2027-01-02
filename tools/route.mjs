@@ -3023,11 +3023,7 @@ export async function aggregateInputs({
 } = {}) {
   const maps = {};
   for (const faction of FACTIONS) maps[faction] = await readArrowQuestData(dataAddon, faction);
-  return {
-    maps,
-    ...(await aggregateTables()),
-    forever: await foreverWithReputation(store),
-  };
+  return { maps, ...(await aggregateTables()), forever: await foreverWithReputation(store) };
 }
 
 const counts = (o) =>

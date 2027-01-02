@@ -375,14 +375,7 @@ const guards = (faction) =>
 const horde = guards("Horde");
 const alliance = guards("Alliance");
 const guarded = (c) =>
-  walk({
-    faction: "Horde",
-    class: "WARRIOR",
-    prerequisites: true,
-    maxXp: 1,
-    items: null,
-    ...c,
-  });
+  walk({ faction: "Horde", class: "WARRIOR", prerequisites: true, maxXp: 1, items: null, ...c });
 const next = async (c) => (await guarded(c)).upcoming[0]?.id;
 const applies = async (c, id) => (await guarded({ ...c, show: [id] })).steps[id].applies;
 
@@ -397,13 +390,7 @@ test("only a Tauren Shaman needs quest 842 at Sergra", horde, async () => {
 test("available quests stay on the Westfall walk", alliance, async () => {
   const mark = "13-15 Westfall#48";
   assert.equal(
-    await next({
-      faction: "Alliance",
-      race: "Human",
-      level: 14,
-      mark,
-      inLog: [9, 38, 103],
-    }),
+    await next({ faction: "Alliance", race: "Human", level: 14, mark, inLog: [9, 38, 103] }),
     mark,
   );
 });
@@ -418,12 +405,7 @@ test(
   horde,
   async () => {
     assert.equal(
-      await next({
-        ...TAUREN,
-        level: 29,
-        mark: `${NEEDLES}#187`,
-        inLog: [1110, 1104, 1105],
-      }),
+      await next({ ...TAUREN, level: 29, mark: `${NEEDLES}#187`, inLog: [1110, 1104, 1105] }),
       `${NEEDLES}#188`,
     );
   },
@@ -431,23 +413,11 @@ test(
 
 test("solo Durotar skips dungeon steps and offers the alternative", horde, async () => {
   const step = (n) => `10-12 Durotar#${n}`;
-  const orc = {
-    race: "Orc",
-    level: 12,
-    mark: step(80),
-    inLog: [5726, 832],
-    complete: [832],
-  };
+  const orc = { race: "Orc", level: 12, mark: step(80), inLog: [5726, 832], complete: [832] };
   const r = await guarded({ ...orc, show: [step(82)] });
   assert.ok(![80, 81, 82].map(step).includes(ids(r)[0]));
   assert.equal(r.steps[step(82)].applies, false);
-  const shaman = {
-    race: "Orc",
-    class: "SHAMAN",
-    level: 11,
-    inLog: [5726],
-    complete: [5726],
-  };
+  const shaman = { race: "Orc", class: "SHAMAN", level: 11, inLog: [5726], complete: [5726] };
   assert.equal(await applies(shaman, step(60)), false);
   assert.equal(await applies(shaman, step(61)), true);
 });
@@ -467,13 +437,7 @@ test(
 );
 
 test("purchases and profession quests require enough money and skill", horde, async () => {
-  const buy = {
-    race: "Troll",
-    class: "MAGE",
-    level: 9,
-    mark: "6-10 Durotar#130",
-    inLog: [825],
-  };
+  const buy = { race: "Troll", class: "MAGE", level: 9, mark: "6-10 Durotar#130", inLog: [825] };
   assert.notEqual(await next({ ...buy, money: 500 }), buy.mark);
   assert.equal(await next({ ...buy, money: 100000 }), buy.mark);
   const skin = { ...TAUREN, level: 11, mark: "6-12 Mulgore#209" };
@@ -487,12 +451,7 @@ test(
   async () => {
     const mark = "6-12 Tirisfal Glades#69";
     const scourge = { race: "Scourge", level: 8, show: [mark] };
-    const warrior = await guarded({
-      ...scourge,
-      mark,
-      inLog: [99144],
-      complete: [99144],
-    });
+    const warrior = await guarded({ ...scourge, mark, inLog: [99144], complete: [99144] });
     assert.equal(warrior.steps[mark].optional, false);
     assert.equal(ids(warrior)[0], mark);
     const paladin = await guarded({ ...scourge, class: "PALADIN" });
@@ -539,12 +498,7 @@ test("the Undercity zone guard and its reverse skip opposite maps", horde, async
   };
   assert.notEqual(await next({ ...trip, map: 1458 }), trip.mark);
   assert.equal(await next({ ...trip, map: 1421 }), trip.mark);
-  const orc = {
-    race: "Orc",
-    level: 11,
-    inLog: [91920],
-    mark: "10-12 Tirisfal (Orc/Troll)#40",
-  };
+  const orc = { race: "Orc", level: 11, inLog: [91920], mark: "10-12 Tirisfal (Orc/Troll)#40" };
   assert.equal(await applies({ ...orc, map: 1458 }, orc.mark), true);
   assert.equal(await applies({ ...orc, map: 1420 }, orc.mark), false);
 });

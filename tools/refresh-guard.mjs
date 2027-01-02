@@ -35,10 +35,7 @@ if (import.meta.main) {
     if (context)
       process.stdout.write(
         `${JSON.stringify({
-          hookSpecificOutput: {
-            hookEventName: "PreToolUse",
-            additionalContext: context,
-          },
+          hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: context },
         })}\n`,
       );
   } else {

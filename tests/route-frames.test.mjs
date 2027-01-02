@@ -117,10 +117,9 @@ test(
   "every installed Classic-frame comment on Mulgore, Redridge and Stormwind compiles onto its world point",
   skipIf(noRxp),
   () => {
-    const files = readdirSync(rxp, {
-      recursive: true,
-      withFileTypes: true,
-    }).filter((f) => f.isFile() && f.name.endsWith(".lua"));
+    const files = readdirSync(rxp, { recursive: true, withFileTypes: true }).filter(
+      (f) => f.isFile() && f.name.endsWith(".lua"),
+    );
     let checked = 0;
     for (const file of files) {
       const path = join(file.parentPath, file.name);

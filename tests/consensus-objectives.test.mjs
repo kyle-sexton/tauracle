@@ -180,9 +180,7 @@ test("an objective item vendors sell takes no Wowhead location or item source", 
 });
 
 test("the first start and the finisher added in Forever survive consensus", () => {
-  const info = {
-    envChange: { lines: ["Quest givers: adds Ends at High Priest Rohan"] },
-  };
+  const info = { envChange: { lines: ["Quest givers: adds Ends at High Priest Rohan"] } };
   const points = [
     { point: "start", id: 376, name: "Laurena" },
     { point: "start", id: 11406, name: "High Priest Rohan" },
@@ -198,19 +196,8 @@ test("the first start and the finisher added in Forever survive consensus", () =
 
 function checkFinisher(parsed) {
   assert.equal(parsed.end.name, "High Priest Rohan");
-  const wowhead = {
-    ...parsed,
-    url: "u",
-    checkedAt: "c",
-    items: {},
-    spots: {},
-    spawnless: [],
-  };
-  const laurena = {
-    kind: "npc",
-    id: 376,
-    points: [{ uiMapId: 1453, x: 0.495, y: 0.446 }],
-  };
+  const wowhead = { ...parsed, url: "u", checkedAt: "c", items: {}, spots: {}, spawnless: [] };
+  const laurena = { kind: "npc", id: 376, points: [{ uiMapId: 1453, x: 0.495, y: 0.446 }] };
   const foreverdb = {
     seen: true,
     start: { kind: "npc", id: 11406, points: [] },
@@ -224,13 +211,7 @@ function checkFinisher(parsed) {
     finishedBy: [376],
     finishers: [{ uiMapId: 1453, x: 0.495, y: 0.446 }],
   };
-  const { overrides } = decideQuest({
-    questId: 5639,
-    wowhead,
-    game: null,
-    questie,
-    foreverdb,
-  });
+  const { overrides } = decideQuest({ questId: 5639, wowhead, game: null, questie, foreverdb });
   assert.equal(overrides.end?.value.id, 11406);
 }
 

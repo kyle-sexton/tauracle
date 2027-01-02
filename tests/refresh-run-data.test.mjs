@@ -22,11 +22,7 @@ function sandbox(t, { store = true, game = false, compileFails = false, old = tr
       if (step === "data.mjs") {
         if (compileFails) return { code: 1, stdout: "", stderr: "[data] failed boom" };
         write(join(args[args.indexOf("--out") + 1], "Tauracle_Data", "Zones.lua"), "new");
-        return {
-          code: 0,
-          stdout: "",
-          stderr: "[data] done Tauracle_Data bytes=3",
-        };
+        return { code: 0, stdout: "", stderr: "[data] done Tauracle_Data bytes=3" };
       }
       return {
         code: 0,

@@ -1722,10 +1722,7 @@ test("a build that fails its tests gets a repair on a branch of its own, tested 
 
 test("a repair checked on another commit stays open for review", async (t) => {
   const { deps, calls } = brokenBuild(t, {
-    out: {
-      "gh pr create": `created\n${PULL}\n`,
-      "gh run view": "success abc1234\n",
-    },
+    out: { "gh pr create": `created\n${PULL}\n`, "gh run view": "success abc1234\n" },
   });
   const { code, lines } = await runRefresh(deps);
   assert.equal(code, 1);

@@ -379,11 +379,7 @@ function firecrawlFailure(error) {
   const reached = error.reached ?? true;
   return {
     reached,
-    failure: {
-      code: "FIRECRAWL",
-      reason: error.message,
-      ...(reached ? {} : { transient: true }),
-    },
+    failure: { code: "FIRECRAWL", reason: error.message, ...(reached ? {} : { transient: true }) },
   };
 }
 

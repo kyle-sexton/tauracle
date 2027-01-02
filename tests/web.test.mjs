@@ -68,10 +68,7 @@ test("an AWS WAF challenge, which Wowhead serves with a success status, counts a
 });
 
 test("no firecrawl call at or below the credit floor", async (t) => {
-  const { calls, opts } = sandbox(t, {
-    ...forbidden,
-    remainingCredits: async () => 150,
-  });
+  const { calls, opts } = sandbox(t, { ...forbidden, remainingCredits: async () => 150 });
   await assert.rejects(fetchPage("https://www.wowhead.com/forever/item=1", opts), /floor/);
   assert.equal(calls.firecrawl, 0);
 });
@@ -86,10 +83,7 @@ test("the daily cap is shared through the ledger, so separate runs cannot pass i
 });
 
 test("the research budget is a total across days, separate from the daily cap", async (t) => {
-  const { opts } = sandbox(t, {
-    ...forbidden,
-    budget: "research",
-  });
+  const { opts } = sandbox(t, { ...forbidden, budget: "research" });
   for (const n of [1, 2, 3]) await fetchPage(`https://www.wowhead.com/forever/item=${n}`, opts);
   await assert.rejects(
     fetchPage("https://www.wowhead.com/forever/item=4", opts),

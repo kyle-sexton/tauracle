@@ -343,17 +343,7 @@ export async function alert({
     log(step, `closed #${number}`);
     return clearFallback(repo);
   }
-  const body = alertBody({
-    ok,
-    date,
-    steps,
-    tests,
-    held,
-    notes,
-    failedLines,
-    logTail,
-    scrub,
-  });
+  const body = alertBody({ ok, date, steps, tests, held, notes, failedLines, logTail, scrub });
   const posted = await postIssue({
     gh,
     log,
@@ -1461,14 +1451,7 @@ export async function runRefresh(deps = {}) {
     });
   };
 
-  const install = sourceInstaller({
-    gameRunning,
-    waitsForGame,
-    whyOffWork,
-    node,
-    log,
-    fail,
-  });
+  const install = sourceInstaller({ gameRunning, waitsForGame, whyOffWork, node, log, fail });
 
   const { readPages } = createResearchRunner({
     ctx,

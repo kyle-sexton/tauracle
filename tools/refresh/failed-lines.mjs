@@ -12,12 +12,7 @@ function sectionsOf(lines) {
   for (const line of lines) {
     const header = HEADER.exec(line);
     if (header)
-      sections.push({
-        step: header[1],
-        failed: FAILED.test(header[2]),
-        header: line,
-        body: [],
-      });
+      sections.push({ step: header[1], failed: FAILED.test(header[2]), header: line, body: [] });
     else sections.at(-1)?.body.push(line);
   }
   return sections;

@@ -370,9 +370,7 @@ test("an input out of id order stops its type with UNSORTED", async (t) => {
     rec("db2", "spell", 5, { name: "B" }),
     rec("db2", "spell", 4, { name: "A" }),
   ]);
-  await assert.rejects(merge(root), {
-    code: "UNSORTED",
-  });
+  await assert.rejects(merge(root), { code: "UNSORTED" });
 });
 
 test("readJsonl yields the first record of a 50k-line file before the file is read whole", async (t) => {

@@ -344,11 +344,7 @@ function parseObjectViews(views, fields, extra) {
   for (const id of OBJECT_EXTRA_LOOT) if (views[id]) extra[id] = lootOf(views[id]);
 }
 
-const ENTITY_VIEW_PARSERS = {
-  npc: parseNpcViews,
-  object: parseObjectViews,
-  item: parseItemViews,
-};
+const ENTITY_VIEW_PARSERS = { npc: parseNpcViews, object: parseObjectViews, item: parseItemViews };
 
 export function parseEntityPage(type, html) {
   const parser = ENTITY_VIEW_PARSERS[type];

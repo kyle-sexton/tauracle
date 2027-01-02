@@ -65,12 +65,7 @@ function mergeNpc(npcs, n) {
     had.points.push(...(n.points ?? []));
     return;
   }
-  npcs.set(n.id, {
-    id: n.id,
-    name: n.name,
-    friendly: n.friendly,
-    points: [...(n.points ?? [])],
-  });
+  npcs.set(n.id, { id: n.id, name: n.name, friendly: n.friendly, points: [...(n.points ?? [])] });
 }
 
 function loadQuestieMaps(dir) {

@@ -70,10 +70,7 @@ async function commitVetted(lane, workBranch) {
   if (!why) return {};
   const undone = await lane(["reset", "--soft", before]);
   return undone.code
-    ? {
-        failed: undone,
-        why: `${why}; its commit is not taken apart (exit=${undone.code})`,
-      }
+    ? { failed: undone, why: `${why}; its commit is not taken apart (exit=${undone.code})` }
     : { failed, why };
 }
 
@@ -81,10 +78,7 @@ async function commitAsLeft(lane) {
   const message = "chore(refresh): unfinished work of a run that was cut off";
   const committed = await lane(["commit", "-m", message]);
   return committed.code
-    ? {
-        failed: committed,
-        why: `its changes are not committed (exit=${committed.code})`,
-      }
+    ? { failed: committed, why: `its changes are not committed (exit=${committed.code})` }
     : {};
 }
 
@@ -92,10 +86,7 @@ export async function commitUnfinished({ gitIn, worktree, workBranch }) {
   const { lane } = untrustedLane(gitIn, worktree);
   const status = await lane(["status", "--porcelain", "-z"]);
   if (status.code)
-    return {
-      failed: status,
-      why: `its changes cannot be listed (exit=${status.code})`,
-    };
+    return { failed: status, why: `its changes cannot be listed (exit=${status.code})` };
   const isRepair = REPAIR_LANE.test(worktree);
   // Invariant: a refused commit that could not be undone leaves no change here, yet stays refused.
   if (!listed(status).length) return isRepair ? vetCommitted(lane, workBranch) : {};

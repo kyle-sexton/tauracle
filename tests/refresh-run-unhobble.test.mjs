@@ -202,10 +202,7 @@ test("when gh fails inside alert(), a scrubbed local sentinel is written and cle
 test("sendWindowsToast runs powershell with env-passed title and body on win32 and is a no-op elsewhere", () => {
   const spawned = [];
   assert.equal(
-    sendWindowsToast("Title", "Body", {
-      platform: "linux",
-      spawn: (...a) => spawned.push(a),
-    }),
+    sendWindowsToast("Title", "Body", { platform: "linux", spawn: (...a) => spawned.push(a) }),
     false,
   );
   assert.equal(spawned.length, 0);

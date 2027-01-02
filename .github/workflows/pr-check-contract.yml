@@ -13,7 +13,7 @@ concurrency:
 jobs:
   pr-check-contract:
     name: PR Check Contract
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -21,4 +21,4 @@ jobs:
       pull-requests: write
     steps:
       - name: Check pull-request contract
-        uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/check-pr-contract@main
+        uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/check-pr-contract@v1

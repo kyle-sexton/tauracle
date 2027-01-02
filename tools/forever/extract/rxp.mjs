@@ -20,10 +20,7 @@ const FACTIONS = { Alliance: "A", Horde: "H" };
 
 function mergeTaxiNode(byId, side, id, node) {
   if (!/^\d+$/.test(id) || !node || typeof node !== "object") return;
-  const r = byId.get(Number(id)) ?? {
-    id: Number(id),
-    fields: { extra: { flightSeconds: {} } },
-  };
+  const r = byId.get(Number(id)) ?? { id: Number(id), fields: { extra: { flightSeconds: {} } } };
   if (typeof node.name === "string" && !r.fields.name) r.fields.name = node.name;
   const times = Object.fromEntries(
     Object.entries(node).filter(([to, s]) => /^\d+$/.test(to) && typeof s === "number"),

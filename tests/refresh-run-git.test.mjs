@@ -199,11 +199,7 @@ for (const [name, given, why] of [
   ["GitHub refuses its merge", { mergeRefused: true }, "the merge was refused"],
 ]) {
   test(`a sound repair waits for review when ${name}: labeled needs-review, left open and named on the issue`, async (t) => {
-    const does = {
-      npm: (main) => (main ? failing("T one") : OK),
-      repair: repairV1,
-      ...given,
-    };
+    const does = { npm: (main) => (main ? failing("T one") : OK), repair: repairV1, ...given };
     const c = await checkout(t, does);
     const before = await c.head();
     const { code, issue, log } = await c.night("2026-12-04");
