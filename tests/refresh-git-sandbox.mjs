@@ -18,15 +18,7 @@ export const RESEARCH = "data/research/druid-feral.json";
 export const FACTS = {
   asOf: "2026-12-01",
   class: "DRUID",
-  talents: [
-    {
-      level: 10,
-      talent: "Ferocity",
-      tree: "Feral Combat",
-      rank: 1,
-      source: "S1",
-    },
-  ],
+  talents: [{ level: 10, talent: "Ferocity", tree: "Feral Combat", rank: 1, source: "S1" }],
 };
 export const GUIDE = {
   ...FACTS,
@@ -258,9 +250,7 @@ export async function checkout(t, does, { hook = HOOK, files = {} } = {}) {
   await git("commit", "-qm", "base");
   await git("remote", "add", "origin", origin);
   await git("push", "-q", "-u", "origin", W);
-  cpSync(join(root, "tests", "fixtures", "addons"), `${repo}/AddOns`, {
-    recursive: true,
-  });
+  cpSync(join(root, "tests", "fixtures", "addons"), `${repo}/AddOns`, { recursive: true });
   write(`${repo}/data/forever/store/zone.jsonl`, "");
   for (const f of BUILT) write(`${repo}/${f}`, "old");
 
@@ -296,9 +286,7 @@ export async function checkout(t, does, { hook = HOOK, files = {} } = {}) {
       prepareRepair: (lane) => {
         write(join(lane, "data/forever/store/zone.jsonl"), "");
         if (existsSync(ctx.liveDir))
-          cpSync(ctx.liveDir, join(lane, "data/live/research"), {
-            recursive: true,
-          });
+          cpSync(ctx.liveDir, join(lane, "data/live/research"), { recursive: true });
       },
     });
     const issue = calls.filter((c) => c.startsWith("gh issue create")).join("\n");

@@ -42,15 +42,17 @@ for (const [field, rank, value] of ROWS) {
   test(`precedence ${field}: ${rank.join(" > ")}; each source wins once every better one is missing`, () => {
     for (let top = 0; top < rank.length; top += 1) {
       const candidates = Object.fromEntries(
-        rank.slice(top).map((s, i) => [
-          s,
-          {
-            value: value(top + i),
-            url: `https://src/${s}`,
-            checkedAt: "t",
-            ...(s === "foreverdb" ? { seen: true } : {}),
-          },
-        ]),
+        rank
+          .slice(top)
+          .map((s, i) => [
+            s,
+            {
+              value: value(top + i),
+              url: `https://src/${s}`,
+              checkedAt: "t",
+              ...(s === "foreverdb" ? { seen: true } : {}),
+            },
+          ]),
       );
       const d = decide(field, candidates);
       assert.equal(d.winner, rank[top], `${field} with ${rank.slice(top).join(",")}`);

@@ -432,14 +432,7 @@ function compareRowFields(result, map, kind, a, e) {
     const how = difference(a[field], e[field]);
     if (!how) continue;
     if (how === "value") {
-      result.unexplained.push({
-        map,
-        kind,
-        id: a.id,
-        field,
-        actual: a[field],
-        expected: e[field],
-      });
+      result.unexplained.push({ map, kind, id: a.id, field, actual: a[field], expected: e[field] });
       continue;
     }
     const fieldKey = `${kind}.${field}`;

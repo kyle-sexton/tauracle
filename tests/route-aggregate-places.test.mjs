@@ -297,10 +297,7 @@ test(
       ["Horde", 375, "Buy Coarse Thread", "npc", await itemVendors(COARSE_THREAD)],
       ["Alliance", 288, "Buy Flagon of Dwarven Honeymead", "npc", await itemVendors(2594)],
     ];
-    const guides = {
-      Horde: await guidesOf("Horde"),
-      Alliance: await guidesOf("Alliance"),
-    };
+    const guides = { Horde: await guidesOf("Horde"), Alliance: await guidesOf("Alliance") };
     for (const [faction, questId, text, type, ids] of cases) {
       const step = stepOf(guides[faction], questId, text);
       assert.ok(step?.point, `${faction} ${questId} has "${text}"`);
@@ -380,10 +377,7 @@ test(
     const leveling = JSON.parse(
       readFileSync(join(repoRoot, "data", "research", "leveling-zones.json"), "utf8"),
     );
-    const guides = {
-      Horde: await guidesOf("Horde"),
-      Alliance: await guidesOf("Alliance"),
-    };
+    const guides = { Horde: await guidesOf("Horde"), Alliance: await guidesOf("Alliance") };
     const mapOf = new Map([...guides.Horde, ...guides.Alliance].map((g) => [g.zone, g.uiMapId]));
     const early = (faction) =>
       new Set(leveling.factions[faction].filter((b) => b.from === 1).flatMap((b) => b.zones));

@@ -405,10 +405,7 @@ function buildObjectRow(key, row, { store, areaToMap, entrances, win }) {
 function buildItemRow(key, row, { store, win }) {
   const id = Number(key);
   const s = store.item?.get(id);
-  const r = {
-    ...row,
-    name: win("item", "name", text(storeWinner(s, "name"))) ?? row.name,
-  };
+  const r = { ...row, name: win("item", "name", text(storeWinner(s, "name"))) ?? row.name };
   const listed = questItemObjects(s, list(r.objectDrops));
   if (listed) r.objectDrops = win("item", "objectDrops", listed);
   return [id, r];

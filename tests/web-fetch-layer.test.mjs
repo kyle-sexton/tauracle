@@ -317,9 +317,7 @@ test("plain-only failures are typed WAF, HTTP_<status> and NETWORK; a cache-only
   const miss = sandbox(t);
   await assert.rejects(
     fetchPage(TIP, { ...miss.opts, cacheOnly: true, maxAgeDays: Number.POSITIVE_INFINITY }),
-    {
-      code: "CACHE_MISS",
-    },
+    { code: "CACHE_MISS" },
   );
   assert.equal(miss.calls.plain.length, 0);
   await fetchPage(TIP, miss.opts);
@@ -331,10 +329,7 @@ test("plain-only failures are typed WAF, HTTP_<status> and NETWORK; a cache-only
 });
 
 test("with no firecrawl function a fetch is plain only", async (t) => {
-  const { opts } = sandbox(t, {
-    ...forbidden,
-    firecrawl: undefined,
-  });
+  const { opts } = sandbox(t, { ...forbidden, firecrawl: undefined });
   await assert.rejects(fetchPage(TIP, opts), { code: "HTTP_403" });
 });
 

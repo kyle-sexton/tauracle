@@ -21,10 +21,7 @@ const LOADED_WITH_THE_CODE = {
 
 function promptTemplate(name) {
   const { text, error } = LOADED_WITH_THE_CODE[name];
-  if (error)
-    throw new Error(`the ${name} prompt is not read: ${error.message}`, {
-      cause: error,
-    });
+  if (error) throw new Error(`the ${name} prompt is not read: ${error.message}`, { cause: error });
   return text;
 }
 

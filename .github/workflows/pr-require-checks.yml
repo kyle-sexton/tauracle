@@ -53,10 +53,19 @@ jobs:
   pr-run-checks-lua:
     name: PR Run Checks Lua
     needs: detect-changes
-    if: ${{ !cancelled() && !contains(needs.detect-changes.outputs.results, '"lua":"false"') }}
+    if: ${{ (vars.WORKFLOWS_DISABLED != 'true' || github.event_name == 'workflow_dispatch') && !cancelled() && !contains(needs.detect-changes.outputs.results, '"lua":"false"') }}
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}
+    timeout-minutes: 10
+    cache-mode: none
     permissions:
       contents: read
-    uses: melodic-software/ci-workflows/.github/workflows/pr-run-checks-lua.yml@v1
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check format and correctness
+        uses: melodic-software/ci-workflows/.github/actions/check-lua@v1
 
   test-node:
     name: Test Node
@@ -103,7 +112,7 @@ jobs:
     steps:
       - name: Aggregate lane results
         id: status
-        uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
+        uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@v1
         with:
           options-json: |
             {
@@ -116,7 +125,7 @@ jobs:
             }
       - name: Report scheduled check failure
         if: ${{ !cancelled() && github.event_name == 'schedule' }}
-        uses: melodic-software/ci-workflows/.github/actions/report-failure-issue@main
+        uses: melodic-software/ci-workflows/.github/actions/report-failure-issue@v1
         with:
           key: Fix failing scheduled PR Require Checks
           marker: pr-require-checks-schedule

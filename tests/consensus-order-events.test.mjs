@@ -39,12 +39,7 @@ const EVENT = {
 
 for (const kind of WEB_KINDS) {
   test(`${kind} overrides keep page order and append the event`, () => {
-    const rows = [30, 10, 20].map((id) => ({
-      kind,
-      id,
-      name: `n${id}`,
-      count: id / 10,
-    }));
+    const rows = [30, 10, 20].map((id) => ({ kind, id, name: `n${id}`, count: id / 10 }));
     const r = decideQuest({
       questId: 7,
       wowhead: page(structuredClone(rows)),

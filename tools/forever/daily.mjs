@@ -424,13 +424,7 @@ export function dailySteps({
       };
     },
     foreverdb: async () => {
-      const r = await collectForeverDb({
-        config,
-        transport: web.plain,
-        root,
-        now: web.now,
-        log,
-      });
+      const r = await collectForeverDb({ config, transport: web.plain, root, now: web.now, log });
       return {
         code: 0,
         note: r.skipped ? `skipped=${r.skipped}` : `changes=${JSON.stringify(r.changes ?? {})}`,

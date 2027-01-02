@@ -52,9 +52,7 @@ export function claudeArgs(promptPath, extra = [], { startedAt, deadlineAt } = {
     deny: ["Read(/.work/**)"],
     extra: [
       "--settings",
-      JSON.stringify({
-        hooks: { PreToolUse: [{ matcher: "Bash", hooks: [hook] }] },
-      }),
+      JSON.stringify({ hooks: { PreToolUse: [{ matcher: "Bash", hooks: [hook] }] } }),
       ...extra,
     ],
     effort: "medium",

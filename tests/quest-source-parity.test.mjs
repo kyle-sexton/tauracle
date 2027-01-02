@@ -61,10 +61,7 @@ test("a QuestieDB that does not load leaves no temporary folder behind", async (
     const fixture = tempDir(child, "fixture-");
     writeFileSync(join(fixture, "Zones.lua"), "");
     await assert.rejects(
-      questParity({
-        addonsDir: join(fixture, "AddOns"),
-        zones: join(fixture, "Zones.lua"),
-      }),
+      questParity({ addonsDir: join(fixture, "AddOns"), zones: join(fixture, "Zones.lua") }),
       { code: "ENOENT" },
     );
     assert.deepEqual(new Set(readdirSync(temp)), new Set(["fixture-keep", basename(fixture)]));

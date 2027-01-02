@@ -73,13 +73,7 @@ test("each allowed automation call is an acting call mapped to a ClientApi file 
 
 test("an allowed call is forbidden outside its file, and any _G, quoted or member shape is forbidden even inside it", () => {
   const own = AUTOMATION.AcceptQuest;
-  const hit = (file, shape, name = "AcceptQuest") => ({
-    file,
-    line: 1,
-    match: name,
-    name,
-    shape,
-  });
+  const hit = (file, shape, name = "AcceptQuest") => ({ file, line: 1, match: name, name, shape });
   assert.deepEqual(forbiddenActingCalls([hit(own, "call")]), []);
   for (const bad of [
     hit("Tauracle/Core/ClientApi/Quests.lua", "call"),

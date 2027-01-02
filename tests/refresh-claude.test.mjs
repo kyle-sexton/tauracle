@@ -64,10 +64,7 @@ test("the research session edits JSON in data/live/research alone and runs the t
   assert.equal(onFailure, "block", "a guard that cannot start refuses the command");
   const guard = (bash) =>
     spawnSync(command, script, {
-      input: JSON.stringify({
-        tool_name: "Bash",
-        tool_input: { command: bash },
-      }),
+      input: JSON.stringify({ tool_name: "Bash", tool_input: { command: bash } }),
       encoding: "utf8",
     });
   assert.equal(guard("npm test").status, 0);
@@ -353,13 +350,7 @@ test("claudeText is what claude said, its error, and any line that is no event, 
     'one\na warning\ntwo\n{"type":"assis',
   );
   assert.equal(
-    claudeText(
-      JSON.stringify({
-        type: "result",
-        is_error: true,
-        result: "Not logged in",
-      }),
-    ),
+    claudeText(JSON.stringify({ type: "result", is_error: true, result: "Not logged in" })),
     "error: Not logged in",
   );
   assert.equal(
@@ -487,10 +478,7 @@ test("refresh-guard reports elapsed and remaining minutes on allowed Bash calls 
   const [{ command, args: script }] = hook.hooks;
   const guard = (bash) =>
     spawnSync(command, script, {
-      input: JSON.stringify({
-        tool_name: "Bash",
-        tool_input: { command: bash },
-      }),
+      input: JSON.stringify({ tool_name: "Bash", tool_input: { command: bash } }),
       encoding: "utf8",
     });
 
@@ -518,12 +506,7 @@ test("all three prompts render startedAt and deadlineAt, and research skips dupl
       minutes: 60,
       startedAt,
       deadlineAt,
-      pages: [
-        {
-          url: "https://a.example/x",
-          files: ["data/research/druid-feral.json"],
-        },
-      ],
+      pages: [{ url: "https://a.example/x", files: ["data/research/druid-feral.json"] }],
       cacheRoot: "D:/r/tauracle/data/web-cache",
     },
   );

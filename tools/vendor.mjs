@@ -502,11 +502,7 @@ function mergeClassData(classes, byClass, data) {
     if (d.spellsByLevel) byClass[token] = d.spellsByLevel;
     if (d.overriddenGroups) data.overridden[token] = d.overriddenGroups;
     if (d.petAbilityIds) Object.assign(data.petAbilities, d.petAbilityIds);
-    if (d.tomesByLevel)
-      data.tomes = {
-        byLevel: d.tomesByLevel,
-        taught: d.tomeTaughtSpells ?? {},
-      };
+    if (d.tomesByLevel) data.tomes = { byLevel: d.tomesByLevel, taught: d.tomeTaughtSpells ?? {} };
   }
 }
 

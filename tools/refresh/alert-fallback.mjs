@@ -33,11 +33,7 @@ export function sendWindowsToast(
       {
         stdio: "ignore",
         windowsHide: true,
-        env: {
-          ...process.env,
-          TAURACLE_TOAST_TITLE: title,
-          TAURACLE_TOAST_BODY: body,
-        },
+        env: { ...process.env, TAURACLE_TOAST_TITLE: title, TAURACLE_TOAST_BODY: body },
       },
     );
     child?.on?.("error", () => {});

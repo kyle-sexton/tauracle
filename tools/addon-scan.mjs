@@ -12,11 +12,7 @@ export const CLIENT_API_DIR = "Tauracle/Core/ClientApi/";
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const named = (api) => [
-  {
-    name: api,
-    match: api,
-    re: new RegExp(`(?<![.:]\\s*)(?<!\\w)${escapeRegex(api)}(?!\\w)`, "g"),
-  },
+  { name: api, match: api, re: new RegExp(`(?<![.:]\\s*)(?<!\\w)${escapeRegex(api)}(?!\\w)`, "g") },
   {
     name: api,
     match: `_G.${api}`,

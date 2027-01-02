@@ -59,10 +59,7 @@ export function refusedMerges({
     await noteRefused(refused);
     if (!(await isGone(refused.at))) return { isGone: false, said: await takeOut(refused) };
     await noteRefused(undefined);
-    return {
-      isGone: true,
-      said: `${workBranch} no longer holds ${refused.at.slice(0, 7)}`,
-    };
+    return { isGone: true, said: `${workBranch} no longer holds ${refused.at.slice(0, 7)}` };
   };
 
   return { backTo, haltStillIn };

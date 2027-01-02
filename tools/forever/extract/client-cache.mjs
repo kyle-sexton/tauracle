@@ -39,10 +39,7 @@ function textAt(data, at) {
   return undefined;
 }
 
-const questFields = (data) => ({
-  level: data.readInt32LE(8),
-  minLevel: data.readInt32LE(16),
-});
+const questFields = (data) => ({ level: data.readInt32LE(8), minLevel: data.readInt32LE(16) });
 const KINDS = Object.freeze({
   quest: { file: "questcache.wdb", signature: "TSQW", fields: questFields },
   npc: {
